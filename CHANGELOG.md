@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Reserve `.private/ops/` for local operational configuration and evidence, exclude private directories and local caches from root Docker builds, and document independent encrypted backup and safe file transfer.
+
 ### Added
 
 - Add conversational Record filling with Aira. Ask about a Protocol, refer back to its fields, apply measured values, review overwrites or preview isolated synthetic examples in the same form.

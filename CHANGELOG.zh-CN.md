@@ -14,6 +14,8 @@ English changelog: [CHANGELOG.md](./CHANGELOG.md)。
 
 ## [未发布]
 
+- 约定 `.private/ops/` 保存本地私有运维配置与证据，从根目录 Docker 构建中排除私有目录及本地缓存，并说明独立加密备份和按需传输规则。
+
 ### 新增
 
 - 支持在同一段 Aira 对话中询问 Protocol、指代上轮字段并填写实测值。覆盖已有值前确认，支持撤销及与真实草稿隔离的模拟试填。
