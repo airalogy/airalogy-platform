@@ -42,7 +42,6 @@
           v-if="userLabRole === LabRole.OWNER || userLabRole === LabRole.MANAGER"
           :lab-info="labInfo"
           :show-select="false"
-          @modal:new-project="handleAddProject"
         />
       </custom-empty>
     </template>
@@ -54,7 +53,6 @@ import type { FetchData, FetchPayload } from "@/components/common/loading-list-w
 import type { SelectOption } from "naive-ui"
 import LoadingListWrapper from "@/components/common/loading-list-wrapper.vue"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
-import { useRouterPush } from "@/composables/useRouterPush"
 import { LabRole } from "@/enum"
 import { fetchProjectList } from "@/service/api/projects"
 import { useAppStore } from "@/store/modules/app"
@@ -142,17 +140,6 @@ async function handleSearch(source: "input" | "sort" | "filter" | "clear") {
     return
   }
   await wrapperRef.value?.reload()
-}
-
-const { routerPushByKey } = useRouterPush()
-async function handleAddProject(val: Api.Project.MyProjectInfo) {
-  const { uid, lab_uid } = val
-
-  if (!lab_uid || !uid) {
-    return
-  }
-
-  await routerPushByKey("project-overview", { params: { labUid: lab_uid, projectUid: uid } })
 }
 </script>
 

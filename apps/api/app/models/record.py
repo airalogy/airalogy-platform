@@ -42,3 +42,17 @@ class Record(ActivityCreationTime, Base):
     @property
     def airalogy_id(self):
         return f"airalogy.id.record.{self.id}.v.{self.version}"
+
+
+class RecordImportReceipt(Base):
+    __tablename__ = "record_import_receipts"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    protocol_id: Mapped[UUID] = mapped_column(
+        ForeignKey("protocols.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    file_sha256: Mapped[str] = mapped_column(String(64))
+    record_ids: Mapped[list[str]] = mapped_column(JSON)

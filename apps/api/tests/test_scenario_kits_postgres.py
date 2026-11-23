@@ -5,6 +5,7 @@ import csv
 import io
 import json
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -113,6 +114,14 @@ def test_install_compose_upgrade_and_deactivate():
                 sessions, scope, kit="airalogy.material-results", project=True
             )
             async with sessions() as db:
+                shortcuts = await kits.project_shortcuts(
+                    db, scope.owner, scope.lab.id, scope.project.id
+                )
+                assert [item["id"] for item in shortcuts] == [
+                    "airalogy.material-results",
+                    "airalogy.sample-results",
+                ]
+                assert all(set(item) == {"id", "name"} for item in shortcuts)
                 assert (
                     await db.scalar(
                         select(func.count())
@@ -148,6 +157,7 @@ def test_install_compose_upgrade_and_deactivate():
             )
             await operate(sessions, scope, action="disable", version="1.1.0")
             async with sessions() as db:
+                assert [item["id"] for item in await kits.project_shortcuts(db, scope.owner, scope.lab.id, scope.project.id)] == ["airalogy.material-results"]
                 assert await db.get(Protocol, UUID(original_assets[0]["protocol_id"]))
                 with pytest.raises(DBAPIError):
                     await db.execute(
@@ -171,6 +181,11 @@ def test_scope_stale_preview_failure_atomicity():
             async with sessions() as db:
                 with pytest.raises(HTTPException) as denied:
                     await kits.directory(
+                        db, scope.outsider, scope.lab.id, scope.project.id
+                    )
+                assert denied.value.status_code == 404
+                with pytest.raises(HTTPException) as denied:
+                    await kits.project_shortcuts(
                         db, scope.outsider, scope.lab.id, scope.project.id
                     )
                 assert denied.value.status_code == 404
@@ -266,32 +281,57 @@ def test_sample_template_strict_import_sources_and_analysis(monkeypatch):
                     )
                     == 0
                 )
-                output = io.StringIO()
-                writer = csv.writer(output)
-                writer.writerow(table[0])
-                for value, unit in [(2, "mg/L"), (4, "mg/L"), (100, "g/L")]:
-                    writer.writerow(
-                        [
-                            table[1][0],
-                            "synthetic-method",
-                            "concentration",
-                            value,
-                            unit,
-                            "2026-01-01T12:00:00Z",
-                        ]
+
+                def fixture_csv(name):
+                    folder = (
+                        Path(__file__).resolve().parents[3]
+                        / "docs/public/examples/scenario-kits"
                     )
-                content = output.getvalue()
+                    output = io.StringIO()
+                    with (folder / name).open(newline="", encoding="utf-8") as example:
+                        reader = csv.DictReader(example)
+                        assert reader.fieldnames == table[0]
+                        writer = csv.DictWriter(output, fieldnames=reader.fieldnames)
+                        writer.writeheader()
+                        for row in reader:
+                            assert row["var.sample"] == "SAMPLE_FROM_TEMPLATE"
+                            row["var.sample"] = table[1][0]
+                            writer.writerow(row)
+                    return output.getvalue()
+
+                invalid = await import_csv(
+                    db, scope.owner, protocol_id, fixture_csv("measurement-invalid.csv")
+                )
+                assert invalid["preview_token"] is None
+                assert any(error["row_number"] == 2 for error in invalid["errors"])
+                assert (
+                    await db.scalar(
+                        select(func.count())
+                        .select_from(Record)
+                        .where(Record.protocol_id == protocol_id)
+                    )
+                    == 0
+                )
+                content = fixture_csv("measurement-valid.csv")
                 inspected = await import_csv(db, scope.owner, protocol_id, content)
                 assert not inspected["errors"], inspected
                 assert inspected["valid_count"] == 3
-                imported = await import_csv(
-                    db,
-                    scope.owner,
-                    protocol_id,
-                    content,
-                    preview=False,
-                    token=inspected["preview_token"],
+
+                async def confirm_upload():
+                    async with sessions() as writer:
+                        return await import_csv(
+                            writer,
+                            scope.owner,
+                            protocol_id,
+                            content,
+                            preview=False,
+                            token=inspected["preview_token"],
+                        )
+
+                imported, concurrent = await asyncio.gather(
+                    confirm_upload(), confirm_upload()
                 )
+                assert concurrent == imported == await confirm_upload()
                 assert imported["imported_count"] == 3
                 links = (
                     await db.scalars(
@@ -326,10 +366,16 @@ def test_sample_template_strict_import_sources_and_analysis(monkeypatch):
             report = await get_run(
                 sessions, analysis_scope, run["id"], user=scope.owner
             )
-            means = sorted(
-                group["fields"]["value"]["mean"] for group in report["result"]["groups"]
-            )
-            assert means == [3, 100]  # never combine different units
+            groups = {
+                tuple(item["value"] for item in group["key"]): group["fields"]["value"]
+                for group in report["result"]["groups"]
+            }
+            assert {
+                key: (stats["count"], stats["mean"]) for key, stats in groups.items()
+            } == {
+                ("synthetic-method", "concentration", "mg/L"): (2, 3),
+                ("synthetic-method", "concentration", "g/L"): (1, 100),
+            }
             # Ordinary manual Record entry uses exactly the same resource model.
             from app.routers.resources import resolver_search
 

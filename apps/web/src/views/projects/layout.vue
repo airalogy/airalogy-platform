@@ -11,7 +11,7 @@
         </n-alert>
       </template>
       <template #suffix>
-        <create-project-modal v-if="route.name === 'project-dashboard'" @modal:new-project="handleAddProject" />
+        <create-project-modal v-if="route.name === 'project-dashboard'" />
       </template>
     </content-layout>
   </global-layout>
@@ -20,7 +20,6 @@
 <script setup lang="ts">
 import type { TabPaneProps } from "naive-ui/es/tabs"
 import ProjectIcon from "@/components/icon/project-icon.vue"
-import { useRouterPush } from "@/composables/useRouterPush"
 import { useSingleLabWorkspace } from "@/composables/useSingleLabWorkspace"
 
 import ContentLayout from "@/layouts/content-layout/index.vue"
@@ -51,16 +50,6 @@ const tabs = computed<TabPaneProps[]>(() => [
 ])
 
 const route = useRoute()
-const { routerPushByKey } = useRouterPush()
-async function handleAddProject(val: Api.Project.MyProjectInfo) {
-  const { lab_uid, uid } = val
-
-  if (!lab_uid || !uid) {
-    return
-  }
-
-  await routerPushByKey("project-overview", { params: { labUid: lab_uid, projectUid: uid } })
-}
 </script>
 
 <style></style>

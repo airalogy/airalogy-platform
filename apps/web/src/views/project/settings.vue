@@ -124,7 +124,8 @@
               :show-icon="false"
               :lab-info="subprojectLabInfo"
               :parent-project="projectInfo"
-              @modal:new-project="handleCreateSubproject"
+              after-create-route="project-protocols"
+              @modal:new-project="loadSubprojects"
             />
           </div>
 
@@ -791,16 +792,6 @@ async function confirmDelete() {
     deleteConfirmationText.value = ""
     routerPushByKey("lab-projects", { params: { labUid: lab_uid } })
   }
-}
-
-async function handleCreateSubproject(project: Api.Project.MyProjectInfo) {
-  await loadSubprojects()
-  await routerPushByKey("project-protocols", {
-    params: {
-      labUid: project.lab_uid,
-      projectUid: project.uid,
-    },
-  })
 }
 
 watch(projectInfo, async (val) => {

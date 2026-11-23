@@ -1,0 +1,3 @@
+var.sample,var.method,var.metric,var.value,var.unit,var.measured_at
+SAMPLE_FROM_TEMPLATE,synthetic-method,concentration,2,mg/L,2026-01-01T12:00:00Z
+SAMPLE_FROM_TEMPLATE,synthetic-method,concentration,unmeasured,mg/L,2026-01-01T12:00:00Z

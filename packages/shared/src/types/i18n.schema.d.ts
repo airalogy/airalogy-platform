@@ -5320,6 +5320,12 @@ declare namespace I18n {
         emptyHint: string
         saveLocation: string
         openAfterCreate: string
+        chooseLater: string
+        directoryUnavailable: string
+        setupUnavailable: string
+        available: string
+        blocked: string
+        deactivated: string
         fields: {
           name: string
           code: string
@@ -5332,6 +5338,10 @@ declare namespace I18n {
           module_disabled: string
           module_version: string
           duplicate_dependency: string
+          unknown_module: string
+          missing_dependency: string
+          dependency_cycle: string
+          namespace_conflict: string
           lab_kit_not_enabled_at_version: string
           active_project_applications: string
           active_project_work: string

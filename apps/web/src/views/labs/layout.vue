@@ -8,7 +8,6 @@
         />
         <create-project-modal
           v-if="route.name === 'lab-projects'" :lab-info="labInfo" :show-select="false"
-          @modal:new-project="handleCreateProject"
         />
         <global-add-member-table-modal
           v-if="route.name === 'lab-members' && labInfo?.id && !instanceStore.isSingleLab" :id="labInfo?.id" show-icon :trigger="$t('common.addMember')"
@@ -243,16 +242,6 @@ async function handleCreateLab(item: Api.Lab.LabInfo) {
   const { id, uid } = item
 
   await routerPushByKey("lab-projects", { params: { labUid: uid } })
-}
-async function handleCreateProject(val: Api.Project.MyProjectInfo) {
-  const { lab_id, lab_uid: labUid, uid } = val
-  const labId = String(lab_id)
-
-  if (!labId || !uid) {
-    return
-  }
-
-  await routerPushByKey("project-overview", { params: { labUid, projectUid: uid } })
 }
 
 async function handleCreateGroup(val: Api.Groups.MyGroupsInfo) {

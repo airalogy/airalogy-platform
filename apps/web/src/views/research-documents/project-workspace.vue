@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
+import { fetchKitShortcuts } from "@/service/api/scenario-kits"
 import { useAuthStore } from "@/store/modules/auth"
 import WorkSummary from "@/views/project-work/work-summary.vue"
 import ResearchActivity from "@/views/research-activity/index.vue"
+import { useI18n } from "vue-i18n"
 import { useProjectInfoStore } from "../project-protocols/hooks/useProjectInfoStore"
 import DocumentList from "./document-list.vue"
 import MaterialLibrary from "./material-library.vue"
@@ -22,6 +24,26 @@ const scope = computed(() =>
 )
 const overview = computed(() => route.name === "project-overview")
 const materials = computed(() => route.name === "project-materials")
+const { locale } = useI18n()
+const shortcuts = ref<Awaited<ReturnType<typeof fetchKitShortcuts>>>([])
+watchEffect(async (onCleanup) => {
+  const project = projectInfo.value
+  let current = true
+  onCleanup(() => {
+    current = false
+  })
+  shortcuts.value = []
+  if (!overview.value || !auth.isLogin || !project?.user_lab_role)
+    return
+  try {
+    const result = await fetchKitShortcuts(project.lab_id, project.id)
+    if (current)
+      shortcuts.value = result
+  }
+  catch {
+    // The overview remains usable when this optional member-only section is unavailable.
+  }
+})
 </script>
 
 <template>
@@ -40,6 +62,14 @@ const materials = computed(() => route.name === "project-materials")
     <template v-if="auth.isLogin">
       <research-activity v-if="overview" :scope="scope" compact />
       <work-summary v-if="overview" :project-id="scope.project_id" />
+      <section v-if="overview && shortcuts.length" class="rounded-lg border border-gray-200 p-4" data-testid="project-kit-shortcuts">
+        <h2 class="aira-type-section-title mb-2">{{ t('page.scenarioKits.workbench') }}</h2>
+        <div class="flex flex-wrap gap-x-5 gap-y-2">
+          <router-link v-for="kit in shortcuts" :key="kit.id" :to="{ name: 'project-scenarios', params: route.params, query: { kit: kit.id } }" class="text-primary hover:underline">
+            {{ kit.name[locale] || kit.name['en-US'] }}
+          </router-link>
+        </div>
+      </section>
       <material-library v-if="materials" :scope="scope" />
       <document-list v-else :scope="scope" :scope-name="projectInfo?.name" :compact="overview" />
       <router-link v-if="overview" :to="{ name: 'project-documents', params: route.params }" class="inline-block text-primary">

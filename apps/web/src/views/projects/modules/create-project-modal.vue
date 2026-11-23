@@ -110,6 +110,12 @@
         <n-checkbox v-model:checked="openScenarioWorkbench" class="mb-4">
           {{ $t("page.scenarioKits.openAfterCreate") }}
         </n-checkbox>
+        <n-form-item v-if="openScenarioWorkbench && model.labId" :label="$t('page.scenarioKits.title')">
+          <n-select v-model:value="chosenKitId" data-testid="create-project-scenario-kit" :aria-label="$t('page.scenarioKits.title')" :options="kitOptions" :loading="loadingKits" clearable :placeholder="$t('page.scenarioKits.chooseLater')" />
+        </n-form-item>
+        <n-alert v-if="openScenarioWorkbench && kitLoadFailed" type="warning" class="mb-3">
+          {{ $t("page.scenarioKits.directoryUnavailable") }}
+        </n-alert>
         <n-form-item v-if="!instanceStore.isSingleLab" :label="$t('page.project.settingsPage.visibilityLabel')" path="type" label-placement="left" required :show-feedback="false">
           <n-radio-group v-model:value="model.type">
             <n-radio
@@ -162,6 +168,7 @@ import type { SelectOption } from "naive-ui/es/select"
 import { createDisplayNameValidator, useBoolean, useFormRules, useLoading, useNaiveForm, useShowModal } from "@/composables"
 import { createUidValidator } from "@/composables/useForm"
 import { checkProjectUid, fetchProjectList, postNewProject } from "@/service/api/projects"
+import { fetchKitDirectory, type ScenarioKit } from "@/service/api/scenario-kits"
 import { fetchUserLabs } from "@/service/api/users"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
@@ -173,6 +180,7 @@ import { $t } from "@airalogy/shared/locales"
 import AddCircleOutline from "~icons/ion/add-circle-outline"
 import { useDialog } from "naive-ui"
 import { type ButtonProps, NButton } from "naive-ui/es/button"
+import { useI18n } from "vue-i18n"
 
 const props = withDefaults(defineProps<IProps>(), {
   buttonType: "ghost",
@@ -182,9 +190,19 @@ const props = withDefaults(defineProps<IProps>(), {
   showSelect: true,
   labInfo: null,
   parentProject: null,
+  afterCreateRoute: "project-overview",
 })
 const emits = defineEmits<IEmits>()
 const openScenarioWorkbench = ref(false)
+const { locale } = useI18n()
+const enabledKits = ref<ScenarioKit[]>([])
+const chosenKitId = ref<string | null>(null)
+const loadingKits = ref(false)
+const kitLoadFailed = ref(false)
+const kitOptions = computed(() => enabledKits.value.map(kit => ({
+  value: kit.id,
+  label: `${kit.name[locale.value] || kit.name["en-US"]} · v${kit.version}`,
+})))
 const scenarioRouter = useRouter()
 
 const { isShown, showModal, hideModal, setModalStatus } = useShowModal()
@@ -198,6 +216,7 @@ interface IProps {
   showSelect?: boolean
   labInfo?: Api.Lab.LabInfo | null
   parentProject?: Api.Project.MyProjectInfo | null
+  afterCreateRoute?: "project-overview" | "project-protocols"
 }
 
 interface FormModel {
@@ -233,6 +252,32 @@ const model = ref<FormModel>({
   parentProjectId: props.parentProject?.id ?? null,
   type: 1,
   copyMembers: true,
+})
+
+watch(() => isShown.value && openScenarioWorkbench.value && model.value.labId, async (labId, _, onCleanup) => {
+  let current = true
+  onCleanup(() => {
+    current = false
+  })
+  chosenKitId.value = null
+  enabledKits.value = []
+  loadingKits.value = Boolean(labId)
+  kitLoadFailed.value = false
+  if (!labId)
+    return
+  try {
+    const directory = await fetchKitDirectory(labId)
+    if (current)
+      enabledKits.value = directory.kits.filter(kit => kit.installation?.enabled && kit.installation.version === kit.version && !kit.unavailable_reasons.length)
+  }
+  catch {
+    if (current)
+      kitLoadFailed.value = true
+  }
+  finally {
+    if (current)
+      loadingKits.value = false
+  }
 })
 
 const selectedLabUid = computed(() => {
@@ -439,11 +484,16 @@ async function handleConfirm() {
     if (!data) {
       return
     }
+    const opensWorkbench = openScenarioWorkbench.value
+    const chosen = enabledKits.value.find(kit => kit.id === chosenKitId.value)
     emits("modal:new-project", data)
     message.success($t("page.project.createProjectModal.createSuccess", { name: displayName }))
     hideModal()
-    if (openScenarioWorkbench.value)
-      await scenarioRouter.push({ name: "project-scenarios", params: { labUid: selectedLabUid.value, projectUid: rawUid } })
+    await scenarioRouter.push({
+      name: opensWorkbench ? "project-scenarios" : props.afterCreateRoute,
+      params: { labUid: data.lab_uid || selectedLabUid.value, projectUid: data.uid || rawUid },
+      query: opensWorkbench && chosen ? { setupKit: chosen.id, kitVersion: chosen.version } : {},
+    })
   }
   catch (e) {
     message.error((e as Error).message)
@@ -500,6 +550,7 @@ watch(
       await loadParentProjects()
     }
     else {
+      openScenarioWorkbench.value = false
       emits("modal:close")
     }
   },

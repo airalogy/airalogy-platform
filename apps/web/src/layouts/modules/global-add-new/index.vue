@@ -165,13 +165,6 @@ function renderLabel(option: DropdownOption) {
         hideDropdown()
         closeModal()
       },
-      "onModal:new-project": async (project: Api.Project.MyProjectInfo) => {
-        const { lab_uid: labUid, uid: projectUid } = project
-
-        await routerPushByKey("project-overview", {
-          params: { labUid, projectUid },
-        })
-      },
     })
   }
   if (key === "new-lab") {

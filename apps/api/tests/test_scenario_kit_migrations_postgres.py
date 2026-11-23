@@ -25,6 +25,7 @@ def test_upgrade_downgrade_and_parent_scope_deletion():
         migrations = [
             import_module("migrations.versions.0076_scenario_kits"),
             import_module("migrations.versions.0077_record_resource_reservation"),
+            import_module("migrations.versions.0098_record_import_receipts"),
         ]
         try:
             async with engine.connect() as connection:
@@ -38,6 +39,7 @@ def test_upgrade_downgrade_and_parent_scope_deletion():
                         "users",
                         "labs",
                         "projects",
+                        "protocols",
                         "resource_types",
                         "inventory_reservations",
                         "record_resource_links",
@@ -112,6 +114,24 @@ def test_upgrade_downgrade_and_parent_scope_deletion():
                     )
                     with pytest.raises(RuntimeError, match="lineage"):
                         await migration(migrations[1], "downgrade")
+                    protocol = uuid4()
+                    await connection.execute(
+                        text("INSERT INTO protocols VALUES (:id)"), {"id": protocol}
+                    )
+                    await connection.execute(
+                        text(
+                            "INSERT INTO record_import_receipts (token_hash, protocol_id, user_id, file_sha256, record_ids) VALUES (:token, :protocol, :owner, :file, '[]')"
+                        ),
+                        {
+                            "token": "a" * 64,
+                            "protocol": protocol,
+                            "owner": owner,
+                            "file": "b" * 64,
+                        },
+                    )
+                    with pytest.raises(RuntimeError, match="import receipts"):
+                        await migration(migrations[2], "downgrade")
+                    assert await connection.scalar(text("SELECT count(*) FROM record_import_receipts")) == 1
                 finally:
                     await transaction.rollback()  # also removes the private schema
         finally:

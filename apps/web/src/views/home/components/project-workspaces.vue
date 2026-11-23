@@ -15,14 +15,12 @@ import { listRecordDrafts, recordDraftQuery } from "@/utils/recordDrafts"
 import CreateProjectModal from "@/views/projects/modules/create-project-modal.vue"
 import PinIcon from "~icons/tabler/pin"
 import { useI18n } from "vue-i18n"
-import { useRouter } from "vue-router"
 
 const props = defineProps<{ pins: PinnedItem[], pinningKeys: Set<string> }>()
 const emit = defineEmits<{ togglePin: [payload: { resourceType: PinnedResourceType, resourceId: string }] }>()
 const auth = useAuthStore()
 const instance = useInstanceStore()
 const { canManageLab } = useSingleLabWorkspace()
-const router = useRouter()
 const { t } = useI18n()
 const loading = ref(true)
 const error = ref(false)
@@ -113,9 +111,6 @@ function pinKey(item: ProjectCard) {
 function isPinned(item: ProjectCard) {
   return props.pins.some(pin => pin.resource_type === PinnedResourceType.Project && pin.resource_id === item.id)
 }
-function onCreated(project: Api.Project.MyProjectInfo) {
-  void router.push({ name: "project-overview", params: { labUid: project.lab_uid, projectUid: project.uid } })
-}
 watch(() => auth.userInfo.id, load, { immediate: true })
 watch(() => props.pins.filter(pin => pin.resource_type === PinnedResourceType.Project).map(pin => pin.id).join(","), load)
 onBeforeUnmount(() => sequence++)
@@ -199,7 +194,7 @@ onBeforeUnmount(() => sequence++)
         <p class="aira-type-body mb-4 mt-0">
           {{ t('page.home.workspace.empty') }}
         </p>
-        <create-project-modal :button-props="{ type: 'primary' }" :show-icon="false" :trigger="t('page.home.workbench.createProjectAction')" @modal:new-project="onCreated" />
+        <create-project-modal :button-props="{ type: 'primary' }" :show-icon="false" :trigger="t('page.home.workbench.createProjectAction')" />
       </div>
       <n-button v-if="cards.length > 4" class="mt-3" quaternary @click="expanded = !expanded">
         {{ t(expanded ? 'page.home.workspace.showLess' : 'page.home.workspace.showMore', { count: cards.length }) }}

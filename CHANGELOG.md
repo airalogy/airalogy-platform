@@ -14,6 +14,9 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Project creation can open an enabled scenario kit for review. Project overviews link to active kits, and catalog checks identify missing, conflicting or cyclic dependencies while preserving released manifest digests.
+- Confirming the same Record import preview twice returns the original IDs, including concurrent retries. The scenario kit guide includes downloadable valid and invalid CSVs and a pilot sign-off worksheet.
+
 - MCP contract lookups now distinguish matching signed contracts from project totals. OAuth consent can keep the original connection’s permissions and select only those missing for contract and receipt work.
 
 - MCP reports the exact connection scopes missing for contract registration and receipt linking. Supported OAuth clients can reauthorize the current connection, and a consent preset selects the four workflow permissions.

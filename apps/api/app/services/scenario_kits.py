@@ -239,6 +239,32 @@ async def directory(db, user, lab_id, project_id=None):
     }
 
 
+async def project_shortcuts(db, user, lab_id, project_id):
+    await context(db, user, lab_id, project_id)
+    manifests = await db.scalars(
+        select(ScenarioKitApplication.manifest)
+        .join(
+            LabScenarioKit, LabScenarioKit.id == ScenarioKitApplication.installation_id
+        )
+        .where(
+            ScenarioKitApplication.project_id == project_id,
+            ScenarioKitApplication.enabled.is_(True),
+            LabScenarioKit.lab_id == lab_id,
+            LabScenarioKit.enabled.is_(True),
+        )
+        .order_by(ScenarioKitApplication.kit_id)
+    )
+    modules = enabled_modules()
+    platform_version = resolve_build_info().version
+    return [
+        {"id": entry["id"], "name": entry["name"]}
+        for entry in manifests
+        if not availability(
+            entry, enabled_modules=modules, platform_version=platform_version
+        )
+    ]
+
+
 async def active_work(db, project_id):
     # Conservative project-level guard: never discard a dependency mid-run.
     research = await db.scalar(
