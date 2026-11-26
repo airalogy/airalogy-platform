@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Single-organization operators can bind a data disk and schedule encrypted, deduplicated backups with daily/weekly retention, per-destination status, readback verification and portable recovery.
+
 - Record submission accepts optional notes with an empty text default. Server validation identifies the affected field by name. Read-only reports display saved calculations without rerunning them. The project log shows its project-specific title.
 
 - Project teams share one roster for staff and external collaborators. Administrators can look up a person’s projects, open their team row and change collaborator permissions or expiry. Protocol editors can publish text revisions of shared protocols.
