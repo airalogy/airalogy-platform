@@ -15,6 +15,7 @@ Component versions may differ when only the backend or frontend changes. The pro
 ## [Unreleased]
 
 - Single-organization operators can bind a data disk and schedule encrypted, deduplicated backups with daily/weekly retention, per-destination status, readback verification and portable recovery.
+- Fresh single-organization source installs use the bundled object storage image for both the server and backup client.
 
 - Record submission accepts optional notes with an empty text default. Server validation identifies the affected field by name. Read-only reports display saved calculations without rerunning them. The project log shows its project-specific title.
 
