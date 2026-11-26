@@ -15,6 +15,7 @@ Component versions may differ when only the backend or frontend changes. The pro
 ## [Unreleased]
 
 - Project teams share one roster for staff and external collaborators. Administrators can look up a person’s projects, open their team row and change collaborator permissions or expiry. Protocol editors can publish text revisions of shared protocols.
+- Organization meetings can span projects, privately retain recordings and timed transcripts, and share a selected edition of minutes. Organizers can review speaker-to-account suggestions, track scoped follow-ups and import Markdown or AIMD documents.
 
 - My work on Home brings together accessible meetings, follow-ups and their source meetings across projects. Single-organization directories use consistent avatars and menus. Administrators can issue collaborator password resets and confirm which projects to retain when converting a collaborator to an ordinary member.
 
