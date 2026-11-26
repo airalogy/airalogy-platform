@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Record photo fields align the upload area and the saved preview with the field header at every screen width. The shared AIMD field panel distinguishes group headings and indents numbered substeps in both entry and read-only views.
+
 - Organization administrators can manage multiple model services and keys, test individual models, and set a default. Members can switch among the configured models in each Aira conversation.
 - Organizations can select `qwen3.8-flash` for Aira. The model selector shows the configured Flash version.
 
