@@ -163,11 +163,12 @@ async function play(ms = 0) {
     await audio.play()
   }
 }
-function clock(ms: number) {
+function clock(ms: number, milliseconds = false) {
   const sec = Math.floor(ms / 1000)
-  return [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60]
+  const time = [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60]
     .map(v => String(v).padStart(2, "0"))
     .join(":")
+  return milliseconds ? `${time}.${String(ms % 1000).padStart(3, "0")}` : time
 }
 async function download(fmt: string) {
   downloadBlob(
@@ -332,8 +333,8 @@ defineExpose({ seek })
               :disabled="!source.audio || busy"
               @click="run(() => play(cue.start!))"
             >
-              {{ clock(cue.start) }}<template v-if="cue.start === cue.end">
-                .{{ String(cue.start % 1000).padStart(3, "0") }} · {{ tr("timePoint") }}
+              {{ clock(cue.start, cue.start === cue.end) }}<template v-if="cue.start === cue.end">
+                · {{ tr("timePoint") }}
               </template>
             </button>
             <strong>{{ cue.account_name || cue.speaker || tr("unknown") }}</strong>
