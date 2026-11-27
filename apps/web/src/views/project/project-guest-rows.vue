@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProtocolAccessPicker from "@/components/common/protocol-access-picker.vue"
 import MemberActions from "@/components/common/member-actions.vue"
 import { changeGuestAccess, type GuestRole, type GuestTeam, removeGuest } from "@/service/api/project-guests"
 import { isAxiosError } from "axios"
@@ -14,7 +15,6 @@ const editing = ref<Person>()
 const role = ref<GuestRole>("reader")
 const until = ref<number | null>(null)
 const busy = ref(false)
-const roles = computed(() => (["reader", "recorder", "editor"] as const).map(value => ({ value, label: t(`page.guests.${value}`) })))
 const actions = computed(() => [{ key: "edit", label: t("page.guests.manageAccess") }, { key: "revoke", label: t("page.guests.revoke") }])
 function act(key: string | number, row: Person) {
   if (key === "edit") {
@@ -61,6 +61,7 @@ async function save() {
         <span class="ml-2 inline-flex flex-wrap items-center gap-1">
           <n-tag size="small" type="info" :bordered="false">{{ t("page.guests.collaborator") }}</n-tag>
           <n-tag size="small" :bordered="false">{{ t(`page.guests.${row.role}`) }}</n-tag>
+          <span v-if="row.access_until && !row.expired" class="aira-type-meta">{{ t("page.guests.until") }} · {{ new Date(row.access_until).toLocaleDateString() }}</span>
           <n-tag v-if="row.expired" size="small" type="warning">{{ t("page.guests.expired") }}</n-tag>
         </span>
       </template>
@@ -72,7 +73,7 @@ async function save() {
   <n-modal :show="!!editing" preset="card" :title="t('page.guests.manageAccess')" style="width: min(30rem, calc(100vw - 2rem))" @update:show="value => { if (!value) editing = undefined }">
     <form v-if="editing" class="grid gap-4" @submit.prevent="save">
       <strong>{{ editing.name }} · @{{ editing.username }}</strong>
-      <label>{{ t("page.guests.access") }}<n-select v-model:value="role" :options="roles" /></label>
+      <protocol-access-picker v-model="role" />
       <p v-if="role === 'editor'" class="aira-type-meta m-0">
         {{ t("page.guests.editorHint") }}
       </p>

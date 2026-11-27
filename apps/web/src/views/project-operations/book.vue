@@ -46,7 +46,13 @@ async function load() {
     if (token === requestNumber) {
       accessDenied.value = isAxiosError(e) && e.response?.status === 403
       book.value = undefined
-      error.value = accessDenied.value ? tr("bookAccessHint") : tr("unavailable")
+      const reason = isAxiosError(e) ? e.response?.data?.detail : undefined
+      const hints: Record<string, string> = {
+        "Organization operations disabled": "orgDisabledHint",
+        "Project ledger disabled": "bookDisabledHint",
+        "Project ledger access required": "ledgerRoleHint",
+      }
+      error.value = accessDenied.value ? tr(hints[reason] || "bookAccessHint") : tr("unavailable")
     }
   }
   finally {

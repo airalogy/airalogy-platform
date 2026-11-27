@@ -282,7 +282,8 @@ AIRALOGY_DATA_ROOT=
 BACKUP_DIR=./backups
 BACKUP_DISK_ID=
 BACKUP_RESERVE_MIB=256
-# Comma-separated account UUIDs of single-organization owners/managers allowed to manage backups.
+# Optional host-managed backup delegates (comma-separated organization administrator UUIDs).
+# The single-organization owner has access automatically and can delegate in Settings.
 BACKUP_OPERATOR_IDS=
 EOF
 chmod 600 "$ENV_FILE"

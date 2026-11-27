@@ -1,14 +1,23 @@
+import { ProjectRole } from "@/enum"
 import { request } from "../request"
 
 const root = "/project-guests"
-export type GuestRole = "reader" | "recorder" | "editor"
+export type GuestRole = "reader" | "recorder" | "editor" | "author"
+export const protocolRoles = {
+  reader: ProjectRole.PROTOCOL_READER, recorder: ProjectRole.PROTOCOL_RECORDER,
+  author: ProjectRole.PROTOCOL_AUTHOR, editor: ProjectRole.PROTOCOL_AUTHOR_RECORDER,
+} satisfies Record<GuestRole, ProjectRole>
+export function protocolPreset(role?: number): GuestRole | undefined {
+  return (Object.keys(protocolRoles) as GuestRole[]).find(key => protocolRoles[key] === role)
+}
+
 export interface GuestPerson { avatar_url: string | null, id: string, name: string, email: string, username: string, display_name: string | null, projects: string[] }
 interface Project { id: string, name: string }
 export interface GuestProject extends Project { uid: string, description: string, role: GuestRole }
 export interface GuestTeam {
   can_manage: boolean
   people: { id: string, name: string, username: string, avatar_url: string | null, email: string | null, access_until: string | null, role: GuestRole, expired: boolean }[]
-  pending: { id: string, name: string | null, email: string, role: GuestRole }[]
+  pending: { id: string, name: string | null, email: string, role: GuestRole, access_until: string | null }[]
 }
 export const guestTeam = (id: string) => request<GuestTeam>({ url: `${root}/projects/${id}/team` })
 export function inviteGuest(id: string, data: { email: string, display_name?: string, role: GuestRole, access_until: string | null, locale: string }) {
@@ -45,6 +54,7 @@ export function changeGuestAccess(project: string, person: string, role: GuestRo
   return request({ url: `${root}/projects/${project}/people/${person}`, method: "PATCH", data: { previous: { role: previous.role, access_until: previous.access_until }, role, access_until: until === null ? null : new Date(until).toISOString() } })
 }
 export interface PersonProject extends Project {
+  protocol_permissions: ("read_protocol" | "update_protocol" | "create_record")[]
   source: "direct" | "group" | "guest" | "inherited"
   role: Api.Project.ProjectRole | null
   path: string | null

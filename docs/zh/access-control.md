@@ -113,12 +113,12 @@ Protocol -> Project -> 父 Project -> Lab
 
 ## 角色与能力
 
-`lab_owner` 和 `lab_admin` 是 Lab 成员身份，必须在 Members 中管理，不能作为普通作用域授权发放。其余角色可在 Access 工作台中授予 User 或组织单元。
+`lab_owner` 和 `lab_admin` 是 Lab 成员身份，必须在 Members 中管理，不能作为普通作用域授权发放。可委派的角色在 Access 工作台授予用户或组织单元。项目所有权由项目的所有权操作管理。
 
 | 角色 | 用途 | 主要能力 | 可作用域授予 |
 | --- | --- | --- | --- |
-| Lab owner | Lab 所有者 | 全部能力，包括 Lab 所有权 | 否 |
-| Lab administrator | Lab 管理员 | 除 Lab 所有权外的全部能力 | 否 |
+| Lab owner | Lab 所有者 | 本组织的治理权限，包括所有者专属操作 | 否 |
+| Lab administrator | Lab 管理员 | 组织管理、授权、审计和常规科研资源管理 | 否 |
 | Project manager | 资源范围管理者 | 管理作用域授权和 Project；编辑 Protocol；创建、读取和删除 Record | 是 |
 | Protocol editor | Protocol 编辑者 | 创建、读取、修改和删除 Protocol；执行 Assigner；创建、读取和删除 Record | 是 |
 | Contributor | 研究协作者 | 创建和读取 Protocol；执行 Assigner；创建和读取 Record | 是 |
@@ -126,6 +126,14 @@ Protocol -> Project -> 父 Project -> Lab
 | Viewer | 只读用户 | 读取 Protocol 和 Record | 是 |
 
 权限判定使用能力而不是界面上的角色名称。具体能力集可通过 `GET /api/access/roles` 查询。
+
+## 项目协作、经营和备份
+
+在项目「团队」中选择权限组合，也可以分别勾选「修订协议正文」和「提交记录」。两项都以阅读协议为基础。组织成员可选择这些组合或已有的项目角色；外部协作者只在受邀项目的共享协议上使用这些权限。协议单独授权和外部协作期限仍然生效。组织管理中的「项目与权限」列出成员的项目级协议权限，具体协议可在「有效权限」中核对授权来源和有效期。
+
+启用组织经营和项目经营账后，项目所有者自动具备该项目的合同管理、收支登记和关联权限。外部工具还要获得用户对相应项目和操作的授权。[外部 AI 工具接入指南](./external-agent-access)
+
+单机构的组织所有者可在「组织管理 → 设置 → 存储与备份」管理日常备份并委托当前管理员。服务器磁盘、加密密钥和整机恢复由部署运维管理。多组织部署的整机备份由实例运维统一负责。[存储与备份](./single-instance-backups)
 
 ## 有效权限与委派
 

@@ -56,6 +56,7 @@ export interface AccessGrant {
 }
 
 export interface AccessSource {
+  expires_at: string | null
   source_type: string
   role_key: string
   scope_type: AccessScopeType

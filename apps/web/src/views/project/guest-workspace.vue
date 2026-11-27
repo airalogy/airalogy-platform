@@ -131,7 +131,7 @@ function logout() {
       </p>
       <section v-if="protocol" :key="String(route.query.protocol)">
         <h3>{{ protocol.name }} · v{{ protocol.version }}</h3>
-        <n-button v-if="protocol.role === 'editor' && !editing" @click="openRevision">
+        <n-button v-if="(protocol.role === 'editor' || protocol.role === 'author') && !editing" @click="openRevision">
           {{ t("page.guests.revise") }}
         </n-button>
         <form v-if="editing" class="grid my-3 gap-3" @submit.prevent="publish">
@@ -145,8 +145,8 @@ function logout() {
             </n-button>
           </div>
         </form>
-        <aimd-recorder ref="recorder" v-model="record" :content="protocol.aimd" :locale="locale" :readonly="protocol.role === 'reader' || saved" :show-search="false" />
-        <n-button v-if="protocol.role !== 'reader' && !saved && !editing" type="primary" :loading="busy" @click="save">
+        <aimd-recorder ref="recorder" v-model="record" :content="protocol.aimd" :locale="locale" :readonly="(protocol.role !== 'editor' && protocol.role !== 'recorder') || saved" :show-search="false" />
+        <n-button v-if="(protocol.role === 'editor' || protocol.role === 'recorder') && !saved && !editing" type="primary" :loading="busy" @click="save">
           {{ t("page.guests.save") }}
         </n-button>
         <p v-if="saved" role="status">

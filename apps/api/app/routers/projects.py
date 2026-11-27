@@ -14,6 +14,7 @@ from app.database import DBSession
 from app.models.group import Group, GroupProject, GroupUser
 from app.models.lab import Lab, LabUser
 from app.models.project import (
+    PROTOCOL_COLLABORATION,
     PermissionType,
     Project,
     ProjectRole,
@@ -848,7 +849,7 @@ async def add_organization_members(
     if len(ids) != len(members) or current_user.id in ids:
         raise HTTPException(422, "Select distinct organization members")
     if roles & {ProjectRole.OWNER, ProjectRole.PROTOCOL_OWNER} or (
-        project.is_private and max(roles) > ProjectRole.RECORDER
+        project.is_private and any(role > ProjectRole.RECORDER for role in roles - PROTOCOL_COLLABORATION.keys())
     ):
         raise HTTPException(422, "Invalid project member role")
     if ProjectRole.MANAGER in roles:

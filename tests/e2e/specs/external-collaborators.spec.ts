@@ -231,11 +231,13 @@ for (const width of [1440, 759, 390]) {
       const grant = page.getByRole("dialog")
       await grant.locator(".n-select").click()
       await page.getByText(zh.page.guests.editor, { exact: true }).click()
+      await grant.getByRole("checkbox", { name: zh.page.guests.submitRecord }).click()
       await grant.getByRole("button", { name: zh.common.save }).click()
-      await expect(teamRow).toContainText(zh.page.guests.editor)
+      await expect(teamRow).toContainText(zh.page.guests.author)
       const stale = await request.patch(endpoint, { headers: adminHeaders, data: { role: "reader", access_until: null, previous: { role: "reader", access_until: null } } })
       expect(stale.status()).toBe(409)
       const guestHeaders = { "Auth-Token": account.token }
+      expect((await request.post(`/api/protocols/${worksheet.id}/records`, { headers: guestHeaders, data: { var: { observations: "Synthetic" }, step: {}, check: {}, report: "" } })).status()).toBe(403)
       const revisionPath = `/api/project-guests/protocols/${worksheet.id}/revisions`
       const revision = { aimd: "# Reviewed worksheet\n{{var|observations: str}}", version: "0.1.1", base_version: "0.1.0" }
       const cannotEditOther = await request.post(`/api/project-guests/protocols/${privateSheet.id}/revisions`, { headers: guestHeaders, data: revision })

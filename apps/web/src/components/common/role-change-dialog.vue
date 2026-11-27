@@ -17,11 +17,14 @@
       </n-radio>
     </n-space>
   </n-radio-group>
+  <protocol-access-picker :show-preset="false" v-if="preset" class="mt-3" :model-value="preset" @update:model-value="selectedRole = protocolRoles[$event]" />
 </template>
 
 <script setup lang="ts">
 import type { RoleInfo } from "@/composables"
 import type { ProjectRole } from "@/enum"
+import ProtocolAccessPicker from "./protocol-access-picker.vue"
+import { protocolPreset, protocolRoles } from "@/service/api/project-guests"
 
 const props = defineProps<{
   availableRoles: RoleInfo[]
@@ -34,5 +37,6 @@ interface IEmits {
   (e: "update:role", val: ProjectRole): void
 }
 
+const preset = computed(() => protocolPreset(props.role))
 const selectedRole = useVModel(props, "role", emit)
 </script>

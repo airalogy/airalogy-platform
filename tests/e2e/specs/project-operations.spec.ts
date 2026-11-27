@@ -97,7 +97,12 @@ test("the instrument project goes from its first purchase to management review a
   const headers = { "Auth-Token": owner.token }
   const uid = `ops_${randomUUID().replaceAll("-", "").slice(0, 12)}`
   const guest = { key: "client", email: `${uid}@example.org`, password: account("viewer").password }
+  const single = ["single_lab", "single_organization"].includes(process.env.E2E_DEPLOYMENT_MODE || "")
+  const invitation = single ? await (await check(await request.post(`${api}/instance/invitations`, {
+    headers, data: { email: guest.email, display_name: "虚构项目客户" },
+  }))).json() : null
   const signup = await check(await request.post(`${api}/signup`, { data: {
+    ...(invitation && { invite_token: new URL(invitation.url).searchParams.get("token") }),
     username: uid,
     email: guest.email,
     password: guest.password,
@@ -105,7 +110,8 @@ test("the instrument project goes from its first purchase to management review a
     name: "虚构项目客户",
   } }))
   const clientUser = (await signup.json()).user
-  await check(await request.post(`${api}/labs/${fixture.lab.id}/users`, { headers, data: { user_id: clientUser.id, role: 3 } }))
+  if (!single)
+    await check(await request.post(`${api}/labs/${fixture.lab.id}/users`, { headers, data: { user_id: clientUser.id, role: 3 } }))
   const project = await (await check(await request.post(`${api}/projects`, {
     headers,
     data: { uid, name: `虚构验收 · 仪器数据接入 ${uid}`, type: 1, lab_id: fixture.lab.id },
@@ -118,8 +124,8 @@ test("the instrument project goes from its first purchase to management review a
   if (!status.enabled)
     await check(await request.put(apiOrg, { headers, data: { enabled: true, expected_revision: status.revision } }))
   const apiBook = `${api}/project-operations/projects/${project.id}`
-  const org = `/orgs/${fixture.lab.uid}`
-  const book = `${org}/projects/${uid}/operations`
+  const org = single ? "/organization" : `/orgs/${fixture.lab.uid}`
+  const book = `${single ? "" : org}/projects/${uid}/operations`
   const overview = `${org}/operations`
   const lead = await accountPage(browser, account("owner"))
   const finance = await accountPage(browser, account("collaborator"))
@@ -139,7 +145,7 @@ test("the instrument project goes from its first purchase to management review a
     await lead.getByRole("link", { name: labels.orgSettings, exact: true }).click()
     await expect(settings.getByLabel(labels.project, { exact: true })).toHaveValue(project.id)
     await settings.getByRole("checkbox").check()
-    await expect(settings.getByLabel(/@dev_owner/)).toHaveValue("inherit")
+    await expect(settings.locator("label").filter({ hasText: "@dev_owner" }).locator("select")).toHaveCount(0)
     await settings.getByLabel(/@dev_collaborator/).selectOption("finance")
     await settings.getByLabel(/@dev_viewer/).selectOption("viewer")
     await saveGrants()
@@ -226,7 +232,7 @@ test("the instrument project goes from its first purchase to management review a
       await expect(lead.getByTestId("new-cash")).toBeVisible()
       async function denied(page: Page) {
         await page.goto(book, { waitUntil: "domcontentloaded" })
-        await expect(page.getByTestId("operations-book").getByRole("alert")).toContainText(labels.bookAccessHint)
+        await expect(page.getByTestId("operations-book").getByRole("alert")).toContainText(labels.ledgerRoleHint)
         await expect(page.getByTestId("metric-profit")).toHaveCount(0)
         await page.goto(overview, { waitUntil: "domcontentloaded" })
         await expect(page.getByTestId("ops-coverage")).toBeVisible()

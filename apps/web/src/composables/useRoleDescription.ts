@@ -27,6 +27,22 @@ function getProjectRoleDetailsPrivate(): Partial<Record<ProjectRole, RoleInfo>> 
         $t("role.permission.project.manager.deleteOthersRecords"),
       ],
     },
+    [ProjectRole.PROTOCOL_READER]: {
+      label: $t("page.guests.reader"), value: ProjectRole.PROTOCOL_READER,
+      description: $t("page.guests.reader"), permissions: [$t("page.guests.reader")],
+    },
+    [ProjectRole.PROTOCOL_RECORDER]: {
+      label: $t("page.guests.recorder"), value: ProjectRole.PROTOCOL_RECORDER,
+      description: $t("page.guests.recorder"), permissions: [$t("page.guests.reader"), $t("page.guests.submitRecord")],
+    },
+    [ProjectRole.PROTOCOL_AUTHOR]: {
+      label: $t("page.guests.author"), value: ProjectRole.PROTOCOL_AUTHOR,
+      description: $t("page.guests.author"), permissions: [$t("page.guests.reader"), $t("page.guests.revise")],
+    },
+    [ProjectRole.PROTOCOL_AUTHOR_RECORDER]: {
+      label: $t("page.guests.reviseAndRecord"), value: ProjectRole.PROTOCOL_AUTHOR_RECORDER,
+      description: $t("page.guests.editorHint"), permissions: [$t("page.guests.revise"), $t("page.guests.submitRecord")],
+    },
     [ProjectRole.PROTOCOL_EDITOR]: {
       label: $t("page.guests.editor"),
       value: ProjectRole.PROTOCOL_EDITOR,
@@ -105,6 +121,10 @@ export function getProjectRoleDetailsPublic(): Partial<Record<ProjectRole, RoleI
 }
 
 export const projectRoleHierarchyPrivate = [
+  ProjectRole.PROTOCOL_READER,
+  ProjectRole.PROTOCOL_RECORDER,
+  ProjectRole.PROTOCOL_AUTHOR,
+  ProjectRole.PROTOCOL_AUTHOR_RECORDER,
   ProjectRole.RECORDER_SELF_ONLY,
   ProjectRole.RECORDER,
   ProjectRole.PROTOCOL_EDITOR,
@@ -124,6 +144,10 @@ export function getProjectRoleInfo(role: ProjectRole, type: ProjectType): RoleIn
   const roleHierarchy = type === ProjectType.PRIVATE ? projectRoleHierarchyPrivate : projectRoleHierarchyPublic
   const roleDetails = type === ProjectType.PRIVATE ? getProjectRoleDetailsPrivate() : getProjectRoleDetailsPublic()
 
+  if (role >= ProjectRole.PROTOCOL_READER) {
+    const info = roleDetails[role]
+    return info ? [info] : []
+  }
   return getRoleInfo(roleHierarchy, roleDetails, role)
 }
 export const labRoleHierarchy = [

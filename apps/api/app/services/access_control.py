@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.access_control import AccessGrant, AccessScopeType
 from app.models.group import Group, GroupProject, GroupUser
 from app.models.lab import LabRole, LabUser
-from app.models.project import Project, ProjectRole, ProjectUser
+from app.models.project import PROTOCOL_COLLABORATION, Project, ProjectRole, ProjectUser
 from app.models.project_group import (
     ProjectGroupProtocol,
     ProjectGroupUser,
@@ -17,14 +17,10 @@ from app.models.project_group import (
 )
 from app.models.protocol import Protocol
 
-ALL_CAPABILITIES = frozenset(
+PROJECT_MANAGER_CAPABILITIES = frozenset(
     {
-        "lab.own",
         "access.manage",
-        "access.audit.read",
-        "team.manage",
         "project.manage",
-        "role.assign.manager",
         "role.assign.other",
         "protocol.create",
         "protocol.delete",
@@ -61,23 +57,23 @@ ALL_CAPABILITIES = frozenset(
         "knowledge.publish",
         "knowledge.import",
         "knowledge.export",
-        "knowledge.restricted.read",
         "log.read",
         "log.write",
     }
 )
 
+LAB_ADMIN_CAPABILITIES = PROJECT_MANAGER_CAPABILITIES | {"team.manage", "access.audit.read", "role.assign.manager"}
+ALL_CAPABILITIES = LAB_ADMIN_CAPABILITIES | {"lab.own", "knowledge.restricted.read"}
+
 ROLE_CAPABILITIES: dict[str, frozenset[str]] = {
     "lab_owner": ALL_CAPABILITIES,
-    "lab_admin": ALL_CAPABILITIES - {"lab.own", "knowledge.restricted.read"},
-    "project_manager": ALL_CAPABILITIES
-    - {
-        "lab.own",
-        "team.manage",
-        "access.audit.read",
-        "role.assign.manager",
-        "knowledge.restricted.read",
-    },
+    "lab_admin": LAB_ADMIN_CAPABILITIES,
+    "project_owner": PROJECT_MANAGER_CAPABILITIES | {"role.assign.manager"},
+    "project_manager": PROJECT_MANAGER_CAPABILITIES,
+    "protocol_reader": PROTOCOL_COLLABORATION[ProjectRole.PROTOCOL_READER],
+    "protocol_recorder": PROTOCOL_COLLABORATION[ProjectRole.PROTOCOL_RECORDER],
+    "protocol_author": PROTOCOL_COLLABORATION[ProjectRole.PROTOCOL_AUTHOR],
+    "protocol_author_recorder": PROTOCOL_COLLABORATION[ProjectRole.PROTOCOL_AUTHOR_RECORDER],
     "protocol_reviser": frozenset({"protocol.read", "protocol.update", "record.create", "record.read", "assigner.execute"}),
     "protocol_editor": frozenset(
         {
@@ -224,11 +220,16 @@ ROLE_CAPABILITIES: dict[str, frozenset[str]] = {
     "resource_viewer": frozenset({"resource.read", "inventory.read"}),
 }
 
-GRANTABLE_ROLE_KEYS = frozenset(ROLE_CAPABILITIES) - {"protocol_reviser", "lab_owner", "lab_admin"}
+GRANTABLE_ROLE_KEYS = frozenset(ROLE_CAPABILITIES) - {"protocol_reviser", "protocol_author_recorder", "protocol_reader", "protocol_recorder", "protocol_author", "project_owner", "lab_owner", "lab_admin"}
 
 ROLE_LABELS = {
     "lab_owner": "Lab owner",
     "lab_admin": "Lab administrator",
+    "project_owner": "Project owner",
+    "protocol_author": "Protocol editor (without recording)",
+    "protocol_author_recorder": "Protocol reviser and record submitter",
+    "protocol_reader": "Protocol reader",
+    "protocol_recorder": "Protocol record submitter",
     "project_manager": "Project manager",
     "protocol_editor": "Protocol editor",
     "protocol_reviser": "Protocol reviser",
@@ -250,6 +251,11 @@ ROLE_LABELS = {
 ROLE_LEGACY_PROJECT_ROLE = {
     "lab_owner": ProjectRole.OWNER,
     "lab_admin": ProjectRole.MANAGER,
+    "project_owner": ProjectRole.OWNER,
+    "protocol_author": ProjectRole.PROTOCOL_AUTHOR,
+    "protocol_author_recorder": ProjectRole.PROTOCOL_AUTHOR_RECORDER,
+    "protocol_reader": ProjectRole.PROTOCOL_READER,
+    "protocol_recorder": ProjectRole.PROTOCOL_RECORDER,
     "project_manager": ProjectRole.MANAGER,
     "protocol_editor": ProjectRole.PROTOCOL_OWNER,
     "protocol_reviser": ProjectRole.PROTOCOL_EDITOR,
@@ -265,7 +271,11 @@ ACCESS_MANAGE_ROLE_KEYS = frozenset(
 )
 
 LEGACY_ROLE_KEY = {
-    ProjectRole.OWNER: "project_manager",
+    ProjectRole.OWNER: "project_owner",
+    ProjectRole.PROTOCOL_AUTHOR: "protocol_author",
+    ProjectRole.PROTOCOL_AUTHOR_RECORDER: "protocol_author_recorder",
+    ProjectRole.PROTOCOL_READER: "protocol_reader",
+    ProjectRole.PROTOCOL_RECORDER: "protocol_recorder",
     ProjectRole.MANAGER: "project_manager",
     ProjectRole.COLLABORATOR: "contributor",
     ProjectRole.PROTOCOL_OWNER: "protocol_editor",
@@ -331,6 +341,7 @@ class AccessSource:
     scope_id: str
     inherited: bool = False
     grant_id: str | None = None
+    expires_at: datetime | None = None
     subject_type: str | None = None
     subject_id: str | None = None
 
@@ -342,6 +353,7 @@ class AccessSource:
             "scope_id": self.scope_id,
             "inherited": self.inherited,
             "grant_id": self.grant_id,
+            "expires_at": self.expires_at.replace(tzinfo=UTC).isoformat() if self.expires_at else None,
             "subject_type": self.subject_type,
             "subject_id": self.subject_id,
         }
@@ -576,6 +588,7 @@ async def resolve_resource_access(
                 scope_id=scope[1],
                 inherited=position > 0,
                 grant_id=str(grant.id),
+                expires_at=grant.expires_at,
                 subject_type=grant.subject_type,
                 subject_id=str(subject_id),
             ),
@@ -647,6 +660,7 @@ async def resolve_structured_access(
                 scope_id=scope[1],
                 inherited=position > 0,
                 grant_id=str(grant.id),
+                expires_at=grant.expires_at,
                 subject_type=grant.subject_type,
                 subject_id=str(subject_id),
             ),
@@ -668,8 +682,9 @@ async def structured_project_ids_for_action(
     action: str,
     *,
     role_key_filter: str | None = None,
+    include_protocol_grants: bool = True,
 ) -> set[UUID]:
-    """Resolve structured grants in bulk for Project discovery queries."""
+    """Resolve project access, optionally including discovery through a single protocol."""
     result: set[UUID] = set()
     projects_by_lab: dict[UUID, list[Project]] = {}
     for project in projects:
@@ -728,7 +743,7 @@ async def structured_project_ids_for_action(
         protocol_ids = [
             grant.protocol_id for grant in grants if grant.protocol_id is not None
         ]
-        if protocol_ids and capability == "protocol.read":
+        if include_protocol_grants and protocol_ids and capability == "protocol.read":
             protocol_project_ids = dict(
                 (
                     await db_session.execute(
@@ -1064,6 +1079,7 @@ def can_delegate(actor: AccessDecision, role_key: str) -> bool:
     return (
         role_key in GRANTABLE_ROLE_KEYS
         and requested is not None
+        and (role_key != "project_manager" or actor.allows("role.assign.manager"))
         and "access.manage" in actor.capabilities
         and requested.issubset(actor.capabilities)
     )

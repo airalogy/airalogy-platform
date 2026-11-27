@@ -40,7 +40,7 @@ Add a separate repository for each additional destination. For removable staging
 
 ## Schedule and operate
 
-Set `BACKUP_OPERATOR_IDS` to a comma-separated list of account UUIDs and recreate the API container through the deployment workflow. Operators must also be owners or managers of the configured single organization. Run `./platformctl backup-tick /etc/airalogy-backup/targets.json --now` once. Schedule one tick per minute using the Docker operator's crontab, substituting your installation path. Ensure docker, python3 and restic are on cron's PATH.
+The single-organization owner can manage daily backups directly in Organization management → Settings → Storage and backups. Open Backup operators to grant or revoke this permission for a current administrator. Removing or demoting the administrator ends the web delegation. Existing `BACKUP_OPERATOR_IDS` entries still apply to current administrators and show the deployment as their source. Disk registrations, encryption keys and full restores are managed on the host. Run `./platformctl backup-tick /etc/airalogy-backup/targets.json --now` once. Schedule one tick per minute using the Docker operator's crontab, substituting your installation path. Ensure docker, python3 and restic are on cron's PATH.
 
 ```cron
 * * * * * /opt/airalogy/deploy/single-lab/platformctl backup-tick /etc/airalogy-backup/targets.json

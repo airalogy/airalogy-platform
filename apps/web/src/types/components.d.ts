@@ -363,6 +363,7 @@ declare module 'vue' {
     ProjectIcon: typeof import('./../components/icon/project-icon.vue')['default']
     ProjectIconCompact: typeof import('./../components/icon/project-icon-compact.vue')['default']
     ProjectSelector: typeof import('./../components/apply-steps/project-selector.vue')['default']
+    ProtocolAccessPicker: typeof import('./../components/common/protocol-access-picker.vue')['default']
     ProtocolCard: typeof import('./../components/protocol/protocol-card.vue')['default']
     ProtocolDetails: typeof import('./../components/apply-steps/protocol-details.vue')['default']
     ProtocolDownload: typeof import('./../components/protocol/protocol-download.vue')['default']

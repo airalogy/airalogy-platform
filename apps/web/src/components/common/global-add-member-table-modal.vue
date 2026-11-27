@@ -126,6 +126,7 @@
 import type { ButtonProps, SelectOption, SelectRenderLabel } from "naive-ui"
 import { useBoolean, useLoading, useShowModal } from "@/composables"
 import { LabRole, ProjectRole } from "@/enum"
+import { protocolRoles, protocolPreset } from "@/service/api/project-guests"
 import { addGroupsMember } from "@/service/api/groups"
 import { addLabMember } from "@/service/api/labs"
 import { addProjectMember } from "@/service/api/projects"
@@ -222,6 +223,7 @@ function getRoleOptions(): SelectOption[] {
 
   if (props.type === "project") {
     const allRoles = [
+      ...Object.entries(protocolRoles).map(([key, value]) => ({ label: $t(`page.guests.${key}` as I18n.I18nKey), value })),
       { label: $t("role.manager"), value: ProjectRole.MANAGER },
       { label: $t("role.collaborator"), value: ProjectRole.COLLABORATOR },
       { label: $t("role.recorder"), value: ProjectRole.RECORDER },
@@ -234,7 +236,7 @@ function getRoleOptions(): SelectOption[] {
 
     // For private project, only show limited roles
     if (props.isPrivate) {
-      return allRoles.filter(({ value }) => value <= ProjectRole.RECORDER)
+      return allRoles.filter(({ value }) => value <= ProjectRole.RECORDER || protocolPreset(value))
     }
 
     return allRoles

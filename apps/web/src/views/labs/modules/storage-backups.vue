@@ -8,6 +8,16 @@
         {{ t('page.organization.backups.refresh') }}
       </n-button>
     </div>
+    <details v-if="status.access_source === 'owner'" class="mb-4" @toggle="openOperators">
+      <summary>{{ t("page.organization.backups.operators") }}</summary>
+      <p v-if="operators && !operators.length" class="my-2">{{ t("page.organization.backups.noManagers") }}</p>
+      <p v-if="operatorError" role="alert">{{ t("page.organization.backups.operatorError") }}</p>
+      <label v-for="person in operators" :key="person.id" class="flex items-center gap-2 py-1">
+        <input type="checkbox" :checked="person.delegated || person.deployment" :disabled="person.deployment || changing" @change="changeOperator(person, $event)">
+        {{ person.name }} · @{{ person.username }}
+        <span v-if="person.deployment">{{ t("page.organization.backups.hostOperator") }}</span>
+      </label>
+    </details>
     <form v-if="status.catalog.length && draft" class="grid gap-3" @submit.prevent="save">
       <fieldset>
         <legend>{{ t('page.organization.backups.targets') }}</legend>
@@ -78,11 +88,38 @@ type Frequency = typeof modes[number]
 interface Policy { targets: string[], frequency: Frequency, hour: number, days: number, weeks: number }
 interface Target { id: string, name: string, code: string, free: number | null, total: number | null }
 interface Result { code: string, time: number, success?: number, points: { time: string, id: string }[] }
-interface Status { catalog: Target[], policy: Policy, revision: number, pending: string[] | null, running: string[] | false, last_result: Record<string, Result>, last_drill: { time: number } | null, timezone: string, heartbeat: number }
+interface Status { access_source: "owner" | "delegated" | "deployment", catalog: Target[], policy: Policy, revision: number, pending: string[] | null, running: string[] | false, last_result: Record<string, Result>, last_drill: { time: number } | null, timezone: string, heartbeat: number }
 const codes = ["ready", "disk_missing", "read_only", "key_unavailable", "low_space", "low_staging_space", "ok", "interrupted", "capture_failed", "backup_failed", "retention_failed", "unknown_target"] as const
 const { t } = useOrganizationTranslation()
 const url = "/instance/backups"
 const status = ref<Status>()
+interface Operator { id: string, name: string, username: string, delegated: boolean, deployment: boolean }
+const operators = ref<Operator[]>()
+const operatorError = ref(false)
+const changing = ref(false)
+async function openOperators(event: Event) {
+  if (!(event.currentTarget as HTMLDetailsElement).open)
+    return
+  const { data } = await request<Operator[]>({ url: `${url}/operators` })
+  operators.value = data ?? undefined
+  operatorError.value = !data
+}
+async function changeOperator(person: Operator, event: Event) {
+  const enabled = (event.currentTarget as HTMLInputElement).checked
+  const previous = person.delegated
+  person.delegated = enabled
+  changing.value = true
+  try {
+    const { data } = await request<{ enabled: boolean }>({ url: `${url}/operators/${person.id}`, method: "PUT", data: { enabled } })
+    operatorError.value = !data
+    person.delegated = data?.enabled ?? previous
+  }
+  catch {
+    person.delegated = previous
+    operatorError.value = true
+  }
+  finally { changing.value = false }
+}
 const draft = ref<Policy>()
 const baseRevision = ref(0)
 const baseline = ref("")
@@ -111,10 +148,16 @@ function date(seconds?: number) {
   return seconds ? new Date(seconds * 1000).toLocaleString() : t("page.organization.backups.none")
 }
 async function load(reset: boolean) {
-  const { data } = await request<Status>({ url, metadata: { showError: false } })
+  const { data, error } = await request<Status>({ url, metadata: { showError: false } })
   now.value = Date.now()
-  if (!data)
+  if (!data) {
+    if ([401, 403, 404].includes(error?.response?.status ?? 0)) {
+      status.value = undefined
+      operators.value = undefined
+      draft.value = undefined
+    }
     return
+  }
   status.value = data
   if (reset || !dirty.value) {
     baseline.value = JSON.stringify(data.policy)
@@ -147,7 +190,7 @@ let timer: ReturnType<typeof setInterval>
 onMounted(() => {
   load(true)
   timer = setInterval(() => {
-    if (status.value && !document.hidden && !busy.value)
+    if (!document.hidden && !busy.value)
       load(false)
   }, 30000)
 })

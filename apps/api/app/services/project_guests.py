@@ -5,12 +5,26 @@ from sqlalchemy.dialects.postgresql import insert
 from app.config import config
 from app.models.account_token import AccountTokenType
 from app.models.lab import LabRole, LabUser
-from app.models.project import PermissionType, Project, ProjectRole
+from app.models.project import PROTOCOL_COLLABORATION, PermissionType, Project, ProjectRole
 from app.models.project_guest import OrganizationGuestProfile, ProjectGuest
 from app.models.protocol import Protocol
 from app.models.user import User
 from app.services.access_control import resolve_structured_access
 from app.services.single_lab import get_single_lab, user_single_lab_role, utcnow
+
+# Existing invitations store legacy project-role numbers. Resolve them to the same
+# limited protocol capabilities as an explicit collaboration preset for staff.
+GUEST_PROJECT_PRESETS = {
+    ProjectRole.VIEWER: ProjectRole.PROTOCOL_READER,
+    ProjectRole.RECORDER: ProjectRole.PROTOCOL_RECORDER,
+    ProjectRole.PROTOCOL_EDITOR: ProjectRole.PROTOCOL_AUTHOR_RECORDER,
+    ProjectRole.PROTOCOL_AUTHOR: ProjectRole.PROTOCOL_AUTHOR,
+}
+
+
+def guest_capabilities(role):
+    return PROTOCOL_COLLABORATION.get(GUEST_PROJECT_PRESETS.get(role), frozenset())
+
 
 INVITATIONS = (AccountTokenType.INVITATION, AccountTokenType.PROJECT_INVITATION)
 
@@ -38,7 +52,7 @@ async def project_manager(db, project_id, actor_id, *, lock=False):
             access = await resolve_structured_access(
                 db, actor_id, project.lab_id, project, include_legacy=False
             )
-            if "project_manager" in access.role_keys:
+            if {"project_manager", "project_owner"} & access.role_keys:
                 return project
     raise HTTPException(403, "Project manager required")
 
