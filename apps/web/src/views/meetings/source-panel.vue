@@ -9,6 +9,7 @@ import {
   workspaceSave,
 } from "@/service/api/meeting-workspace"
 import { downloadBlob } from "@/utils/downloadBlob"
+import { isAxiosError } from "axios"
 import { useI18n } from "vue-i18n"
 
 const props = defineProps<{ id: string, manage: boolean }>()
@@ -49,7 +50,15 @@ async function run(action: () => Promise<void>) {
     await action()
   }
   catch (e) {
-    problem.value = (e as Error).message || tr("failed")
+    const detail = isAxiosError(e) ? e.response?.data?.detail : undefined
+    const reversed = typeof detail === "string" && /^Invalid transcript: Cue (\d+): end time precedes start time$/.exec(detail)
+    const malformed = typeof detail === "string" && /^Invalid transcript: Invalid subtitle near line (\d+)$/.exec(detail)
+    if (reversed)
+      problem.value = t("page.meetingSpace.reversedCue", { index: reversed[1] })
+    else if (malformed)
+      problem.value = t("page.meetingSpace.invalidSubtitleLine", { line: malformed[1] })
+    else
+      problem.value = typeof detail === "string" ? detail : (e as Error).message || tr("failed")
   }
   finally {
     busy.value = false
@@ -245,6 +254,9 @@ defineExpose({ seek })
           >
             {{ format === "original" ? tr("original") : format.toUpperCase() }}
           </n-button>
+          <span v-if="source.transcript.cues.some(c => c.start !== null && c.start === c.end)" class="aira-type-meta">
+            {{ tr("timePointExport") }}
+          </span>
           <n-button v-if="manage && !editing" :disabled="busy" @click="run(() => edit())">
             {{
               tr("correct")
@@ -320,7 +332,9 @@ defineExpose({ seek })
               :disabled="!source.audio || busy"
               @click="run(() => play(cue.start!))"
             >
-              {{ clock(cue.start) }}
+              {{ clock(cue.start) }}<template v-if="cue.start === cue.end">
+                .{{ String(cue.start % 1000).padStart(3, "0") }} · {{ tr("timePoint") }}
+              </template>
             </button>
             <strong>{{ cue.account_name || cue.speaker || tr("unknown") }}</strong>
             <span

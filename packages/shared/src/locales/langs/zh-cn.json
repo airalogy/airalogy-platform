@@ -6319,6 +6319,10 @@
       "disconnectConfirm": "解除“{name}”的账号关联。{count} 项任务仍由这条人员记录负责，但不再通过此关联归入原账号的“我的任务”。项目权限和历史会议不变。"
     },
     "meetingSpace": {
+      "timePoint": "时间点",
+      "timePointExport": "时间点保留原始时间码，导出 WebVTT 时按 1 毫秒播放。",
+      "reversedCue": "第 {index} 条字幕的结束时间早于开始时间，请核对时间码。",
+      "invalidSubtitleLine": "第 {line} 行附近的字幕格式有误，请核对时间码和正文。",
       "draftTasks": "待确认的行动建议",
       "inviteAttendees": "允许有项目访问权的参会账号阅读本次纪要",
       "matchHint": "按姓名和用户名推荐，优先显示本场参会人。请选择你能确认的账号；关联说话人不会发送邀请。",
@@ -6381,6 +6385,10 @@
       "discard": "放弃未保存的修改？"
     },
     "myWork": {
+      "shared": "分享给我的纪要",
+      "personalMeetings": "我的会议",
+      "all": "全部日期",
+      "emptyShared": "当前没有分享给你的会议纪要。",
       "title": "我的工作",
       "meetings": "会议时间线",
       "todos": "待办",

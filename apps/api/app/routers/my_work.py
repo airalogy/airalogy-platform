@@ -51,7 +51,7 @@ from app.services.research_runtime import ACTIVE_WORK_ITEM_STATUSES
 
 router = APIRouter(prefix="/my-work", tags=["personal workspace"])
 Scope = Literal["mine", "managed", "visible"]
-Period = Literal["upcoming", "past", "undated"]
+Period = Literal["all", "upcoming", "past", "undated"]
 
 
 async def readable_projects(db, user, scope, project_id):
@@ -222,6 +222,8 @@ async def meeting_rows(
             is_attendee | (shared.user_id == user.id),
         )
     )
+    if scope == "mine":
+        org_query = org_query.where(is_attendee)
     if project_filter or scope == "managed":
         org_query = org_query.where(
             is_attendee,
@@ -231,9 +233,12 @@ async def meeting_rows(
                 )
             ),
         )
-    combined = union_all(
-        query.add_columns(literal("").label("org_name")), org_query
-    ).subquery()
+    if scope == "shared":
+        combined = org_query.where(~is_attendee, shared.user_id == user.id).subquery()
+    else:
+        combined = union_all(
+            query.add_columns(literal("").label("org_name")), org_query
+        ).subquery()
     c = combined.c
     query = select(combined)
     day, event_at = c.day, c.at
@@ -241,6 +246,8 @@ async def meeting_rows(
         query = query.where(c.status == "planned")
     if period == "upcoming":
         query = query.where(day >= today).order_by(day, event_at, c.id)
+    elif period == "all":
+        query = query.order_by(day.desc().nulls_last(), event_at.desc().nulls_last(), c.id)
     elif period == "recent":
         query = query.where(c.status == "held", day <= today).order_by(
             day.desc(), event_at.desc(), c.id
@@ -440,7 +447,7 @@ async def todo_rows(
 async def my_work(
     current_user: CurrentUser,
     db: DBSession,
-    view: Literal["meetings", "todos", "summary", "projects"] = "meetings",
+    view: Literal["meetings", "shared", "todos", "summary", "projects"] = "meetings",
     scope: Scope = "mine",
     period: Period = "upcoming",
     project_id: UUID | None = None,
@@ -452,7 +459,7 @@ async def my_work(
         today = datetime.now(UTC).astimezone(ZoneInfo(time_zone)).date()
     except (ZoneInfoNotFoundError, ValueError):
         raise HTTPException(422, "Unknown time zone") from None
-    projects = await readable_projects(db, current_user, scope, project_id)
+    projects = {} if view == "shared" else await readable_projects(db, current_user, scope, project_id)
     if view == "projects":
         return {"projects": list(projects.values())}
     if view == "summary":
@@ -477,12 +484,12 @@ async def my_work(
         )
         return {"meeting": next(iter(meetings), None), "todo": next(iter(todos), None)}
     offset = (page - 1) * page_size
-    if view == "meetings":
+    if view in {"meetings", "shared"}:
         items = await meeting_rows(
             db,
             current_user,
             projects,
-            scope,
+            "shared" if view == "shared" else scope,
             period,
             time_zone,
             today,
