@@ -18,8 +18,8 @@ export interface TodoEntry extends WorkEntry {
   meetings: (MeetingLink & { href: string })[]
 }
 export type Scope = "mine" | "managed" | "visible"
-export type Period = "upcoming" | "past" | "undated"
-export type WorkView = "meetings" | "todos"
+export type Period = "all" | "upcoming" | "past" | "undated"
+export type WorkView = "meetings" | "shared" | "todos"
 interface WorkQuery { scope: Scope, period: Period, project_id?: string, page: number }
 export function loadWorkPage(view: WorkView, query: WorkQuery) {
   return documentRequest<{ items: (AgendaEntry | TodoEntry)[], has_more: boolean }>({

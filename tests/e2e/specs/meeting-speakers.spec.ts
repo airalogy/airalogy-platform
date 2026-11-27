@@ -55,9 +55,14 @@ test("import a transcript and confirm speaker accounts on desktop and mobile", a
     await page.goto("/my-work?room=new")
     const title = `Minutes ${width} ${Date.now()}`
     await page.getByLabel("会议主题").fill(title)
-    await page.getByLabel("会议纪要", { exact: true }).fill("参会人校订的会议纪要")
+    await page.getByLabel("正文格式").selectOption("md")
+    await page.getByLabel("会议纪要", { exact: true }).fill("## 本次决定\n\n- 第一项\n- 第二项\n\n| 工作 | 负责人 |\n| --- | --- |\n| 核对 | 主持人 |")
     await page.getByRole("button", { name: "保存", exact: true }).click()
     await expect(page.getByRole("heading", { name: title })).toBeVisible()
+    const minutes = page.locator("article.aimd-renderer")
+    await expect(minutes.getByRole("heading", { name: "本次决定", level: 2 })).toBeVisible()
+    await expect(minutes.locator("ul")).toHaveCSS("list-style-type", "disc")
+    await expect(minutes.locator("th").first()).toHaveCSS("border-top-width", "1px")
     await page.getByRole("button", { name: "录音与逐字稿" }).click()
     await page.locator("input[accept=\".srt,.vtt,.txt\"]").setInputFiles({
       name: "test.srt",
