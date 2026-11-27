@@ -14,7 +14,7 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
-- Meeting archives preserve SRT point timestamps and identify invalid cues. My Work separates attendance from shared minutes, and meeting minutes and document previews use the shared AIMD Renderer. Ordinary Markdown keeps field examples literal.
+- Meeting archives preserve SRT point timestamps and identify invalid cues. My Work separates attendance from shared minutes, and meeting minutes and document previews use the shared AIMD Renderer. Ordinary Markdown keeps field examples literal. On small screens, long code lines scroll within the minutes.
 
 - External tools can submit transcripts and minutes to existing meetings for user confirmation. Saved materials retain the meeting and original-source access rules.
 

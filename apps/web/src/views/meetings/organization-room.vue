@@ -216,7 +216,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
 </script>
 
 <template>
-  <section class="room mx-auto max-w-4xl p-4 space-y-4 sm:p-6">
+  <section class="room mx-auto max-w-4xl min-w-0 w-full p-4 space-y-4 sm:p-6">
     <router-link :to="{ name: 'my-work' }">
       ← {{ t("page.myWork.title") }}
     </router-link>
