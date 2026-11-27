@@ -16,8 +16,8 @@ catalogs:
       specifier: 1.31.3
       version: 1.31.3
     '@airalogy/aimd-renderer':
-      specifier: 2.15.1
-      version: 2.15.1
+      specifier: 2.16.0
+      version: 2.16.0
     '@antfu/eslint-config':
       specifier: ^3.7.3
       version: 3.7.3
@@ -595,7 +595,7 @@ importers:
         version: 1.31.3(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(@vueuse/core@13.5.0(vue@3.5.17(typescript@5.8.3)))(naive-ui@2.41.0(patch_hash=49bf3c64798ecec75e2db2083f9545519a457918d4ab337d74a86205f2c9d660)(vue@3.5.17(typescript@5.8.3)))(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
       '@airalogy/aimd-renderer':
         specifier: 'catalog:'
-        version: 2.15.1(vue@3.5.17(typescript@5.8.3))
+        version: 2.16.0(vue@3.5.17(typescript@5.8.3))
       '@airalogy/components':
         specifier: workspace:*
         version: link:../../packages/components
@@ -815,9 +815,6 @@ importers:
       diff:
         specifier: 'catalog:'
         version: 8.0.2
-      dompurify:
-        specifier: 'catalog:'
-        version: 3.2.6
       fflate:
         specifier: 'catalog:'
         version: 0.8.2
@@ -833,9 +830,6 @@ importers:
       localforage:
         specifier: 'catalog:'
         version: 1.10.0
-      marked:
-        specifier: 16.4.2
-        version: 16.4.2
       mdast-util-from-markdown:
         specifier: 2.0.1
         version: 2.0.1
@@ -945,9 +939,6 @@ importers:
       '@types/big.js':
         specifier: 'catalog:'
         version: 6.2.2
-      '@types/dompurify':
-        specifier: 'catalog:'
-        version: 3.0.5
       '@types/js-yaml':
         specifier: 'catalog:'
         version: 4.0.9
@@ -1028,7 +1019,7 @@ importers:
         version: 1.31.3(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(@vueuse/core@13.5.0(vue@3.5.17(typescript@5.8.3)))(naive-ui@2.41.0(patch_hash=49bf3c64798ecec75e2db2083f9545519a457918d4ab337d74a86205f2c9d660)(vue@3.5.17(typescript@5.8.3)))(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
       '@airalogy/aimd-renderer':
         specifier: 'catalog:'
-        version: 2.15.1(vue@3.5.17(typescript@5.8.3))
+        version: 2.16.0(vue@3.5.17(typescript@5.8.3))
       '@airalogy/composables':
         specifier: workspace:*
         version: link:../composables
@@ -1463,7 +1454,7 @@ importers:
         version: 2.18.1
       '@airalogy/aimd-renderer':
         specifier: 'catalog:'
-        version: 2.15.1(vue@3.5.17(typescript@5.9.3))
+        version: 2.16.0(vue@3.5.17(typescript@5.9.3))
       '@monaco-editor/loader':
         specifier: 'catalog:'
         version: 1.4.0(monaco-editor@0.52.2)
@@ -1635,8 +1626,8 @@ packages:
       naive-ui: 2.41.0
       vue: ^3.5.17
 
-  '@airalogy/aimd-renderer@2.15.1':
-    resolution: {integrity: sha512-eqF3/x45efjuzx8vb9BHIv/WYCzA2CRTln82I5Z1hHbovymnxhhDo+F060dBIO9d03AEWfW0cnCFzD+35J2TDw==}
+  '@airalogy/aimd-renderer@2.16.0':
+    resolution: {integrity: sha512-4k2WqKUeKZtj5xgSbfgHFbIVu9CKzEgYIkW+Qk0HyZ72j94JpXIP5rckLX959C/ZQnuYGOaXYbM0+r9Wu0YWDw==}
     peerDependencies:
       vue: ^3.5.17
 
@@ -7031,6 +7022,9 @@ packages:
   hast-util-raw@9.1.0:
     resolution: {integrity: sha512-Y8/SBAHkZGoNkpzqqfCldijcuUKh7/su31kEBp67cFY09Wy0mTRgtsLYsiIxMJxlu0f6AA5SUTbDR8K0rxnbUw==}
 
+  hast-util-sanitize@5.0.2:
+    resolution: {integrity: sha512-3yTWghByc50aGS7JlGhk61SPenfE/p1oaFeNwkOOyrscaOkMGrcW9+Cy/QAIOBpZxP1yqDIzFMR0+Np0i0+usg==}
+
   hast-util-to-html@9.0.5:
     resolution: {integrity: sha512-OguPdidb+fbHQSU4Q4ZiLKnzWo8Wwsf5bZfbvu7//a9oTYoqD/fWpe96NuHkoS9h0ccGOTe0C4NGXdtS0iObOw==}
 
@@ -8876,6 +8870,9 @@ packages:
   rehype-raw@7.0.0:
     resolution: {integrity: sha512-/aE8hCfKlQeA8LmyeyQvQF3eBiLRGNlfBJEvWH7ivp9sBqs7TNqBL5X3v157rM4IFETqDnIOO+z5M/biZbo9Ww==}
 
+  rehype-sanitize@6.0.0:
+    resolution: {integrity: sha512-CsnhKNsyI8Tub6L4sm5ZFsme4puGfc6pYylvXo1AeqaGbjOYyzNv3qZPwvs0oMJ39eryyeOdmxwUIo94IpEhqg==}
+
   relateurl@0.2.7:
     resolution: {integrity: sha512-G08Dxvm4iDN3MLM0EsP62EDV9IuhXPR6blNz6Utcp7zyV3tr4HVNINt6MpaRWbxoOHT3Q7YN2P+jaHX8vUbgog==}
     engines: {node: '>= 0.10'}
@@ -10531,7 +10528,7 @@ snapshots:
   '@airalogy/aimd-editor@1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
     dependencies:
       '@airalogy/aimd-core': 2.18.1
-      '@airalogy/aimd-renderer': 2.15.1(vue@3.5.17(typescript@5.8.3))
+      '@airalogy/aimd-renderer': 2.16.0(vue@3.5.17(typescript@5.8.3))
       '@codingame/monaco-vscode-editor-api': 20.5.0
       '@codingame/monaco-vscode-standalone-languages': 20.5.0
       '@floating-ui/dom': 1.8.0
@@ -10555,7 +10552,7 @@ snapshots:
   '@airalogy/aimd-editor@1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.6)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
     dependencies:
       '@airalogy/aimd-core': 2.18.1
-      '@airalogy/aimd-renderer': 2.15.1(vue@3.5.17(typescript@5.8.3))
+      '@airalogy/aimd-renderer': 2.16.0(vue@3.5.17(typescript@5.8.3))
       '@codingame/monaco-vscode-editor-api': 20.5.0
       '@codingame/monaco-vscode-standalone-languages': 20.5.0
       '@floating-ui/dom': 1.8.0
@@ -10579,7 +10576,7 @@ snapshots:
   '@airalogy/aimd-editor@1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
     dependencies:
       '@airalogy/aimd-core': 2.18.1
-      '@airalogy/aimd-renderer': 2.15.1(vue@3.5.17(typescript@5.8.3))
+      '@airalogy/aimd-renderer': 2.16.0(vue@3.5.17(typescript@5.8.3))
       '@codingame/monaco-vscode-editor-api': 20.5.0
       '@codingame/monaco-vscode-standalone-languages': 20.5.0
       '@floating-ui/dom': 1.8.0
@@ -10604,7 +10601,7 @@ snapshots:
     dependencies:
       '@airalogy/aimd-core': 2.18.1
       '@airalogy/aimd-editor': 1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
-      '@airalogy/aimd-renderer': 2.15.1(vue@3.5.17(typescript@5.8.3))
+      '@airalogy/aimd-renderer': 2.16.0(vue@3.5.17(typescript@5.8.3))
       '@milkdown/kit': 7.18.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(typescript@5.8.3)
       '@types/react': 19.2.17
       '@types/react-dom': 19.2.3(@types/react@19.2.17)
@@ -10633,7 +10630,7 @@ snapshots:
     dependencies:
       '@airalogy/aimd-core': 2.18.1
       '@airalogy/aimd-editor': 1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
-      '@airalogy/aimd-renderer': 2.15.1(vue@3.5.17(typescript@5.8.3))
+      '@airalogy/aimd-renderer': 2.16.0(vue@3.5.17(typescript@5.8.3))
       '@milkdown/kit': 7.18.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(typescript@5.8.3)
       '@types/react': 19.2.17
       '@types/react-dom': 19.2.3(@types/react@19.2.17)
@@ -10658,7 +10655,7 @@ snapshots:
       - supports-color
       - typescript
 
-  '@airalogy/aimd-renderer@2.15.1(vue@3.5.17(typescript@5.8.3))':
+  '@airalogy/aimd-renderer@2.16.0(vue@3.5.17(typescript@5.8.3))':
     dependencies:
       '@airalogy/aimd-core': 2.18.1
       '@types/hast': 3.0.4
@@ -10666,6 +10663,7 @@ snapshots:
       katex: 0.16.45
       rehype-katex: 7.0.1
       rehype-raw: 7.0.0
+      rehype-sanitize: 6.0.0
       remark-breaks: 4.0.0
       remark-gfm: 4.0.1
       remark-math: 6.0.0
@@ -10678,7 +10676,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@airalogy/aimd-renderer@2.15.1(vue@3.5.17(typescript@5.9.3))':
+  '@airalogy/aimd-renderer@2.16.0(vue@3.5.17(typescript@5.9.3))':
     dependencies:
       '@airalogy/aimd-core': 2.18.1
       '@types/hast': 3.0.4
@@ -10686,6 +10684,7 @@ snapshots:
       katex: 0.16.45
       rehype-katex: 7.0.1
       rehype-raw: 7.0.0
+      rehype-sanitize: 6.0.0
       remark-breaks: 4.0.0
       remark-gfm: 4.0.1
       remark-math: 6.0.0
@@ -17711,6 +17710,12 @@ snapshots:
       web-namespaces: 2.0.1
       zwitch: 2.0.4
 
+  hast-util-sanitize@5.0.2:
+    dependencies:
+      '@types/hast': 3.0.4
+      '@ungap/structured-clone': 1.2.0
+      unist-util-position: 5.0.0
+
   hast-util-to-html@9.0.5:
     dependencies:
       '@types/hast': 3.0.4
@@ -19945,6 +19950,11 @@ snapshots:
       '@types/hast': 3.0.4
       hast-util-raw: 9.1.0
       vfile: 6.0.3
+
+  rehype-sanitize@6.0.0:
+    dependencies:
+      '@types/hast': 3.0.4
+      hast-util-sanitize: 5.0.2
 
   relateurl@0.2.7: {}
 

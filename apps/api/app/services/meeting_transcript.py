@@ -9,7 +9,7 @@ from uuid import UUID
 
 import webvtt
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.models.meeting_workspace import MeetingTranscript
 
@@ -27,7 +27,7 @@ class Cue(BaseModel):
         if (
             (self.start is None) != (self.end is None)
             or self.start is not None
-            and self.end <= self.start
+            and self.end < self.start
         ):
             raise ValueError("Invalid cue time range")
         if "\n" in self.speaker or "\r" in self.speaker:
@@ -97,7 +97,9 @@ def parse_transcript(filename: str, original: bytes) -> list[Cue]:
     else:
         raise ValueError("Choose SRT, WebVTT or TXT")
     cues = []
-    for start, end, body in blocks:
+    for index, (start, end, body) in enumerate(blocks, 1):
+        if start is not None and end < start:
+            raise ValueError(f"Cue {index}: end time precedes start time")
         parts = (
             spoken_parts(body)
             if ext == ".vtt"
@@ -111,7 +113,11 @@ def parse_transcript(filename: str, original: bytes) -> list[Cue]:
             prefix = PREFIX.match(words) if not speaker else None
             if prefix:
                 speaker, words = prefix.groups()
-            cues.append(Cue(start=start, end=end, speaker=speaker, text=words))
+            try:
+                cues.append(Cue(start=start, end=end, speaker=speaker, text=words))
+            except ValidationError as exc:
+                issue = exc.errors(include_input=False, include_url=False)[0]
+                raise ValueError(f"Cue {index}: {issue['msg']}") from None
             if len(cues) > 20000:
                 raise ValueError("Too many transcript segments")
     if not cues:
@@ -134,7 +140,9 @@ def export_transcript(cues: list[Cue], fmt: Literal["vtt", "srt", "txt"]) -> str
             words = f"<v {html.escape(c.speaker, quote=False)}>{words}</v>"
         elif fmt == "srt":
             words = html.escape(labeled(c), quote=False)
-        captions.append(webvtt.Caption(timestamp(c.start), timestamp(c.end), words))
+        # WebVTT playback requires a positive duration; archive and SRT keep the point.
+        end = c.start + 1 if fmt == "vtt" and c.end == c.start else c.end
+        captions.append(webvtt.Caption(timestamp(c.start), timestamp(end), words))
     out = StringIO()
     webvtt.WebVTT(captions=captions).write(out, format=fmt)
     return out.getvalue()
