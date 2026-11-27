@@ -6264,6 +6264,10 @@
       "disconnectConfirm": "Unlink the account from {name}? The {count} tasks remain assigned to this person but no longer appear in the previous account’s My tasks through this association. Permissions and historical meetings stay unchanged."
     },
     "meetingSpace": {
+      "timePoint": "Time point",
+      "timePointExport": "Time points retain their timestamps and use 1 ms for WebVTT playback.",
+      "reversedCue": "Cue {index} ends before it starts. Check its timestamps.",
+      "invalidSubtitleLine": "Invalid subtitle near line {line}. Check its timestamps and text.",
       "draftTasks": "Suggested actions to review",
       "inviteAttendees": "Allow listed attendees with project access to read these minutes",
       "matchHint": "Suggestions use names and account handles, with attendees listed first. Confirm the accounts you recognize. Linking an account does not invite anyone.",
@@ -6326,6 +6330,10 @@
       "discard": "Discard unsaved changes?"
     },
     "myWork": {
+      "shared": "Minutes shared with me",
+      "personalMeetings": "My meetings",
+      "all": "All dates",
+      "emptyShared": "No meeting minutes have been shared with you for these dates.",
       "title": "My work",
       "meetings": "Meeting timeline",
       "todos": "To-dos",

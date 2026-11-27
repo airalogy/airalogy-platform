@@ -33,8 +33,8 @@ watch([() => auth.userInfo.id, retry], async ([id], _, onCleanup) => {
       <h2 class="aira-type-card-title m-0">
         {{ $t("page.myWork.title") }}
       </h2>
-      <router-link to="/my-work" class="text-primary hover:underline">
-        {{ $t("common.viewAll") }} →
+      <router-link to="/my-work?view=meetings&amp;scope=mine&amp;period=all" class="text-primary hover:underline">
+        {{ $t("page.myWork.personalMeetings") }} →
       </router-link>
     </div>
     <div v-if="summary" class="grid mt-3 gap-3 sm:grid-cols-2">

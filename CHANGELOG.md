@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Meeting archives preserve SRT point timestamps and identify invalid cues. My Work separates attendance from shared minutes, and Markdown documents use AIMD typography.
+
 - External tools can submit transcripts and minutes to existing meetings for user confirmation. Saved materials retain the meeting and original-source access rules.
 
 - Record submission accepts optional notes with an empty text default. Server validation identifies the affected field by name. Read-only reports display saved calculations without rerunning them. The project log shows its project-specific title.
