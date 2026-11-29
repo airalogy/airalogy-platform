@@ -29,7 +29,7 @@ async function publishFieldProtocol(request: APIRequestContext, content: string[
   return { api, headers, protocolId: (await published.json()).data.id, protocolUrl: `/labs/${fixtures.lab.uid}/projects/${fixtures.project.uid}/protocols/${uid}` }
 }
 
-for (const width of [1440, 663, 390]) {
+for (const width of [1440, 759, 663, 390]) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 900 }, hasTouch: width === 390, isMobile: width === 390 })
 
@@ -41,6 +41,7 @@ for (const width of [1440, 663, 390]) {
         '{{var|location: str, title="位置", placeholder="例如 A-01"}}',
         '{{var|photo: FileIdJPG | None = None, title="标签照片"}}',
         '{{step|prepare, title="准备标签", check=True}}',
+        '{{step|attach, 2, title="贴上标签"}}',
         '{{check|review, title="核对标签"}}',
         '{{check|legacy}}',
       ])
@@ -82,6 +83,34 @@ for (const width of [1440, 663, 390]) {
       if (width < 768)
         await page.getByTestId("record-fields-drawer").locator(".n-drawer-header__close").click()
       await fields.getByText("详细", { exact: true }).click()
+      const inlinePhoto = body.locator('[data-recorder-field="photo"]')
+      const photoLabel = inlinePhoto.locator(".aimd-field__label")
+      const uploadButton = inlinePhoto.locator(".n-upload-trigger")
+      const headerBox = (await photoLabel.boundingBox())!
+      const uploadBox = (await uploadButton.boundingBox())!
+      expect(Math.abs(uploadBox.x - headerBox.x)).toBeLessThanOrEqual(2)
+      expect(Math.abs(uploadBox.width - headerBox.width)).toBeLessThanOrEqual(2)
+      const jpeg = await page.evaluate(() => {
+        const canvas = document.createElement("canvas")
+        canvas.width = 192
+        canvas.height = 64
+        const ctx = canvas.getContext("2d")!
+        ctx.fillStyle = "#eaf3fa"
+        ctx.fillRect(0, 0, 192, 64)
+        ctx.fillStyle = "#25364a"
+        ctx.font = "20px sans-serif"
+        ctx.fillText("LABEL-01", 16, 39)
+        return canvas.toDataURL("image/jpeg").split(",")[1]
+      })
+      const [bodyChooser] = await Promise.all([page.waitForEvent("filechooser"), width === 390 ? uploadButton.tap() : uploadButton.click()])
+      const bodyUpload = page.waitForResponse(r => r.url().endsWith("/airalogy_files") && r.request().method() === "POST")
+      await bodyChooser.setFiles({ name: "body-label.jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpeg, "base64") })
+      expect((await bodyUpload).ok()).toBeTruthy()
+      await expect.poll(() => inlinePhoto.locator(".image-file-card__image").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192)
+      const previewBox = (await inlinePhoto.locator(".image-file-card").boundingBox())!
+      expect(Math.abs(previewBox.width - (await photoLabel.boundingBox())!.width)).toBeLessThanOrEqual(2)
+      await inlinePhoto.getByRole("button", { name: /删除/ }).click()
+      await expect(uploadButton).toBeVisible()
       if (width < 768)
         await page.getByTestId("record-open-fields").click()
       const field = page.locator("#form-research_variable-short_label")
@@ -95,6 +124,15 @@ for (const width of [1440, 663, 390]) {
       const panel = field.locator("xpath=ancestor::div[contains(@class,'record-fields-form')][1]")
       const groups = await panel.locator(".aimd-panel-group > summary").allTextContents()
       expect(groups).toEqual(["变量", "步骤", "检查点"])
+      const steps = panel.locator('[data-panel-group="step"]')
+      const parent = steps.locator('[data-panel-key="step:prepare"]')
+      const child = steps.locator('[data-panel-key="step:attach"]')
+      await expect(parent.locator(".aimd-panel-step-number")).toHaveText("1")
+      await expect(child.locator(".aimd-panel-step-number")).toHaveText("1.1")
+      const [parentLeft, childLeft] = await steps.locator(":scope > [data-step-level]").evaluateAll(rows => rows.map(row => row.getBoundingClientRect().left))
+      expect(childLeft).toBeGreaterThan(parentLeft)
+      expect(await steps.locator(":scope > summary").evaluate(el => Number.parseFloat(getComputedStyle(el).fontSize)))
+        .toBeGreaterThan(await parent.locator("summary").evaluate(el => Number.parseFloat(getComputedStyle(el).fontSize)))
       await expect(panel.locator('[data-navigate-field="step:prepare"]')).toBeVisible()
       await expect(panel.locator('[data-navigate-field="check:legacy"]')).toBeVisible()
       await text.fill("LABEL-01")
@@ -108,18 +146,6 @@ for (const width of [1440, 663, 390]) {
       // The empty required field reports an error on blur. The first tap must
       // still reach the upload button even if the validation message moves it.
       await panel.getByPlaceholder("例如 A-01").focus()
-      const jpeg = await page.evaluate(() => {
-        const canvas = document.createElement("canvas")
-        canvas.width = 192
-        canvas.height = 64
-        const ctx = canvas.getContext("2d")!
-        ctx.fillStyle = "#eaf3fa"
-        ctx.fillRect(0, 0, 192, 64)
-        ctx.fillStyle = "#25364a"
-        ctx.font = "20px sans-serif"
-        ctx.fillText("LABEL-01", 16, 39)
-        return canvas.toDataURL("image/jpeg").split(",")[1]
-      })
       const [chooser] = await Promise.all([page.waitForEvent("filechooser"), width === 390 ? trigger.tap() : trigger.click()])
       const uploaded = page.waitForResponse(r => r.url().endsWith("/airalogy_files") && r.request().method() === "POST")
       await chooser.setFiles({ name: "label.jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpeg, "base64") })
@@ -172,6 +198,7 @@ for (const width of [1440, 663, 390]) {
       await expect(label.locator("dl")).not.toContainText("LABEL-01")
       await expect(label.locator(".aimd-panel-value")).toHaveText("LABEL-01")
       await label.locator("summary").click()
+      await expect(saved.locator('[data-panel-key="step:attach"] .aimd-panel-step-number')).toHaveText("1.1")
       await expect.poll(() => saved.locator('[data-panel-key="var:photo"] img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(192)
       await expect(saved.locator('[data-panel-key="check:review"]')).toContainText("复核备注")
       await expect(saved.locator('[data-panel-key="check:review"] .aimd-record-check__status')).toHaveText("未勾选")

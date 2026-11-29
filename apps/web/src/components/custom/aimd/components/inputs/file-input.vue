@@ -246,6 +246,8 @@ watchEffect(async (onCleanup) => {
   background-color: #f8f8fa
   transition: all 0.2s ease
   width: 100%
+  min-width: 0
+  box-sizing: border-box
 
   &:hover
     border-color: #d0d0d6
@@ -274,6 +276,7 @@ watchEffect(async (onCleanup) => {
 
 .file-card__actions
   display: flex
+  flex-wrap: wrap
   align-items: center
   gap: 12px
   padding-top: 8px

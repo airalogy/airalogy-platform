@@ -19,8 +19,8 @@
     :max="props.max"
     :show-trigger="mergedFileList.length < props.max"
     :custom-request="customRequest"
-    class="!max-w-50vw !min-w-fit"
     :class="{
+      '!max-w-50vw !min-w-fit': !isStandaloneImageCard,
       'upload__wrapper--show-name': showName,
       'upload__wrapper--no-actions': isNoActions,
       'upload__wrapper--has-file': mergedFileList.length > 0,
@@ -641,10 +641,14 @@ function checkShouldUseThumbnailUrl(file: Required<UploadFileInfo>) {
     display: none!important
 
 .upload__wrapper--image-card-lg
+  width: 100%
+  min-width: 0
+  max-width: 100%
+
   :deep(.n-upload-file-list)
     width: 100%
     max-width: 100%
-    min-width: 320px
+    min-width: 0
 
   :deep(.n-upload-file-list .n-upload-file.n-upload-file--image-card-type)
     width: 100%
