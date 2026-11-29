@@ -6312,6 +6312,10 @@ declare namespace I18n {
         disconnectConfirm: string
       }
       meetingSpace: {
+        timePoint: string
+        timePointExport: string
+        reversedCue: string
+        invalidSubtitleLine: string
         draftTasks: string
         inviteAttendees: string
         skipLinks: string
@@ -6374,6 +6378,10 @@ declare namespace I18n {
         discard: string
       }
       myWork: {
+        shared: string
+        personalMeetings: string
+        all: string
+        emptyShared: string
         title: string
         meetings: string
         todos: string

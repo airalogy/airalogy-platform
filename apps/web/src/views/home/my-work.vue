@@ -10,11 +10,16 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const view = computed<WorkView>(() => route.query.view === "todos" ? "todos" : "meetings")
+const view = computed<WorkView>(() => route.query.view === "todos" || route.query.view === "shared" ? route.query.view : "meetings")
 const scope = computed<Scope>(() => route.query.scope === "managed" || route.query.scope === "visible" ? route.query.scope : "mine")
-const period = computed<Period>(() => route.query.period === "past" || route.query.period === "undated" ? route.query.period : "upcoming")
+const period = computed<Period>(() => {
+  const value = route.query.period
+  return value === "upcoming" || value === "past" || value === "undated" || value === "all"
+    ? value
+    : view.value === "shared" ? "all" : "upcoming"
+})
 const page = computed(() => Math.max(1, Math.min(1000000, Number.parseInt(String(route.query.page || 1), 10) || 1)))
-const project = computed(() => typeof route.query.project === "string" ? route.query.project : undefined)
+const project = computed(() => view.value !== "shared" && typeof route.query.project === "string" ? route.query.project : undefined)
 const result = ref<Awaited<ReturnType<typeof loadWorkPage>>>()
 const projects = ref<{ name: string, id: string }[]>([])
 const failed = ref(false)
@@ -25,20 +30,22 @@ const scopes = computed(() => [
   { value: "managed", label: t("page.myWork.managed") },
   { value: "visible", label: t("page.myWork.visible") },
 ])
-const periods = computed(() => (["upcoming", "past", "undated"] as const).map(value => ({ value, label: t(`page.myWork.${value}`) })))
+const periods = computed(() => (["all", "upcoming", "past", "undated"] as const).map(value => ({ value, label: t(`page.myWork.${value}`) })))
 function setFilter(key: string, value?: string | number | null) {
   const query = { ...route.query, page: undefined, [key]: value || undefined }
   if (key === "scope")
     delete query.project
   void router.push({ name: "my-work", query })
 }
-watch([scope, () => auth.userInfo.id, retry], async (_, __, onCleanup) => {
+watch([scope, view, () => auth.userInfo.id, retry], async (_, __, onCleanup) => {
   let current = true
   onCleanup(() => {
     current = false
   })
   projects.value = []
   projectError.value = false
+  if (view.value === "shared")
+    return
   try {
     const data = await loadWorkProjects(scope.value)
     if (current)
@@ -82,30 +89,38 @@ function kindLabel(kind: string) {
 </script>
 
 <template>
-  <organization-room v-if="typeof route.query.room === 'string'" :key="route.query.room" :id="route.query.room" />
-  <div v-else-if="typeof route.query.task === 'string'" class="mx-auto max-w-4xl p-4"><router-link to="/my-work?view=todos">← {{ t("page.myWork.todos") }}</router-link><assigned-task :key="route.query.task" :id="route.query.task" /></div>
+  <organization-room v-if="typeof route.query.room === 'string'" :id="route.query.room" :key="route.query.room" />
+  <div v-else-if="typeof route.query.task === 'string'" class="mx-auto max-w-4xl p-4">
+    <router-link to="/my-work?view=todos">
+      ← {{ t("page.myWork.todos") }}
+    </router-link><assigned-task :id="route.query.task" :key="route.query.task" />
+  </div>
   <main v-else class="my-work mx-auto max-w-5xl w-full p-4 sm:p-6">
     <h1 class="aira-type-page-title mb-4">
       {{ t("page.myWork.title") }}
     </h1>
-    <router-link v-if="view === 'meetings'" class="mb-3 inline-block text-primary" to="/my-work?room=new">{{ t("page.meetingSpace.newRoom") }}</router-link>
-    <router-link class="mb-3 ml-3 inline-block text-primary" to="/activity-review">{{ t("page.activityReview.title") }}</router-link>
-    <nav :aria-label="t('page.myWork.title')" class="mb-4 flex gap-5 border-b border-gray-200">
+    <router-link v-if="view === 'meetings'" class="mb-3 inline-block text-primary" to="/my-work?room=new">
+      {{ t("page.meetingSpace.newRoom") }}
+    </router-link>
+    <router-link class="mb-3 ml-3 inline-block text-primary" to="/activity-review">
+      {{ t("page.activityReview.title") }}
+    </router-link>
+    <nav :aria-label="t('page.myWork.title')" class="mb-4 flex flex-wrap gap-x-5 border-b border-gray-200">
       <router-link
-        v-for="tab in (['meetings', 'todos'] as const)" :key="tab"
-        :to="{ name: 'my-work', query: { ...route.query, view: tab, page: undefined } }"
+        v-for="tab in (['meetings', 'shared', 'todos'] as const)" :key="tab"
+        :to="{ name: 'my-work', query: { view: tab } }"
         :aria-current="view === tab ? 'page' : undefined" class="view-link px-1 py-2"
       >
-        {{ t(tab === 'meetings' ? 'page.myWork.meetings' : 'page.myWork.todos') }}
+        {{ t(`page.myWork.${tab}`) }}
       </router-link>
     </nav>
     <div class="mb-5 flex flex-wrap gap-2">
-      <n-select :value="scope" :options="scopes" class="max-w-full w-42" :aria-label="t('page.myWork.scope')" @update:value="setFilter('scope', $event)" />
+      <n-select v-if="view !== 'shared'" :value="scope" :options="scopes" class="max-w-full w-42" :aria-label="t('page.myWork.scope')" @update:value="setFilter('scope', $event)" />
       <n-select
-        :value="project || null" :options="projects" value-field="id" label-field="name" filterable clearable
+        v-if="view !== 'shared'" :value="project || null" :options="projects" value-field="id" label-field="name" filterable clearable
         class="max-w-full w-60" :aria-label="t('page.myWork.projects')" :placeholder="t('page.myWork.projects')" @update:value="setFilter('project', $event)"
       />
-      <n-select v-if="view === 'meetings'" :value="period" :options="periods" class="max-w-full w-40" :aria-label="t('page.myWork.period')" @update:value="setFilter('period', $event)" />
+      <n-select v-if="view !== 'todos'" :value="period" :options="periods" class="max-w-full w-40" :aria-label="t('page.myWork.period')" @update:value="setFilter('period', $event)" />
     </div>
     <n-alert v-if="failed || projectError" type="error" class="mb-4">
       {{ t("page.myWork.error") }} <n-button text @click="retry++">
@@ -115,7 +130,7 @@ function kindLabel(kind: string) {
     <n-skeleton v-if="!result && !failed" text :repeat="3" />
     <div v-if="result" aria-live="polite">
       <p v-if="!result.items.length" class="aira-type-body aira-text-muted py-6">
-        {{ t(view === 'meetings' ? 'page.myWork.emptyMeetings' : 'page.myWork.emptyTodos') }}
+        {{ t(view === 'shared' ? 'page.myWork.emptyShared' : view === 'meetings' ? 'page.myWork.emptyMeetings' : 'page.myWork.emptyTodos') }}
       </p>
       <ol v-else class="m-0 list-none p-0">
         <li v-for="(entry, index) in result.items" :key="entry.href + entry.id" class="min-w-0">

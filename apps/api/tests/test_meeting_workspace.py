@@ -50,6 +50,17 @@ def test_speakers_and_milliseconds_roundtrip():
         )
 
 
+def test_srt_time_point_preserves_text_and_exact_milliseconds():
+    original = b"1\n00:00:01,125 --> 00:00:01,125\nNote.\n"
+    cues = parse_transcript("point.srt", original)
+    assert [(c.start, c.end, c.text) for c in cues] == [(1125, 1125, "Note.")]
+    assert parse_transcript("copy.srt", export_transcript(cues, "srt").encode()) == cues
+    playback = parse_transcript("copy.vtt", export_transcript(cues, "vtt").encode())
+    assert playback[0].end == 1126 and cues[0].end == 1125
+    with pytest.raises(ValueError, match="Cue 2: end time precedes start time"):
+        parse_transcript("bad.srt", original + b"\n2\n00:00:02,000 --> 00:00:01,999\nError.\n")
+
+
 def test_match_prefers_attending_accounts_and_preserves_ambiguity():
     def person(id, participant):
         return dict(
@@ -260,7 +271,19 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                 )
                 assert result["project_ids"] == [] and not result["can_read_sources"]
                 await call("GET", base + "/sources", seed.recorder, 404)
+                async def agenda_ids(who, query):
+                    items = (await call("GET", "/my-work?" + query, who)).json()["items"]
+                    return {item["id"]: item for item in items}
+
+                assert room_id not in await agenda_ids(seed.recorder, "period=all&scope=mine")
+                received = await agenda_ids(seed.recorder, "view=shared&period=all")
+                assert received[room_id]["title"] == "Strategy"
+                assert received[room_id]["open_count"] == 0
+                assert room_id in await agenda_ids(seed.analyst, "period=all&scope=mine")
+                assert room_id not in await agenda_ids(seed.analyst, "view=shared&period=all")
+                assert room_id not in await agenda_ids(seed.outsider, "view=shared&period=all")
                 await call("PUT", base + "/share", json=dict(revision=2, users=[]))
+                assert room_id not in await agenda_ids(seed.recorder, "view=shared&period=all")
                 await call("GET", base, seed.recorder, 404)
                 public_id = str(uuid4())
                 project_action = dict(

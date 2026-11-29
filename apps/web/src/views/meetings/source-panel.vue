@@ -10,6 +10,7 @@ import {
 } from "@/service/api/meeting-workspace"
 import { downloadBlob } from "@/utils/downloadBlob"
 import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
+import { isAxiosError } from "axios"
 import { useI18n } from "vue-i18n"
 
 const props = defineProps<{ id: string, manage: boolean }>()
@@ -50,7 +51,15 @@ async function run(action: () => Promise<void>) {
     await action()
   }
   catch (e) {
-    problem.value = (e as Error).message || tr("failed")
+    const detail = isAxiosError(e) ? e.response?.data?.detail : undefined
+    const reversed = typeof detail === "string" && /^Invalid transcript: Cue (\d+): end time precedes start time$/.exec(detail)
+    const malformed = typeof detail === "string" && /^Invalid transcript: Invalid subtitle near line (\d+)$/.exec(detail)
+    if (reversed)
+      problem.value = t("page.meetingSpace.reversedCue", { index: reversed[1] })
+    else if (malformed)
+      problem.value = t("page.meetingSpace.invalidSubtitleLine", { line: malformed[1] })
+    else
+      problem.value = typeof detail === "string" ? detail : (e as Error).message || tr("failed")
   }
   finally {
     busy.value = false
@@ -155,11 +164,12 @@ async function play(ms = 0) {
     await audio.play()
   }
 }
-function clock(ms: number) {
+function clock(ms: number, milliseconds = false) {
   const sec = Math.floor(ms / 1000)
-  return [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60]
+  const time = [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60]
     .map(v => String(v).padStart(2, "0"))
     .join(":")
+  return milliseconds ? `${time}.${String(ms % 1000).padStart(3, "0")}` : time
 }
 async function download(fmt: string) {
   downloadBlob(
@@ -246,6 +256,9 @@ defineExpose({ seek })
           >
             {{ format === "original" ? tr("original") : format.toUpperCase() }}
           </n-button>
+          <span v-if="source.transcript.cues.some(c => c.start !== null && c.start === c.end)" class="aira-type-meta">
+            {{ tr("timePointExport") }}
+          </span>
           <n-button v-if="manage && !editing" :disabled="busy" @click="run(() => edit())">
             {{
               tr("correct")
@@ -321,7 +334,9 @@ defineExpose({ seek })
               :disabled="!source.audio || busy"
               @click="run(() => play(cue.start!))"
             >
-              {{ clock(cue.start) }}
+              {{ clock(cue.start, cue.start === cue.end) }}<template v-if="cue.start === cue.end">
+                · {{ tr("timePoint") }}
+              </template>
             </button>
             <strong>{{ cue.account_name || cue.speaker || tr("unknown") }}</strong>
             <span
