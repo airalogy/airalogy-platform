@@ -14,7 +14,7 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
-- The standalone `@airalogy/shared` build now includes its documented Markdown entry, AIra skill helpers and TypeScript declarations. It builds without application-specific icon settings.
+- The standalone `@airalogy/shared` build now includes its documented Markdown entry, AIra skill helpers and TypeScript declarations. It builds without application-specific icon settings. The packed Markdown entry also includes plugins used internally by the AIMD renderer.
 
 - Workspace and project AIra use one skill catalog. Chat can open an individual review or team activity heatmap, prepare a research task brief or take instructions to the current project's Protocol editor. The available entries follow the member's permissions.
 

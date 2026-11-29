@@ -14,7 +14,7 @@ English changelog: [CHANGELOG.md](./CHANGELOG.md)。
 
 ## [未发布]
 
-- 修复 `@airalogy/shared` 独立构建。无需配置 Web 应用的图标变量，安装打包产物后即可使用 Markdown 入口、AIra 技能工具及其 TypeScript 类型。
+- 修复 `@airalogy/shared` 独立构建。无需配置 Web 应用的图标变量，安装打包产物后即可使用 Markdown 入口、AIra 技能工具及其 TypeScript 类型。Markdown 入口一并打包 AIMD 渲染器内部使用的插件。
 
 - AIra 的工作区、项目和业务页面共用技能目录。聊天可按成员权限打开个人回顾或团队热力图、起草科研任务，或把需求带入本项目的 Protocol 编辑器。
 

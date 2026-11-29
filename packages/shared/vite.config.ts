@@ -1,8 +1,10 @@
 import { defineConfig, loadEnv } from "vite"
 import { setupVitePlugins } from "./build/plugins"
+import { dependencies } from "./package.json"
 
 import "./src/types/env.d.ts"
 
+const markdownPlugins = Object.keys(dependencies).filter(name => /^(?:rehype|remark)-/.test(name))
 const BUILD_TIME = new Date().toISOString()
 
 // https://vitejs.dev/config/
@@ -23,8 +25,8 @@ export default defineConfig((configEnv) => {
         formats: ["es"],
       },
       rollupOptions: {
-        // Let the consumer select the Node or browser implementation of unified's plugins.
-        external: ["naive-ui", "@vueuse/core", "vue", "unified", "vfile", /^remark-/, /^rehype-/, /^shiki(?:\/|$)/],
+        // Consumers resolve declared plugins for their runtime. Bundle renderer-only plugins.
+        external: ["naive-ui", "@vueuse/core", "vue", "unified", "vfile", ...markdownPlugins, /^shiki(?:\/|$)/],
         output: {
           format: "es",
           dir: "dist",
