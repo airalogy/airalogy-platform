@@ -106,7 +106,7 @@
     <template v-if="labInfo">
       <workspace-sharing-settings v-if="instanceStore.isSingleLab && canManageLab" :id="String(labInfo.id)" organization />
       <organization-ai-settings v-if="canManageLab" :key="labInfo.id" :lab-id="labInfo.id" :uid="labInfo.uid" class="my-6" />
-      <kit-catalog :lab-id="labInfo.id" class="my-6" />
+      <kit-catalog :key="labInfo.id" :lab-id="labInfo.id" class="my-6" />
 
       <!-- Danger Zone -->
       <div v-if="!instanceStore.isSingleLab" class="mb-4 mt-6 border-t border-gray-200" />

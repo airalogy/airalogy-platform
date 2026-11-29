@@ -353,6 +353,11 @@ def test_initial_revision_excludes_tables_owned_by_later_revisions():
         "meeting_minutes_editions", "meeting_minutes_shares", "meeting_transcripts",
         "meeting_audio", "meeting_follow_ups", "meeting_follow_up_readers",
     })
+    receipts_revision = import_module("migrations.versions.0098_record_import_receipts")
+    assert receipts_revision.down_revision == "0097_external_project_coverage"
+    receipts_merge = import_module("migrations.versions.0103_merge_import_receipts")
+    assert set(receipts_merge.down_revision) == {workspace_revision.revision, receipts_revision.revision}
+    later_tables.add("record_import_receipts")
     expected_initial_tables = set(Base.metadata.tables) - later_tables
 
     assert set(initial_revision.INITIAL_TABLE_NAMES) == expected_initial_tables

@@ -3,9 +3,10 @@ import type { ResourceItem } from "@/service/api/resources"
 import type { KitAsset, KitDirectory } from "@/service/api/scenario-kits"
 import { fetchResources } from "@/service/api/resources"
 import { downloadKitFile, fetchSampleTemplate, registerKitSample } from "@/service/api/scenario-kits"
+import { useDialog } from "naive-ui"
 import { computed, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { useRoute } from "vue-router"
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router"
 import { useProjectInfoStore } from "../project-protocols/hooks/useProjectInfoStore"
 import BulkImportRecordsModal from "../project-protocols/modules/bulk-import-records-modal.vue"
 import KitCatalog from "./kit-catalog.vue"
@@ -14,7 +15,8 @@ const { projectInfo } = useProjectInfoStore()
 const { t, locale } = useI18n()
 const route = useRoute()
 const directory = ref<KitDirectory>()
-const selectedKit = ref("")
+const router = useRouter()
+const dialog = useDialog()
 const selectedProtocol = ref("")
 const samples = ref<ResourceItem[]>([])
 const selectedSamples = ref<string[]>([])
@@ -25,8 +27,45 @@ const busy = ref(false)
 const error = ref("")
 const success = ref("")
 const showSample = ref(false)
-const values = ref({ name: "", code: "", category: "", source: "", storage: "" })
+const emptySample = { name: "", code: "", category: "", source: "", storage: "" }
+const values = ref({ ...emptySample })
+function canLeaveSample() {
+  if (busy.value)
+    return false
+  if (!Object.values(values.value).some(Boolean))
+    return true
+  return new Promise<boolean>((resolve) => {
+    dialog.warning({
+      title: t("page.researchDocuments.unsaved"),
+      content: t("page.researchDocuments.leaveUnsaved"),
+      positiveText: t("page.researchDocuments.confirm"),
+      negativeText: t("common.cancel"),
+      onPositiveClick: () => resolve(true),
+      onNegativeClick: () => resolve(false),
+      onClose: () => resolve(false),
+      onMaskClick: () => resolve(false),
+    })
+  })
+}
+onBeforeRouteLeave(canLeaveSample)
+onBeforeRouteUpdate((to, from) => {
+  if (to.params.labUid !== from.params.labUid || to.params.projectUid !== from.params.projectUid || to.query.kit !== from.query.kit)
+    return canLeaveSample()
+})
 const activeKits = computed(() => (directory.value?.kits || []).filter(kit => kit.application?.enabled && kit.version === kit.application.version && kit.installation?.enabled && !kit.unavailable_reasons.length))
+const selectedKit = computed({
+  get: () => typeof route.query.kit === "string" ? route.query.kit : activeKits.value[0]?.id || "",
+  set: (kit: string) => {
+    void router.replace({ name: "project-scenarios", params: route.params, query: { ...route.query, kit } })
+  },
+})
+function finishSetup(kit: string) {
+  const query = { ...route.query }
+  query.kit = kit
+  delete query.setupKit
+  delete query.kitVersion
+  void router.replace({ name: "project-scenarios", params: route.params, query })
+}
 const activeKit = computed(() => activeKits.value.find(kit => kit.id === selectedKit.value))
 const assets = computed(() => activeKit.value?.application?.assets.filter(asset => asset.available) || [])
 const asset = computed(() => assets.value.find(item => item.protocol_id === selectedProtocol.value))
@@ -71,7 +110,7 @@ async function saveSample() {
     await registerKitSample(projectInfo.value.lab_id, projectInfo.value.id, { kit_id: activeKit.value.id, ...values.value })
     showSample.value = false
     success.value = t("page.scenarioKits.sampleSaved")
-    values.value = { name: "", code: "", category: "", source: "", storage: "" }
+    values.value = { ...emptySample }
     q.value = ""
     page.value = 1
     await loadSamples()
@@ -99,9 +138,9 @@ watch(() => projectInfo.value?.id, () => {
   success.value = ""
   error.value = ""
 })
-watch(activeKits, (items) => {
-  if (!items.some(item => item.id === selectedKit.value))
-    selectedKit.value = items[0]?.id || ""
+watch(() => [projectInfo.value?.id, selectedKit.value], () => {
+  values.value = { ...emptySample }
+  showSample.value = false
 })
 watch(assets, (items) => {
   if (!items.some(item => item.protocol_id === selectedProtocol.value))
@@ -210,7 +249,13 @@ watch(page, () => void loadSamples())
     <n-alert v-else type="info">
       {{ t('page.scenarioKits.emptyHint') }}
     </n-alert>
-    <kit-catalog :lab-id="projectInfo.lab_id" :project-id="projectInfo.id" @changed="directory = $event" />
+    <kit-catalog
+      :key="projectInfo.id" :lab-id="projectInfo.lab_id" :project-id="projectInfo.id"
+      :setup-kit="typeof route.query.setupKit === 'string' ? route.query.setupKit : undefined"
+      :kit-version="typeof route.query.kitVersion === 'string' ? route.query.kitVersion : undefined"
+      @changed="directory = $event"
+      @setup-reviewed="finishSetup"
+    />
     <n-modal v-model:show="showSample" preset="card" :content-style="{ maxHeight: '65vh', overflowY: 'auto' }" :title="t('page.scenarioKits.registerSample')" class="max-w-[560px] w-[calc(100vw-32px)]" :mask-closable="!busy" :closable="!busy">
       <n-alert v-if="error" type="error" class="mb-4">
         {{ error }}

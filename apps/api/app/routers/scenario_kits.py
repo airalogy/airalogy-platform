@@ -76,6 +76,18 @@ async def project_preview(
     return await kits.preview(db_session, current_user, lab_id, project_id, params)
 
 
+@router.get("/projects/{project_id}/scenario-kits/shortcuts")
+async def project_shortcuts(
+    lab_id: UUID,
+    project_id: UUID,
+    db_session: DBSession,
+    current_user: CurrentUser,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await kits.project_shortcuts(db_session, current_user, lab_id, project_id)
+
+
 @router.post("/projects/{project_id}/scenario-kits/confirm")
 async def project_confirm(
     lab_id: UUID,

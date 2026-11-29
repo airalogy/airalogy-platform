@@ -1,3 +1,4 @@
+import hashlib
 import os
 import tempfile
 import uuid
@@ -29,7 +30,7 @@ from app.models.lab import Lab
 from app.models.project import Project, ProjectRole, ProjectType
 from app.models.protocol import Protocol
 from app.models.protocol_version import ProtocolVersion
-from app.models.record import Record
+from app.models.record import Record, RecordImportReceipt
 from app.models.user import User
 from app.routers.aira_imports import AiraArchiveImporter
 from app.routers.permission import check_user_permission, conceal_read_denial
@@ -541,9 +542,17 @@ async def import_records_transaction(
         include_template_defaults=include_template_defaults,
     )
     digest = preview_fingerprint(content, options, protocol_version, current_user.id)
+    token_hash = None
     if not preview and preview_token:
         if not verify_preview(preview_token, digest, config.SECRET_KEY):
             raise HTTPException(status_code=409, detail={"errors": [{"code": "stale_preview"}]})
+        token_hash = hashlib.sha256(preview_token.encode()).hexdigest()
+        # Serialize only confirmations of this preview, including requests on other workers.
+        lock_key = int.from_bytes(bytes.fromhex(token_hash[:16]), signed=True, byteorder="big")
+        await db_session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+        receipt = await db_session.get(RecordImportReceipt, token_hash)
+        if receipt:
+            return {"imported_count": len(receipt.record_ids), "record_ids": receipt.record_ids}
     tabular = None
     prepared = bytes(content)
     summary = dict(
@@ -745,6 +754,14 @@ async def import_records_transaction(
                 actor_user_id=current_user.id,
                 bindings=bindings,
             )
+        if token_hash:
+            db_session.add(RecordImportReceipt(
+                token_hash=token_hash,
+                protocol_id=protocol_id,
+                user_id=current_user.id,
+                file_sha256=hashlib.sha256(content).hexdigest(),
+                record_ids=[str(record.id) for record in created_records],
+            ))
         if commit:
             await db_session.commit()
     except (ResourceBindingError, InventoryError) as error:

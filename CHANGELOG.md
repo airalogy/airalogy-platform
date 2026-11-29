@@ -72,6 +72,9 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 - The API and Protocol executor now use Airalogy 0.19.0, with native titles for AIMD steps and checks. The default Engine image follows 0.19.0 with client 0.0.12. The web app uses AIMD Editor 1.13.1 and Recorder 1.27.2.
 
+- Project creation can open an enabled scenario kit for review. Project overviews link to active kits, and catalog checks identify missing, conflicting or cyclic dependencies while preserving released manifest digests.
+- Confirming the same Record import preview twice returns the original IDs, including concurrent retries. Import previews issued before upgrade retain their original expiry. The meeting and import migration histories join at `0103_merge_import_receipts`. The scenario kit guide includes downloadable valid and invalid CSVs and a pilot sign-off worksheet.
+
 - MCP contract lookups now distinguish matching signed contracts from project totals. OAuth consent can keep the original connection’s permissions and select only those missing for contract and receipt work.
 
 - MCP reports the exact connection scopes missing for contract registration and receipt linking. Supported OAuth clients can reauthorize the current connection, and a consent preset selects the four workflow permissions.

@@ -28,14 +28,13 @@
       }"
       @modal:close="emits('modal:close')"
       @modal:open="emits('modal:open')"
-      @modal:new-project="handleAddProject"
+      after-create-route="project-protocols"
     /> -->
   </div>
 </template>
 
 <script setup lang="ts">
 import type { RouteLocationRaw } from "vue-router"
-import { useRouterPush } from "@/composables/useRouterPush"
 import GlobalSearch from "@/layouts/modules/global-search/index.vue"
 
 interface IEmits {
@@ -46,17 +45,6 @@ interface IEmits {
 }
 
 const emits = defineEmits<IEmits>()
-
-const { routerPushByKey } = useRouterPush()
-async function handleAddProject(val: Api.Project.MyProjectInfo) {
-  const { lab_uid, uid } = val
-
-  if (!lab_uid || !uid) {
-    return
-  }
-
-  await routerPushByKey("project-protocols", { params: { labUid: lab_uid, projectUid: uid } })
-}
 
 const recentlyVisited = ref<{ avatar: string, to: RouteLocationRaw, name: string }[]>([])
 </script>

@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import io
 import json
+import secrets
 import time
 from collections import Counter
 from typing import Any
@@ -174,14 +175,18 @@ def preview_fingerprint(content, options, version, user_id):
 
 
 def sign_preview(digest: str, secret: str) -> str:
-    payload = f"{int(time.time()) + 1200}.{digest}"
+    payload = f"{int(time.time()) + 1200}.{secrets.token_hex(16)}.{digest}"
     return f"{payload}.{hmac.new(secret.encode(), payload.encode(), hashlib.sha256).hexdigest()}"
 
 
 def verify_preview(token: str, digest: str, secret: str) -> bool:
     try:
-        expires, expected, signature = token.split(".")
-        payload = f"{expires}.{expected}"
+        payload, signature = token.rsplit(".", 1)
+        parts = payload.split(".")
+        # A preview issued just before an upgrade is valid until its original expiry.
+        if len(parts) not in (2, 3):
+            return False
+        expires, expected = parts[0], parts[-1]
         actual = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
         return (
             int(expires) >= time.time()

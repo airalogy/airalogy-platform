@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from copy import deepcopy
+from graphlib import CycleError, TopologicalSorter
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -35,6 +36,15 @@ MODULES = {
     "airalogy.samples": "1.0.0",
     "airalogy.records": "1.0.0",
     "airalogy.analysis": "1.0.0",
+}
+# Keep released manifest pins independent of the modules installed in this build.
+SAMPLE_RESULT_MODULES = (
+    ModuleRequirement(id="airalogy.samples", version="1.0.0"),
+    ModuleRequirement(id="airalogy.records", version="1.0.0"),
+    ModuleRequirement(id="airalogy.analysis", version="1.0.0"),
+)
+MODULE_DEPENDENCIES = {
+    "airalogy.analysis": (ModuleRequirement(id="airalogy.records", version="1.0.0"),),
 }
 KIT_NAMES = {
     "airalogy.sample-results": {
@@ -85,9 +95,7 @@ def manifest(kit_id: str, version: str) -> dict:
             "zh-CN": "登记样品，关联实验记录，按模板导入数值结果并生成可追溯分析。不预设实验判定规则。",
             "en-US": "Register samples, link experiments, import numerical results and analyze their sources. No assay-specific decision rules.",
         },
-        modules=tuple(
-            ModuleRequirement(id=key, version=value) for key, value in MODULES.items()
-        ),
+        modules=SAMPLE_RESULT_MODULES,
     ).model_dump(mode="json")
     value["content_digest"] = digest(
         {
@@ -115,17 +123,36 @@ def availability(
         compatible = False
     if not compatible:
         errors.append("platform_version")
-    seen = set()
+    if value["id"] in MODULES:
+        errors.append(f"namespace_conflict:{value['id']}")
+    pins = {}
     for requirement in value["modules"]:
         key = requirement["id"]
-        if key in seen:
-            errors.append(f"duplicate_dependency:{key}")
-        seen.add(key)
-        if key not in enabled_modules:
+        version = requirement["version"]
+        if key in pins:
+            code = "duplicate_dependency" if pins[key] == version else "module_version"
+            errors.append(f"{code}:{key}")
+        pins[key] = version
+        if key not in MODULES:
+            errors.append(f"unknown_module:{key}")
+        elif key not in enabled_modules:
             errors.append(f"module_disabled:{key}")
-        elif MODULES.get(key) != requirement["version"]:
+        elif MODULES[key] != version:
             errors.append(f"module_version:{key}")
-    return errors
+    graph = TopologicalSorter()
+    for key in pins:
+        dependencies = MODULE_DEPENDENCIES.get(key, ())
+        graph.add(key, *(dep.id for dep in dependencies))
+        for dep in dependencies:
+            if dep.id not in pins:
+                errors.append(f"missing_dependency:{dep.id}")
+            elif pins[dep.id] != dep.version:
+                errors.append(f"module_version:{dep.id}")
+    try:
+        graph.prepare()
+    except CycleError as error:
+        errors.append("dependency_cycle:" + " → ".join(error.args[1]))
+    return list(dict.fromkeys(errors))
 
 
 def catalog() -> list[dict]:

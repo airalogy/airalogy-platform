@@ -65,6 +65,7 @@ async function data<T>(options: Parameters<typeof request<T>>[0]): Promise<T> {
   return result.data
 }
 export const fetchKitDirectory = (labId: string, projectId?: string) => data<KitDirectory>({ url: kitUrl(labId, projectId) })
+export const fetchKitShortcuts = (labId: string, projectId: string) => data<Pick<ScenarioKit, "id" | "name">[]>({ url: `${kitUrl(labId, projectId)}/shortcuts` })
 export const previewKit = (labId: string, projectId: string | undefined, operation: KitOperation) => data<KitPreview>({ url: `${kitUrl(labId, projectId)}/preview`, method: "POST", data: operation })
 export const confirmKit = (labId: string, projectId: string | undefined, operation: KitOperation, token: string, requestId: string) => data<{ event_id: string, replayed: boolean }>({ url: `${kitUrl(labId, projectId)}/confirm`, method: "POST", data: { ...operation, preview_token: token, request_id: requestId }, timeout: 120000 })
 export const registerKitSample = (labId: string, projectId: string, values: { kit_id: string, name: string, code: string, category: string, source?: string, storage?: string }) => data<ResourceItem>({ url: `${kitUrl(labId, projectId)}/samples`, method: "POST", data: values })

@@ -10,7 +10,7 @@
     </template>
     <template #empty>
       <div class="absolute-center">
-        <create-project-modal @modal:new-project="handleAddProject" />
+        <create-project-modal />
       </div>
     </template>
   </loading-list-wrapper>
@@ -19,7 +19,6 @@
 <script setup lang="ts">
 import type { FetchData, FetchPayload } from "@/components/common/loading-list-wrapper.vue"
 import LoadingListWrapper from "@/components/common/loading-list-wrapper.vue"
-import { useRouterPush } from "@/composables/useRouterPush"
 import { createPinnedItem, deletePinnedItem, getPinnedItems, type PinnedItem, PinnedResourceType } from "@/service/api/pinned-items"
 import { fetchProjectList } from "@/service/api/projects"
 import { fetchUserProjects } from "@/service/api/users"
@@ -125,17 +124,6 @@ async function fetcher(params: FetchPayload): Promise<FetchData> {
     message.error((e as Error).message)
   }
   return null
-}
-
-const { routerPushByKey } = useRouterPush()
-async function handleAddProject(val: Api.Project.MyProjectInfo) {
-  const { lab_uid, uid } = val
-
-  if (!lab_uid || !uid) {
-    return
-  }
-
-  await routerPushByKey("project-overview", { params: { labUid: lab_uid, projectUid: uid } })
 }
 </script>
 

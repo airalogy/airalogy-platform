@@ -4,8 +4,8 @@ import { confirmKit, downloadKitFile, fetchKitDirectory, fetchKitHistory, previe
 import { computed, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps<{ labId: string, projectId?: string }>()
-const emit = defineEmits<{ changed: [value: KitDirectory] }>()
+const props = defineProps<{ labId: string, projectId?: string, setupKit?: string, kitVersion?: string }>()
+const emit = defineEmits<{ changed: [value: KitDirectory], setupReviewed: [kit: string] }>()
 const { t, locale } = useI18n()
 const directory = ref<KitDirectory>()
 const loading = ref(false)
@@ -19,6 +19,7 @@ const selectedVersions = ref<Record<string, string>>({})
 const receipt = ref("")
 let requestId = ""
 let sequence = 0
+let offeredSetup = false
 const entries = computed(() => {
   const groups = new Map<string, ScenarioKit[]>()
   for (const kit of directory.value?.kits || [])
@@ -36,6 +37,14 @@ function reason(value: string) {
   const [code, detail] = value.split(":")
   return `${t(`page.scenarioKits.blockers.${code}`)}${detail ? ` (${detail})` : ""}`
 }
+function status(kit: ScenarioKit) {
+  const applied = props.projectId ? kit.application : kit.installation
+  if (kit.unavailable_reasons.length || (props.projectId && (!kit.installation?.enabled || (!applied?.enabled && kit.installation.version !== kit.version))))
+    return t("page.scenarioKits.blocked")
+  if (!applied)
+    return t("page.scenarioKits.available")
+  return t(applied.enabled ? "page.scenarioKits.active" : "page.scenarioKits.deactivated")
+}
 async function load() {
   const current = ++sequence
   loading.value = true
@@ -51,6 +60,19 @@ async function load() {
         selectedVersions.value[kit.id] = kit.installation.version
     }
     emit("changed", value)
+    if (!offeredSetup && props.setupKit && props.projectId) {
+      offeredSetup = true
+      const kit = value.kits.find(item => item.id === props.setupKit && item.version === props.kitVersion)
+      if (kit && kit.installation?.enabled && kit.installation.version === kit.version && !kit.unavailable_reasons.length && value.can_manage) {
+        selectedVersions.value[kit.id] = kit.version
+        await prepare(kit, "apply")
+        if (current === sequence && showPreview.value)
+          emit("setupReviewed", kit.id)
+      }
+      else {
+        error.value = t("page.scenarioKits.setupUnavailable")
+      }
+    }
   }
   catch (err) {
     if (current === sequence)
@@ -127,7 +149,7 @@ watch(() => [props.labId, props.projectId], () => {
             <p class="text-sm text-gray-500">
               {{ t('page.scenarioKits.bundled') }} · {{ kit.license }}
             </p>
-            <p>{{ t('page.scenarioKits.status') }}: {{ t((projectId ? kit.application?.enabled : kit.installation?.enabled) ? 'page.scenarioKits.active' : 'page.scenarioKits.inactive') }} <span v-if="projectId ? kit.application : kit.installation">v{{ projectId ? kit.application?.version : kit.installation?.version }}</span></p>
+            <p>{{ t('page.scenarioKits.status') }}: {{ status(kit) }} <span v-if="projectId ? kit.application : kit.installation">v{{ projectId ? kit.application?.version : kit.installation?.version }}</span></p>
             <n-select :aria-label="t('page.scenarioKits.version')" :value="kit.version" :options="versions.map(item => ({ label: `v${item.version}`, value: item.version }))" @update:value="selectedVersions[kit.id] = $event" />
             <p class="text-sm">
               {{ t('page.scenarioKits.modules') }}: {{ kit.modules.map(item => `${item.id} v${item.version}`).join(', ') }}
@@ -137,6 +159,9 @@ watch(() => [props.labId, props.projectId], () => {
             </n-alert>
             <p v-if="projectId && !kit.installation?.enabled" class="text-sm">
               {{ t('page.scenarioKits.enableLabFirst') }}
+            </p>
+            <p v-else-if="projectId && kit.installation?.version !== kit.version" class="text-sm">
+              {{ t('page.scenarioKits.blockers.lab_kit_not_enabled_at_version') }}
             </p>
             <div v-if="directory?.can_manage" class="flex flex-wrap gap-2">
               <n-button type="primary" :loading="busy" :disabled="kit.unavailable_reasons.length > 0 || (Boolean(projectId) && (!kit.installation?.enabled || kit.installation.version !== kit.version))" @click="prepare(kit, projectId ? 'apply' : 'enable')">

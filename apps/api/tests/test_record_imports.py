@@ -1,5 +1,7 @@
 import asyncio
 import csv
+import hashlib
+import hmac
 import io
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -84,6 +86,7 @@ def test_preview_signature_expiry_tamper_and_binding(monkeypatch):
     version = SimpleNamespace(id="v1", json_schema=SCHEMA, fields={})
     digest = service.preview_fingerprint(b"file", {}, version, "user1")
     token = service.sign_preview(digest, "private-secret")
+    assert service.sign_preview(digest, "private-secret") != token
     assert service.verify_preview(token, digest, "private-secret")
     assert not service.verify_preview(token + "bad", digest, "private-secret")
     assert not service.verify_preview(token + "中文", digest, "private-secret")
@@ -94,6 +97,17 @@ def test_preview_signature_expiry_tamper_and_binding(monkeypatch):
     assert service.preview_fingerprint(b"file", {}, version, "user1") != digest
     monkeypatch.setattr(service.time, "time", lambda: int(token.split(".")[0]) + 1)
     assert not service.verify_preview(token, digest, "private-secret")
+
+
+def test_pre_upgrade_preview_keeps_original_expiry(monkeypatch):
+    monkeypatch.setattr(service.time, "time", lambda: 100)
+    payload = "101.signed-digest"
+    signature = hmac.new(b"test-key", payload.encode(), hashlib.sha256).hexdigest()
+    token = f"{payload}.{signature}"
+    assert service.verify_preview(token, "signed-digest", "test-key")
+    assert not service.verify_preview(token, "other-digest", "test-key")
+    monkeypatch.setattr(service.time, "time", lambda: 102)
+    assert not service.verify_preview(token, "signed-digest", "test-key")
 
 
 def test_reserved_record_id_and_explicit_variable_id_remain_distinct():
@@ -130,6 +144,7 @@ def api_context(monkeypatch, tmp_path):
     monkeypatch.setattr(workflow_files, "authorize_record_files", file_auth)
     monkeypatch.setattr(router, "commit_record_resources", AsyncMock())
     db = SimpleNamespace(scalars=AsyncMock(return_value=SimpleNamespace(all=lambda: [])), scalar=AsyncMock(return_value=0),
+                         execute=AsyncMock(), get=AsyncMock(return_value=None),
                          add=lambda record: added.append(record), flush=AsyncMock(), commit=AsyncMock(), rollback=AsyncMock())
     added = []
 
@@ -154,8 +169,9 @@ def test_api_preview_then_confirm_and_template_authorization(api_context):
     c.db.flush.assert_not_awaited()
     assert not list((c.tmp_path / "fixture").iterdir())
     confirmed = asyncio.run(c.call(preview=False, token=result["preview_token"]))
-    assert confirmed["imported_count"] == 1 and len(c.added) == 1
+    assert confirmed["imported_count"] == 1 and len(c.added) == 2
     assert c.added[0].data["var"]["score"] == 0
+    assert c.added[1].record_ids == confirmed["record_ids"]
     c.db.commit.assert_awaited_once()
 
 
