@@ -286,7 +286,7 @@ test("project Aira reviews a temporary meeting draft before saving minutes and a
     const response = await route.fetch()
     await route.fulfill({ response, json: { ...await response.json(), ai_enabled: true } })
   })
-  await page.route("**/api/meetings/aira/availability?*", route => route.fulfill({ json: { available: true } }))
+  await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-conversation": {} } }))
   const title = "Synthetic Aira meeting"
   const draft = { title, body: "Synthetic decision to review fit.", occurred_on: null, actions: ["Check fit", "Review notes"] }
   let finishReply!: () => void
@@ -577,7 +577,7 @@ test("organize minutes reviews current unsaved notes and stages the result in th
     const response = await route.fetch()
     await route.fulfill({ response, json: { ...await response.json(), ai_enabled: true } })
   })
-  await page.route("**/api/meetings/aira/availability?*", route => route.fulfill({ json: { available: true } }))
+  await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-conversation": {} } }))
   const title = "Synthetic project review"
   const notes = "Synthetic notes from the editor"
   const organized = "Synthetic reviewed minutes"

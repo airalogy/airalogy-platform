@@ -1,6 +1,6 @@
 import type { ChatStoreState } from "@airalogy/components/chat/store"
 import type { ChatEvent, ChatResponse, ChatType } from "@airalogy/components/chat/utils/api"
-import type { ChatModel } from "@airalogy/shared/enum/chat"
+import type { ChatModel, ChatModelConfig } from "@airalogy/shared/enum/chat"
 import type { DialogOptions, SelectOption } from "naive-ui"
 import type { MaybeRefOrGetter } from "vue"
 
@@ -21,6 +21,8 @@ export interface IProps {
 export interface IEmits {
   (e: "scrollToBottom", isBottom?: boolean): void
 }
+
+export type ChatSkillDispatch = (text: string, options: { signal: AbortSignal, model?: ChatModelConfig }) => Promise<boolean>
 
 export type InputMethod = "text" | "audio"
 

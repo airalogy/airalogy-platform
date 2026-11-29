@@ -27,6 +27,11 @@
       </div>
       <div ref="conversationViewport" class="h-full w-full overflow-x-hidden" :class="{ 'overflow-y-auto overscroll-contain': embedded }">
         <div class="mx-auto max-w-3xl min-h-full w-full flex flex-col">
+          <div class="my-2 flex flex-wrap gap-x-4 gap-y-1">
+            <n-button v-for="action in actions" :key="action.id" :data-testid="`aira-action-${action.id}`" text @click="openSkill(action.id)">
+              {{ $t(action.label) }}
+            </n-button>
+          </div>
           <chat-interface
             v-model:role="role"
             v-model:full-screen="appStore.fullContent"
@@ -59,6 +64,7 @@ import type { ChatProviderProps } from "@airalogy/components/chat/providers/useC
 import type { DropdownOption } from "naive-ui"
 import ContextSelectDialog from "@/components/chat/modules/context-select-dialog.vue"
 import { useOrProvideChatConfigStore } from "@/composables"
+import { useAiraSceneSkills } from "@/composables/useAiraSceneSkills"
 import { LAYOUT_SCROLL_EL_ID } from "@/layouts/base-layout/utils/shared"
 import { getCachedAttachment } from "@/service/api/attachments"
 import { useAppStore } from "@/store/modules/app"
@@ -84,6 +90,7 @@ defineOptions({
 })
 
 const { embedded = false } = defineProps<{ embedded?: boolean }>()
+const { actions, open: openSkill, dispatch } = useAiraSceneSkills("workspace")
 const showMobileHistory = ref(false)
 const conversationViewport = ref<HTMLElement | null>(null)
 
@@ -115,7 +122,7 @@ const {
   if (event === "scrollToBottom") {
     handleScrollToBottom(smart)
   }
-})
+}, dispatch)
 
 const { bool: isCollapsed, setFalse: expand, toggle } = useBoolean(false)
 const docked = ref(false)

@@ -1,6 +1,6 @@
 import type { ToRefs } from "vue"
 import type { ChatProviderProps } from "../providers/useChatProvider"
-import type { IEmits, IProps } from "./types"
+import type { ChatSkillDispatch, IEmits, IProps } from "./types"
 import { createInjectionState } from "@vueuse/core"
 import { onUnmounted } from "vue"
 import { useChatProvider } from "../providers/useChatProvider"
@@ -17,7 +17,7 @@ import { useFileUpload } from "./useFileUpload"
 
 export type { IProps }
 
-const [useProvideChatInfoStore, useChatInfoStore] = createInjectionState((props: ToRefs<IProps>, emit: IEmits) => {
+const [useProvideChatInfoStore, useChatInfoStore] = createInjectionState((props: ToRefs<IProps>, emit: IEmits, dispatchSkill?: ChatSkillDispatch) => {
   const providerContext = useChatProvider()
   const { mode } = providerContext
   // Initialize all composable states and functionality
@@ -27,7 +27,7 @@ const [useProvideChatInfoStore, useChatInfoStore] = createInjectionState((props:
   const navigation = useChatSessionNavigation(state)
 
   const api = useChatAPI(providerContext, props)
-  const handlers = useChatHandlers({ state, mutations, stream, scrollToBottom, navigation, api, provider: providerContext })
+  const handlers = useChatHandlers({ state, mutations, stream, scrollToBottom, navigation, api, provider: providerContext, dispatchSkill })
   const history = useChatHistory(state)
   const fileUpload = useFileUpload(state, providerContext)
 
@@ -97,7 +97,7 @@ const [useProvideChatInfoStore, useChatInfoStore] = createInjectionState((props:
   }
 })
 
-function useOrProvideChatInfoStore(props: ToRefs<IProps>, emit: IEmits) {
+function useOrProvideChatInfoStore(props: ToRefs<IProps>, emit: IEmits, dispatchSkill?: ChatSkillDispatch) {
   try {
     const store = useChatInfoStore()
     if (!store) {
@@ -107,7 +107,7 @@ function useOrProvideChatInfoStore(props: ToRefs<IProps>, emit: IEmits) {
   }
   catch (error) {
     // No parent provider found, create a new one
-    return useProvideChatInfoStore(props, emit)
+    return useProvideChatInfoStore(props, emit, dispatchSkill)
   }
 }
 

@@ -1,6 +1,7 @@
 import type { ProtocolModels } from "@airalogy/shared/types"
 import type { PydanticError } from "@airalogy/shared/utils"
 import { getSchemaKey } from "@airalogy/shared/utils"
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { isObject as _isObject, mergeWith as _mergeWith } from "lodash-es"
 import { request } from "../request"
 
@@ -119,7 +120,7 @@ export async function postEditorProtocolDebug(payload: ProtocolDebugRequest) {
   }
 
   const { data, error } = await request<ProtocolDebugResponse>({
-    url: "/editor/protocol_debug",
+    url: airaSkillPath("protocol-debug"),
     method: "POST",
     data: payload,
   })

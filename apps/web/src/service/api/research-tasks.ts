@@ -3,6 +3,7 @@ import type { ResearchAutonomyPolicySnapshot } from "./research-autonomy-policie
 import type { ResearchComputeEnvironment } from "./research-compute"
 import type { ResearchComputeJob } from "./research-compute-jobs"
 import type { WorkflowAnalysisPublication } from "./workflow-analysis-methods"
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { request } from "../request"
 
 export type ResearchTaskStatus =
@@ -1072,7 +1073,7 @@ export function previewResearchTask(payload: ResearchTaskDraft) {
 
 export function draftResearchTaskWithAira(payload: AiraResearchTaskDraftRequest) {
   return getData<AiraResearchTaskDraftResponse>({
-    url: "/research-tasks/draft-with-aira",
+    url: airaSkillPath("research-task-draft"),
     method: "POST",
     data: payload,
   })
@@ -1147,7 +1148,7 @@ export function createResearchRun(
   payload: ResearchRunDraft & { preview_digest: string },
 ) {
   return getData<ResearchTaskDetail>({
-    url: `/research-tasks/${taskId}/runs`,
+    url: airaSkillPath("research-run", { task_id: taskId }),
     method: "POST",
     data: payload,
   })
@@ -1187,7 +1188,7 @@ export function generateResearchReviewRecommendation(
   expectedTaskRevision: number,
 ) {
   return getData<ResearchReviewRecommendation>({
-    url: `/research-tasks/${taskId}/review-recommendations`,
+    url: airaSkillPath("research-review", { task_id: taskId }),
     method: "POST",
     data: { expected_task_revision: expectedTaskRevision },
   })

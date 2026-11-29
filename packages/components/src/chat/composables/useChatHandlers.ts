@@ -1,17 +1,18 @@
 import type { ChatModel, ChatType } from "@airalogy/shared/enum"
 import type { ChatProviderContext } from "../providers/useChatProvider"
 import type { ChatContext } from "../utils/message"
-import type { ChatAPI, ChatHandlers, ChatMutations, ChatSessionNavigation, ChatState, ChatStream } from "./types"
+import type { ChatAPI, ChatHandlers, ChatMutations, ChatSessionNavigation, ChatSkillDispatch, ChatState, ChatStream } from "./types"
 import { continueResponse, postStartChat } from "@airalogy/components/chat/utils/api"
 import { useClosableMessage } from "@airalogy/composables"
 import { useDialog } from "naive-ui"
 import { nanoid } from "nanoid"
-import { inject, nextTick, toValue } from "vue"
+import { inject, nextTick, onScopeDispose, toValue, watch } from "vue"
 import { applyRecorderResponse, recorderTurnKey } from "../providers/recorderTurn"
 import { updateSessionHierarchy } from "../utils/useChatMessageNavigation"
 import { createUserMessage } from "./utils"
 
 interface UseChatHandlersParams {
+  dispatchSkill?: ChatSkillDispatch
   state: ChatState
   mutations: ChatMutations
   stream: ChatStream
@@ -21,7 +22,7 @@ interface UseChatHandlersParams {
   provider: ChatProviderContext
 }
 
-export function useChatHandlers({ state, mutations, stream, scrollToBottom, navigation, api, provider }: UseChatHandlersParams): ChatHandlers {
+export function useChatHandlers({ state, mutations, stream, scrollToBottom, navigation, api, provider, dispatchSkill }: UseChatHandlersParams): ChatHandlers {
   const recorder = inject(recorderTurnKey, undefined)
   const dialog = useDialog()
   const showMessage = useClosableMessage()
@@ -29,6 +30,10 @@ export function useChatHandlers({ state, mutations, stream, scrollToBottom, navi
   const { protocolId, createChatContext } = provider
 
   const { chatStore, chatId, session, emptyDraftId, isEmptyDraft, controller, selectedModel, loading, selectedRole, context, attachments, audioBase64, enableThinking, enableSearch, enableHubSearch } = state
+
+  let selection: AbortController | undefined
+  watch(chatId, () => selection?.abort(), { flush: "sync" })
+  onScopeDispose(() => selection?.abort())
 
   const { stopStream, endpoint, token } = api
 
@@ -210,6 +215,26 @@ export function useChatHandlers({ state, mutations, stream, scrollToBottom, navi
       return
     }
 
+    if (dispatchSkill && parentIndex === null && !session.value?.data.length && !draftAttachments.length && !context.value?.length && !audioBase64.value && !enableHubSearch.value && !enableSearch.value) {
+      const attempt = new AbortController()
+      selection = attempt
+      loading.value = true
+      try {
+        const handled = await dispatchSkill(message, {
+          signal: attempt.signal,
+          model: { model_type: model ?? selectedModel.value, organization_model: state.organizationModel.value },
+        })
+        if (handled || attempt.signal.aborted)
+          return
+      }
+      finally {
+        if (selection === attempt) {
+          selection = undefined
+          loading.value = false
+        }
+      }
+    }
+
     const chatMessageItem = createUserMessage(message, parentIndex, {
       attachments: draftAttachments.length > 0 ? draftAttachments : undefined,
     })
@@ -362,6 +387,10 @@ export function useChatHandlers({ state, mutations, stream, scrollToBottom, navi
   }
 
   function handleStop() {
+    if (selection) {
+      selection.abort()
+      return
+    }
     const currentSession = toValue(session)
     if (!currentSession) {
       showMessage.error("No chat")

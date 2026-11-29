@@ -1,3 +1,4 @@
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { request } from "../request"
 
 export interface IntegrationBundle {
@@ -39,7 +40,7 @@ export interface IntegrationPreview {
 }
 
 async function call<T>(path: string, data?: unknown, params?: Record<string, string>) {
-  const result = await request<T>({ url: `/instrument-integrations${path}`, method: data ? "POST" : "GET", data, params })
+  const result = await request<T>({ url: path, method: data ? "POST" : "GET", data, params })
   if (result.error)
     throw result.error
   if (!result.data)
@@ -47,9 +48,9 @@ async function call<T>(path: string, data?: unknown, params?: Record<string, str
   return result.data
 }
 
-export const fetchIntegrationExample = () => call<IntegrationBundle>("/example")
-export const fetchIntegrations = (gatewayId: string, resourceId?: string) => call<{ items: SavedIntegration[] }>("", undefined, { gateway_id: gatewayId, ...(resourceId ? { resource_id: resourceId } : {}) })
-export const previewIntegration = (data: IntegrationDraft) => call<IntegrationPreview>("/preview", data)
-export const saveIntegration = (data: IntegrationDraft & { preview_digest: string }) => call<SavedIntegration>("", data)
-export const draftIntegrationWithAira = (data: IntegrationDraft & { authorized_notes: string, model_processing_consent: boolean }) => call<{ package: Record<string, unknown> }>("/draft-with-aira", data)
-export const fetchIntegrationHistory = (id: string) => call<{ items: Array<{ id: string, revision: number, reason: string, created_at: string, snapshot: { bundle: IntegrationBundle } }> }>(`/${id}/history`)
+export const fetchIntegrationExample = () => call<IntegrationBundle>("/instrument-integrations/example")
+export const fetchIntegrations = (gatewayId: string, resourceId?: string) => call<{ items: SavedIntegration[] }>("/instrument-integrations", undefined, { gateway_id: gatewayId, ...(resourceId ? { resource_id: resourceId } : {}) })
+export const previewIntegration = (data: IntegrationDraft) => call<IntegrationPreview>("/instrument-integrations/preview", data)
+export const saveIntegration = (data: IntegrationDraft & { preview_digest: string }) => call<SavedIntegration>("/instrument-integrations", data)
+export const draftIntegrationWithAira = (data: IntegrationDraft & { authorized_notes: string, model_processing_consent: boolean }) => call<{ package: Record<string, unknown> }>(airaSkillPath("instrument-integration-draft"), data)
+export const fetchIntegrationHistory = (id: string) => call<{ items: Array<{ id: string, revision: number, reason: string, created_at: string, snapshot: { bundle: IntegrationBundle } }> }>(`/instrument-integrations/${id}/history`)

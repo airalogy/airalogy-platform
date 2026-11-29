@@ -7,6 +7,12 @@ export const homeRoute: CustomRoute<HomeNameKey> = {
   component: GlobalLayout,
   children: [
     {
+      path: "activity-review",
+      name: "activity-review",
+      meta: { title: "Activity review", i18nKey: "page.activityReview.title", requiresAuth: true },
+      component: () => import("@/views/home/activity-review.vue"),
+    },
+    {
       meta: { title: "My work", i18nKey: "page.myWork.title", requiresAuth: true },
       path: "my-work",
       name: "my-work",

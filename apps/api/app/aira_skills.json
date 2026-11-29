@@ -1,0 +1,190 @@
+{
+  "question-answer": {
+    "scenes": ["workspace", "protocol", "record"],
+    "mode": "read",
+    "scope": "User-visible chat context and selected sources",
+    "path": "/chats/qa/message",
+    "description": "Answer a question about the selected sources and stream the conversation."
+  },
+  "activity-review": {
+    "chat_entry": true,
+    "chat_label": "page.activityReview.title",
+    "available_without_ai": true,
+    "scenes": ["workspace", "project", "member"],
+    "mode": "read",
+    "scope": "Self or managed members within the selected organization or project",
+    "path": "/aira/skills/activity-review/analyze",
+    "description": "Summarize visible activity for one person over a selected period with source links."
+  },
+  "activity-heatmap": {
+    "chat_entry": true,
+    "chat_label": "page.activityReview.heatmap",
+    "available_without_ai": true,
+    "scenes": ["workspace", "project", "member"],
+    "mode": "read",
+    "scope": "Personal or authorized team activity in the selected project or organization",
+    "path": "/aira/skills/activity-review/heatmap",
+    "description": "Show a calendar of visible activities, filter people and inspect daily sources. Use for requests to see a heatmap or team activity distribution."
+  },
+  "project-conversation": {
+    "project_capability": "log.write",
+    "scenes": ["project", "meeting"],
+    "mode": "draft",
+    "scope": "Accessible project and selected meeting",
+    "path": "/meetings/aira/draft",
+    "description": "Answer a project question or propose meeting text and actions for the editor to review."
+  },
+  "meeting-transcript-draft": {
+    "scenes": ["meeting"],
+    "mode": "draft",
+    "scope": "Meeting source manager with access to its transcript",
+    "path": "/meeting-workspace/rooms/{identity}/draft",
+    "description": "Prepare meeting minutes from the authorized transcript."
+  },
+  "record-fill": {
+    "scenes": ["recorder"],
+    "mode": "draft",
+    "scope": "Editable Record and its pinned Protocol",
+    "path": "/chats/field_input/message",
+    "description": "Propose field values in the current Record draft."
+  },
+  "protocol-draft": {
+    "chat_entry": true,
+    "chat_label": "editor.aiCreate.title",
+    "project_capability": "protocol.create",
+    "scenes": ["project", "editor"],
+    "mode": "draft",
+    "scope": "Signed-in author's editor workspace",
+    "path": "/editor/protocol_generate_draft",
+    "description": "Generate and validate a Protocol draft from instructions."
+  },
+  "protocol-revision": {
+    "scenes": ["editor"],
+    "mode": "draft",
+    "scope": "Signed-in author's editor workspace",
+    "path": "/editor/code_edit",
+    "description": "Propose reviewable changes to the selected Protocol sources."
+  },
+  "protocol-model-draft": {
+    "scenes": ["editor"],
+    "mode": "draft",
+    "scope": "Signed-in author's editor workspace",
+    "path": "/editor/protocol_generate_model",
+    "description": "Generate a field model for the Protocol draft."
+  },
+  "protocol-assigner-draft": {
+    "scenes": ["editor"],
+    "mode": "draft",
+    "scope": "Signed-in author's editor workspace",
+    "path": "/editor/protocol_generate_assigner",
+    "description": "Generate an Assigner for the Protocol draft."
+  },
+  "analysis-draft": {
+    "scenes": ["analysis"],
+    "mode": "draft",
+    "scope": "Authorized Protocol and Record selection",
+    "path": "/analyses/aira-drafts",
+    "description": "Suggest an analysis recipe for the selected Records."
+  },
+  "compute-analysis-draft": {
+    "scenes": ["analysis"],
+    "mode": "draft",
+    "scope": "Authorized Protocol and Record selection",
+    "path": "/analyses/aira-compute-drafts",
+    "description": "Propose a compute analysis for the selected inputs."
+  },
+  "analysis-interpretation": {
+    "scenes": ["analysis"],
+    "mode": "read",
+    "scope": "Authorized saved analysis run",
+    "path": "/analyses/{analysis_id}/aira-interpretations",
+    "description": "Interpret the results of a saved analysis."
+  },
+  "paper-knowledge-draft": {
+    "scenes": ["knowledge"],
+    "mode": "draft",
+    "scope": "Authorized paper and knowledge scope",
+    "path": "/knowledge/papers/{entry_id}/knowledge-draft-with-aira",
+    "description": "Propose a knowledge entry grounded in the selected paper."
+  },
+  "research-task-draft": {
+    "project_capability": "research.create",
+    "chat_entry": true,
+    "chat_label": "page.research.draftTaskAction",
+    "scenes": ["workspace", "project", "research"],
+    "mode": "draft",
+    "scope": "Selected project and its eligible capabilities",
+    "path": "/research-tasks/draft-with-aira",
+    "description": "Turn a research goal into an editable task brief."
+  },
+  "research-run": {
+    "scenes": ["research"],
+    "mode": "run",
+    "scope": "Authorized task and confirmed Run preview digest",
+    "path": "/research-tasks/{task_id}/runs",
+    "description": "Create a durable Run from a reviewed preview for the selected task."
+  },
+  "research-review": {
+    "scenes": ["research"],
+    "mode": "draft",
+    "scope": "Authorized task and expected revision",
+    "path": "/research-tasks/{task_id}/review-recommendations",
+    "description": "Prepare an advisory review of the task outcome and evidence."
+  },
+  "claim-draft": {
+    "scenes": ["research"],
+    "mode": "draft",
+    "scope": "Authorized research task and selected evidence",
+    "path": "/research-assets/claims/aira-draft",
+    "description": "Draft a claim grounded in selected evidence."
+  },
+  "protocol-improvement-draft": {
+    "scenes": ["research"],
+    "mode": "draft",
+    "scope": "Authorized task, Protocol and selected evidence",
+    "path": "/research-assets/protocol-improvements/aira-draft",
+    "description": "Suggest a Protocol improvement for review."
+  },
+  "instrument-control-draft": {
+    "scenes": ["research"],
+    "mode": "draft",
+    "scope": "Authorized task and eligible instrument binding",
+    "path": "/research-tasks/{task_id}/instrument-control-sessions/draft-with-aira",
+    "description": "Draft a control session for operator review."
+  },
+  "instrument-integration-draft": {
+    "scenes": ["instrument"],
+    "mode": "draft",
+    "scope": "Authorized instrument workbench and model-processing consent",
+    "path": "/instrument-integrations/draft-with-aira",
+    "description": "Prepare an integration package for review and rehearsal."
+  },
+  "dictation": {
+    "scenes": ["workspace", "recorder", "protocol", "record"],
+    "mode": "read",
+    "scope": "Signed-in user submitting their audio",
+    "path": "/chats/stt/message",
+    "description": "Transcribe an audio observation for the current input."
+  },
+  "protocol-debug": {
+    "scenes": ["editor"],
+    "mode": "read",
+    "scope": "Signed-in author’s editor workspace",
+    "path": "/editor/protocol_debug",
+    "description": "Identify issues in submitted Protocol sources."
+  },
+  "workflow-step": {
+    "scenes": ["workflow"],
+    "mode": "run",
+    "scope": "Owned workflow and readable project sources",
+    "path": "/workflow/step",
+    "description": "Advance the saved workflow and record its next step."
+  },
+  "instrument-survey-analysis": {
+    "scenes": ["instrument"],
+    "mode": "read",
+    "scope": "Authorized and reviewed interface survey",
+    "path": "/instrument-surveys/{session_id}/analyze",
+    "description": "Interpret the previously captured survey for the selected instrument."
+  }
+}

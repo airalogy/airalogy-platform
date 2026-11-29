@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import config
 from app.database import DBSession
+from app.models.chat import ChatModel
 from app.models.knowledge import KnowledgeItem, KnowledgeState, OwnerScope, Visibility
 from app.models.lab import Lab
 from app.models.project import Project
@@ -90,6 +91,7 @@ from app.services.access_control import (
     resolve_resource_access,
     resolve_structured_access,
 )
+from app.services.chat_models import enabled_chat_model_types
 from app.services.knowledge import authorize_knowledge_item, snapshot_knowledge
 from app.services.model_usage import create_usage_context
 from app.services.research_action_outputs import (
@@ -2155,14 +2157,6 @@ async def draft_research_task_with_aira(
     current_user: CurrentUser,
     db_session: DBSession,
 ):
-    if not config.effective_ai_enabled:
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Aira is unavailable. Create the same Research Task manually "
-                "with the deterministic form."
-            ),
-        )
     project = await _project(db_session, params.project_id)
     await require_research_capability(
         db_session,
@@ -2170,13 +2164,22 @@ async def draft_research_task_with_aira(
         project=project,
         capability="research.create",
     )
+    enabled = enabled_chat_model_types()
+    if not enabled:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Aira is unavailable. Create the same Research Task manually "
+                "with the deterministic form."
+            ),
+        )
     catalog = await _aira_task_draft_catalog(
         db_session,
         current_user=current_user,
         project=project,
         autonomy_level=params.autonomy_level,
     )
-    model_name = config.CHAT_MODEL_FAST
+    model_name = ChatModel(model_type=enabled[0]).name
     usage_context = create_usage_context(
         feature="research.task.draft",
         user_id=current_user.id,

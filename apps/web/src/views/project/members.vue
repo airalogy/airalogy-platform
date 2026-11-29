@@ -94,6 +94,9 @@ watch([projectId, page, revision], async ([id, currentPage], _, onCleanup) => {
         <h2 id="project-team-accounts" class="aira-type-section-title m-0">
           {{ $t("page.projectTeam.accessMembers") }}
         </h2>
+        <router-link v-if="canAddMembers" :to="{ name: 'activity-review', query: { lab: projectInfo?.lab_id, project: projectId, team: '1' } }" class="text-primary">
+          {{ $t("page.activityReview.team") }}
+        </router-link>
         <div v-if="canAddMembers && projectInfo" class="flex flex-wrap items-center gap-2">
           <project-member-picker
             :key="projectInfo.id" :project-id="projectInfo.id" :is-private="projectInfo.type === ProjectType.PRIVATE"
@@ -122,6 +125,9 @@ watch([projectId, page, revision], async ([id, currentPage], _, onCleanup) => {
         <li v-for="member in team.additional_members" :key="member.id">
           <router-link :to="{ name: 'user-profile', params: { username: member.username } }" class="break-all text-primary">
             {{ member.display_name || member.name || member.username }}
+          </router-link>
+          <router-link v-if="canAddMembers" :to="{ name: 'activity-review', query: { lab: projectInfo?.lab_id, project: projectId, member: member.id } }" class="text-primary">
+            {{ $t("page.activityReview.title") }}
           </router-link>
           <span class="aira-type-meta">{{ $t("page.projectTeam.otherAccess") }}</span>
         </li>

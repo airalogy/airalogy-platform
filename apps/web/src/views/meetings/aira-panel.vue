@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import type { useAiraSceneSkills } from "@/composables/useAiraSceneSkills"
 import type { MeetingConversation, MeetingProposal } from "@/service/api/meetings"
+import type { ChatAction } from "@/utils/aira-chat-actions"
 import type { MinutesDraft } from "./aira-handoff"
 import { getMeetingConversation, requestMeetingDraft } from "@/service/api/meetings"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps<{ projectId: string, projectName: string, meetingName: string, meetingId: string | null, initialChat: string, canSend: boolean, minutes?: MinutesDraft }>()
+const props = defineProps<{ skills: ReturnType<typeof useAiraSceneSkills>, projectId: string, projectName: string, meetingName: string, meetingId: string | null, initialChat: string, canSend: boolean, minutes?: MinutesDraft }>()
 const emit = defineEmits<{ close: [], restart: [], review: [proposal: MeetingProposal] }>()
 const { t } = useI18n()
+const { actions, open: openSkill, dispatch } = props.skills
 const confirmRestart = ref(false)
 const input = ref(props.minutes?.prompt || "")
 const turns = ref<{ user: string, reply: string }[]>([])
@@ -97,20 +100,39 @@ function review() {
   }
 }
 
+async function openAction(action: ChatAction) {
+  if (await openSkill(action))
+    emit("close")
+}
+
+const canChooseSkill = computed(() => !props.minutes && !props.meetingId && !turns.value.length && !proposal.value && actions.value.length > 0)
+const canSubmit = computed(() => props.canSend || canChooseSkill.value)
+
 async function send() {
   const message = input.value.trim()
-  if (!message || message.length > 16000 || !props.canSend || busy.value || restoreFailed.value || turns.value.length >= 8)
+  if (!message || message.length > 16000 || !canSubmit.value || busy.value || restoreFailed.value || turns.value.length >= 8)
     return
   busy.value = true
   error.value = ""
   const { signal } = controller
-  if (!retry || retry.text !== message)
-    retry = { text: message, id: crypto.randomUUID() }
-  if (!scopeSelected) {
-    linkedMeeting.value = props.meetingId
-    scopeSelected = true
-  }
   try {
+    if (canChooseSkill.value && await dispatch(message, { signal })) {
+      if (!signal.aborted)
+        emit("close")
+      return
+    }
+    if (signal.aborted)
+      return
+    if (!props.canSend) {
+      error.value = t("page.projectAira.chooseAvailable")
+      return
+    }
+    if (!retry || retry.text !== message)
+      retry = { text: message, id: crypto.randomUUID() }
+    if (!scopeSelected) {
+      linkedMeeting.value = props.meetingId
+      scopeSelected = true
+    }
     const saved = await requestMeetingDraft(props.projectId, message, conversationId.value, linkedMeeting.value, turns.value.length, retry.id, signal)
     if (signal.aborted)
       return
@@ -162,6 +184,11 @@ async function send() {
         </div>
       </div>
       <p class="m-0 mt-1 truncate text-sm color-text-secondary" :title="projectName">{{ projectName }}</p>
+      <div v-if="canChooseSkill" class="my-2 flex flex-wrap gap-x-4 gap-y-1">
+        <n-button v-for="action in actions" :key="action.id" :data-testid="`aira-action-${action.id}`" text :disabled="busy" @click="openAction(action.id)">
+          {{ t(action.label) }}
+        </n-button>
+      </div>
       <p v-if="meetingName" class="m-0 truncate text-sm" :title="meetingName">{{ meetingName }}</p>
     </header>
     <div v-if="confirmRestart" class="my-2 border rounded-lg p-2 text-sm">
@@ -188,10 +215,10 @@ async function send() {
       <n-button v-if="restoreFailed" size="small" @click="restore(conversationId)">{{ t("common.retry") }}</n-button>
       <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
       <p v-if="turns.length >= 8" class="text-sm">{{ t("page.projectAira.limit") }}</p>
-      <n-input v-model:value="input" type="textarea" :maxlength="16000" :disabled="!canSend || busy || restoreFailed || turns.length >= 8" :autosize="{ minRows: 2, maxRows: 6 }" :placeholder="t('page.projectAira.input')" :aria-label="t('page.projectAira.input')" />
+      <n-input v-model:value="input" type="textarea" :maxlength="16000" :disabled="!canSubmit || busy || restoreFailed || turns.length >= 8" :autosize="{ minRows: 2, maxRows: 6 }" :placeholder="t('page.projectAira.input')" :aria-label="t('page.projectAira.input')" />
       <p v-if="input.length > 16000" role="alert" class="text-sm">{{ t("page.airaActions.shortenNotes", { limit: 16000 }) }}</p>
       <div class="flex justify-end">
-        <n-button attr-type="submit" size="small" :disabled="!canSend || restoreFailed || !input.trim() || input.trim().length > 16000 || confirmRestart || turns.length >= 8" :loading="busy">{{ t("page.projectAira.send") }}</n-button>
+        <n-button attr-type="submit" size="small" :disabled="!canSubmit || restoreFailed || !input.trim() || input.trim().length > 16000 || confirmRestart || turns.length >= 8" :loading="busy">{{ t("page.projectAira.send") }}</n-button>
       </div>
     </form>
   </section>

@@ -1,5 +1,6 @@
 import type { CodeEditRequest, CodeEditResponse } from "@airalogy/masterbrain-client"
 import type { ChatModelConfig } from "@airalogy/shared"
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { request } from "../request"
 
 export interface ExtractedProtocolInstructionFile {
@@ -80,7 +81,7 @@ export async function generateProtocolAimd(payload: {
   model: ChatModelConfig
 }, requestId?: string) {
   const { data, error } = await request<GeneratedProtocolDraft>({
-    url: "/editor/protocol_generate_draft",
+    url: airaSkillPath("protocol-draft"),
     method: "POST",
     data: payload,
     timeout: 1000 * 60 * 10, // Includes at most one repair attempt.
@@ -104,7 +105,7 @@ export async function generateProtocolModel(payload: {
   model: ChatModelConfig
 }, requestId?: string) {
   const { data, error } = await request<string>({
-    url: "/editor/protocol_generate_model",
+    url: airaSkillPath("protocol-model-draft"),
     method: "POST",
     data: payload,
     timeout: 1000 * 60 * 5,
@@ -133,7 +134,7 @@ export async function generateProtocolAssigner(payload: {
   model: ChatModelConfig
 }, requestId?: string) {
   const { data, error } = await request<string>({
-    url: "/editor/protocol_generate_assigner",
+    url: airaSkillPath("protocol-assigner-draft"),
     method: "POST",
     data: payload,
     timeout: 1000 * 60 * 5,
@@ -150,7 +151,7 @@ export async function generateProtocolAssigner(payload: {
 
 export async function postEditorCodeEdit(payload: EditorCodeEditPayload, requestId?: string) {
   const { data, error } = await request<CodeEditResponse>({
-    url: "/editor/code_edit",
+    url: airaSkillPath("protocol-revision"),
     method: "POST",
     data: payload,
     timeout: 1000 * 60 * 5,

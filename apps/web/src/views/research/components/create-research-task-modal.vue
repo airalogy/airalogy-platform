@@ -898,6 +898,14 @@ async function openModal() {
   }
 }
 
+function openAiraBrief(question: string) {
+  if (props.contextLoading || !instanceStore.aiEnabled)
+    return
+  airaQuestion.value = question
+  void openModal()
+}
+defineExpose({ openAiraBrief })
+
 function closeModal() {
   visible.value = false
 }

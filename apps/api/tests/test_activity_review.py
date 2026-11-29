@@ -1,0 +1,401 @@
+"""One synthetic activity ledger exercised through the same routes used by the UI."""
+
+import asyncio
+import os
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from app.routers import activity_review as api
+from app.routers import meetings, project_work
+from app.services.activity_review import DetailRequest
+from fastapi import HTTPException
+
+from tests.test_record_analysis_postgres import add_record, database, seed_analysis
+
+pytestmark = pytest.mark.skipif(
+    not os.getenv("RESOURCE_TEST_DATABASE_URL"), reason="isolated PostgreSQL required"
+)
+
+
+def test_member_review_counts_sources_and_authorization(monkeypatch):
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            await add_record(sessions, seed, 42, author=seed.analyst)
+            now = datetime.now(UTC)
+            async with sessions() as db:
+                owner = await db.merge(seed.owner)
+                analyst = await db.merge(seed.analyst)
+                other = await db.merge(seed.outsider)
+
+                async def meeting(title, **changes):
+                    req = {
+                        "id": uuid4(),
+                        "project_id": seed.project.id,
+                        "title": title,
+                        "occurred_at": now - timedelta(hours=1),
+                        "time_precision": "datetime",
+                        "participants": [
+                            {"user_id": analyst.id, "attendance": "attended"}
+                        ],
+                    }
+                    await meetings.create_meeting(
+                        meetings.Create(**(req | changes)), owner, db
+                    )
+
+                await meeting("Attended")
+                await meeting("Selected only", visibility="selected")
+                await meeting(
+                    "Invited only",
+                    participants=[{"user_id": analyst.id, "attendance": "invited"}],
+                )
+                await project_work.create_work_impl(
+                    project_work.WorkCreate(
+                        id=uuid4(),
+                        project_id=seed.project.id,
+                        title="Equipment queue",
+                        state="blocked",
+                        blocker="Needs scheduling",
+                        assignee_user_id=analyst.id,
+                    ),
+                    owner,
+                    db,
+                )
+                await db.commit()
+                req = DetailRequest(
+                    lab_id=seed.lab.id,
+                    date_from=now.date() - timedelta(days=1),
+                    date_to=now.date(),
+                    members=[analyst.id],
+                    time_zone="UTC",
+                )
+                rows = (await api.detail(req, analyst, db))["items"]
+                assert {r["relation"] for r in rows} == {
+                    "attended",
+                    "record_author",
+                    "work_assignee",
+                }
+                assert (
+                    len(rows)
+                    == sum(r["count"] for r in await api.heatmap(req, analyst, db))
+                    == 3
+                )
+                managed = await api.detail(
+                    req.model_copy(update={"project_id": seed.project.id}), owner, db
+                )
+                assert len(managed["items"]) == 4
+                assert all(
+                    r["href"].startswith(("/orgs/", "/projects/"))
+                    for r in managed["items"]
+                )
+                for actor, change in [
+                    (analyst, {"members": [owner.id]}),
+                    (other, {}),
+                    (owner, {"project_id": uuid4()}),
+                ]:
+                    with pytest.raises(HTTPException) as denied:
+                        await api.heatmap(req.model_copy(update=change), actor, db)
+                    assert denied.value.status_code in (403, 404)
+
+                async def stub(db, user, data, feature, instructions, payload):
+                    assert "Selected only" not in str(payload)
+                    return {"findings": [{"text": "Observed progress", "sources": [0]}]}
+
+                monkeypatch.setattr(api, "model_json", stub)
+                result = await api.analyze(
+                    api.Question(**req.model_dump(), question="Review my week"),
+                    analyst,
+                    db,
+                )
+                assert result["reviewed"] == result["total"] == 3
+                assert result["findings"][0]["sources"][0]["href"] == rows[0]["href"]
+
+    asyncio.run(run())
+
+
+def test_project_and_organization_and_revocation_during_review(monkeypatch):
+    from app.models.project import Project, ProjectRole, ProjectType, ProjectUser
+    from sqlalchemy import delete
+
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            await add_record(sessions, seed, 1, author=seed.analyst)
+            async with sessions() as db:
+                owner = await db.merge(seed.owner)
+                member = await db.merge(seed.analyst)
+                second = Project(
+                    id=uuid4(),
+                    uid="review_b",
+                    name="Project B",
+                    lab_id=seed.lab.id,
+                    create_user_id=owner.id,
+                    type=ProjectType.PRIVATE,
+                )
+                db.add(second)
+                await db.flush()
+                grant = ProjectUser(
+                    project_id=second.id,
+                    user_id=member.id,
+                    role=ProjectRole.COLLABORATOR,
+                    create_user_id=owner.id,
+                )
+                db.add(grant)
+                await db.flush()
+                now = datetime.now(UTC)
+                for days_ago, title in [
+                    (5, "Needs equipment"),
+                    (1, "Equipment scheduled"),
+                ]:
+                    await meetings.create_meeting(
+                        meetings.Create(
+                            id=uuid4(),
+                            project_id=second.id,
+                            title=title,
+                            occurred_at=now - timedelta(days=days_ago),
+                            participants=[{"user_id": member.id}],
+                        ),
+                        owner,
+                        db,
+                    )
+                req = DetailRequest(
+                    lab_id=seed.lab.id,
+                    date_from=now.date() - timedelta(days=6),
+                    date_to=now.date(),
+                    members=[member.id],
+                    time_zone="UTC",
+                )
+                assert len((await api.detail(req, member, db))["items"]) == 3
+                only_a = req.model_copy(update={"project_id": seed.project.id})
+                assert [
+                    r["kind"] for r in (await api.detail(only_a, member, db))["items"]
+                ] == ["record"]
+                ask = api.Question(
+                    **req.model_dump(), question="Was the equipment issue resolved?"
+                )
+                past = ask.model_copy(
+                    update={"date_to": now.date() - timedelta(days=3)}
+                )
+                ctx = await api.activity.context(db, member, past)
+                rows, later = await api.report_sources(db, member, past, ctx)
+                assert [r["title"] for r in rows] == ["Needs equipment"]
+                assert "Equipment scheduled" in {r["title"] for r in later}
+
+                async def revoked(db, user, data, feature, instructions, payload):
+                    async with sessions() as change:
+                        await change.execute(
+                            delete(ProjectUser).where(ProjectUser.id == grant.id)
+                        )
+                        await change.commit()
+                    return {"findings": [{"text": "Needs equipment", "sources": [0]}]}
+
+                monkeypatch.setattr(api, "model_json", revoked)
+                with pytest.raises(HTTPException) as denied:
+                    await api.analyze(past, member, db)
+                assert denied.value.status_code == 409
+                assert len((await api.detail(req, member, db))["items"]) == 1
+                # A project manager can review that project's team, while organization-wide
+                # reviews remain personal unless the caller also manages the organization.
+                from sqlalchemy import update
+
+                await db.execute(
+                    update(ProjectUser)
+                    .where(
+                        ProjectUser.project_id == seed.project.id,
+                        ProjectUser.user_id == member.id,
+                    )
+                    .values(role=ProjectRole.MANAGER)
+                )
+                await db.commit()
+                target = req.model_copy(update={"members": [seed.owner.id]})
+                with pytest.raises(HTTPException) as org_only:
+                    await api.heatmap(target, member, db)
+                assert org_only.value.status_code == 403
+                project_window = target.model_copy(
+                    update={"project_id": seed.project.id}
+                )
+                assert await api.heatmap(project_window, member, db) == []
+
+    asyncio.run(run())
+
+
+def test_long_period_reviews_each_project_and_validates_citations(monkeypatch):
+    async def run():
+        seen = []
+
+        async def reply(db, user, data, feature, instructions, payload):
+            facts = payload["sources"]
+            if isinstance(facts, list):
+                seen.extend(r["id"] for r in facts)
+                ids = [facts[0]["id"]]
+            else:
+                ids = [r["id"] for r in facts["references"]][:10]
+            return {"findings": [{"text": "Synthetic progress", "sources": ids}]}
+
+        monkeypatch.setattr(api, "model_json", reply)
+        d = datetime.now(UTC).date()
+        q = api.Question(
+            lab_id=uuid4(),
+            members=[uuid4()],
+            date_from=d,
+            date_to=d,
+            time_zone="UTC",
+            question="Progress",
+        )
+        rows = [
+            {
+                "day": d,
+                "project": "Test",
+                "project_id": i % 2,
+                "member": "Test",
+                "relation": "attended",
+                "title": str(i),
+                "excerpt": "",
+                "href": "/test",
+            }
+            for i in range(95)
+        ]
+        result = await api.review_facts(None, None, q, rows, len(rows))
+        assert sorted(seen) == list(range(95))
+        assert result
+
+        async def invalid(*args):
+            return {"findings": [{"text": "Uncited", "sources": [999]}]}
+
+        monkeypatch.setattr(api, "model_json", invalid)
+        with pytest.raises(HTTPException) as error:
+            await api.review_facts(None, None, q, rows, len(rows))
+        assert error.value.status_code == 502
+
+    asyncio.run(run())
+
+
+def test_review_uses_selected_organization_ai_settings(monkeypatch):
+    from app.config import config
+    from app.models.organization_ai import OrganizationAI
+
+    async def run():
+        async with database() as sessions:
+            first = await seed_analysis(sessions)
+            async with sessions() as db:
+                user = await db.merge(first.analyst)
+                settings = OrganizationAI(
+                    organization_id=first.lab.id,
+                    model="qwen3.5-flash",
+                    enabled=True,
+                    encrypted_key="synthetic-capability-only",
+                    revision=1,
+                )
+                db.add(settings)
+                await db.flush()
+                selection = api.activity.ReviewScope(lab_id=first.lab.id)
+                assert (await api.scope(selection, user, db))["ai_enabled"] is True
+                settings.enabled = False
+                await db.flush()
+                options = await api.scope(selection, user, db)
+                assert options["ai_enabled"] is False
+                assert options["members"][0]["id"] == user.id
+
+    monkeypatch.setattr(config, "AI_ENABLED", True)
+    asyncio.run(run())
+
+
+def test_scope_interpretation_and_model_routing_use_authorized_members(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.config import config
+    from app.models.organization_ai import OrganizationAI
+    from app.models.user import User
+
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            today = datetime.now(UTC).date()
+            async with sessions() as db:
+                db.add(
+                    OrganizationAI(
+                        organization_id=seed.lab.id,
+                        enabled=True,
+                        model="gpt-4.1",
+                        encrypted_key="synthetic",
+                        revision=1,
+                    )
+                )
+                await db.commit()
+                owner = await db.get(User, seed.owner.id)
+                analyst_id = seed.analyst.id
+                owner_id = owner.id
+                question = api.Question(
+                    lab_id=seed.lab.id,
+                    project_id=seed.project.id,
+                    date_from=today,
+                    date_to=today,
+                    time_zone="UTC",
+                    members=[owner_id],
+                    question="How did Synthetic analyst do yesterday?",
+                )
+                intent = {
+                    "member": "Synthetic analyst",
+                    "project": None,
+                    "date_from": str(today - timedelta(days=1)),
+                    "date_to": str(today - timedelta(days=1)),
+                }
+
+                async def provider(prompt, name, *, usage_context, max_response_bytes):
+                    assert not db.in_transaction()
+                    assert name == "gpt-4.1"
+                    assert usage_context.tenant_id == str(seed.lab.id)
+                    return intent
+
+                quota = AsyncMock()
+                monkeypatch.setattr(api, "check_model_usage", quota)
+                monkeypatch.setattr(api, "aira_structured_proposal", provider)
+                interpreted = await api.interpret(question, owner, db)
+                assert interpreted["members"] == [analyst_id]
+                assert interpreted["date_from"] == today - timedelta(days=1)
+                quota.assert_awaited_once()
+
+                intent.update(
+                    member=None, self_requested=True, date_from=None, date_to=None
+                )
+                self_question = question.model_copy(
+                    update={"members": [analyst_id], "question": "What did I do?"}
+                )
+                assert (await api.interpret(self_question, owner, db))["members"] == [
+                    owner_id
+                ]
+
+                intent.update(
+                    member=None,
+                    self_requested=False,
+                    member_names=[seed.owner.name, seed.analyst.name],
+                )
+                team = question.model_copy(
+                    update={
+                        "question": "Show Synthetic owner and Synthetic analyst in the heatmap"
+                    }
+                )
+                assert (await api.interpret(team, owner, db))["members"] == [
+                    owner_id,
+                    analyst_id,
+                ]
+                intent.pop("member_names")
+
+                # The model cannot substitute a different real member that the user never named.
+                intent.update(member=seed.owner.name, self_requested=False)
+                with pytest.raises(HTTPException) as invented:
+                    await api.interpret(question, owner, db)
+                assert invented.value.status_code == 422
+
+                # Same display names require a manual choice.
+                duplicate = await db.get(User, seed.recorder.id)
+                duplicate.name = seed.analyst.name
+                await db.commit()
+                intent.update(member=seed.analyst.name)
+                with pytest.raises(HTTPException) as ambiguous:
+                    await api.interpret(question, owner, db)
+                assert ambiguous.value.status_code == 422
+
+    monkeypatch.setattr(config, "AI_ENABLED", True)
+    asyncio.run(run())

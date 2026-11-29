@@ -23,6 +23,7 @@
         <research-autonomy-policy v-if="projectContext" :project="projectContext" />
         <create-research-task-modal
           v-if="activeView === 'tasks'"
+          ref="taskCreator"
           :project="projectContext"
           :context-loading="projectContextPending"
           @created="openTask"
@@ -272,6 +273,7 @@ import type {
   ResearchWorkItemDetail,
 } from "@/service/api/research-tasks"
 import type { TagProps } from "naive-ui"
+import { useAiraSkillHandoff } from "@/composables/useAiraSceneSkills"
 import { getProjectInfo } from "@/service/api/projects"
 import {
   fetchResearchApprovals,
@@ -281,7 +283,9 @@ import {
   readResearchNotification,
   startResearchWorkItem,
 } from "@/service/api/research-tasks"
+import { useInstanceStore } from "@/store/modules/instance"
 import { $t } from "@airalogy/shared/locales"
+import { useTemplateRef } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import CreateResearchTaskModal from "./components/create-research-task-modal.vue"
 import ResearchActionImpact from "./components/research-action-impact.vue"
@@ -308,6 +312,17 @@ const projectContext = ref<Api.Project.MyProjectInfo | null>(null)
 // The Project route must never open a context-free task dialog while its
 // asynchronous context is still loading (or failed to load).
 const projectContextPending = computed(() => route.name === "project-research" && (loading.value || !projectContext.value))
+
+const taskCreator = useTemplateRef("taskCreator")
+const handoff = useAiraSkillHandoff()
+const instance = useInstanceStore()
+watch([taskCreator, projectContextPending, () => instance.aiEnabled, () => route.fullPath, () => handoff.revision], () => {
+  if (!taskCreator.value || projectContextPending.value || !instance.aiEnabled)
+    return
+  const question = handoff.take("research-task-draft")
+  if (question !== undefined)
+    taskCreator.value.openAiraBrief(question)
+}, { flush: "post" })
 
 const activeView = computed<"tasks" | "work-items" | "approvals" | "notifications">(() => {
   if (route.name === "research-work-items")

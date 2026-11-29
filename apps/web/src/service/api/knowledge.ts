@@ -1,3 +1,4 @@
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { request } from "../request"
 import { fetchBlobContent } from "./common"
 
@@ -385,7 +386,7 @@ export function draftPaperKnowledgeWithAira(
   confirmRestrictedProcessing = false,
 ) {
   return getData<AiraPaperKnowledgeDraft>({
-    url: `/knowledge/papers/${entryId}/knowledge-draft-with-aira`,
+    url: airaSkillPath("paper-knowledge-draft", { entry_id: entryId }),
     method: "POST",
     data: {
       instruction,

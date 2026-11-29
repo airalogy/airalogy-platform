@@ -2,9 +2,31 @@
 
 Platform uses the same-repository `packages/masterbrain` Python module for built-in model calls, including text embeddings. It does not require a separate AI service in the default package mode. This unifies model access, not ownership of the research system.
 
-See [same-repository AI development](../masterbrain-development.md) for the shared build, tests and migration boundary. | Layer | Owns | | --- | --- | | Masterbrain | Reusable AI capabilities, provider clients, model request/response validation and per-call usage events. | | Platform | Identity, authorization, trusted context selection, operational budgets, approvals, durable assets, audit and execution state. | | Instrument Gateway / Compute Runner | Explicitly authorized execution and independent result/stop observations. |
+See [same-repository AI development](../masterbrain-development.md) for the shared build, tests and migration boundary.
+
+| Layer | Owns |
+| --- | --- |
+| Masterbrain | Reusable AI capabilities, provider clients, model request/response validation and per-call usage events. |
+| Platform | Identity, authorization, trusted context selection, operational budgets, approvals, durable assets, audit and execution state. |
+| Instrument Gateway / Compute Runner | Explicitly authorized execution and independent result/stop observations. |
 
 Prompts and context assembly that depend on Platform objects remain in Platform. A model response cannot grant access, approve itself, write a final asset or authorize an instrument operation. Built-in provider SDK imports in API product code are guarded by an offline regression test; integration goes through `app/libs/masterbrain.py`. Protocol executor code supplied by users is a separate execution boundary, not a built-in model capability.
+
+## AIra skills
+
+Platform owns the built-in skill catalog in `apps/api/app/aira_skills.json`. Each entry defines its scenes, operating mode, domain scope, purpose and POST operation. Domain clients use that same manifest to construct their requests. The endpoint in OpenAPI defines its input and result. Signed-in clients can discover descriptors with `GET /aira/skills?scene=project&project_id=…`. For project chat, discovery checks membership and the capability required by each entry. The selected operation verifies the specific objects and current permissions again.
+
+Read skills return information and can retain a conversation or analysis history. Draft skills propose changes in the owning editor or preview. Run skills enter an existing stateful workflow with its own revision, approval and recovery rules. Masterbrain supplies inference. Research Runs, Compute Runners and Instrument Gateways continue to own execution. The catalog is packaged with both Platform clients so opening a local action needs no additional model call.
+
+Workspace and project chat offer activity review, activity heatmaps and research task drafting. A plain team calendar request opens the permitted roster and daily sources without inference. A request naming people or a different period can resolve those filters without generating an individual report. Project members with Protocol creation access can also send instructions to the project's Protocol editor. Review-only members can open their own activity review even when meeting drafting is unavailable. Explicit actions and recognizable requests open the owning screen directly. For a fresh, standalone request to do work, `POST /aira/skills/select` can ask the configured model to choose between the permitted chat entries. It receives the question and candidate descriptions. An invalid choice, timeout or ambiguous request returns to the scene’s conversation. Attached materials, an existing conversation and meeting edits stay with their original handler. Project launch preserves project identity. A task request fills the question in the draft form; generation, preview and confirmation remain separate user actions.
+
+To register a capability, add its descriptor, use its ID in the typed domain client and run the catalog contract tests. Add a chat entry only when its safe landing page can accept an explicit handoff. Chat prompts are transferred once in memory, scoped to the account and destination, so refreshing the page cannot replay them.
+
+### Activity review
+
+The Platform API owns the member and project checks. SQL produces both calendar counts and drill-down from the same visible events. A Record revision, a held meeting, and an update to a project work item each contribute at most one cell count per member. An invitation alone does not establish attendance. Organization meeting rosters distinguish listed participants from confirmed project meeting attendees. The calendar counts events associated with a person; formal minutes may describe other people's work. Work events use their ledger date. Historical questions about later developments can retrieve subsequent visible sources separately.
+
+For AI summaries, Platform partitions the selected person's evidence by project and sends bounded batches of excerpts to the organization's configured model. It validates citation IDs, resolves the links itself and rechecks the evidence before returning. Reading counts and following sources works when AI is disabled. A question entered on the review page can select a named person and period. Ambiguous names prompt the viewer to choose the filters before analysis. Organization reports group findings by the projects of their verified citations, with a separate section for findings citing multiple projects. Reports distinguish progress, blockers, explicit help requests and suggested follow-up. The review uses the organization's enabled model, checks the caller's model allowance and releases the database connection before each inference.
 
 ## Organization model services
 

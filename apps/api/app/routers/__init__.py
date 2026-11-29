@@ -30,6 +30,7 @@ from app.services.resource_job_worker import run_persistent_job_worker
 from .access import router as access_router
 from .aira_imports import router as aira_imports_router
 from .aira_memory import router as aira_memory_router
+from .aira_skills import router as aira_skills_router
 from .airalogy_api import router as airalogy_router
 from .airalogy_files import router as airalogy_files_router
 from .analyses import router as analyses_router
@@ -66,6 +67,7 @@ from .login import router as login_router
 from .meetings import router as meetings_router
 from .meeting_workspace import router as meeting_workspace_router
 from .meeting_sources import router as meeting_sources_router
+from .activity_review import router as activity_review_router
 from .my_work import router as my_work_router
 from .oauth import router as oauth_router
 from .organizations import router as organizations_router
@@ -363,6 +365,8 @@ app.include_router(meetings_router)
 app.include_router(meeting_workspace_router)
 app.include_router(meeting_sources_router)
 app.include_router(my_work_router)
+app.include_router(aira_skills_router)
+app.include_router(activity_review_router)
 app.include_router(groups_router)
 app.include_router(sharing_router)
 app.include_router(protocols_router)

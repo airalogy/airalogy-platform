@@ -1,4 +1,5 @@
 import type { ProjectWork, WorkContent } from "./project-work"
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { documentRequest } from "./research-documents"
 
 export interface MeetingParticipant {
@@ -146,10 +147,6 @@ export interface MeetingProposal {
   actions: string[]
 }
 
-export function meetingDraftAvailability(projectId: string, signal: AbortSignal) {
-  return documentRequest<{ available: boolean }>({ url: "/meetings/aira/availability", signal, params: { project_id: projectId } })
-}
-
 export interface MeetingConversation {
   id: string
   project_id: string
@@ -164,7 +161,7 @@ export function getMeetingConversation(id: string, signal: AbortSignal) {
 
 export function requestMeetingDraft(projectId: string, message: string, conversationId: string, meetingId: string | null, expectedTurns: number, requestId: string, signal: AbortSignal) {
   return documentRequest<MeetingConversation>({
-    url: "/meetings/aira/draft",
+    url: airaSkillPath("project-conversation"),
     signal,
     timeout: 100_000,
     method: "POST",

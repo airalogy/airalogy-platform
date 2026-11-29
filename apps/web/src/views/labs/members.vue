@@ -1,4 +1,7 @@
 <template>
+  <router-link v-if="isManager && labId" :to="{ name: 'activity-review', query: { lab: labId, team: '1' } }" class="mb-3 block text-primary">
+    {{ $t("page.activityReview.team") }}
+  </router-link>
   <n-radio-group v-if="canManageGuests" :value="directory" class="mb-3" role="radiogroup" :aria-label="$t('page.labs.members')" @update:value="selectDirectory">
     <n-radio-button value="all">
       {{ $t("common.all") }}

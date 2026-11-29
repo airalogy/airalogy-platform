@@ -12,6 +12,12 @@
         :project-type="projectInfo?.type"
         class="min-w-0 w-fit"
       />
+      <router-link
+        v-if="(props.type === 'lab' && (isLabManager || isLabOwner || checkIsSelf(item))) || (props.type === 'project' && (canShowSettings || checkIsSelf(item) || projectInfo?.user_lab_role === LabRole.OWNER || projectInfo?.user_lab_role === LabRole.MANAGER))"
+        :to="{ name: 'activity-review', query: { lab: props.type === 'lab' ? String(props.id) : projectInfo?.lab_id, project: props.type === 'project' ? String(props.id) : undefined, member: String(item.id) } }" class="text-sm text-primary"
+      >
+        {{ $t("page.activityReview.title") }}
+      </router-link>
       <template v-if="checkPermission(item)" #suffix>
         <member-actions v-if="props.type === 'lab' || isMobile" :options="actionOptions(item)" @select="handleAction($event, item)" />
         <div v-else class="flex flex-wrap items-center gap-1">
@@ -76,6 +82,7 @@ const { projectInfo } = useOrProvideProjectInfoStore(null)
 const { labInfo } = useOrProvideLabInfoStore(null)
 
 const {
+  canShowSettings,
   canAssignRoles,
   userRole: userProjectRole,
 } = useProjectPermissions(projectInfo)

@@ -587,6 +587,48 @@ declare namespace I18n {
       "profile": string
     }
     page: {
+      activityReview: {
+        crossProject: string
+        heatmap: string
+        selectCalendar: string
+        title: string
+        team: string
+        organization: string
+        project: string
+        wholeOrg: string
+        members: string
+        all: string
+        from: string
+        to: string
+        legend: string
+        empty: string
+        failed: string
+        invalidDates: string
+        unavailable: string
+        selectMember: string
+        selectScope: string
+        aiDisabled: string
+        analysisFailed: string
+        defaultQuestion: string
+        analyze: string
+        confirmScope: string
+        progress: string
+        blocker: string
+        help_requested: string
+        suggestion: string
+        observation: string
+        reviewMember: string
+        coverage: string
+        more: string
+        noFinding: string
+        record_author: string
+        attended: string
+        meeting_author: string
+        work_author: string
+        work_assignee: string
+        meeting_organizer: string
+        listed_participant: string
+      }
       documentTemplates: {
         copyToScope: string
         library: string
@@ -2228,6 +2270,7 @@ declare namespace I18n {
         editableDraft: string
         airaQuestionPlaceholder: string
         airaConstraintsPlaceholder: string
+        draftTaskAction: string
         generateTaskBrief: string
         airaTaskDraftReady: string
         airaDraftReadyWithModel: string
@@ -6001,6 +6044,7 @@ declare namespace I18n {
         recordSaved: string
       }
       projectAira: {
+        chooseAvailable: string
         restart: string
         restartHint: string
         panel: string

@@ -1,5 +1,6 @@
 import type { ResearchAction, ResearchInstrumentControlSession } from "./research-tasks"
 import type { EquipmentBooking } from "./resources"
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { request } from "../request"
 
 export interface ResearchToolDefinition {
@@ -308,7 +309,7 @@ export function draftInstrumentControlWithAira(
   payload: AiraInstrumentControlDraftRequest,
 ) {
   return getData<AiraInstrumentControlDraftResponse>({
-    url: `/research-tasks/${taskId}/instrument-control-sessions/draft-with-aira`,
+    url: airaSkillPath("instrument-control-draft", { task_id: taskId }),
     method: "POST",
     data: payload,
   })

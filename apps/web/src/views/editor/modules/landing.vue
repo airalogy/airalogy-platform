@@ -157,7 +157,7 @@
       :generate-aimd="generateProtocolAimd"
       :extract-instruction-file="extractProtocolInstructionFile"
       :initial-name="sourceProtocolName"
-      :initial-instruction="sourceKnowledgeInstruction"
+      :initial-instruction="sourceKnowledgeInstruction || chatInstruction"
       :create-protocol="handleCreateAiProtocol"
     />
 
@@ -221,12 +221,13 @@ import type { Lab, Project } from "@/components/apply-steps/project-selector.vue
 import type { KnowledgeItem } from "@/service/api/knowledge"
 import type { UploadContent } from "@airalogy/components/monaco-editor/types/upload"
 import type { ProtocolModels } from "@airalogy/shared/types"
-
 import type { FormInst } from "naive-ui"
+
 import { useOrProvideApplyProtocol } from "@/components/apply-steps/composables/useApplyProtocolState"
 import ProjectSelector from "@/components/apply-steps/project-selector.vue"
 import ProtocolUploadForm from "@/components/hub/protocol-upload-form.vue"
 import { useRouterPush } from "@/composables"
+import { useAiraSkillHandoff } from "@/composables/useAiraSceneSkills"
 import { fetchKnowledgeItem } from "@/service/api/knowledge"
 import { postReuseProtocol } from "@/service/api/project-protocols"
 import { extractProtocolInstructionFile, generateProtocolAimd } from "@/service/api/protocol-generate"
@@ -326,6 +327,8 @@ const { processZipFile, isUploading } = useFileUpload()
 
 // UI state
 const showTemplateDialog = ref(false)
+const handoff = useAiraSkillHandoff()
+const chatInstruction = ref("")
 const showAiCreateDialog = ref(false)
 const uploadModalVisible = ref(false)
 const reuseModalVisible = ref(false)
@@ -673,8 +676,10 @@ onMounted(async () => {
   if (route.query.show_ai_create === "true")
     await instanceStore.whenOrganizationAIReady()
   if (route.query.show_ai_create === "true" && instanceStore.aiEnabled) {
-    if (await loadKnowledgeSource())
+    if (await loadKnowledgeSource()) {
+      chatInstruction.value = handoff.take("protocol-draft") ?? ""
       showAiCreateDialog.value = true
+    }
   }
   else if (route.query.show_template === "true" || route.query.show_ai_create === "true") {
     showTemplateDialog.value = true

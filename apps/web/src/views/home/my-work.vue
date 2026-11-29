@@ -89,6 +89,7 @@ function kindLabel(kind: string) {
       {{ t("page.myWork.title") }}
     </h1>
     <router-link v-if="view === 'meetings'" class="mb-3 inline-block text-primary" to="/my-work?room=new">{{ t("page.meetingSpace.newRoom") }}</router-link>
+    <router-link class="mb-3 ml-3 inline-block text-primary" to="/activity-review">{{ t("page.activityReview.title") }}</router-link>
     <nav :aria-label="t('page.myWork.title')" class="mb-4 flex gap-5 border-b border-gray-200">
       <router-link
         v-for="tab in (['meetings', 'todos'] as const)" :key="tab"

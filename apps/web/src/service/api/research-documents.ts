@@ -95,7 +95,7 @@ export interface DocumentRevision {
   created_at: string
 }
 export async function documentRequest<T>(options: Parameters<typeof request<T>>[0]): Promise<T> {
-  const { data, error } = await request<T>({ ...options, metadata: { showError: false } })
+  const { data, error } = await request<T>({ ...options, metadata: { ...options.metadata, showError: false } })
   if (error)
     throw error
   if (data === null)

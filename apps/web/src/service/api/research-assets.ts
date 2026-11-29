@@ -1,4 +1,5 @@
 import type { AnalysisPublication } from "./analysis-publications"
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { request } from "../request"
 
 export type DataAssetKind = "file" | "table" | "image" | "model" | "archive" | "external"
@@ -359,7 +360,7 @@ export function previewClaim(payload: ClaimDraft) {
 
 export function draftClaimWithAira(payload: AiraClaimDraftRequest) {
   return getData<ClaimDraft>({
-    url: "/research-assets/claims/aira-draft",
+    url: airaSkillPath("claim-draft"),
     method: "POST",
     data: payload,
   })
@@ -411,7 +412,7 @@ export function previewProtocolImprovement(payload: ProtocolImprovementDraft) {
 
 export function draftProtocolImprovementWithAira(payload: AiraProtocolImprovementDraftRequest) {
   return getData<ProtocolImprovementDraft>({
-    url: "/research-assets/protocol-improvements/aira-draft",
+    url: airaSkillPath("protocol-improvement-draft"),
     method: "POST",
     data: payload,
   })

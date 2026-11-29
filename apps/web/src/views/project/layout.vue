@@ -3,7 +3,7 @@
     <template #assistant>
       <aira-side-panel v-if="hasOpened && projectInfo && !projectInfo.organization_reader" :open="assistantOpen" :label="$t('page.projectAira.panel')" @close="closeAssistant">
         <KeepAlive :key="assistantScope" :max="2">
-          <aira-panel :key="minutes?.key || 'project'" :minutes="minutes?.draft" :project-id="projectInfo.id" :project-name="projectTitle" :meeting-name="meetingName" :meeting-id="currentMeetingId" :initial-chat="requestedChat" :can-send="assistantAvailable" @close="closeAssistant" @restart="clearRequestedChat" @review="reviewProposal" />
+          <aira-panel :key="minutes?.key || 'project'" :minutes="minutes?.draft" :skills="projectSkills" :project-id="projectInfo.id" :project-name="projectTitle" :meeting-name="meetingName" :meeting-id="currentMeetingId" :initial-chat="requestedChat" :can-send="assistantAvailable" @close="closeAssistant" @restart="clearRequestedChat" @review="reviewProposal" />
         </KeepAlive>
       </aira-side-panel>
     </template>
@@ -92,6 +92,7 @@ import AiraSidePanel from "@/components/common/aira-side-panel.vue"
 import ResourceAccessState from "@/components/common/resource-access-state.vue"
 import WorkspaceShare from "@/components/protocol/workspace-share.vue"
 import { useProjectPermissions } from "@/composables"
+import { useAiraSceneSkills } from "@/composables/useAiraSceneSkills"
 import { useProjectVisibility } from "@/composables/useProjectVisibility"
 import { useResourcePage } from "@/composables/useResourcePage"
 import { useRouterPush } from "@/composables/useRouterPush"
@@ -99,7 +100,6 @@ import { useSeoMeta } from "@/composables/useSeoMeta"
 import { projectAiraKey, useAiraNarrowScreen } from "@/composables/useWorkspaceAira"
 import ContentLayout from "@/layouts/content-layout/index.vue"
 import GlobalLayout from "@/layouts/global-layout/index.vue"
-import { meetingDraftAvailability } from "@/service/api/meetings"
 import { readOps } from "@/service/api/project-operations"
 import { getProjectInfo } from "@/service/api/projects"
 import { useAuthStore } from "@/store/modules/auth"
@@ -181,10 +181,18 @@ const assistantTrigger = ref<{ $el: HTMLElement }>()
 const pendingProposal = ref<MeetingHandoff | null>(null)
 provide(meetingHandoffKey, pendingProposal)
 const assistantScope = computed(() => JSON.stringify([authStore.userInfo.id, route.params.labUid, route.params.projectUid]))
-const assistantAvailable = ref(false)
 const requestedChat = ref("")
 const currentMeetingId = computed(() => route.name === "project-meetings" && typeof route.query.meeting === "string" && route.query.meeting !== "new" ? route.query.meeting : null)
-const projectAssistant = computed(() => assistantAvailable.value || Boolean(requestedChat.value && projectInfo.value && authStore.isLogin))
+const projectSkills = useAiraSceneSkills("project", () => {
+  const project = projectInfo.value
+  const organization = route.params.labUid || instanceStore.organization?.uid
+  const active = project && !project.organization_reader && project.uid === route.params.projectUid && project.lab_uid === organization
+  return { project: active ? project.id : undefined, lab: active ? project.lab_id : undefined, visible: assistantOpen.value }
+})
+const assistantAvailable = projectSkills.canDraftMinutes
+const projectAssistant = computed(() => assistantAvailable.value
+  || (instanceStore.aiEnabled && projectSkills.actions.value.length > 0)
+  || Boolean(requestedChat.value && projectInfo.value && authStore.isLogin))
 let headerTrigger: HTMLElement | undefined
 const minutes = shallowRef<{ key: string, draft: MinutesDraft }>()
 function openProjectAssistant(trigger?: HTMLElement) {
@@ -212,23 +220,6 @@ provide(projectAiraKey, {
   visible: assistantOpen,
   open: openProjectAssistant,
 })
-watch([assistantScope, () => projectInfo.value?.id, () => instanceStore.aiEnabled, () => authStore.isLogin], async (_, __, cleanup) => {
-  const controller = new AbortController()
-  cleanup(() => controller.abort())
-  assistantAvailable.value = false
-  const project = projectInfo.value
-  const organizationUid = route.params.labUid || instanceStore.organization?.uid
-  if (!authStore.isLogin || !instanceStore.aiEnabled || !project || project.uid !== route.params.projectUid || project.lab_uid !== organizationUid)
-    return
-  try {
-    const status = await meetingDraftAvailability(project.id, controller.signal)
-    if (!controller.signal.aborted)
-      assistantAvailable.value = status.available
-  }
-  catch {
-    // Opening the project does not require access to meeting drafting.
-  }
-}, { immediate: true })
 watch([assistantScope, () => authStore.isLogin], () => {
   assistantOpen.value = false
   hasOpened.value = false

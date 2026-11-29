@@ -1,3 +1,4 @@
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { request } from "../request"
 
 export interface ApplicationCandidatesReport {
@@ -58,17 +59,17 @@ export interface SurveyDraft {
   capture_reviewed: boolean
 }
 async function call<T>(path: string, data?: unknown, params?: Record<string, string | number>) {
-  const result = await request<T>({ url: `/instrument-surveys${path}`, method: data === undefined ? "GET" : "POST", data, params, timeout: path.endsWith("/analyze") ? 70000 : 10000, metadata: { noRetry: true, showError: false } })
+  const result = await request<T>({ url: path, method: data === undefined ? "GET" : "POST", data, params, timeout: path.endsWith("/analyze") ? 70000 : 10000, metadata: { noRetry: true, showError: false } })
   if (result.error)
     throw result.error
   if (!result.data)
     throw new Error("Missing survey response")
   return result.data
 }
-export const listSurveys = (gatewayId: string, resourceId: string, offset = 0) => call<{ items: SurveySummary[], has_more: boolean, next_offset: number }>("", undefined, { gateway_id: gatewayId, resource_id: resourceId, offset })
-export const previewSurvey = (data: SurveyDraft) => call<{ preview_digest: string, capture_digest: string }>("/preview", data)
-export const confirmSurvey = (data: SurveyDraft & { preview_digest: string }) => call<SurveySession>("", data)
-export const getSurvey = (id: string) => call<SurveySession>(`/${id}`)
-export const analyzeSurvey = (id: string, turnId: string) => call<SurveySession["turns"][number]>(`/${id}/analyze`, { id: turnId })
-export const cancelSurvey = (id: string, fingerprint: string, reason: string) => call<SurveySession>(`/${id}/cancel`, { request_fingerprint: fingerprint, reason })
-export const exportSurvey = (id: string) => call<{ schema: "airalogy.survey-analysis-export.v1" | "airalogy.application-selection-export.v1", session_id: string, turn_id: string, capture_digest: string, analysis: SurveyAnalysis | ApplicationSelectionAnalysis }>(`/${id}/export`)
+export const listSurveys = (gatewayId: string, resourceId: string, offset = 0) => call<{ items: SurveySummary[], has_more: boolean, next_offset: number }>("/instrument-surveys", undefined, { gateway_id: gatewayId, resource_id: resourceId, offset })
+export const previewSurvey = (data: SurveyDraft) => call<{ preview_digest: string, capture_digest: string }>("/instrument-surveys/preview", data)
+export const confirmSurvey = (data: SurveyDraft & { preview_digest: string }) => call<SurveySession>("/instrument-surveys", data)
+export const getSurvey = (id: string) => call<SurveySession>(`/instrument-surveys/${id}`)
+export const analyzeSurvey = (id: string, turnId: string) => call<SurveySession["turns"][number]>(airaSkillPath("instrument-survey-analysis", { session_id: id }), { id: turnId })
+export const cancelSurvey = (id: string, fingerprint: string, reason: string) => call<SurveySession>(`/instrument-surveys/${id}/cancel`, { request_fingerprint: fingerprint, reason })
+export const exportSurvey = (id: string) => call<{ schema: "airalogy.survey-analysis-export.v1" | "airalogy.application-selection-export.v1", session_id: string, turn_id: string, capture_digest: string, analysis: SurveyAnalysis | ApplicationSelectionAnalysis }>(`/instrument-surveys/${id}/export`)

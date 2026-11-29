@@ -6,6 +6,7 @@ import { chatModelToConfig, createChatContext, createUserMessage } from "@/utils
 import { localStg } from "@/utils/storage"
 import { createChatStream } from "@airalogy/components/chat/utils/api"
 import { ChatType } from "@airalogy/shared/enum"
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { baseURL, request } from "../request"
 
 export async function postToolResultChat(payload: {
@@ -387,7 +388,7 @@ export async function* createNormalChat(payload: {
     documentIds: { ids: documentIds ?? [], enabled: true },
   })
 
-  const url = `${baseURL}/chats/${apiEndpoint}/message`
+  const url = baseURL + (apiEndpoint === "hub" ? "/chats/hub/message" : airaSkillPath("question-answer"))
   const body: Record<string, any> = {
     message: createUserMessage(content),
     context,

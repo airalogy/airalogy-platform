@@ -1,0 +1,31 @@
+import catalog from "../../../../apps/api/app/aira_skills.json"
+
+export type AiraSkillId = keyof typeof catalog
+
+/** API-relative POST operation. Domain clients retain their typed payloads and responses. */
+export function airaSkillPath(id: AiraSkillId, params: Record<string, string> = {}): string {
+  return catalog[id].path.replace(/\{(\w+)\}/g, (_, key: string) => {
+    const value = params[key]
+    if (!value || value === "." || value === "..")
+      throw new Error(`Missing or invalid ${key} for AIra skill ${id}`)
+    return encodeURIComponent(value)
+  })
+}
+
+type Catalog = typeof catalog
+export type AiraChatSkill = { [K in AiraSkillId]: Catalog[K] extends { chat_label: string } ? K : never }[AiraSkillId]
+
+export function chatEntries(scene: string, aiEnabled: boolean) {
+  return (Object.keys(catalog) as AiraSkillId[])
+    .filter((id): id is AiraChatSkill => "chat_label" in catalog[id])
+    .filter((id) => {
+      const skill = catalog[id]
+      return skill.scenes.includes(scene) && (aiEnabled || ("available_without_ai" in skill && skill.available_without_ai))
+    })
+    .map(id => ({ id, label: catalog[id].chat_label as I18n.I18nKey }))
+}
+
+/** Embedded chat providers supply their own chat base URL. */
+export function chatSkillEndpoint(base: string, id: "question-answer" | "record-fill" | "dictation") {
+  return base.replace(/\/$/, "") + airaSkillPath(id).slice("/chats".length)
+}

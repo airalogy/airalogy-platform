@@ -6,6 +6,7 @@ import {
   serializeWorkflowInfoForApi,
   serializeWorkflowPathDataForApi,
 } from "@/utils/workflow"
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { request } from "../request"
 
 /**
@@ -219,7 +220,7 @@ export async function postGenerateWorkflow(payload: WorkflowGeneratePayload) {
 
   const response = await request<WorkflowRequestPayload>({
     method: "POST",
-    url: "/workflow/step",
+    url: airaSkillPath("workflow-step"),
     data: {
       path_data,
       workflow_id,

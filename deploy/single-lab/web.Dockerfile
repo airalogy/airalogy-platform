@@ -22,6 +22,7 @@ RUN --mount=type=cache,id=airalogy-pnpm-store,target=/pnpm/store \
     corepack pnpm install --frozen-lockfile --store-dir=/pnpm/store
 
 COPY tsconfig.base.json uno.config.ts ./
+COPY apps/api/app/aira_skills.json ./apps/api/app/aira_skills.json
 COPY packages/shared ./packages/shared
 COPY packages/composables ./packages/composables
 COPY packages/components ./packages/components

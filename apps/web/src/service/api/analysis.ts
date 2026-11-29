@@ -1,6 +1,7 @@
 import type { AnalysisSelection } from "@/utils/analysis-selection"
 import type { AnalysisComputeRecipe, AnalysisComputeResult } from "./analysis-compute"
 import { createAnalysisContextRequest } from "@/utils/analysis-context"
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { request } from "../request"
 
 export type { AnalysisRecordFilters, AnalysisRecordReference, AnalysisSelection, AnalysisSelectionTransfer } from "@/utils/analysis-selection"
@@ -338,15 +339,15 @@ export function fetchAnalysisContext(protocolId: string, selection?: AnalysisSel
 }
 
 export function createAnalysisAIDraft(payload: AnalysisAIDraftRequest) {
-  return getData<AnalysisAIRequest>({ url: "/analyses/aira-drafts", method: "POST", data: payload, metadata: { showError: false } })
+  return getData<AnalysisAIRequest>({ url: airaSkillPath("analysis-draft"), method: "POST", data: payload, metadata: { showError: false } })
 }
 
 export function createAnalysisAIComputeDraft(payload: AnalysisAIComputeDraftRequest) {
-  return getData<AnalysisAIRequest>({ url: "/analyses/aira-compute-drafts", method: "POST", data: payload, metadata: { showError: false } })
+  return getData<AnalysisAIRequest>({ url: airaSkillPath("compute-analysis-draft"), method: "POST", data: payload, metadata: { showError: false } })
 }
 
 export function createAnalysisAIInterpretation(runId: string, payload: AnalysisAIInterpretationRequest) {
-  return getData<AnalysisAIRequest>({ url: `/analyses/${runId}/aira-interpretations`, method: "POST", data: payload, metadata: { showError: false } })
+  return getData<AnalysisAIRequest>({ url: airaSkillPath("analysis-interpretation", { analysis_id: runId }), method: "POST", data: payload, metadata: { showError: false } })
 }
 
 export function fetchAnalysisAIRequest(id: string) {

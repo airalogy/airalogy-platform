@@ -9,6 +9,7 @@ import {
   workspaceSave,
 } from "@/service/api/meeting-workspace"
 import { downloadBlob } from "@/utils/downloadBlob"
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { useI18n } from "vue-i18n"
 
 const props = defineProps<{ id: string, manage: boolean }>()
@@ -168,7 +169,7 @@ async function download(fmt: string) {
 }
 async function draft() {
   const result = await workspaceSave<{ body: string, actions: string[] }>(
-    `${spaceUrl(props.id)}/draft`,
+    airaSkillPath("meeting-transcript-draft", { identity: props.id }),
     "POST",
     {},
   )
