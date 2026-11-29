@@ -1,5 +1,8 @@
-import catalog from "../../../../apps/api/app/aira_skills.json"
+import type { I18nKey } from "../types/i18n-key"
+import manifest from "../../../../apps/api/app/aira_skills.json"
 
+// Infer the public types from the catalog without a declaration import outside the package.
+const catalog = { ...manifest }
 export type AiraSkillId = keyof typeof catalog
 
 /** API-relative POST operation. Domain clients retain their typed payloads and responses. */
@@ -22,7 +25,7 @@ export function chatEntries(scene: string, aiEnabled: boolean) {
       const skill = catalog[id]
       return skill.scenes.includes(scene) && (aiEnabled || ("available_without_ai" in skill && skill.available_without_ai))
     })
-    .map(id => ({ id, label: catalog[id].chat_label as I18n.I18nKey }))
+    .map(id => ({ id, label: catalog[id].chat_label as I18nKey }))
 }
 
 /** Embedded chat providers supply their own chat base URL. */

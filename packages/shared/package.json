@@ -9,30 +9,49 @@
       "import": "./dist/index.js"
     },
     "./utils": {
-      "types": "./dist/utils.d.ts",
+      "types": "./dist/utils/index.d.ts",
       "import": "./dist/utils.js"
     },
     "./unified": {
       "types": "./dist/unified/index.d.ts",
       "import": "./dist/unified.js"
+    },
+    "./constants": {
+      "types": "./dist/constants/index.d.ts",
+      "import": "./dist/constants.js"
+    },
+    "./enum": {
+      "types": "./dist/enum/index.d.ts",
+      "import": "./dist/enum.js"
+    },
+    "./utils/aira-skills": {
+      "types": "./dist/utils/aira-skills.d.ts",
+      "import": "./dist/utils/aira-skills.js"
     }
   },
   "main": "./dist/index.js",
-  "types": "./src/index.d.ts",
+  "types": "./dist/index.d.ts",
   "files": [
     "dist"
   ],
   "scripts": {
     "type-check": "tsc --noEmit",
-    "build:types": "tsc --emitDeclarationOnly --declaration --outDir dist",
-    "build": "vite build && pnpm run build:types"
+    "build:types": "tsc --emitDeclarationOnly --declaration --rootDir src --outDir dist && node scripts/copy-declarations.mjs",
+    "build": "vite build && pnpm run build:types",
+    "test": "pnpm run build && node --test tests/package.test.mjs"
   },
   "peerDependencies": {
     "@monaco-editor/loader": "catalog:",
+    "@tiptap/vue-3": "catalog:",
     "@vueuse/core": "catalog:",
+    "ajv": "catalog:",
+    "async-validator": "catalog:",
     "dayjs": "catalog:",
     "lodash-es": "catalog:",
-    "nanoid": "catalog:"
+    "naive-ui": "catalog:",
+    "nanoid": "catalog:",
+    "pinia": "catalog:",
+    "vue": "catalog:"
   },
   "dependencies": {
     "@airalogy/aimd-core": "catalog:",

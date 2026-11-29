@@ -18,16 +18,7 @@ declare namespace I18n {
       required: string
       invalid: string
     }
-    type GetI18nKey<
-      T extends Record<string, unknown>,
-      K extends keyof T = keyof T,
-    > = K extends string
-      ? T[K] extends Record<string, unknown>
-        ? `${K}.${GetI18nKey<T[K]>}`
-        : K
-      : never
-
-    type I18nKey = GetI18nKey<Schema>
+    type I18nKey = import("./i18n-key").I18nKey
 
     type TranslateOptions<Locales extends string> = import("vue-i18n").TranslateOptions<Locales>
 

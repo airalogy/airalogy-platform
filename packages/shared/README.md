@@ -88,8 +88,7 @@ const apiClient = createApiClient({
 // Handle API errors consistently
 try {
   const response = await apiClient.get("/data")
-}
-catch (error) {
+} catch (error) {
   const handledError = handleApiError(error)
   console.error(handledError.message)
 }
@@ -235,20 +234,18 @@ import {
 Direct access to utility functions:
 
 ```typescript
-import {
-  formatFileSize,
-  validateFileType,
-  formatDate,
-  camelCase
-} from "@airalogy/shared/utils"
+import { formatFileSize, validateFileType, formatDate, camelCase } from "@airalogy/shared/utils"
 ```
 
 ### Unified Entry (`@airalogy/shared/unified`)
 
-AIMD and Markdown-it related exports:
+Use the Platform Markdown and AIMD processor to produce an HTML syntax tree.
 
 ```typescript
-import { /* unified markdown utilities */ } from "@airalogy/shared/unified"
+import { createMarkdownRenderer } from "@airalogy/shared/unified"
+
+const renderer = createMarkdownRenderer()
+const tree = await renderer.run(renderer.parse("# Activity review"))
 ```
 
 ## Development
@@ -293,7 +290,7 @@ This package includes:
 All utilities are organized into logical modules that can be imported independently:
 
 ```typescript
-import { ChatMessageType } from "@airalogy/shared/enum"
+import { ChatType } from "@airalogy/shared/enum"
 import { createMarkdownRenderer } from "@airalogy/shared/unified"
 // Import specific utilities
 import { formatDate } from "@airalogy/shared/utils"

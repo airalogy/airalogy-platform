@@ -1,6 +1,7 @@
-export type * from "./common"
-export type * from "./env"
-export type * from "./global"
+/// <reference path="./common.d.ts" />
+/// <reference path="./theme.d.ts" />
+
 export type * from "./models"
 export type * from "./pinia"
-export type * from "./theme"
+
+export type ThemeSettingToken = Theme.ThemeSettingToken

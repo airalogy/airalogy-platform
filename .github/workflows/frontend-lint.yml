@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "apps/web/**"
+      - "apps/api/app/aira_skills.json"
       - "packages/**"
       - "package.json"
       - ".node-version"
@@ -19,6 +20,7 @@ on:
   pull_request:
     paths:
       - "apps/web/**"
+      - "apps/api/app/aira_skills.json"
       - "packages/**"
       - "package.json"
       - ".node-version"
@@ -63,6 +65,9 @@ jobs:
 
       - name: Type check
         run: pnpm type-check
+
+      - name: Test the standalone shared package
+        run: pnpm --filter @airalogy/shared test
 
       - name: Test embedded AI components
         run: |

@@ -1,4 +1,4 @@
-import type { FieldKey } from "@airalogy/aimd-core/types"
+import type { FieldKey, FiledName, IRecordDataKey } from "@airalogy/aimd-core/types"
 
 /**
  * Main Structure
@@ -62,13 +62,15 @@ export interface KnowledgeProtocolSource {
   relation_type: "derived_from"
 }
 
-export interface ProtocolVersion extends Pick<ProjectProtocolInfo, "id" | "protocol_id" | "version" | "created_at" | "updated_at" | "aimd" | "airalogy_id" | "assigner" | "authors" > {
+export interface ProtocolVersion extends Pick<ProjectProtocolInfo, "id" | "created_at" | "updated_at" | "aimd" | "airalogy_id"> {
   version: string
   protocol_id: string
   meta_data: ProtocolMetaData
+  assigner?: Assigner
+  authors?: ProtocolPerson[]
 }
 
-export interface ProtocolInfo<T = FieldKey> extends ProtocolResponseInfo {
+export interface ProtocolInfo<T extends PropertyKey = FieldKey> extends ProtocolResponseInfo {
   lab?: { id: string, name: string, uid: string }
   project?: { id: string, name: string, uid: string }
   fields: Fields<T>
@@ -163,7 +165,7 @@ export interface FieldItem {
 /**
  * User interface fields
  */
-export type Fields<T = FieldKey> = { [K in T]: FieldItem[] }
+export type Fields<T extends PropertyKey = FieldKey> = { [K in T]: FieldItem[] }
 
 export interface JsonSchema {
   vars?: ResearchVariable
@@ -262,20 +264,19 @@ export interface ProjectProtocolInfo extends ProtocolInfo {
     id: string
     username: string
   }
-  user_id: string
   records_count: number
   metadata: ProtocolMetaData
   folder_ids?: number[]
 }
 
-export interface ProtocolItem {
+export interface ProtocolItem<Project = ProjectProtocolInfo["project"]> {
   id: string
   uid: string
   name: string
   label: string
-  owner: Pick<Auth.UserInfo, "id" | "username">
+  owner: Pick<ProjectProtocolInfo["user"], "id" | "username">
   createdAt: string
-  project: Project.MyProjectInfo
+  project: Project
   projectName: string
   groupName: string
   avatar?: string
@@ -306,7 +307,7 @@ export interface RecordInfo {
   // protocol?: Protocol.ProtocolInfo
 
   airalogy_record_id: string
-  data: Partial<Record<Markdown.FiledName | FieldKey, (string | [string, string[]])[]>> & { quiz?: Record<string, unknown>, simulated_fields?: string[] }
+  data: Partial<Record<FiledName | FieldKey, (string | [string, string[]])[]>> & { quiz?: Record<string, unknown>, simulated_fields?: string[] }
   metadata: RecordMetadata
   record_id: string
   record_version: number

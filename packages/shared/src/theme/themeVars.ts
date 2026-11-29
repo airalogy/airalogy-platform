@@ -1,3 +1,5 @@
+import type { ThemeSettingToken } from "../types"
+
 /** Create color palette vars */
 function createColorPaletteVars() {
   const colors: Theme.ThemeColorKey[] = ["primary", "info", "success", "warning", "error"]
@@ -62,7 +64,7 @@ const colorPaletteVars = createColorPaletteVars()
     },
  */
 /** Theme vars */
-export const themeVars: Theme.ThemeSettingToken = {
+export const themeVars: ThemeSettingToken = {
   colors: {
     ...colorPaletteVars,
     "nprogress": "rgb(var(--nprogress-color))",

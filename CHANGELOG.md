@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- The standalone `@airalogy/shared` build now includes its documented Markdown entry, AIra skill helpers and TypeScript declarations. It builds without application-specific icon settings.
+
 - Workspace and project AIra use one skill catalog. Chat can open an individual review or team activity heatmap, prepare a research task brief or take instructions to the current project's Protocol editor. The available entries follow the member's permissions.
 
 - Review your activity or a managed team by project, organization and date. Questions can select a member and time period. AIra cites visible Records, meetings and work history and distinguishes explicit requests for help from suggested follow-up.

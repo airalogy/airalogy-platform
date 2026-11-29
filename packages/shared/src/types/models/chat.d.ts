@@ -1,4 +1,4 @@
-import type { ChatModelConfig, ChatModel as ChatModelEnum, ChatModelType, ChatType as ChatTypeEnum } from "@airalogy/shared/enum/chat"
+import type { ChatModelConfig, ChatModel as ChatModelEnum, ChatModelType, ChatType as ChatTypeEnum } from "../../enum/chat"
 
 export type ChatModel = ChatModelEnum
 export type ChatType = ChatTypeEnum

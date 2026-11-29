@@ -8,8 +8,7 @@ export * from "./constants/protocol"
 
 export * from "./constants/reg"
 
-export * from "./enum"
-
+export * from "./enum/index"
 
 export * from "./theme"
 

@@ -14,6 +14,8 @@ English changelog: [CHANGELOG.md](./CHANGELOG.md)。
 
 ## [未发布]
 
+- 修复 `@airalogy/shared` 独立构建。无需配置 Web 应用的图标变量，安装打包产物后即可使用 Markdown 入口、AIra 技能工具及其 TypeScript 类型。
+
 - AIra 的工作区、项目和业务页面共用技能目录。聊天可按成员权限打开个人回顾或团队热力图、起草科研任务，或把需求带入本项目的 Protocol 编辑器。
 
 - 支持按组织、项目和日期查看个人或团队活动热力图。可以直接提问某人某段时间的进展。AIra 引用可见的 Record、会议和事项历史，并区分明确求助和建议跟进。

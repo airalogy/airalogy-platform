@@ -88,8 +88,7 @@ const apiClient = createApiClient({
 // 一致地处理 API 错误
 try {
   const response = await apiClient.get("/data")
-}
-catch (error) {
+} catch (error) {
   const handledError = handleApiError(error)
   console.error(handledError.message)
 }
@@ -235,20 +234,18 @@ import {
 直接访问工具函数：
 
 ```typescript
-import {
-  formatFileSize,
-  validateFileType,
-  formatDate,
-  camelCase
-} from "@airalogy/shared/utils"
+import { formatFileSize, validateFileType, formatDate, camelCase } from "@airalogy/shared/utils"
 ```
 
 ### Unified 入口 (`@airalogy/shared/unified`)
 
-AIMD 和 Markdown-it 相关导出：
+使用平台的 Markdown 和 AIMD 处理器生成 HTML 语法树。
 
 ```typescript
-import { /* unified markdown 工具 */ } from "@airalogy/shared/unified"
+import { createMarkdownRenderer } from "@airalogy/shared/unified"
+
+const renderer = createMarkdownRenderer()
+const tree = await renderer.run(renderer.parse("# 工作回顾"))
 ```
 
 ## 开发
@@ -293,7 +290,7 @@ pnpm build:types
 所有工具都组织成逻辑模块，可以独立导入：
 
 ```typescript
-import { ChatMessageType } from "@airalogy/shared/enum"
+import { ChatType } from "@airalogy/shared/enum"
 import { createMarkdownRenderer } from "@airalogy/shared/unified"
 // 导入特定工具
 import { formatDate } from "@airalogy/shared/utils"

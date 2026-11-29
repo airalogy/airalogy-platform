@@ -12,7 +12,7 @@ function pathResolve(dir: string) {
 }
 
 export function setupUnplugin(viteEnv: Env.ImportMeta) {
-  const { VITE_ICON_PREFIX, VITE_ICON_SHARED_PREFIX } = viteEnv
+  const { VITE_ICON_PREFIX = "icon", VITE_ICON_SHARED_PREFIX = "icon-shared" } = viteEnv
 
   const sharedIconPath = pathResolve("../../src/assets/icons")
 
@@ -26,7 +26,7 @@ export function setupUnplugin(viteEnv: Env.ImportMeta) {
         /\.vue$/,
         /\.vue\?vue/, // .vue
       ],
-      dts: "src/types/auto-imports.d.ts",
+      dts: false,
       imports: ["vue", "@vueuse/core"],
     }),
     Icons({
@@ -39,7 +39,7 @@ export function setupUnplugin(viteEnv: Env.ImportMeta) {
       // defaultClass: "inline-block",
     }),
     Components({
-      dts: "src/types/components.d.ts",
+      dts: false,
       resolvers: [
         NaiveUiResolver(),
         IconsResolver({ customCollections: [sharedCollectionName], componentPrefix: VITE_ICON_PREFIX }),

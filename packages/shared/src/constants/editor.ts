@@ -1,4 +1,4 @@
-import { ImageDisplay } from "@airalogy/shared/enum/editor"
+import { ImageDisplay } from "../enum/editor"
 
 export const DEFAULT_IMAGE_WIDTH = 200
 export const DEFAULT_IMAGE_DISPLAY = ImageDisplay.INLINE
