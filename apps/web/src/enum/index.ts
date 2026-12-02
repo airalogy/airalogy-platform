@@ -28,6 +28,10 @@ export enum ProjectRole {
   EXPLORER_SELF_ONLY = 55,
   VIEWER = 60,
   VIEWER_SELF_ONLY = 65,
+  PROTOCOL_READER = 68,
+  PROTOCOL_RECORDER = 69,
+  PROTOCOL_AUTHOR = 70,
+  PROTOCOL_AUTHOR_RECORDER = 71,
 }
 
 export enum GroupRole {

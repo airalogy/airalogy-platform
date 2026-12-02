@@ -51,6 +51,7 @@ Component versions may differ when only the backend or frontend changes. The pro
 - Meeting archives preserve SRT point timestamps and identify invalid cues. My Work separates attendance from shared minutes, and meeting minutes and document previews use the shared AIMD Renderer. Ordinary Markdown keeps field examples literal. On small screens, long code lines scroll within the minutes.
 
 - External tools can submit transcripts and minutes to existing meetings for user confirmation. Saved materials retain the meeting and original-source access rules.
+- Organization owners can manage and delegate single-organization backups. Project owners inherit contract and cash permissions for enabled books. Project teams can grant protocol revision and record submission independently.
 
 - Single-organization operators can bind a data disk and schedule encrypted, deduplicated backups with daily/weekly retention, per-destination status, readback verification and portable recovery.
 - Fresh single-organization source installs use the bundled object storage image for both the server and backup client.

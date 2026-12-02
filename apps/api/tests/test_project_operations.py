@@ -10,6 +10,7 @@ from app.database import get_db_session
 from app.models.knowledge import ResearchFile, ResearchFileBlob
 from app.models.lab import LabRole, LabUser
 from app.models.project import Project, ProjectRole, ProjectUser
+from app.models.project_operations import OperationsBook, OperationsGrant
 from app.routers import knowledge, project_operations, project_work, research_documents
 from fastapi import FastAPI
 from sqlalchemy import update
@@ -146,6 +147,11 @@ async def instrument_case():
                 str(seed.analyst.id): "lead",
                 str(seed.recorder.id): "finance",
             }
+            async with sessions() as db:
+                db.add(OperationsBook(project_id=seed.project.id, enabled=False, revision=0))
+                await db.flush()
+                db.add(OperationsGrant(project_id=seed.project.id, user_id=seed.owner.id, role="viewer"))
+                await db.commit()
             await call(
                 "PUT",
                 book + "/settings",
@@ -154,7 +160,7 @@ async def instrument_case():
             )
             people = (await call("GET", book + "/settings", ceo))["people"]
             assert next(u for u in people if u["id"] == str(seed.owner.id))["is_owner"]
-            assert (await call("GET", book + "/access", ceo))["role"] == "viewer"
+            assert (await call("GET", book + "/access", ceo))["role"] == "lead_finance"
             assert (
                 next(u["name"] for u in people if u["id"] == str(seed.recorder.id))
                 == "核账员"
@@ -169,7 +175,7 @@ async def instrument_case():
                 "direct": 600000,
                 "payable": 600000,
             }
-            c = (await write(lead, "cost", cost))["entry_id"]
+            c = (await write(ceo, "cost", cost))["entry_id"]
             assert (await totals())["pending"] == 1
             await write(lead, "cost", None, eid=c, rev=1, action="verify", status=403)
             await write(
@@ -413,7 +419,6 @@ async def instrument_case():
                 net_cash=24000,
                 shared=1000,
             )
-            await write(ceo, "cost", cost, status=403)
             for who in (client, other):
                 await call("GET", book, who, status=403)
                 await call("GET", book + "/entries/" + c + "/history", who, status=403)
@@ -514,7 +519,7 @@ async def instrument_case():
                 {
                     "enabled": True,
                     "expected_revision": 0,
-                    "grants": {str(seed.owner.id): "finance"},
+                    "grants": {},
                 },
             )
             assert (await call("GET", stopped_url + "/access", ceo))[
@@ -580,7 +585,7 @@ async def instrument_case():
             await call("GET", token, ceo, status=404)
             await call("PUT", org, ceo, {"enabled": True, "expected_revision": 2})
             amounts(await totals(), direct=7000)
-            # Omitting an existing read-only owner in an older client must never expand their access.
+            # An omitted legacy secondary role never affects current ownership.
             await call(
                 "PUT",
                 book + "/settings",
@@ -592,9 +597,8 @@ async def instrument_case():
                         k: v for k, v in grants.items() if k != str(seed.owner.id)
                     },
                 },
-                409,
             )
-            assert (await call("GET", book + "/access", ceo))["role"] == "viewer"
+            assert (await call("GET", book + "/access", ceo))["role"] == "lead_finance"
             # Restore inheritance without storing a permanent finance assignment.
             await call(
                 "PUT",
@@ -602,7 +606,7 @@ async def instrument_case():
                 ceo,
                 {
                     "enabled": True,
-                    "expected_revision": 1,
+                    "expected_revision": 2,
                     "grants": {**grants, str(seed.owner.id): "inherit"},
                 },
             )

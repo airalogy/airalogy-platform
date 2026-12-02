@@ -113,12 +113,12 @@ Protocol -> Project -> parent Project -> Lab
 
 ## Roles And Capabilities
 
-`lab_owner` and `lab_admin` are Lab membership identities managed on the Members screen. They cannot be issued as ordinary scoped grants. Other roles can be granted to a User or organizational unit in the Access workspace.
+`lab_owner` and `lab_admin` are Lab membership identities managed on the Members screen. They cannot be issued as ordinary scoped grants. Grantable roles can be assigned to a user or organizational unit in Access. Project ownership follows the project ownership workflow.
 
 | Role | Purpose | Main capabilities | Scoped grant |
 | --- | --- | --- | --- |
-| Lab owner | Lab owner | All capabilities, including Lab ownership | No |
-| Lab administrator | Lab manager | All capabilities except Lab ownership | No |
+| Lab owner | Lab owner | Governance of the organization, including owner-only operations | No |
+| Lab administrator | Lab manager | Organization administration, delegation, audits and ordinary research resource management | No |
 | Project manager | Resource-scope manager | Manage grants and Projects in scope; edit Protocols; create, read, and delete Records | Yes |
 | Protocol editor | Protocol editor | Create, read, update, and delete Protocols; run Assigners; create, read, and delete Records | Yes |
 | Contributor | Research collaborator | Create and read Protocols; run Assigners; create and read Records | Yes |
@@ -126,6 +126,14 @@ Protocol -> Project -> parent Project -> Lab
 | Viewer | Read-only user | Read Protocols and Records | Yes |
 
 Authorization checks use capabilities, not display-role names. Query the current capability sets with `GET /api/access/roles`.
+
+## Project collaboration, operations and backups
+
+In a project’s Team view, choose a protocol preset or select revision and record submission independently. Both include protocol reading. Staff can use these presets or an existing project role. Guests exercise these permissions on shared protocols within their invited project and access period. The organization directory shows project-level permissions in Projects and access. Effective access shows the sources and expiry for a specific protocol.
+
+Once organization operations and the project ledger are enabled, a project owner can manage contracts, record cash and link existing receipts for that project. External clients also need a current authorization for that project and those actions. [External AI tool access](./external-agent-access)
+
+In a single-organization deployment, the organization owner can manage daily backups under Organization management → Settings → Storage and backups and delegate to current administrators. Host operators manage disk paths, keys and full-instance restore. They also handle instance backups on shared deployments. [Storage and backups](./single-instance-backups)
 
 ## Effective Access And Delegation
 

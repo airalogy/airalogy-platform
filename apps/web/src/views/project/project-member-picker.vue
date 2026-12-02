@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ProjectMemberCandidate } from "@/service/api/project-people"
+import ProtocolAccessPicker from "@/components/common/protocol-access-picker.vue"
 import { ProjectRole } from "@/enum"
+import { protocolPreset, protocolRoles } from "@/service/api/project-guests"
 import { addOrganizationProjectMembers, getProjectMemberCandidates } from "@/service/api/project-people"
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
@@ -26,6 +28,10 @@ const visibleUsers = computed(() => selectedOnly.value ? Array.from(selected.val
 const options = computed(() => [
   ...(props.canSetManager ? [{ value: ProjectRole.MANAGER, label: $t("role.manager") }] : []),
   { value: ProjectRole.COLLABORATOR, label: $t("role.collaborator") },
+  { value: ProjectRole.PROTOCOL_READER, label: $t("page.guests.reader") },
+  { value: ProjectRole.PROTOCOL_RECORDER, label: $t("page.guests.recorder") },
+  { value: ProjectRole.PROTOCOL_AUTHOR, label: $t("page.guests.author") },
+  { value: ProjectRole.PROTOCOL_AUTHOR_RECORDER, label: $t("page.guests.reviseAndRecord") },
   { value: ProjectRole.PROTOCOL_EDITOR, label: $t("page.guests.editor") },
   { value: ProjectRole.RECORDER, label: $t("role.recorder") },
   ...(props.isPrivate
@@ -150,6 +156,7 @@ async function save() {
           <span class="aira-type-meta ml-1 break-all">@{{ user.username }}</span>
         </n-checkbox>
         <n-select v-if="selected.has(user.id)" :aria-label="$t('common.role')" :value="selected.get(user.id)?.role" :options="options" :disabled="saving" size="small" class="picker-role" @update:value="role => changeRole(user.id, role)" />
+        <protocol-access-picker :show-preset="false" v-if="protocolPreset(selected.get(user.id)?.role)" class="w-full" :model-value="protocolPreset(selected.get(user.id)?.role)!" @update:model-value="value => changeRole(user.id, protocolRoles[value])" />
       </div>
     </div>
     <div v-if="!selectedOnly && (page > 1 || hasMore)" class="mt-2 flex justify-end gap-2">
@@ -178,7 +185,7 @@ async function save() {
 
 <style scoped>
 .picker-list { overflow-y: auto; max-height: min(48dvh, 24rem); }
-.picker-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem 0; border-bottom: 1px solid var(--n-border-color); }
+.picker-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem 0; border-bottom: 1px solid var(--n-border-color); }
 .picker-role { width: 8.5rem; flex-shrink: 0; }
 @media (max-width: 480px) {
   .picker-row { flex-wrap: wrap; }

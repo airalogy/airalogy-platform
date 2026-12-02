@@ -14,6 +14,7 @@ from app.config import config
 from app.models.group import GroupProject, GroupUser
 from app.models.lab import LabUser
 from app.models.project import (
+    PROTOCOL_COLLABORATION,
     PermissionType,
     Project,
     ProjectRole,
@@ -28,7 +29,7 @@ from app.models.project_group import (
 from app.models.protocol import Protocol
 from app.models.record import Record
 from app.models.user import User
-from app.services.access_control import resolve_structured_access
+from app.services.access_control import ACTION_CAPABILITY, resolve_structured_access
 
 # 私有项目权限
 private_project_permissions = {
@@ -164,6 +165,12 @@ public_project_permissions = {
     },
 }
 
+for role, capabilities in PROTOCOL_COLLABORATION.items():
+    for action in ("read_protocol", "update_protocol", "create_record"):
+        if ACTION_CAPABILITY[action] in capabilities:
+            private_project_permissions[action].add(role)
+            public_project_permissions[action].add(role)
+
 anonymous_read_actions = {"read_project", "read_protocol", "read_record"}
 self_only_roles = {
     ProjectRole.RECORDER_SELF_ONLY,
@@ -173,7 +180,7 @@ self_only_roles = {
 
 
 async def get_user_project_role(
-    db_session: DBSession, user_id: UUID, project_id: UUID
+    db_session: DBSession, user_id: UUID, project_id: UUID, *, action: str | None = None
 ) -> ProjectRole | None:
     """
     获取用户在项目中的角色，考虑直接角色和通过群组的角色
@@ -196,16 +203,19 @@ async def get_user_project_role(
         )
     )
 
-    # 合并两个查询并获取最小值
-    combined_query = select(
-        func.min(union_all(direct_role_query, group_role_query).alias("roles").c.role)
-    )
-
-    result = await db_session.execute(combined_query)
-    role = result.scalar()
-    if role is None:
-        return None
-    return ProjectRole(role)
+    roles = union_all(direct_role_query, group_role_query).subquery()
+    if action and ACTION_CAPABILITY.get(action):
+        matched = [role for role, caps in PROTOCOL_COLLABORATION.items() if ACTION_CAPABILITY[action] in caps]
+        if matched:
+            # Preserve the original legacy role when it covers the request.
+            # Independent grants can additionally contribute the requested action.
+            assigned = {ProjectRole(r) for r in await db_session.scalars(select(roles.c.role))}
+            strongest = min(assigned, default=None)
+            if strongest in private_project_permissions.get(action, set()):
+                return strongest
+            return min(assigned.intersection(matched), default=strongest)
+    role = await db_session.scalar(select(func.min(roles.c.role)))
+    return ProjectRole(role) if role is not None else None
 
 
 async def get_user_protocol_role(
@@ -274,7 +284,7 @@ async def check_user_permission(
     record: Optional[Record] = None,
 ) -> ProjectRole:
     if user is not None and getattr(user, "project_guest", False):
-        from app.services.project_guests import accessible_protocol
+        from app.services.project_guests import accessible_protocol, guest_capabilities
 
         if (
             action in {"create_record", "update_protocol"}
@@ -284,7 +294,7 @@ async def check_user_permission(
             _, grant, _ = await accessible_protocol(
                 db_session, user.id, protocol.id, lock=True
             )
-            if grant.role in private_project_permissions[action]:
+            if ACTION_CAPABILITY[action] in guest_capabilities(grant.role):
                 return ProjectRole(grant.role)
         raise HTTPException(403, "Project guest access does not include this action")
 
@@ -307,7 +317,7 @@ async def check_user_permission(
     role = None
     if user is not None:
         role = await get_user_project_role(
-            db_session, user_id=user.id, project_id=project.id
+            db_session, user_id=user.id, project_id=project.id, action=action
         )
 
     # Explicit project members can open its metadata/workspace independently of
@@ -343,8 +353,8 @@ async def check_user_permission(
 
     # Handle protocol-level permissions when permission_type=2
     if (
-        project.permission_type == PermissionType.PROTOCOL_LEVEL
-        and protocol is not None
+        protocol is not None
+        and (project.permission_type == PermissionType.PROTOCOL_LEVEL or (role in PROTOCOL_COLLABORATION and not protocol.inherit_permissions))
         and role > ProjectRole.PROTOCOL_OWNER
     ):
         if user is None:
@@ -356,7 +366,7 @@ async def check_user_permission(
         )
         if protocol_role is not None:
             role = protocol_role
-        elif project.type == ProjectType.PRIVATE:
+        elif project.type == ProjectType.PRIVATE or role in PROTOCOL_COLLABORATION:
             # User has no protocol-level permission
             raise HTTPException(status_code=400, detail="Permission denied")
 
@@ -388,7 +398,7 @@ async def check_user_permission(
         ):
             raise HTTPException(status_code=400, detail="Permission denied")
 
-    if role == ProjectRole.PROTOCOL_EDITOR and action in {
+    if (role == ProjectRole.PROTOCOL_EDITOR or role in PROTOCOL_COLLABORATION) and action in {
         "update_project",
         "delete_project",
     }:

@@ -371,6 +371,12 @@ function roleLabel(key: string) {
   const organizationRoles: Record<string, I18n.I18nKey> = {
     lab_owner: "page.organization.owner",
     lab_admin: "page.organization.administrator",
+    backup_operator: "page.organization.backups.operators",
+    project_owner: "role.owner",
+    protocol_reader: "page.guests.reader",
+    protocol_recorder: "page.guests.recorder",
+    protocol_author: "page.guests.author",
+    protocol_author_recorder: "page.guests.editor",
     lab_log_publisher: "page.organization.logPublisher",
   }
   if (organizationRoles[key])
@@ -414,6 +420,8 @@ function grantResourceId(grant: AccessGrant) {
   return grant.location_id
 }
 function canManageGrant(grant: AccessGrant) {
+  if (grant.role_key === "backup_operator")
+    return false
   if (grant.scope_type === "lab")
     return manageableScopes.value.lab
   if (grant.scope_type === "project")
@@ -596,6 +604,7 @@ async function updateInheritance(value: boolean) {
 }
 const sourceColumns = computed<DataTableColumns<AccessSource>>(() => [
   { title: $t("page.labs.access.source"), key: "source_type" },
+  { title: $t("page.labs.access.expiry"), key: "expires_at", render: row => formatDate(row.expires_at) },
   { title: $t("common.role"), key: "role_key", render: row => roleLabel(row.role_key) },
   { title: $t("page.labs.access.scopeType"), key: "scope_type" },
   { title: $t("page.labs.access.inherited"), key: "inherited", render: row => row.inherited ? $t("page.labs.access.yes") : $t("page.labs.access.no") },

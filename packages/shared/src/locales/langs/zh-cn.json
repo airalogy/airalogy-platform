@@ -5668,6 +5668,10 @@
     },
     "organization": {
       "backups": {
+        "operators": "备份操作员",
+        "noManagers": "暂无可授权的组织管理员。",
+        "operatorError": "操作员权限未能更新，请重新打开名单核对。",
+        "hostOperator": "部署配置授权",
         "title": "存储与备份",
         "refresh": "刷新",
         "targets": "备份位置",
@@ -6388,6 +6392,9 @@
       "export": "导出对账包"
     },
     "operations": {
+      "orgDisabledHint": "组织尚未启用项目经营。请联系组织管理员。",
+      "bookDisabledHint": "此项目尚未启用经营账。请联系组织管理员开账。",
+      "ledgerRoleHint": "你可以访问此项目。查看经营账还需由管理员授予经营权限。",
       "changedBy": "最近更新",
       "verifiedCost": "已核实直接成本",
       "book": "项目经营",
@@ -6529,6 +6536,11 @@
       "bookAccessHint": "查看项目账目需要先启用经营账并获得经营角色。登记收支需要财务角色。"
     },
     "guests": {
+      "author": "阅读和修订协议",
+      "reviseAndRecord": "修订协议并提交记录",
+      "projectProtocolPermissions": "项目级协议权限",
+      "submitRecord": "提交记录",
+      "preset": "权限组合",
       "promote": "转为组织成员",
       "promotionEffect": "{name} 将成为普通成员，可查看组织内共享资料。勾选的项目将按原项目角色建立长期成员权限，其余项目结束外部协作。对方需重新登录。",
       "previouslyUntil": "原到期日 {date}",

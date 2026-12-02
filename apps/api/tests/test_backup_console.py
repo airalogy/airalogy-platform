@@ -1,14 +1,20 @@
 import asyncio
+import os
 import time
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
-from uuid import uuid4
 
+import httpx
 import pytest
-from fastapi import HTTPException
-
-from app.routers import instance_backup
+from app.config import config
+from app.database import get_db_session
+from app.models.access_control import AccessGrantAudit
+from app.models.lab import LabRole, LabUser
+from app.routers import instance_backup, labs
 from app.services import backup_console as console
+from fastapi import FastAPI
+from sqlalchemy import select, update
+
+from tests.test_external_access_postgres import browser
+from tests.test_record_analysis_postgres import database, seed_analysis
 
 
 @pytest.fixture
@@ -51,28 +57,104 @@ def test_policy_rejects_removed_and_duplicate_targets(mailbox):
                 console.set_policy(console.PolicyChange(revision=0, targets=targets), state)
 
 
-def test_access_requires_single_org_operator_and_management(monkeypatch):
-    user = SimpleNamespace(id=uuid4())
-    db = object()
-    authorized = AsyncMock()
-    monkeypatch.setattr(instance_backup, "require_single_lab_manager", authorized)
-    from app.config import config
+@pytest.mark.skipif(not os.getenv("RESOURCE_TEST_DATABASE_URL"), reason="Isolated PostgreSQL required")
+def test_owner_and_delegated_backup_management(mailbox, monkeypatch):
+    asyncio.run(exercise_backup_access(mailbox, monkeypatch))
 
-    monkeypatch.setattr(config, "DEPLOYMENT_MODE", "community")
-    monkeypatch.setenv("BACKUP_OPERATOR_IDS", str(user.id))
-    with pytest.raises(HTTPException) as blocked:
-        asyncio.run(instance_backup.require_backup_operator(user, db))
-    assert blocked.value.status_code == 404
-    monkeypatch.setattr(config, "DEPLOYMENT_MODE", "single_organization")
-    monkeypatch.setenv("BACKUP_OPERATOR_IDS", "")
-    with pytest.raises(HTTPException) as blocked:
-        asyncio.run(instance_backup.require_backup_operator(user, db))
-    assert blocked.value.status_code == 403
-    authorized.assert_not_awaited()
-    monkeypatch.setenv("BACKUP_OPERATOR_IDS", str(user.id))
-    authorized.side_effect = HTTPException(403)
-    with pytest.raises(HTTPException):
-        asyncio.run(instance_backup.require_backup_operator(user, db))
-    authorized.side_effect = None
-    asyncio.run(instance_backup.require_backup_operator(user, db))
-    authorized.assert_awaited_with(db, user)
+
+async def exercise_backup_access(mailbox, monkeypatch):
+    async with database() as sessions:
+        seed = await seed_analysis(sessions)
+        foreign = await seed_analysis(sessions)
+        monkeypatch.setattr(config, "DEPLOYMENT_MODE", "single_organization")
+        monkeypatch.setattr(config, "SINGLE_LAB_UID", seed.lab.uid)
+        monkeypatch.delenv("BACKUP_OPERATOR_IDS", raising=False)
+        async with sessions() as db:
+            await db.execute(
+                update(LabUser)
+                .where(
+                    LabUser.lab_id == seed.lab.id, LabUser.user_id == seed.analyst.id
+                )
+                .values(role=LabRole.MANAGER)
+            )
+            await db.commit()
+        app = FastAPI()
+        app.include_router(instance_backup.router)
+        app.include_router(labs.router)
+
+        async def db_session():
+            async with sessions() as db:
+                yield db
+
+        app.dependency_overrides[get_db_session] = db_session
+        root = "/instance/backups"
+        target = root + "/operators/" + str(seed.analyst.id)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app), base_url="http://test"
+        ) as http:
+
+            async def call(method, path, actor, status=200, data=None):
+                response = await http.request(
+                    method, path, headers=browser(actor), json=data
+                )
+                assert response.status_code == status, (path, response.text)
+                return response
+
+            assert (await call("GET", root, seed.owner)).json()[
+                "access_source"
+            ] == "owner"
+            for actor in (seed.analyst, seed.recorder, foreign.owner, seed.outsider):
+                await call("GET", root, actor, 403)
+            await call("PUT", target, seed.analyst, 403, {"enabled": True})
+            await call(
+                "PUT",
+                root + "/operators/" + str(seed.recorder.id),
+                seed.owner,
+                422,
+                {"enabled": True},
+            )
+            for _ in range(2):
+                await call("PUT", target, seed.owner, data={"enabled": True})
+            assert (await call("GET", root, seed.analyst)).json()[
+                "access_source"
+            ] == "delegated"
+            assert (await call("GET", root + "/operators", seed.owner)).json()[0][
+                "delegated"
+            ]
+            with console.state() as state:
+                console.claim(mailbox, state)
+                console.finish(
+                    {"disk": {"code": "ok", "time": 100, "success": 100}}, state
+                )
+            policy = {"revision": 0, "frequency": "off", "targets": ["disk"]}
+            await call("PUT", root + "/policy", seed.analyst, data=policy)
+            await call("POST", root + "/requests", seed.owner, 202, {})
+            await call("PUT", target, seed.owner, data={"enabled": False})
+            await call("PUT", root + "/policy", seed.analyst, 403, policy)
+            await call("POST", root + "/requests", seed.analyst, 403, {})
+            async with sessions() as db:
+                actions = list(
+                    await db.scalars(
+                        select(AccessGrantAudit.action)
+                        .where(AccessGrantAudit.lab_id == seed.lab.id)
+                        .order_by(AccessGrantAudit.created_at)
+                    )
+                )
+                assert actions == ["created", "revoked"]
+            await call("PUT", target, seed.owner, data={"enabled": True})
+            member_path = f"/labs/{seed.lab.id}/users/{seed.analyst.id}"
+            for role in (LabRole.MEMBER, LabRole.MANAGER):
+                await call(
+                    "PUT",
+                    member_path,
+                    seed.owner,
+                    data={"user_id": str(seed.analyst.id), "role": role},
+                )
+                await call("GET", root, seed.analyst, 403)
+            monkeypatch.setenv("BACKUP_OPERATOR_IDS", str(seed.analyst.id))
+            assert (await call("GET", root, seed.analyst)).json()[
+                "access_source"
+            ] == "deployment"
+            await call("PUT", target, seed.owner, 409, {"enabled": False})
+            monkeypatch.setattr(config, "DEPLOYMENT_MODE", "community")
+            await call("GET", root, seed.owner, 404)

@@ -5692,6 +5692,10 @@ declare namespace I18n {
           lastAttempt: string
           none: string
           online: string
+          operators: string
+          noManagers: string
+          operatorError: string
+          hostOperator: string
           unconfigured: string
           offline: string
           running: string
@@ -6530,6 +6534,9 @@ declare namespace I18n {
         customer_receipt: string
         other_income: string
         cashHint: string
+        orgDisabledHint: string
+        bookDisabledHint: string
+        ledgerRoleHint: string
         bookAccessHint: string
       }
       guests: {
@@ -6541,6 +6548,11 @@ declare namespace I18n {
         collaborator: string
         collaborationDetails: string
         editor: string
+        author: string
+        reviseAndRecord: string
+        projectProtocolPermissions: string
+        submitRecord: string
+        preset: string
         editorHint: string
         manageAccess: string
         revise: string

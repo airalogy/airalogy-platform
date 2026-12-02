@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
 
 test.skip(process.env.E2E_DEPLOYMENT_MODE !== "single_organization", "Single-organization operator surface")
@@ -43,4 +44,41 @@ test("backup policy and recovery status fit the desktop and phone without exposi
   await expect(card.getByText("备份策略已保存。")).toBeVisible()
   await card.getByRole("button", { name: "立即备份" }).click()
   await expect(card.getByRole("button", { name: "立即备份" })).toBeDisabled()
+})
+
+test("owner grants and revokes backup management from the organization settings", async ({ page, request }) => {
+  const password = "AiralogyDev123!"
+  const signed = await request.post("/api/signin_by_email", { data: {
+    email: process.env.E2E_OWNER_EMAIL || "dev.owner@airalogy.dev",
+    password: process.env.E2E_OWNER_PASSWORD || password,
+  } })
+  expect(signed.ok()).toBeTruthy()
+  const owner = { "Auth-Token": (await signed.json()).token }
+  const { lab } = await (await request.get("/api/instance")).json()
+  const username = `backup_${randomUUID().slice(0, 8)}`
+  const email = `${username}@example.org`
+  const invite = await request.post("/api/instance/invitations", { headers: owner, data: { email, display_name: username } })
+  expect(invite.ok()).toBeTruthy()
+  const inviteToken = new URL((await invite.json()).url).searchParams.get("token")
+  const joined = await request.post("/api/signup", { data: { username, email, name: username, password, confirm_password: password, invite_token: inviteToken } })
+  expect(joined.ok()).toBeTruthy()
+  const { user, token } = await joined.json()
+  const member = { "Auth-Token": token }
+  const promotion = await request.put(`/api/labs/${lab.id}/users/${user.id}`, { headers: owner, data: { user_id: user.id, role: 2 } })
+  expect(promotion.ok()).toBeTruthy()
+  const status = () => request.get("/api/instance/backups", { headers: member })
+  expect((await status()).status()).toBe(403)
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  await page.goto("/organization/settings")
+  const operators = page.locator("details").filter({ has: page.getByText("备份操作员", { exact: true }) })
+  await page.getByText("备份操作员", { exact: true }).click()
+  const checkbox = operators.getByRole("checkbox", { name: new RegExp(username) })
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(checkbox).toBeVisible()
+    await checkbox.check()
+    await expect.poll(async () => (await status()).status()).toBe(200)
+    await checkbox.uncheck()
+    await expect.poll(async () => (await status()).status()).toBe(403)
+  }
 })

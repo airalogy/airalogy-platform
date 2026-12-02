@@ -77,7 +77,7 @@ async def readable_projects(db, user, scope, project_id):
         role
         for role, key in LEGACY_ROLE_KEY.items()
         if "research.read" in ROLE_CAPABILITIES[key]
-        and (not managed_role or key == managed_role)
+        and (not managed_role or key in {"project_manager", "project_owner"})
     ]
     by_lab = {}
     for project, _ in rows:

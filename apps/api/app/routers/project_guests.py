@@ -21,7 +21,7 @@ from app.models.external_access import ExternalGrant
 from app.models.group import GroupProject, GroupUser
 from app.models.lab import LabRole, LabUser
 from app.models.oauth import OAuthAccessToken, OAuthAuthorizationCode
-from app.models.project import PermissionType, Project, ProjectRole, ProjectUser
+from app.models.project import PermissionType, Project, ProjectRole, ProjectType, ProjectUser
 from app.models.project_guest import OrganizationGuestProfile, ProjectGuest
 from app.models.project_operations import OperationsGrant
 from app.models.protocol import Protocol
@@ -29,12 +29,14 @@ from app.models.protocol_version import ProtocolVersion
 from app.models.user import User
 from app.routers.depends import CurrentUser, guest_endpoint
 from app.routers.instance import require_single_lab_manager
-from app.routers.permission import check_user_permission
+from app.routers.permission import check_user_permission, private_project_permissions, public_project_permissions
 from app.routers.labs import lab_member_page, remove_membership_access
-from app.services.access_control import structured_project_ids_for_action
+from app.services.access_control import ACTION_CAPABILITY, structured_project_ids_for_action
 from app.services.browser_paths import project_browser_path
 from app.services.account_security import bump_auth_version
 from app.services.project_guests import (
+    GUEST_PROJECT_PRESETS,
+    guest_capabilities,
     accessible_protocol,
     active_projects,
     ensure_guest_profile,
@@ -67,8 +69,9 @@ GUEST_ROLES = {
     "reader": ProjectRole.VIEWER,
     "recorder": ProjectRole.RECORDER,
     "editor": ProjectRole.PROTOCOL_EDITOR,
+    "author": ProjectRole.PROTOCOL_AUTHOR,
 }
-GuestRole = Literal["reader", "recorder", "editor"]
+GuestRole = Literal["reader", "recorder", "author", "editor"]
 
 
 class GrantChange(BaseModel):
@@ -246,6 +249,7 @@ async def team(project_id: UUID, current_user: CurrentUser, db: DBSession):
                 "email": i.email,
                 "name": i.invitation_display_name,
                 "role": role_name(i.project_role),
+                "access_until": i.access_until.replace(tzinfo=UTC) if i.access_until else None,
             }
             for i in pending
             if can_manage
@@ -430,6 +434,7 @@ async def person_projects(user_id: UUID, current_user: CurrentUser, db: DBSessio
         db, [LabUser.lab_id == lab.id, LabUser.user_id == user_id]
     )
     sources = []
+    granted = {action: set() for action in ("read_protocol", "update_protocol", "create_record")}
     if staff:
         direct = (
             select(Project, ProjectUser.role)
@@ -437,17 +442,21 @@ async def person_projects(user_id: UUID, current_user: CurrentUser, db: DBSessio
             .where(ProjectUser.user_id == user_id)
         )
         groups = (
-            select(Project, func.min(GroupProject.role))
+            select(Project, GroupProject.role)
             .join(GroupProject)
             .join(GroupUser, GroupUser.group_id == GroupProject.group_id)
             .where(GroupUser.user_id == user_id)
-            .group_by(Project.id)
+            .distinct()
         )
         for source, query in (("direct", direct), ("group", groups)):
             for project, role in await db.execute(
                 query.where(Project.lab_id == lab.id, Project.deleted_at.is_(None))
             ):
                 sources.append((project, source, role, None))
+                permissions = private_project_permissions if project.type == ProjectType.PRIVATE else public_project_permissions
+                for action, project_ids in granted.items():
+                    if role in permissions[action]:
+                        project_ids.add(project.id)
         if config.effective_lab_structure_mode == "structured":
             projects = (
                 await db.scalars(
@@ -460,6 +469,10 @@ async def person_projects(user_id: UUID, current_user: CurrentUser, db: DBSessio
                 db, user_id, projects, "read_project"
             )
             listed = {row[0].id for row in sources}
+            for action, project_ids in granted.items():
+                project_ids.update(await structured_project_ids_for_action(
+                    db, user_id, projects, action, include_protocol_grants=False
+                ))
             remaining = inherited - listed
             sources.extend(
                 (project, "inherited", None, None)
@@ -482,6 +495,12 @@ async def person_projects(user_id: UUID, current_user: CurrentUser, db: DBSessio
             (project, "guest", grant.role, grant.access_until)
             for project, grant in rows
         ]
+        for project, _, role, until in sources:
+            if until and until <= utcnow():
+                continue
+            for action, project_ids in granted.items():
+                if ACTION_CAPABILITY[action] in guest_capabilities(role):
+                    project_ids.add(project.id)
     if config.effective_lab_structure_mode == "structured":
         # Only organization owners and administrators reach the directory endpoint.
         browsable = {project.id for project, *_ in sources}
@@ -501,6 +520,7 @@ async def person_projects(user_id: UUID, current_user: CurrentUser, db: DBSessio
             "name": project.name,
             "source": source,
             "role": role,
+            "protocol_permissions": [action for action, ids in granted.items() if project.id in ids],
             "access_until": until.replace(tzinfo=UTC) if until else None,
             "expired": bool(until and until <= utcnow()),
             "path": project_browser_path(lab.uid, project.uid) + "/members"
@@ -714,7 +734,8 @@ async def promote(
         project_role=None,
     )
     for project_id in keep:
-        role = eligible[project_id].role
+        guest_role = eligible[project_id].role
+        role = GUEST_PROJECT_PRESETS[guest_role]
         db.add(
             ProjectUser(
                 project_id=project_id,
@@ -830,7 +851,7 @@ async def revise_protocol_text(
     project, grant, protocol = await accessible_protocol(
         db, current_user.id, protocol_id, lock=True
     )
-    if grant.role != ProjectRole.PROTOCOL_EDITOR:
+    if "protocol.update" not in guest_capabilities(grant.role):
         raise HTTPException(403, "Editing permission is required")
     if params.base_version != protocol.latest_version:
         raise HTTPException(409, "The Protocol has changed. Reopen the latest version.")

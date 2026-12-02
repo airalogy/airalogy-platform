@@ -75,14 +75,19 @@ async def project_access(
     role = None
     if enabled and book and book.enabled:
         assigned = grant.role if grant else None
-        if assigned != "viewer" and await db.scalar(
+        if await db.scalar(
             project_owners(pid).where(ProjectUser.user_id == user.id).limit(1)
         ):
             role = "lead_finance"
         else:
             role = assigned
-    if not discovery and (not enabled or not (management or role)):
-        raise HTTPException(403, "Project operations unavailable")
+    if not discovery:
+        if not enabled:
+            raise HTTPException(403, "Organization operations disabled")
+        if not management and not (book and book.enabled):
+            raise HTTPException(403, "Project ledger disabled")
+        if not management and not role:
+            raise HTTPException(403, "Project ledger access required")
     return project, book, role, enabled, admin
 
 

@@ -579,7 +579,7 @@ const canManageProtocol = computed(() => {
   return canManageOthersProtocolsByRole.value
 })
 
-const hasEditPermission = computed(() => canManageProtocol.value || projectInfo.value?.user_role === ProjectRole.PROTOCOL_EDITOR)
+const hasEditPermission = computed(() => canManageProtocol.value || [ProjectRole.PROTOCOL_EDITOR, ProjectRole.PROTOCOL_AUTHOR, ProjectRole.PROTOCOL_AUTHOR_RECORDER].includes(projectInfo.value?.user_role as ProjectRole))
 const hasDeletePermission = computed(() => canManageProtocol.value)
 const deleteExtraWarning = computed(() => {
   return isManagingOthersProtocol.value

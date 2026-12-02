@@ -158,7 +158,7 @@ async def book_settings(pid: UUID, current_user: CurrentUser, db_session: DBSess
         "enabled": bool(book and book.enabled),
         "revision": book.revision if book else 0,
         "people": eligible,
-        "grants": {str(g.user_id): g.role for g in grants},
+        "grants": {str(g.user_id): g.role for g in grants if g.user_id not in owners},
     }
 
 
@@ -199,14 +199,16 @@ async def configure_book(
     }
     owners = set(await db_session.scalars(ops.project_owners(pid)))
     for uid, g in grants.items():
-        if uid not in form.grants and uid in owners and g.role == "viewer":
-            raise HTTPException(
-                409,
-                "Choose owner access explicitly before removing a read-only restriction",
-            )
+        if uid in owners and uid not in form.grants:
+            # Preserve independent grants for a later transfer of ownership.
+            continue
         if uid not in form.grants or form.grants[uid] == "inherit":
             await db_session.delete(g)
     for uid, role in form.grants.items():
+        if uid in owners and role != "inherit":
+            if uid in grants and grants[uid].role == role:
+                continue  # An older client submitted the existing independent grant.
+            raise HTTPException(422, "Project owners inherit contract and cash management")
         if role == "inherit" and uid not in owners:
             raise HTTPException(
                 422, "Owner access setting requires current project ownership"

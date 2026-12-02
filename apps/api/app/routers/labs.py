@@ -727,6 +727,13 @@ async def change_user_role_or_alias_in_lab(
     ):
         raise HTTPException(status_code=403, detail="Permission denied")
     if lab_user.role == LabRole.MANAGER and role == LabRole.MEMBER:
+        from app.routers.access import add_audit, grant_state
+        from app.services.backup_access import operator_grants
+
+        for grant in await db_session.scalars(operator_grants(lab_id).where(AccessGrant.user_id == user_id)):
+            before = grant_state(grant)
+            grant.revoked_at = utcnow_naive()
+            add_audit(db_session, grant, current_user.id, AccessAuditAction.REVOKED, before, grant_state(grant), "Manager demoted")
         await revoke_lab_account_tokens(
             db_session,
             lab_id=lab.id,

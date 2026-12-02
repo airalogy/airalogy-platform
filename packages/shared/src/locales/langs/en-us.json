@@ -5668,6 +5668,10 @@
     },
     "organization": {
       "backups": {
+        "operators": "Backup operators",
+        "noManagers": "No organization administrators are available.",
+        "operatorError": "Reopen the list to check backup access.",
+        "hostOperator": "Granted by the deployment operator",
         "title": "Storage and backups",
         "refresh": "Refresh",
         "targets": "Backup destinations",
@@ -6388,6 +6392,9 @@
       "export": "Export reconciliation files"
     },
     "operations": {
+      "orgDisabledHint": "Ask an organization administrator to enable project operations.",
+      "bookDisabledHint": "Ask an organization administrator to enable this project ledger.",
+      "ledgerRoleHint": "You have project access. Ask an administrator for access to the project ledger.",
       "changedBy": "Last updated by",
       "verifiedCost": "Verified direct cost",
       "book": "Project operations",
@@ -6529,6 +6536,11 @@
       "bookAccessHint": "The project ledger must be enabled and an operations role assigned to view it. Recording cash requires the finance role."
     },
     "guests": {
+      "author": "Read and revise protocols",
+      "reviseAndRecord": "Revise protocols and submit records",
+      "projectProtocolPermissions": "Project-level protocol access",
+      "submitRecord": "Submit records",
+      "preset": "Permission preset",
       "promote": "Convert to organization member",
       "promotionEffect": "{name} will become an ordinary member with access to organization-wide resources. Selected projects grant ongoing membership with their existing project role. Other guest access ends. They must sign in again.",
       "previouslyUntil": "Previously until {date}",

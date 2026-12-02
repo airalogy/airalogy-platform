@@ -12,7 +12,7 @@ from app.models.research import (
     ResearchRun,
     ResearchTask,
 )
-from app.routers.my_work import my_work
+from app.routers.my_work import my_work, readable_projects
 
 from tests.test_record_analysis_postgres import database, seed_analysis
 
@@ -25,6 +25,8 @@ def test_research_work_queue_with_live_assignment_and_deadline():
         async with database() as sessions:
             seed = await seed_analysis(sessions)
             async with sessions() as db:
+                assert seed.project.id in await readable_projects(db, seed.owner, "managed", None)
+                assert seed.project.id not in await readable_projects(db, seed.recorder, "managed", None)
                 task = ResearchTask(
                     lab_id=seed.lab.id,
                     project_id=seed.project.id,

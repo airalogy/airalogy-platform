@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -439,6 +439,14 @@ async def remove_organizational_unit_member(
     return {"success": True}
 
 
+def future_grant_expiry(value: datetime) -> datetime:
+    # Older clients submit a naive UTC timestamp.
+    expires = value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo is not None else value
+    if expires <= utcnow_naive():
+        raise ValueError("expires_at must be in the future")
+    return expires
+
+
 class GrantParams(BaseModel):
     lab_id: UUID
     subject_type: AccessSubjectType
@@ -534,10 +542,7 @@ class GrantParams(BaseModel):
                 f"{self.scope_type.value} scope requires only its matching id"
             )
         if self.expires_at is not None:
-            expires = self.expires_at.replace(tzinfo=None)
-            if expires <= utcnow_naive():
-                raise ValueError("expires_at must be in the future")
-            self.expires_at = expires
+            self.expires_at = future_grant_expiry(self.expires_at)
         return self
 
 
@@ -635,6 +640,8 @@ async def require_grant_delegation(
 def grant_state(grant: AccessGrant) -> dict:
     state = jsonable_encoder(grant.as_dict())
     state["org_unit_id"] = state["group_id"]
+    if grant.expires_at is not None:
+        state["expires_at"] = grant.expires_at.replace(tzinfo=UTC).isoformat()
     return state
 
 
@@ -886,10 +893,7 @@ class GrantUpdateParams(BaseModel):
         if self.clear_expiry and self.expires_at is not None:
             raise ValueError("clear_expiry cannot be combined with expires_at")
         if self.expires_at is not None:
-            expires = self.expires_at.replace(tzinfo=None)
-            if expires <= utcnow_naive():
-                raise ValueError("expires_at must be in the future")
-            self.expires_at = expires
+            self.expires_at = future_grant_expiry(self.expires_at)
         return self
 
 
@@ -901,9 +905,15 @@ async def update_grant(
     db_session: DBSession,
 ):
     ensure_structured_mode()
-    grant = await AccessGrant.find(db_session, grant_id)
+    grant = await AccessGrant.find(db_session, grant_id, with_for_update=True)
+    if grant.role_key not in GRANTABLE_ROLE_KEYS:
+        raise HTTPException(403, "Grant is managed by its dedicated settings")
     if grant.revoked_at is not None:
         raise HTTPException(status_code=409, detail="Revoked grants cannot be updated")
+    if params.role_key is not None and params.role_key != grant.role_key:
+        await require_grant_delegation(
+            db_session, GrantParams(**{**grant_state(grant), "expires_at": None}), current_user.id
+        )
     role_key = params.role_key or grant.role_key
     grant_params = GrantParams(
         **{
@@ -921,7 +931,7 @@ async def update_grant(
     if params.clear_expiry:
         grant.expires_at = None
     elif params.expires_at is not None:
-        grant.expires_at = params.expires_at.replace(tzinfo=None)
+        grant.expires_at = params.expires_at
     grant.reason = params.reason
     add_audit(
         db_session,
@@ -948,11 +958,13 @@ async def revoke_grant(
     db_session: DBSession,
 ):
     ensure_structured_mode()
-    grant = await AccessGrant.find(db_session, grant_id)
-    if grant.revoked_at is not None:
-        return grant_state(grant)
+    grant = await AccessGrant.find(db_session, grant_id, with_for_update=True)
+    if grant.role_key not in GRANTABLE_ROLE_KEYS:
+        raise HTTPException(403, "Grant is managed by its dedicated settings")
     grant_params = GrantParams(**{**grant_state(grant), "expires_at": None})
     await require_grant_delegation(db_session, grant_params, current_user.id)
+    if grant.revoked_at is not None:
+        return grant_state(grant)
     before = grant_state(grant)
     grant.revoked_at = utcnow_naive()
     grant.reason = params.reason

@@ -54,7 +54,7 @@ from app.models.research_execution import (
     ResearchWaitEventStatus,
 )
 from app.models.user import User
-from app.services.access_control import resolve_structured_access
+from app.services.access_control import ROLE_CAPABILITIES, resolve_structured_access
 from app.services.model_usage import create_usage_context
 from app.services.organization_ai import bind_organization
 from app.services.persistent_jobs import enqueue_job
@@ -355,7 +355,9 @@ async def has_research_capability(
     if membership is None:
         return False
     if membership.role <= LabRole.MANAGER:
-        return True
+        key = "lab_owner" if membership.role == LabRole.OWNER else "lab_admin"
+        if capability in ROLE_CAPABILITIES[key]:
+            return True
 
     decision = await resolve_structured_access(
         db_session,

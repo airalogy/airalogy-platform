@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProtocolAccessPicker from "@/components/common/protocol-access-picker.vue"
 import { type GuestRole, type GuestTeam, inviteGuest, inviteNameStatus, removeGuest } from "@/service/api/project-guests"
 import { copyToClip } from "@airalogy/shared"
 import { useI18n } from "vue-i18n"
@@ -32,7 +33,6 @@ const role = ref<GuestRole>("reader")
 const until = ref<number | null>(null)
 const busy = ref(false)
 const result = ref<{ url: string, delivery: "sent" | "link" | "failed" }>()
-const roles = computed(() => (["reader", "recorder", "editor"] as const).map(value => ({ value, label: t(`page.guests.${value}`) })))
 function open() {
   email.value = ""
   displayName.value = ""
@@ -69,6 +69,8 @@ defineExpose({ open })
       <strong v-if="row.name">{{ row.name }}</strong><span class="break-all">{{ row.email || t("page.guests.singleUseLink") }}</span><n-tag size="small">
         {{ t("page.guests.pending") }}
       </n-tag>
+      <span class="aira-type-meta">{{ t(`page.guests.${row.role}`) }}</span>
+      <span v-if="row.access_until" class="aira-type-meta">{{ t("page.guests.until") }} · {{ new Date(row.access_until).toLocaleString(locale) }}</span>
       <n-popconfirm @positive-click="remove('invitations', row.id)">
         <template #trigger>
           <n-button text>
@@ -84,7 +86,7 @@ defineExpose({ open })
           {{ t("page.guests.reuseName") }}
         </p>
         <label v-else>{{ t("common.labAliasLabel") }}<n-input v-model:value="displayName" :maxlength="255" :input-props="{ required: true }" /></label>
-        <label>{{ t("page.guests.access") }}<n-select v-model:value="role" :options="roles" /></label>
+        <protocol-access-picker v-model="role" />
         <label>{{ t("page.guests.until") }}<n-date-picker v-model:value="until" type="datetime" clearable /></label>
         <p class="aira-type-meta">
           {{ t(email.trim() ? "page.guests.inviteHint" : "page.guests.linkInviteHint") }}

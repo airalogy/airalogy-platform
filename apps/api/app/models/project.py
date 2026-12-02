@@ -21,6 +21,19 @@ class ProjectRole(IntEnum):
     EXPLORER_SELF_ONLY = 55
     VIEWER = 60
     VIEWER_SELF_ONLY = 65
+    PROTOCOL_READER = 68
+    PROTOCOL_RECORDER = 69
+    PROTOCOL_AUTHOR = 70
+    PROTOCOL_AUTHOR_RECORDER = 71
+
+
+# These project roles deliberately grant only independent protocol actions.
+PROTOCOL_COLLABORATION = {
+    ProjectRole.PROTOCOL_READER: frozenset({"protocol.read"}),
+    ProjectRole.PROTOCOL_RECORDER: frozenset({"protocol.read", "record.create"}),
+    ProjectRole.PROTOCOL_AUTHOR: frozenset({"protocol.read", "protocol.update"}),
+    ProjectRole.PROTOCOL_AUTHOR_RECORDER: frozenset({"protocol.read", "protocol.update", "record.create"}),
+}
 
 
 class ProjectType(IntEnum):

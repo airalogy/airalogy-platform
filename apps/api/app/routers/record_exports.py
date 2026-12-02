@@ -108,7 +108,7 @@ async def _resolve_scope_and_authorize(
         include_legacy=True,
     )
     can_export_project = is_lab_owner or (
-        "project_manager" in access.role_keys and access.allows("export_records")
+        bool({"project_owner", "project_manager"} & access.role_keys) and access.allows("export_records")
     )
     if not can_export_project:
         raise HTTPException(

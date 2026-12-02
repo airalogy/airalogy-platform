@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -99,6 +99,9 @@ def test_delegation_requires_management_and_capability_ceiling():
     assert can_delegate(admin, "project_manager")
     assert not can_delegate(admin, "lab_admin")
     assert not can_delegate(admin, "lab_owner")
+    assert not can_delegate(project_manager, "project_manager")
+    assert "team.manage" not in ROLE_CAPABILITIES["project_owner"]
+    assert ROLE_CAPABILITIES["lab_owner"] == frozenset().union(*ROLE_CAPABILITIES.values())
     assert can_delegate(project_manager, "contributor")
     assert not can_delegate(contributor, "viewer")
     assert not can_delegate(admin, "unknown")
@@ -218,4 +221,9 @@ def test_grant_update_validates_expiry_and_clear_conflicts():
     with pytest.raises(ValidationError):
         GrantUpdateParams(expires_at=future, clear_expiry=True)
 
-    assert GrantUpdateParams(expires_at=future).expires_at == future.replace(tzinfo=None)
+    for tz in (UTC, timezone(timedelta(hours=8)), timezone(timedelta(hours=-5))):
+        instant = future.astimezone(tz)
+        assert GrantUpdateParams(expires_at=instant).expires_at == future.replace(tzinfo=None)
+        assert GrantParams(**grant_payload(expires_at=instant)).expires_at == future.replace(tzinfo=None)
+        with pytest.raises(ValidationError):
+            GrantUpdateParams(expires_at=past.astimezone(tz))
