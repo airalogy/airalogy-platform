@@ -86,15 +86,19 @@ jobs:
     runs-on: ubuntu-latest
     # Each matrix job owns an entire disposable runner, DB, storage and accounts.
     # Keep workers=1 within each shard; no shared-state tests run concurrently.
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { mode: enabled, shard: 1, total: 4 }
-          - { mode: enabled, shard: 2, total: 4 }
-          - { mode: enabled, shard: 3, total: 4 }
-          - { mode: enabled, shard: 4, total: 4 }
+          - { mode: enabled, shard: 1, total: 8 }
+          - { mode: enabled, shard: 2, total: 8 }
+          - { mode: enabled, shard: 3, total: 8 }
+          - { mode: enabled, shard: 4, total: 8 }
+          - { mode: enabled, shard: 5, total: 8 }
+          - { mode: enabled, shard: 6, total: 8 }
+          - { mode: enabled, shard: 7, total: 8 }
+          - { mode: enabled, shard: 8, total: 8 }
           - { mode: disabled, shard: 1, total: 1 }
 
     steps:

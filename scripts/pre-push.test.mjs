@@ -39,7 +39,7 @@ test("local and hosted full browser gates share both actual AI capability modes"
     assert.ok(workflow.on[event].paths.includes("scripts/e2e-matrix.mjs"))
   const shards = workflow.jobs.chromium.strategy.matrix.include
   assert.deepEqual(shards, [
-    ...[1, 2, 3, 4].map(shard => ({ mode: "enabled", shard, total: 4 })),
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map(shard => ({ mode: "enabled", shard, total: 8 })),
     { mode: "disabled", shard: 1, total: 1 },
   ])
   assert.ok(workflow.jobs.chromium.steps.some(step => step.run?.startsWith("node scripts/e2e-matrix.mjs --mode")))

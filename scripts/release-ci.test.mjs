@@ -64,7 +64,7 @@ test("source CI verification checks all workflows, exact attempt jobs and pagina
   assert.equal(result.status, "verified")
   assert.equal(result.git_sha, context.sha)
   assert.equal(result.workflows.length, 9)
-  assert.equal(result.workflows.find(item => item.workflow === "e2e.yml").jobs.length, 7)
+  assert.equal(result.workflows.find(item => item.workflow === "e2e.yml").jobs.length, 11)
   await assert.rejects(verifySourceCI({ ...context, request: fixtureRequest({ failure: true }) }), /unavailable/)
   await assert.rejects(verifySourceCI({ ...context, request: fixtureRequest({ changedAttempt: true }) }), /changed during/)
   await assert.rejects(verifySourceCI({ ...context, sha: "HEAD", request: fixtureRequest() }), /full commit/)

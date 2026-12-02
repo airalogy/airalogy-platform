@@ -17,7 +17,7 @@ export const requiredSourceCI = {
   "instrument-gateway.yml": ["test-and-package"],
   "instrument-interface.yml": ["synthetic-browser (ubuntu-latest)", "synthetic-browser (macos-latest)"],
   "compute-runner.yml": ["test-and-package"],
-  "e2e.yml": ["preflight", ...[1, 2, 3, 4].map(index => `chromium-enabled-${index}-of-4`), "chromium-disabled-1-of-1", "browser-gate"],
+  "e2e.yml": ["preflight", ...[1, 2, 3, 4, 5, 6, 7, 8].map(index => `chromium-enabled-${index}-of-8`), "chromium-disabled-1-of-1", "browser-gate"],
 }
 
 export function selectSourceRun(runs, { repository, sha, tag, workflowId, now }) {
