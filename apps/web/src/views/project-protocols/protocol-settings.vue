@@ -448,6 +448,7 @@ import {
 import { useBoolean, useProjectPermissions } from "@/composables"
 import { LAB_OWNER_AND_MANAGER } from "@/composables/useLabPermissions"
 import { useRouterPush } from "@/composables/useRouterPush"
+import { ProjectRole } from "@/enum"
 import { deleteProtocol, getResearchEnvVariables, putProtocolInfo } from "@/service/api/project-protocols"
 import { fetchProtocolVersionGovernance } from "@/service/api/schema-governance"
 import { useAuthStore } from "@/store/modules/auth"
@@ -578,7 +579,7 @@ const canManageProtocol = computed(() => {
   return canManageOthersProtocolsByRole.value
 })
 
-const hasEditPermission = computed(() => canManageProtocol.value)
+const hasEditPermission = computed(() => canManageProtocol.value || projectInfo.value?.user_role === ProjectRole.PROTOCOL_EDITOR)
 const hasDeletePermission = computed(() => canManageProtocol.value)
 const deleteExtraWarning = computed(() => {
   return isManagingOthersProtocol.value

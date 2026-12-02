@@ -99,13 +99,15 @@ Managers can add an optional private note. Invitation history shows the intended
 
 Projects on the same single-organization installation share a local account. Independent installations manage credentials separately. Organization owners and managers can also issue one-time reset links for external collaborators managed by that installation. Multi-organization users manage their own passwords.
 
-When a collaborator joins the organization, choose **Convert to organization member** and confirm the projects they will retain, or explicitly choose none. They gain ordinary membership and access to organization-wide shared resources. Selected projects grant ongoing viewer or recorder membership according to the previous role. Other guest access ends. Their account, organization display name and authorship are preserved. They must sign in again.
+When a collaborator joins the organization, choose **Convert to organization member** and confirm the projects they will retain, or explicitly choose none. They gain ordinary membership and access to organization-wide shared resources. Selected projects retain the previous project role as ongoing membership. Other guest access ends. Their account, organization display name and authorship are preserved. They must sign in again.
 
 The owner or a manager can also create a one-time password-reset URL for an eligible member. Managers can manage ordinary members but not the owner or other managers. Changing or resetting a password revokes previously issued login tokens.
 
 The deployment does not require SMTP or SMS. Invitation and recovery URLs are copied and delivered through a channel chosen by the laboratory.
 
 In **Project → Team → Invite external collaborator**, enter an organization display name, select the project permissions and optionally set an access deadline. Enter an email to bind the invitation to that account. Returning collaborators keep their existing organization display name. The platform sends email when SMTP is enabled. Leave the email blank to share a single-use link privately, for example via WeChat. The first collaborator to accept receives the selected project access. They can sign in or register with their own email. The link lasts up to seven days and a project manager can revoke it before use.
+
+To change an accepted invitation, open **Actions → Change project permissions** in the project team. Choose reading, recording, or protocol editing and the expiry. Protocol editors can submit records and publish a new text version of shared protocols. Existing protocol fields, executable definitions and historical versions are preserved. Organization administrators can open **Projects and permissions** on either kind of person and follow a project link directly to their team row.
 
 Under **Organization management → Members**, administrators can view everyone, filter by staff or external collaborators, edit a collaborator’s organization display name and see their current projects. Converted employees retain their organization display names. To convert an employee, use **Convert to external collaborator** in the Actions menu at the end of their row. Review the projects to retain with read access, or explicitly remove all project access. Transfer ownership first if the member owns a project. Conversion ends previous sessions and removes internal access while preserving account identity and historical attribution. The project team can withdraw a pending invitation or revoke accepted access.
 
@@ -186,6 +188,8 @@ Stop the stack without deleting data:
 Do not add `--volumes` unless the persistent PostgreSQL, MinIO, Caddy, and application volumes are intentionally being destroyed.
 
 ### Backup
+
+[Configure data disks, scheduled backups, retention and cross-host recovery](./single-instance-backups.md).
 
 ```bash
 backup_path="$(./scripts/backup.sh)"

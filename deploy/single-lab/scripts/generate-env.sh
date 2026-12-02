@@ -181,8 +181,8 @@ AIRALOGY_RELEASE_MANIFEST_FILE=./release-manifest.json
 AIRALOGY_RELEASE_METADATA_FILE=./release-manifest.env
 AIRALOGY_STATE_DIR=./state/$deployment_id
 REDIS_IMAGE=redis:7-alpine
-MINIO_IMAGE=quay.io/minio/minio:RELEASE.2024-03-26T22-10-45Z
-MINIO_MC_IMAGE=quay.io/minio/mc:RELEASE.2024-03-25T16-41-14Z
+MINIO_IMAGE=airalogy-platform-object-storage:$platform_version
+MINIO_MC_IMAGE=airalogy-platform-object-storage:$platform_version
 COMPONENT_BUILD_MEMORY_MB=3072
 WEB_BUILD_MEMORY_MB=6144
 
@@ -277,7 +277,13 @@ AIRALOGY_ENGINE_IMAGE=ghcr.io/airalogy/airalogy-engine:0.19.0@sha256:3781620f7cb
 AIRALOGY_ENGINE_DEBUG=false
 AIRALOGY_ENGINE_BOXLITE_HOME=
 
+# Optional dedicated data disk for a new deployment. Run platformctl storage-init first.
+AIRALOGY_DATA_ROOT=
 BACKUP_DIR=./backups
+BACKUP_DISK_ID=
+BACKUP_RESERVE_MIB=256
+# Comma-separated account UUIDs of single-organization owners/managers allowed to manage backups.
+BACKUP_OPERATOR_IDS=
 EOF
 chmod 600 "$ENV_FILE"
 

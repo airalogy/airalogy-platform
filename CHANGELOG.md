@@ -52,7 +52,14 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 - External tools can submit transcripts and minutes to existing meetings for user confirmation. Saved materials retain the meeting and original-source access rules.
 
+- Single-organization operators can bind a data disk and schedule encrypted, deduplicated backups with daily/weekly retention, per-destination status, readback verification and portable recovery.
+- Fresh single-organization source installs use the bundled object storage image for both the server and backup client.
+- Fresh API containers initialize the local Protocol runner log with the runtime user’s permissions, so importing the first Protocol works on a clean deployment.
+- Source upgrades can verify the running storage engine after a rebuild replaces its image tag.
+
 - Record submission accepts optional notes with an empty text default. Server validation identifies the affected field by name. Read-only reports display saved calculations without rerunning them. The project log shows its project-specific title.
+
+- Project teams share one roster for staff and external collaborators. Administrators can look up a person’s projects, open their team row and change collaborator permissions or expiry. Protocol editors can publish text revisions of shared protocols.
 
 - Organization meetings can span projects, privately retain recordings and timed transcripts, and share a selected edition of minutes. Organizers can review speaker-to-account suggestions, track scoped follow-ups and import Markdown or AIMD documents.
 
