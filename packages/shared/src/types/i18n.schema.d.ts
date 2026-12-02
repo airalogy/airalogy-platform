@@ -6728,6 +6728,29 @@ declare namespace I18n {
         shareHint: string
         confirmShare: string
         discard: string
+        emptySources: string
+        emptyTasks: string
+        exportCurrent: string
+        transcriptTitle: string
+        segmentCount: string
+        originalInfo: string
+        originalFilename: string
+        reviewCues: string
+        adjustSpeaker: string
+        mixedAccounts: string
+        linkedAccount: string
+        transcriptConflict: string
+        linkedSpeaker: string
+        citeSpeech: string
+        searchSpeech: string
+        segmentNumber: string
+        noMatchingSpeech: string
+        noSpeech: string
+        citationLoadFailed: string
+        citationCursor: string
+        citationMissing: string
+        citationRestricted: string
+        invalidTask: string
       }
       myWork: {
         shared: string

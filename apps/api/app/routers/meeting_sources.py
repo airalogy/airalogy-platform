@@ -7,13 +7,14 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
+from sqlalchemy.orm import defer
 
 from app.database import DBSession
 from app.libs.file_storage import (
@@ -34,8 +35,8 @@ from app.models.user import User
 from app.routers.depends import CurrentUser
 from app.services.chat_models import enabled_chat_model_types, require_ai_enabled
 from app.services.meeting_drafts import DraftTurn, draft_meeting
-from app.services.meeting_transcript import Cue, export_transcript, import_original
-from app.services.meeting_workspace import guest, links, sources
+from app.services.meeting_transcript import Cue, export_transcript, identified_cues, import_original
+from app.services.meeting_workspace import guest, links, member, sources
 from app.services.model_usage import create_usage_context
 from app.services.organization_ai import bind_organization
 from app.services.project_people import organization_accounts
@@ -152,7 +153,7 @@ def suggestions(cues, people):
 @router.get("/{identity}/speakers")
 async def recommend(identity: UUID, user: CurrentUser, db: DBSession):
     space = await sources(db, user, identity, owner=True)
-    transcript = await db.get(MeetingTranscript, identity)
+    transcript = await db.get(MeetingTranscript, identity, options=[defer(MeetingTranscript.original)])
     if not space or not transcript:
         raise HTTPException(404, "Transcript unavailable")
     people = await speaker_people(db, space)
@@ -161,14 +162,27 @@ async def recommend(identity: UUID, user: CurrentUser, db: DBSession):
 
 @router.get("/{identity}/sources")
 async def source_info(identity: UUID, user: CurrentUser, db: DBSession):
-    await sources(db, user, identity)
-    transcript = await db.get(MeetingTranscript, identity)
+    space = await sources(db, user, identity)
+    transcript = await db.get(MeetingTranscript, identity, options=[defer(MeetingTranscript.original)])
     audio = await db.get(MeetingAudio, identity)
+    handles = {}
+    if transcript:
+        account_ids = {cue["account_id"] for cue in transcript.cues if cue.get("account_id")}
+        if account_ids:
+            projects = await links(db, space)
+            rows = await db.execute(
+                select(User.id, User.username).where(
+                    User.id.in_([UUID(account) for account in account_ids]),
+                    or_(member(space.lab_id, User.id), *(guest(pid, User.id) for pid in projects)),
+                )
+            )
+            handles = {str(uid): username for uid, username in rows}
     return dict(
         transcript=dict(
             filename=transcript.filename,
             revision=transcript.revision,
-            cues=transcript.cues,
+            cues=identified_cues(identity, transcript.cues),
+            linked_usernames=handles,
         )
         if transcript
         else None,
@@ -190,23 +204,34 @@ async def import_transcript(
 @router.put("/{identity}/transcript")
 async def edit_transcript(identity: UUID, data: Edit, user: CurrentUser, db: DBSession):
     space = await sources(db, user, identity, write=True)
-    row = await db.get(MeetingTranscript, identity)
+    row = await db.get(MeetingTranscript, identity, options=[defer(MeetingTranscript.original)])
     if not row or row.revision != data.expected_revision:
         raise HTTPException(409, "Transcript changed; review before saving")
     if sum(len(c.text) + len(c.speaker) for c in data.cues) > 4 * 1024 * 1024:
         raise HTTPException(413, "Transcript exceeds 4 MiB")
     candidates = {p["id"]: p["name"] for p in await speaker_people(db, space)}
+    existing = identified_cues(identity, row.cues)
+    by_id = {c["segment_id"]: c for c in existing}
+    explicit = [str(c.segment_id) for c in data.cues if c.segment_id]
+    if len(set(explicit)) != len(explicit) or not set(explicit).issubset(by_id):
+        raise HTTPException(422, "Invalid transcript segment reference")
+    # Older recorders submit in-place corrections without segment IDs.
+    positional = not explicit and len(existing) == len(data.cues)
     revised = []
     for index, cue in enumerate(data.cues):
         account = str(cue.account_id) if cue.account_id else None
-        previous = row.cues[index] if index < len(row.cues) else {}
+        previous = existing[index] if positional else by_id.get(str(cue.segment_id), {})
         if account and previous.get("account_id") == account:
             name = previous.get("account_name") or candidates.get(account)
         elif account and account not in candidates:
             raise HTTPException(422, "Choose an eligible speaker account")
         else:
             name = candidates.get(account)
-        revised.append(dict(cue.model_dump(mode="json"), account_name=name))
+        revised.append({
+            **cue.model_dump(mode="json"),
+            "segment_id": previous.get("segment_id") or str(uuid4()),
+            "account_name": name,
+        })
     row.cues = revised
     row.revision += 1
     await db.commit()
@@ -221,7 +246,8 @@ async def download(
     db: DBSession,
 ):
     await sources(db, user, identity)
-    row = await db.get(MeetingTranscript, identity)
+    omitted = MeetingTranscript.cues if fmt == "original" else MeetingTranscript.original
+    row = await db.get(MeetingTranscript, identity, options=[defer(omitted)])
     if not row:
         raise HTTPException(404, "Transcript unavailable")
     try:
@@ -306,7 +332,7 @@ async def playback(identity: UUID, user: CurrentUser, db: DBSession):
 @router.post("/{identity}/draft")
 async def propose_minutes(identity: UUID, user: CurrentUser, db: DBSession):
     space = await sources(db, user, identity, owner=True)
-    transcript = await db.get(MeetingTranscript, identity)
+    transcript = await db.get(MeetingTranscript, identity, options=[defer(MeetingTranscript.original)])
     if not space or not transcript:
         raise HTTPException(422, "Import the meeting transcript first")
     await bind_organization(db, space.lab_id)

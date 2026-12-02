@@ -5,7 +5,7 @@ import re
 from io import StringIO
 from pathlib import Path
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid5
 
 import webvtt
 from fastapi import HTTPException
@@ -22,6 +22,7 @@ class Cue(BaseModel):
     end: int | None = Field(default=None, ge=0)
     speaker: str = Field(default="", max_length=255)
     account_id: UUID | None = None
+    segment_id: UUID | None = None
     text: str = Field(min_length=1, max_length=200000)
 
     @model_validator(mode="after")
@@ -35,6 +36,14 @@ class Cue(BaseModel):
         if "\n" in self.speaker or "\r" in self.speaker:
             raise ValueError("Speaker labels must fit on one line")
         return self
+
+
+def identified_cues(identity: UUID, cues: list[dict]) -> list[dict]:
+    """Give original and pre-citation segments stable IDs without rewriting on read."""
+    return [
+        c if c.get("segment_id") else {**c, "segment_id": str(uuid5(identity, str(i)))}
+        for i, c in enumerate(cues)
+    ]
 
 
 VOICE = re.compile(r"<v(?:\.[^\s>]+)*[ \t]+([^>]+)>(.*?)(?:</v>|(?=<v[ .])|$)", re.S)
@@ -239,7 +248,7 @@ async def import_original(db, identity, filename: str, original: bytes, *, save=
             original=original,
             filename=filename,
             revision=1,
-            cues=data,
+            cues=identified_cues(identity, data),
         )
     )
     return result

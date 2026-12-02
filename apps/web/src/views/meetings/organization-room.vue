@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { InputInst } from "naive-ui"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
 import {
@@ -13,7 +14,10 @@ import { downloadBlob } from "@/utils/downloadBlob"
 import { createResearchDocumentId } from "@/utils/research-document-id"
 import { useI18n } from "vue-i18n"
 import FollowUps from "./follow-ups.vue"
+import { captureTextarea, clickedCitation } from "./meeting-citations"
+import MeetingReadingNav from "./meeting-reading-nav.vue"
 import SourcePanel from "./source-panel.vue"
+import SpeechCitationPicker from "./speech-citation-picker.vue"
 
 const props = defineProps<{ id: string }>()
 const { t, locale } = useI18n()
@@ -46,6 +50,7 @@ const actions = ref<InstanceType<typeof FollowUps>>()
 const selection = ref("")
 const suggestedTasks = ref<string[]>([])
 const reading = ref<HTMLElement>()
+const minutesInput = ref<InputInst>()
 function localTime(value: Date) {
   return new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
@@ -168,6 +173,7 @@ async function importFile(event: Event) {
   form.body_format = file.name.toLowerCase().endsWith(".aimd") ? "aimd" : "md"
   input.value = ""
 }
+const minuteFormats = [{ key: "md", label: "Markdown (.md)" }, { key: "aimd", label: "AIMD (.aimd)" }]
 function exportFile(format: string) {
   downloadBlob(
     new Blob([form.body], { type: "text/plain;charset=utf-8" }),
@@ -190,15 +196,16 @@ function cite(ms: number) {
   tab.value = "minutes"
 }
 async function playback(event: MouseEvent) {
-  const href = (event.target as HTMLElement).closest("a")?.getAttribute("href")
-  if (!href || !/^#recording-\d+$/.test(href))
+  const target = clickedCitation(event)
+  if (!target)
     return
-  event.preventDefault()
-  if (!room.value?.can_read_sources)
+  if (!room.value?.can_read_sources) {
+    window.$message?.info(tr("citationRestricted"))
     return
+  }
   tab.value = "sources"
   await nextTick()
-  await sources.value?.seek(Number(href.slice(11)))
+  await sources.value?.locate(target)
 }
 async function receiveDraft(body: string, tasks: string[]) {
   if (form.body && !(await confirmChange(tr("replace"))))
@@ -216,54 +223,47 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
 </script>
 
 <template>
-  <section class="room mx-auto max-w-4xl min-w-0 w-full p-4 space-y-4 sm:p-6">
-    <router-link :to="{ name: 'my-work' }">
-      ← {{ t("page.myWork.title") }}
+  <section class="room mx-auto max-w-5xl min-w-0 w-full p-4 space-y-5 sm:p-6">
+    <router-link class="room-back" to="/meetings">
+      ← {{ t("page.meetings.back") }}
     </router-link>
     <p v-if="error" role="alert">
       {{ error }}
     </p>
     <template v-if="!loading">
-      <h1>{{ editing ? tr("editRoom") : room?.title }}</h1>
-      <dl v-if="room && !editing" class="meeting-meta">
-        <template v-if="room.occurred_at">
-          <dt>{{ tr("date") }}</dt><dd>
-            <time :datetime="room.occurred_at">{{
-              new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-                new Date(room.occurred_at),
-              )
-            }}</time>
-          </dd>
-        </template>
-        <template v-if="room.attendees?.length">
-          <dt>{{ tr("attendees") }}</dt><dd>{{ room.attendees.map(p => p.name).join("、") }}</dd>
-        </template>
-        <template v-if="room.projects?.length">
-          <dt>{{ tr("projectLink") }}</dt><dd class="flex flex-wrap gap-2">
-            <router-link v-for="project in room.projects" :key="project.id" :to="project.path">
-              {{
-                project.name
-              }}
-            </router-link>
-          </dd>
-        </template>
-      </dl>
-      <nav v-if="room" class="flex flex-wrap gap-2">
-        <n-button :type="tab === 'minutes' ? 'primary' : 'default'" @click="tab = 'minutes'">
-          {{
-            tr("minutes")
-          }}
-        </n-button><n-button
-          v-if="room.can_read_sources"
-          :disabled="editing"
-          :type="tab === 'sources' ? 'primary' : 'default'"
-          @click="tab = 'sources'"
-        >
-          {{ tr("sources") }}
-        </n-button>
-      </nav>
+      <header class="space-y-2">
+        <h1 class="meeting-title">{{ editing ? tr(room ? "editRoom" : "newRoom") : room?.title }}</h1>
+        <dl v-if="room && !editing" class="meeting-meta">
+          <template v-if="room.occurred_at">
+            <dt>{{ tr("date") }}</dt><dd>
+              <time :datetime="room.occurred_at">{{
+                new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
+                  new Date(room.occurred_at),
+                )
+              }}</time>
+            </dd>
+          </template>
+          <template v-if="room.attendees?.length">
+            <dt>{{ tr("attendees") }}</dt><dd>{{ room.attendees.map(p => p.name).join("、") }}</dd>
+          </template>
+          <template v-if="room.projects?.length">
+            <dt>{{ tr("projectLink") }}</dt><dd class="flex flex-wrap gap-2">
+              <router-link v-for="project in room.projects" :key="project.id" :to="project.path">
+                {{
+                  project.name
+                }}
+              </router-link>
+            </dd>
+          </template>
+        </dl>
+      </header>
+      <meeting-reading-nav
+        v-if="room?.can_read_sources && !editing"
+        :sources="tab === 'sources'"
+        @update:sources="tab = $event ? 'sources' : 'minutes'"
+      />
       <template v-if="tab === 'minutes'">
-        <form v-if="editing" class="grid gap-3" @submit.prevent="save">
+        <form v-if="editing" class="meeting-surface grid gap-3" @submit.prevent="save">
           <label v-if="!room">{{ tr("organization") }}
             <select
               v-model="form.lab_id"
@@ -296,13 +296,18 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
             label-field="name"
           /></label>
           <p>{{ tr("privateHint") }}</p>
-          <label>{{ tr("minutes")
-          }}<n-input
-            v-model:value="form.body"
-            :input-props="{ 'aria-label': tr('minutes') }"
-            type="textarea"
-            :autosize="{ minRows: 8, maxRows: 28 }"
-          /></label>
+          <div class="space-y-2">
+            <div class="meeting-section-head">
+              <label for="organization-minutes-body">{{ tr("minutes") }}</label>
+              <speech-citation-picker v-if="room?.can_read_sources" :id="identity" :capture="() => captureTextarea(minutesInput?.textareaElRef)" />
+            </div>
+            <n-input ref="minutesInput"
+                     v-model:value="form.body"
+                     :input-props="{ 'id': 'organization-minutes-body', 'aria-label': tr('minutes') }"
+                     type="textarea"
+                     :autosize="{ minRows: 8, maxRows: 28 }"
+            />
+          </div>
           <div class="flex flex-wrap items-center gap-3">
             <label>{{ tr("format") }}
               <select v-model="form.body_format"><option value="aimd">AIMD</option><option value="md">Markdown</option></select></label><label>{{ tr("importDoc") }}
@@ -325,42 +330,48 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           </div>
         </form>
         <template v-else-if="room">
-          <div ref="reading" @mouseup="capture" @touchend="capture" @click="playback">
-            <document-markdown :body="room.body" :format="room.body_format" />
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <n-button v-if="room.can_manage" @click="editing = true">
-              {{
-                t("common.edit")
-              }}
-            </n-button>
-            <n-button v-if="room.can_manage" @click="sharing = !sharing">
-              {{
-                tr("share")
-              }}
-            </n-button>
+          <section class="meeting-surface">
+            <header class="meeting-section-head">
+              <h2 class="aira-type-section-title">{{ tr("minutes") }}</h2>
+              <div class="meeting-tools">
+                <n-button v-if="room.can_manage" size="small" @click="editing = true">
+                  {{
+                    t("common.edit")
+                  }}
+                </n-button>
+                <n-button v-if="room.can_manage" size="small" :aria-expanded="sharing" @click="sharing = !sharing">
+                  {{
+                    tr("share")
+                  }}
+                </n-button>
+                <n-dropdown trigger="click" :options="minuteFormats" @select="exportFile">
+                  <n-button size="small">{{ tr("export") }} <span aria-hidden="true">▾</span></n-button>
+                </n-dropdown>
+              </div>
+            </header>
+            <div v-if="sharing && room.can_manage" class="my-3 rounded-lg bg-gray-50 p-3 space-y-2">
+              <p>{{ tr("shareHint") }}</p><n-select
+                v-model:value="recipients"
+                multiple
+                filterable
+                :options="options.people"
+                value-field="id"
+                label-field="name"
+              /><n-button :loading="busy" @click="share">
+                {{ tr("confirmShare") }}
+              </n-button>
+            </div>
+            <div ref="reading" class="meeting-prose" @mouseup="capture" @touchend="capture" @click="playback">
+              <document-markdown :body="room.body" :format="room.body_format" />
+            </div>
             <n-button
               v-if="room.can_manage && selection"
+              size="small"
               @click="actions?.fromSelection(selection)"
             >
               {{ tr("selectionTask") }}
             </n-button>
-            <n-button v-for="fmt in ['md', 'aimd']" :key="fmt" @click="exportFile(fmt)">
-              {{ tr("export") }} .{{ fmt }}
-            </n-button>
-          </div>
-          <div v-if="sharing && room.can_manage" class="space-y-2">
-            <p>{{ tr("shareHint") }}</p><n-select
-              v-model:value="recipients"
-              multiple
-              filterable
-              :options="options.people"
-              value-field="id"
-              label-field="name"
-            /><n-button :loading="busy" @click="share">
-              {{ tr("confirmShare") }}
-            </n-button>
-          </div>
+          </section>
           <follow-ups
             v-if="room.can_read_sources"
             :key="identity"
@@ -399,6 +410,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
 }
 .meeting-meta {
   display: grid;
+  margin-bottom: 0;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.25rem 1rem;
   font-size: 0.9rem;
@@ -412,4 +424,5 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
 .room a {
   color: #215d97;
 }
+.room-back { display: inline-block; font-size: .85rem; }
 </style>

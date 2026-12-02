@@ -8,7 +8,7 @@ import pytest
 from app.database import get_db_session
 from app.routers import meeting_sources, meeting_workspace, my_work
 from app.routers.depends import create_access_token
-from app.services.meeting_transcript import export_transcript, parse_transcript
+from app.services.meeting_transcript import export_transcript, identified_cues, parse_transcript
 from fastapi import FastAPI
 
 from tests.test_meetings import integration
@@ -130,6 +130,16 @@ def test_match_prefers_attending_accounts_and_preserves_ambiguity():
     }
 
 
+def test_preexisting_transcript_segments_have_stable_distinct_citation_targets():
+    meeting = uuid4()
+    previous = [dict(text="Same", start=100), dict(text="Same", start=100), dict(text="Untimed", start=None)]
+    identified = identified_cues(meeting, previous)
+    assert len({c["segment_id"] for c in identified}) == len(previous)
+    assert identified_cues(meeting, previous) == identified
+    assert identified_cues(meeting, identified[::-1]) == identified[::-1]
+    assert all("segment_id" not in c for c in previous)
+
+
 @integration
 def test_organization_conversation_and_independent_audiences(monkeypatch):
     from datetime import timedelta
@@ -220,6 +230,9 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                 assert all(c["account_id"] is None for c in cues)
                 choices = (await call("GET", base + "/speakers")).json()
                 assert choices["matches"][seed.recorder.name] == [uid(seed.recorder)]
+                before = (await call("GET", base + "/sources", seed.analyst)).json()["transcript"]
+                assert before["linked_usernames"] == {}
+                assert all(c["account_id"] is None for c in before["cues"])
                 cues[0]["account_id"] = uid(seed.recorder)
                 bad = [dict(cues[0], account_id=uid(seed.outsider))]
                 await call(
@@ -231,6 +244,21 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                 edit = dict(expected_revision=1, cues=cues)
                 await call("PUT", base + "/transcript", json=edit)
                 await call("PUT", base + "/transcript", json=edit, code=409)
+                confirmed = (await call("GET", base + "/sources", seed.analyst)).json()["transcript"]
+                assert confirmed["linked_usernames"] == {uid(seed.recorder): seed.recorder.username}
+                assert confirmed["cues"][0]["account_name"] == seed.recorder.name
+                assert confirmed["cues"][1]["account_id"] is None
+                assert [c["segment_id"] for c in confirmed["cues"]] == [
+                    c["segment_id"] for c in cues
+                ]
+                for invalid in ([cues[0], cues[0]], [dict(cues[0], segment_id=str(uuid4()))]):
+                    await call("PUT", base + "/transcript", json=dict(expected_revision=2, cues=invalid), code=422)
+                reordered = [dict(cues[1], text="Corrected response"), cues[0], cues[2]]
+                await call("PUT", base + "/transcript", json=dict(expected_revision=2, cues=reordered))
+                updated = (await call("GET", base + "/sources")).json()["transcript"]["cues"]
+                assert [(c["segment_id"], c["text"]) for c in updated] == [
+                    (c["segment_id"], c["text"]) for c in reordered
+                ]
                 assert (
                     await call("GET", base + "/transcript/original")
                 ).content == original

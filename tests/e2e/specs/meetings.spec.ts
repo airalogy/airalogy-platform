@@ -1,4 +1,5 @@
 import type { APIRequestContext } from "@playwright/test"
+import { Buffer } from "node:buffer"
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 import { localDate } from "./meetings-test-date"
@@ -720,7 +721,13 @@ test("project Aira opens cited work from project questions on desktop and phone"
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 880 })
     await page.goto(`${path}/overview`)
-    await page.getByTestId("project-aira").click()
+    if (width < 640) {
+      await page.getByTestId("account-menu").click()
+      await page.locator(".n-dropdown-menu:visible").getByText("Aira", { exact: true }).click()
+    }
+    else {
+      await page.getByTestId("header-aira").click()
+    }
     const panel = page.getByTestId("project-aira-panel")
     await expect(panel.getByRole("button", { name: "会议草稿" })).toHaveCount(0)
     await panel.getByRole("textbox").fill("哪些工作还受阻？")
@@ -738,3 +745,57 @@ test("project Aira opens cited work from project questions on desktop and phone"
     await page.screenshot({ animations: "disabled", path: testInfo.outputPath(`project-question-${width}.png`) })
   }
 })
+
+for (const mode of ["visual", "source", "md"] as const) {
+  test(`project minutes cite an untimed statement at the cursor in ${mode} mode`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+    const { path, projectId, headers } = await createMeetingProject(page.request)
+    const id = crypto.randomUUID()
+    const meeting = await page.request.post("/api/meetings", {
+      headers,
+      data: { id, project_id: projectId, title: "Synthetic citations", occurred_at: new Date().toISOString(), body: "AB", body_format: mode === "md" ? "md" : "aimd" },
+    })
+    expect(meeting.ok(), await meeting.text()).toBeTruthy()
+    const lines = Array.from({ length: 43 }, (_, i) => `Guest：Statement number ${i + 1}`)
+    const upload = await page.request.post(`/api/meeting-workspace/rooms/${id}/transcript`, {
+      headers,
+      multipart: { file: { name: "statements.txt", mimeType: "text/plain", buffer: Buffer.from(lines.join("\n")) } },
+    })
+    expect(upload.ok(), await upload.text()).toBeTruthy()
+    await page.goto(`${path}/meetings?meeting=${id}`)
+    await page.getByTestId("meeting-edit").click()
+    const section = page.getByTestId("meeting-minutes")
+    if (mode === "source")
+      await section.locator(".aimd-editor-mode-btn").first().click()
+    if (mode === "md") {
+      await section.locator("textarea").evaluate((input) => {
+        input.focus()
+        input.setSelectionRange(1, 1)
+      })
+    }
+    else if (mode === "visual") {
+      const textBlock = section.locator("[contenteditable=true] p").filter({ hasText: /^AB$/ })
+      await textBlock.click()
+      await textBlock.evaluate(el => window.getSelection()!.collapse(el.firstChild!, 1))
+      await expect.poll(() => page.evaluate(() => window.getSelection()?.anchorOffset)).toBe(1)
+    }
+    else {
+      await section.locator(".monaco-editor .view-lines").click()
+      await page.keyboard.press("ControlOrMeta+a")
+      await page.keyboard.press("ArrowRight")
+      await page.keyboard.press("ArrowLeft")
+    }
+    await section.getByRole("button", { name: "引用发言" }).click()
+    const dialog = page.getByRole("dialog", { name: "引用发言" })
+    await dialog.getByRole("textbox").fill("number 42")
+    await dialog.getByRole("button", { name: /第 42 段.*Guest/ }).click()
+    await expect(dialog).toBeHidden()
+    await page.getByTestId("meeting-save").click()
+    const reading = page.getByTestId("meeting-reading")
+    await expect(reading.locator(".minutes")).toHaveText("A第 42 段 · GuestB")
+    await page.reload()
+    await reading.getByRole("link", { name: "第 42 段 · Guest" }).click()
+    await expect(page.locator('.transcript-cue[aria-current="location"]')).toContainText("Statement number 42")
+    await expect(page.locator("audio")).toHaveCount(0)
+  })
+}

@@ -7,6 +7,7 @@ export interface Person {
   username: string
 }
 export interface Cue {
+  segment_id: string
   start: number | null
   end: number | null
   text: string
@@ -16,7 +17,7 @@ export interface Cue {
 }
 export interface Source {
   audio: boolean
-  transcript: { revision: number, filename: string, cues: Cue[] } | null
+  transcript: { revision: number, filename: string, cues: Cue[], linked_usernames?: Record<string, string> } | null
 }
 export interface Room {
   projects?: { id: string, name: string, path: string }[]

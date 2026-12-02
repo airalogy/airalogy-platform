@@ -215,6 +215,7 @@ declare module 'vue' {
     IconTablerFolders: typeof import('~icons/tabler/folders')['default']
     IconTablerGitBranch: typeof import('~icons/tabler/git-branch')['default']
     IconTablerInfoCircle: typeof import('~icons/tabler/info-circle')['default']
+    IconTablerLink: typeof import('~icons/tabler/link')['default']
     IconTablerLinkPlus: typeof import('~icons/tabler/link-plus')['default']
     IconTablerLock: typeof import('~icons/tabler/lock')['default']
     IconTablerMessagePlus: typeof import('~icons/tabler/message-plus')['default']

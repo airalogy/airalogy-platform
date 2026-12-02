@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer"
-import { expect, test } from "@playwright/test"
+import { readFile } from "node:fs/promises"
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test"
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
@@ -22,10 +23,16 @@ function recording() {
   return wav
 }
 
-test("import a transcript and confirm speaker accounts on desktop and mobile", async ({
-  page,
-  request,
-}) => {
+for (const width of [1440, 390]) {
+  test.describe(`speaker attribution at ${width}px`, () => {
+    test.use({ viewport: { width, height: 850 }, hasTouch: width === 390 })
+    test("review suggestions, save links and inspect a transcript", async ({ page, request }) => {
+      await verifyTranscript(page, request, width)
+    })
+  })
+}
+
+async function verifyTranscript(page: Page, request: APIRequestContext, width: number) {
   const email = process.env.E2E_OWNER_EMAIL || "dev.owner@airalogy.dev"
   const password = process.env.E2E_OWNER_PASSWORD || "AiralogyDev123!"
   const login = await request.post("/api/signin_by_email", { data: { email, password } })
@@ -50,64 +57,199 @@ test("import a transcript and confirm speaker accounts on desktop and mobile", a
   await page.getByTestId("login-submit").click()
   await expect(page).not.toHaveURL(/\/login/)
 
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 850 })
-    await page.goto("/my-work?room=new")
-    const title = `Minutes ${width} ${Date.now()}`
-    await page.getByLabel("会议主题").fill(title)
-    await page.getByLabel("正文格式").selectOption("md")
-    const minutesSource = "## 本次决定\n\n- 第一项\n- 第二项\n\n| 工作 | 负责人 |\n| --- | --- |\n| 核对 | 主持人 |"
-    await page.getByLabel("会议纪要", { exact: true }).fill([minutesSource, "", "```text", "long_code_line".repeat(24), "```"].join("\n"))
-    await page.getByRole("button", { name: "保存", exact: true }).click()
-    await expect(page.getByRole("heading", { name: title })).toBeVisible()
-    const minutes = page.locator(".room .aimd-renderer")
-    await expect(minutes.getByRole("heading", { name: "本次决定", level: 2 })).toBeVisible()
-    await expect(minutes.locator("ul")).toHaveCSS("list-style-type", "disc")
-    await expect(minutes.locator("th").first()).toHaveCSS("border-top-width", "1px")
-    const code = minutes.locator("pre")
-    await expect(code).toBeVisible()
-    expect(await code.evaluate(el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width)
-    await page.getByRole("button", { name: "录音与逐字稿" }).click()
-    await page.locator("input[accept=\".srt,.vtt,.txt\"]").setInputFiles({
-      name: "test.srt",
-      mimeType: "text/plain",
-      buffer: Buffer.from(
-        `1\n00:00:00,000 --> 00:00:01,125\n${speaker.username}：原稿署名\n\n2\n00:00:02,000 --> 00:00:03,500\n访客：未关联的发言\n`,
-      ),
-    })
-    await expect(page.getByText("按说话人关联账号", { exact: true })).toBeVisible()
-    const links = page.getByRole("combobox", { name: "关联账号", exact: true })
-    const allUnique = page.getByRole("button", { name: "选中全部唯一匹配" })
-    if (width === 390) {
-      await page.getByRole("button", { name: "跳过关联，保留逐字稿" }).click()
-      await expect(page.getByText(speaker.username, { exact: true })).toBeVisible()
-      await page.getByRole("button", { name: "校对逐字稿与说话人" }).click()
-      const firstSpeaker = page.getByRole("group", { name: "按说话人关联账号" }).getByRole("combobox").first()
-      await firstSpeaker.selectOption({ label: "不关联账号" })
-      await allUnique.click()
-      await expect(links.first().locator("option:checked")).toHaveText("不关联账号")
-      await firstSpeaker.selectOption(speaker.id)
-    }
-    else {
-      await allUnique.click()
-    }
-    await expect(links.first()).toHaveValue(speaker.id)
-    await expect(links.last().locator("option:checked")).toHaveText("不关联账号")
-    await page.getByRole("button", { name: "保存", exact: true }).click()
-    await expect(page.getByText("未关联的发言", { exact: true })).toBeVisible()
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
-    ).toBeTruthy()
-    await page.reload()
-    await page.getByRole("button", { name: "录音与逐字稿" }).click()
-    await expect(page.getByText(speaker.name, { exact: true })).toBeVisible()
-    await expect(page.getByText("访客", { exact: true })).toBeVisible()
-    await page.locator("input[accept*=\".wav\"]").setInputFiles({ name: "meeting.wav", mimeType: "audio/wav", buffer: recording() })
-    await page.getByRole("button", { name: "00:00:02" }).click()
-    await expect.poll(() => page.locator("audio").evaluate(el => (el as HTMLAudioElement).currentTime)).toBeGreaterThanOrEqual(2)
-    const format = page.getByRole("button", { name: "VTT", exact: true })
-    const downloadable = page.waitForEvent("download")
-    await format.click()
-    expect((await downloadable).suggestedFilename()).toBe("transcript.vtt")
+  await page.goto("/my-work?room=new")
+  const title = `Minutes ${width} ${Date.now()}`
+  await page.getByLabel("所属组织").selectOption(lab)
+  await page.getByLabel("会议主题").fill(title)
+  await page.getByLabel("正文格式").selectOption("md")
+  const minutesSource = "## 本次决定\n\n- 第一项\n- 第二项\n\n| 工作 | 负责人 |\n| --- | --- |\n| 核对 | 主持人 |"
+  await page.getByLabel("会议纪要", { exact: true }).fill([minutesSource, "", "```text", "long_code_line".repeat(24), "```"].join("\n"))
+  await page.getByRole("button", { name: "保存", exact: true }).click()
+  await expect(page.getByRole("heading", { name: title })).toBeVisible()
+  const optionsUrl = `**/meeting-workspace/organizations/${lab}/options*`
+  await page.route(optionsUrl, route => route.fulfill({ status: 422, json: { detail: "Invalid options" } }))
+  await page.getByRole("button", { name: "创建待办", exact: true }).click()
+  await page.getByLabel("谁可以看").selectOption("selected")
+  const optionsError = page.getByRole("alert").filter({ hasText: "暂时无法加载可选项目和负责人" })
+  await expect(optionsError).toBeVisible()
+  await page.unroute(optionsUrl)
+  const followupOptions = page.waitForResponse(r => r.url().includes(`/organizations/${lab}/options`))
+  await optionsError.getByRole("button", { name: "重试" }).click()
+  const response = await followupOptions
+  expect(response.status()).toBe(200)
+  expect(new URL(response.url()).searchParams.has("project_id")).toBeFalsy()
+  await expect(optionsError).toHaveCount(0)
+  await page.getByLabel("谁可以看").selectOption("personal")
+  await page.getByLabel("待办标题").fill("核对测试纪要")
+  await page.getByRole("button", { name: "创建待办", exact: true }).click()
+  await expect(page.getByRole("link", { name: "核对测试纪要" })).toBeVisible()
+  const minutes = page.locator(".room .aimd-renderer")
+  await expect(minutes.getByRole("heading", { name: "本次决定", level: 2 })).toBeVisible()
+  await expect(minutes.locator("ul")).toHaveCSS("list-style-type", "disc")
+  await expect(minutes.locator("th").first()).toHaveCSS("border-top-width", "1px")
+  const code = minutes.locator("pre")
+  await expect(code).toBeVisible()
+  expect(await code.evaluate(el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width)
+  await page.getByRole("button", { name: "录音与逐字稿" }).click()
+  const original = Buffer.from(`1\n00:00:00,000 --> 00:00:01,125\n${speaker.username}：原稿署名\n\n2\n00:00:02,000 --> 00:00:03,500\n访客：未关联的发言\n`)
+  await page.locator("input[accept=\".srt,.vtt,.txt\"]").setInputFiles({
+    name: "test.srt",
+    mimeType: "text/plain",
+    buffer: original,
+  })
+  await expect(page.getByText("按说话人关联账号", { exact: true })).toBeVisible()
+  const review = page.getByRole("region", { name: "逐段校对" })
+  const statements = review.getByRole("listitem")
+  async function speakerFields(index: number) {
+    const row = statements.nth(index)
+    const toggle = row.getByRole("button", { name: "调整说话人" })
+    if (await toggle.getAttribute("aria-expanded") === "false")
+      await toggle.click()
+    return row
   }
-})
+  const allUnique = page.getByRole("button", { name: "选中全部唯一匹配" })
+  const firstSpeaker = page.getByRole("group", { name: "按说话人关联账号" }).getByRole("combobox").first()
+  const linked = page.getByRole("button", { name: `${speaker.name}，已关联账号`, exact: true })
+  await expect(review.getByRole("combobox")).toHaveCount(0)
+  await expect(statements.first()).toContainText("00:00:00")
+  await expect(statements.last()).toContainText("00:00:02")
+  await expect(statements.first().getByRole("textbox", { name: "发言内容" })).toHaveValue("原稿署名")
+  await expect(firstSpeaker.locator("optgroup")).toHaveCount(0)
+  await expect(firstSpeaker.locator("option").nth(2)).toHaveText(`${speaker.name} @${speaker.username} · 姓名匹配`)
+  await expect((await speakerFields(0)).getByLabel("关联账号").locator("option:checked")).toHaveText("不关联账号")
+  if (width === 390) {
+    await page.getByRole("button", { name: "跳过关联，保留逐字稿" }).click()
+    await expect(linked).toHaveCount(0)
+    await expect(page.getByText(speaker.username, { exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "校对逐字稿与说话人" }).click()
+    await firstSpeaker.selectOption({ label: "不关联账号" })
+    await expect(allUnique).toBeDisabled()
+    await expect((await speakerFields(0)).getByLabel("关联账号").locator("option:checked")).toHaveText("不关联账号")
+    await firstSpeaker.selectOption(speaker.id)
+  }
+  else {
+    await allUnique.click()
+    await page.getByRole("button", { name: "跳过关联，保留逐字稿" }).click()
+    await expect(linked).toHaveCount(0)
+    await page.getByRole("button", { name: "校对逐字稿与说话人" }).click()
+    await expect((await speakerFields(0)).getByLabel("关联账号").locator("option:checked")).toHaveText("不关联账号")
+    await allUnique.click()
+    await page.route("**/rooms/*/transcript", route => route.fulfill({
+      status: 409,
+      json: { detail: "Transcript changed; review before saving" },
+    }), { times: 1 })
+    await page.getByRole("button", { name: "保存", exact: true }).click()
+    await expect(page.getByRole("alert")).toContainText("逐字稿已有更新")
+    await page.getByRole("button", { name: "取消", exact: true }).click()
+    await expect(linked).toHaveCount(0)
+    await page.getByRole("button", { name: "校对逐字稿与说话人" }).click()
+    await expect((await speakerFields(0)).getByLabel("关联账号").locator("option:checked")).toHaveText("不关联账号")
+    await allUnique.click()
+  }
+  await expect((await speakerFields(0)).getByLabel("关联账号")).toHaveValue(speaker.id)
+  await expect((await speakerFields(1)).getByLabel("关联账号").locator("option:checked")).toHaveText("不关联账号")
+  const second = await speakerFields(1)
+  // The same label can refer to two people. Keep individual choices and the bulk view in sync.
+  await second.getByLabel("原稿说话人").fill(speaker.username)
+  await expect(firstSpeaker.locator("option:checked")).toHaveText("各段关联不同")
+  await expect((await speakerFields(0)).getByLabel("关联账号")).toHaveValue(speaker.id)
+  await second.getByLabel("原稿说话人").fill("访客")
+  await expect(firstSpeaker).toHaveValue(speaker.id)
+  await second.getByRole("button", { name: "调整说话人" }).click()
+  await expect(second.getByRole("combobox")).toHaveCount(0)
+  await expect(second.getByRole("textbox", { name: "发言内容" })).toBeEditable()
+  await page.getByRole("button", { name: "保存", exact: true }).click()
+  await expect(page.getByText("未关联的发言", { exact: true })).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+  ).toBeTruthy()
+  await page.reload()
+  await page.getByRole("button", { name: "录音与逐字稿" }).click()
+  await expect(linked).toBeVisible()
+  const profile = page.getByRole("tooltip").filter({ hasText: `@${speaker.username}` })
+  if (width === 1440) {
+    await linked.hover()
+    await expect(profile).toBeVisible()
+    await linked.focus()
+    await page.keyboard.press("Escape")
+    await expect(profile).toBeHidden()
+    await page.mouse.move(0, 0)
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Shift+Tab")
+    await expect(profile).toBeVisible()
+    await page.keyboard.press("Escape")
+  }
+  else {
+    await linked.tap()
+    await expect(profile).toBeVisible()
+    await linked.tap()
+    await expect(profile).toBeHidden()
+    await linked.tap()
+    await expect(profile).toBeVisible()
+    await page.getByRole("heading", { name: "逐字稿", exact: true }).tap()
+  }
+  await expect(profile).toBeHidden()
+  await expect(page.getByRole("button", { name: /访客.*已关联/ })).toHaveCount(0)
+  await expect(page.getByText("访客", { exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "逐字稿", exact: true })).toBeVisible()
+  await expect(page.getByText("2 段", { exact: true })).toBeVisible()
+  await expect(page.getByText("test.srt", { exact: true })).toBeHidden()
+  const toolbarIcons = page.locator(".source-tools svg")
+  await expect(toolbarIcons).toHaveCount(3)
+  const iconTops = () => toolbarIcons.evaluateAll(icons => icons.map(icon => icon.getBoundingClientRect().top))
+  const collapsedTops = await iconTops()
+  expect(Math.max(...collapsedTops) - Math.min(...collapsedTops)).toBeLessThan(1)
+  const originalDetails = page.getByRole("button", { name: "原稿信息", exact: true })
+  await originalDetails.click()
+  await expect(originalDetails).toHaveAttribute("aria-expanded", "true")
+  await expect(page.getByText("test.srt", { exact: true })).toBeVisible()
+  expect(await iconTops()).toEqual(collapsedTops)
+  const downloaded = page.waitForEvent("download")
+  const downloadMenu = page.getByRole("button", { name: "下载", exact: true })
+  await downloadMenu.click()
+  await page.getByText("下载原稿", { exact: true }).click()
+  const file = await downloaded
+  expect(file.suggestedFilename()).toBe("test.srt")
+  expect(await readFile((await file.path())!)).toEqual(original)
+  await page.getByRole("button", { name: "引用此时间点" }).last().click()
+  const body = page.getByRole("textbox", { name: "会议纪要" })
+  await expect(body).toHaveValue(/#recording-2000\)$/)
+  await body.fill("决定：。下次复核。\n\n[旧时间引用](#recording-0)")
+  await body.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(3, 3))
+  await page.getByRole("button", { name: "引用发言" }).click()
+  const picker = page.getByRole("dialog", { name: "引用发言" })
+  await picker.getByRole("textbox").fill("未关联的发言")
+  await picker.getByRole("button", { name: /访客.*未关联的发言/ }).click()
+  await expect(body).toHaveValue(/^决定：\[00:00:02 · 访客\]\(#meeting-cue-[\da-f-]+\)。下次复核。\n\n\[旧时间引用\]\(#recording-0\)$/)
+  await page.getByRole("button", { name: "保存", exact: true }).click()
+  await page.reload()
+  await page.getByRole("link", { name: "旧时间引用" }).click()
+  await expect(page.locator('.transcript-cue[aria-current="location"]')).toContainText("原稿署名")
+  await page.getByRole("button", { name: "会议纪要", exact: true }).click()
+  const citation = page.getByRole("link", { name: "00:00:02 · 访客" })
+  await citation.click()
+  const targetCue = page.locator('.transcript-cue[aria-current="location"]')
+  await expect(targetCue).toContainText("未关联的发言")
+  await expect(targetCue).toBeFocused()
+  await expect(page.locator("audio")).toHaveCount(0)
+  await page.locator("input[accept*=\".wav\"]").setInputFiles({ name: "meeting.wav", mimeType: "audio/wav", buffer: recording() })
+  await expect(page.getByRole("button", { name: "00:00:02" })).toBeEnabled()
+  await page.getByRole("button", { name: "会议纪要", exact: true }).click()
+  await citation.click()
+  await expect(targetCue).toContainText("未关联的发言")
+  await expect.poll(() => page.locator("audio").evaluate(el => (el as HTMLAudioElement).currentTime)).toBeGreaterThanOrEqual(2)
+  await downloadMenu.click()
+  const format = page.getByText("VTT", { exact: true })
+  const downloadable = page.waitForEvent("download")
+  await format.click()
+  expect((await downloadable).suggestedFilename()).toBe("transcript.vtt")
+  await page.getByRole("button", { name: "校对逐字稿与说话人" }).click()
+  await firstSpeaker.selectOption({ label: "不关联账号" })
+  await page.getByRole("button", { name: "取消", exact: true }).click()
+  await expect(linked).toBeVisible()
+  await page.getByRole("button", { name: "校对逐字稿与说话人" }).click()
+  await firstSpeaker.selectOption({ label: "不关联账号" })
+  await page.getByRole("button", { name: "保存", exact: true }).click()
+  await expect(page.getByText("未关联的发言", { exact: true })).toBeVisible()
+  await expect(linked).toHaveCount(0)
+}

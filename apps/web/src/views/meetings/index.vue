@@ -2,6 +2,7 @@
 import type { Meeting, MeetingActionDraft, MeetingComment, MeetingContent, MeetingMember } from "@/service/api/meetings"
 import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork } from "@/service/api/project-work"
+import type { InputInst } from "naive-ui"
 import AiraActionButton from "@/components/common/aira-action-button.vue"
 import PeoplePicker from "@/components/project/people-picker.vue"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
@@ -37,9 +38,11 @@ import { useProjectInfoStore } from "../project-protocols/hooks/useProjectInfoSt
 import ActionBatch from "./action-batch.vue"
 import { meetingHandoffKey, meetingNameKey, organizeMinutesKey } from "./aira-handoff"
 import FollowUps from "./follow-ups.vue"
+import { captureSourceEditor, captureTextarea, captureVisualEditor, clickedCitation } from "./meeting-citations"
 import PreviousMeetingWork from "./previous-meeting-work.vue"
 import ProjectMeetingReader from "./project-meeting-reader.vue"
 import SourcePanel from "./source-panel.vue"
+import SpeechCitationPicker from "./speech-citation-picker.vue"
 import WorkFollowUpDetails from "./work-follow-up-details.vue"
 
 const { t, locale } = useI18n()
@@ -77,15 +80,16 @@ const filterSummary = computed(() => [
 const selected = ref<Meeting>()
 const sourcePlayback = ref<InstanceType<typeof SourcePanel>>()
 async function recordingLink(event: MouseEvent) {
-  const href = (event.target as HTMLElement).closest("a")?.getAttribute("href")
-  if (!href || !/^#recording-\d+$/.test(href))
+  const target = clickedCitation(event)
+  if (!target)
     return
-  event.preventDefault()
-  if (!selected.value?.can_read_sources)
+  if (!selected.value?.can_read_sources) {
+    window.$message?.info(t("page.meetingSpace.citationRestricted"))
     return
+  }
   showSources.value = true
   await nextTick()
-  await sourcePlayback.value?.seek(Number(href.slice(11)))
+  await sourcePlayback.value?.locate(target)
 }
 const form = ref<MeetingContent>()
 const saved = ref("")
@@ -143,6 +147,14 @@ let commentKey = crypto.randomUUID()
 let sequence = 0
 const editable = computed(() => !selected.value || selected.value.can_edit)
 const visualSurface = ref<InstanceType<typeof AimdEditor>>()
+const minutesInput = ref<InputInst>()
+function captureMinutesCursor() {
+  if (form.value?.body_format === "md")
+    return captureTextarea(minutesInput.value?.textareaElRef)
+  if (editorMode.value === "source")
+    return captureSourceEditor(visualSurface.value?.getMonacoEditor())
+  return visualSurface.value?.getMilkdownEditor()?.action(ctx => captureVisualEditor(ctx.get("editorView")))
+}
 const visualPending = ref(false)
 const surfaceRevision = ref(0)
 let visualLastMarkdown: string | undefined
@@ -972,10 +984,11 @@ watch(page, loadList)
             </aira-action-button>
           </div>
           <div v-if="editable" class="mb-3 flex flex-wrap items-center gap-3">
+            <speech-citation-picker v-if="editable && selected?.can_read_sources" :id="selected.id" :capture="captureMinutesCursor" />
             <label>{{ t("page.meetingSpace.format") }} <select v-model="form.body_format" @focus="flushVisual"><option value="aimd">AIMD</option><option value="md">Markdown</option></select></label>
             <label>{{ t("page.meetingSpace.importDoc") }} <input type="file" accept=".md,.aimd" @change="importMinutes"></label>
           </div>
-          <n-input v-if="form.body_format === 'md'" v-model:value="form.body" type="textarea" :readonly="!editable" :autosize="{ minRows: 8 }" />
+          <n-input v-if="form.body_format === 'md'" ref="minutesInput" v-model:value="form.body" type="textarea" :readonly="!editable" :autosize="{ minRows: 8 }" />
           <aimd-editor v-else
                        :key="surfaceRevision"
                        ref="visualSurface"
