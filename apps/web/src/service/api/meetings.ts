@@ -1,4 +1,5 @@
 import type { ProjectWork, WorkContent } from "./project-work"
+import { documentTimeZone } from "@/utils/documentBrowse"
 import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { documentRequest } from "./research-documents"
 
@@ -151,7 +152,8 @@ export interface MeetingConversation {
   id: string
   project_id: string
   meeting_id: string | null
-  turns: { user: string, reply: string }[]
+  mode: "draft" | "question"
+  turns: { user: string, reply: string, partial?: boolean, sections?: { kind: "finding" | "suggestion" | "clarification", text: string }[], sources?: { title: string, href: string }[] }[]
   proposal: MeetingProposal | null
 }
 
@@ -159,12 +161,12 @@ export function getMeetingConversation(id: string, signal: AbortSignal) {
   return documentRequest<MeetingConversation>({ url: `/meetings/aira/conversations/${id}`, signal })
 }
 
-export function requestMeetingDraft(projectId: string, message: string, conversationId: string, meetingId: string | null, expectedTurns: number, requestId: string, signal: AbortSignal) {
+export function requestProjectTurn(mode: MeetingConversation["mode"], projectId: string, message: string, conversationId: string, meetingId: string | null, expectedTurns: number, requestId: string, signal: AbortSignal) {
   return documentRequest<MeetingConversation>({
-    url: airaSkillPath("project-conversation"),
+    url: airaSkillPath(mode === "draft" ? "project-conversation" : "project-question"),
     signal,
     timeout: 100_000,
     method: "POST",
-    data: { project_id: projectId, message, conversation_id: conversationId, meeting_id: meetingId, expected_turns: expectedTurns, request_id: requestId },
+    data: { project_id: projectId, message, conversation_id: conversationId, meeting_id: meetingId, expected_turns: expectedTurns, request_id: requestId, ...(mode === "question" ? { time_zone: documentTimeZone() } : {}) },
   })
 }

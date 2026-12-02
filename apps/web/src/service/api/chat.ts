@@ -61,7 +61,7 @@ export async function verifyOwnedChatIds(ids: string[]) {
 }
 
 export interface AccountChatSummary {
-  kind?: "general" | "meeting"
+  kind?: "general" | "meeting" | "project"
   project_name?: string
   project_uid?: string
   lab_uid?: string

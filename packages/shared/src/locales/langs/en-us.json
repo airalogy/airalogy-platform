@@ -6236,6 +6236,13 @@
     },
     "projectAira": {
       "chooseAvailable": "Choose one of the available actions above.",
+      "partial": "Only part of the matching material was reviewed. Add a date or keyword to narrow the search.",
+      "suggestion": "Aira suggestion",
+      "question": "Ask about project",
+      "draft": "Draft meeting",
+      "questionHint": "Ask about progress, blockers or next steps, or describe an experiment to find its Record.",
+      "questionInput": "Ask about this project",
+      "sources": "Answer sources",
       "restart": "New chat",
       "restartHint": "Starting a new chat clears this unsaved draft and conversation.",
       "panel": "Project Aira",
@@ -6246,7 +6253,7 @@
       "failed": "Aira could not generate the draft. Your input is ready to retry.",
       "unavailable": "No AI model is available.",
       "expired": "This temporary draft has expired. Open Aira again or create a meeting manually.",
-      "limit": "This draft has reached its conversation limit. Continue editing in the meeting form."
+      "limit": "This conversation is full. Start a new conversation to continue."
     },
     "researchActivity": {
       "title": "Research activity",

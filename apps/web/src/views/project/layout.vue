@@ -3,7 +3,7 @@
     <template #assistant>
       <aira-side-panel v-if="hasOpened && projectInfo && !projectInfo.organization_reader" :open="assistantOpen" :label="$t('page.projectAira.panel')" @close="closeAssistant">
         <KeepAlive :key="assistantScope" :max="2">
-          <aira-panel :key="minutes?.key || 'project'" :minutes="minutes?.draft" :skills="projectSkills" :project-id="projectInfo.id" :project-name="projectTitle" :meeting-name="meetingName" :meeting-id="currentMeetingId" :initial-chat="requestedChat" :can-send="assistantAvailable" @close="closeAssistant" @restart="clearRequestedChat" @review="reviewProposal" />
+          <aira-panel :key="minutes?.key || 'project'" :minutes="minutes?.draft" :skills="projectSkills" :project-id="projectInfo.id" :project-name="projectTitle" :meeting-name="meetingName" :meeting-id="currentMeetingId" :initial-chat="requestedChat" :can-send="assistantAvailable || projectSkills.canAnswerProject.value" :can-draft="assistantAvailable" @close="closeAssistant" @restart="clearRequestedChat" @review="reviewProposal" />
         </KeepAlive>
       </aira-side-panel>
     </template>
@@ -28,7 +28,7 @@
         <div class="flex flex-wrap items-center justify-end gap-2">
           <workspace-usage-help topic="project" />
           <workspace-share v-if="instanceStore.isSingleLab" :key="projectInfo.id" :project="projectInfo.id" :organization-readable="projectInfo.organization_readable" :manage="projectInfo.can_publish" />
-          <aira-action-button v-if="assistantAvailable && route.name === 'project-meetings' && !route.query.meeting" ref="assistantTrigger" :aria-expanded="assistantOpen" data-testid="project-aira" @click="openProjectAssistant($event.currentTarget)">
+          <aira-action-button v-if="projectAssistant && route.name === 'project-meetings' && !route.query.meeting" ref="assistantTrigger" :aria-expanded="assistantOpen" data-testid="project-aira" @click="openProjectAssistant($event.currentTarget)">
             {{ $t("page.airaActions.draft") }}
           </aira-action-button>
           <n-dropdown trigger="click" :options="workspaceNavigation" :render-icon="workspaceMenuIcon" @select="navigateWorkspace">
@@ -194,7 +194,7 @@ const projectSkills = useAiraSceneSkills("project", () => {
   return { project: active ? project.id : undefined, lab: active ? project.lab_id : undefined, visible: assistantOpen.value }
 })
 const assistantAvailable = projectSkills.canDraftMinutes
-const projectAssistant = computed(() => assistantAvailable.value
+const projectAssistant = computed(() => assistantAvailable.value || projectSkills.canAnswerProject.value
   || (instanceStore.aiEnabled && projectSkills.actions.value.length > 0)
   || Boolean(requestedChat.value && projectInfo.value && authStore.isLogin))
 let headerTrigger: HTMLElement | undefined

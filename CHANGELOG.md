@@ -16,6 +16,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [0.5.0] - 2026-12-02
 
+- Project Aira can answer questions about visible work and Records. Citations open the source, and replay checks the viewer’s current access.
+
 - Personal, project and organization activity share a calendar with daily source links. New Protocol versions record their publisher.
 
 - Restoring a Protocol editor draft preserves its source and metadata when publishing. Narrow screens keep the workspace navigation and Record actions within view.

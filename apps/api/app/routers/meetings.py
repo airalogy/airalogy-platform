@@ -32,12 +32,10 @@ from app.models.research_log import (
 )
 from app.models.user import User
 from app.routers.depends import CurrentUser
-from app.services.project_people import organization_accounts, organization_names
+from app.services.chat_models import require_ai_enabled
 from app.services.document_browse import date_bounds
 from app.services.knowledge import canonical_digest
-from app.services.chat_models import require_ai_enabled
 from app.services.meeting_drafts import ConversationTurn, DraftTurn, draft_meeting
-from app.services.model_usage import create_usage_context
 from app.services.meetings import (
     MeetingContent,
     attending_account,
@@ -45,6 +43,10 @@ from app.services.meetings import (
     lock_meeting_key,
     meeting_read_condition,
 )
+from app.services.model_usage import create_usage_context
+from app.services.project_answer_evidence import verify_sources
+from app.services.project_answers import answer_project
+from app.services.project_people import organization_accounts, organization_names
 from app.services.project_work import project_context, visible_snapshot, work_snapshot
 from app.services.project_work_contracts import EvidenceLink, WorkContent, WorkCreate
 from app.services.research_runtime import has_research_capability
@@ -445,18 +447,37 @@ class MeetingChatRequest(DraftTurn):
     meeting_id: UUID | None = None
 
 
+class ProjectQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project_id: UUID
+    meeting_id: UUID | None = None
+    conversation_id: UUID
+    request_id: UUID
+    expected_turns: int = Field(ge=0, le=8)
+    message: str = Field(min_length=1, max_length=16000)
+    time_zone: str = Field(default="UTC", max_length=64)
+
+
+def question_chat(chat):
+    return bool(chat and chat.turns and chat.turns[0].get("mode") == "question")
+
+
 def conversation_detail(chat):
     return {
         "id": chat.id,
         "project_id": chat.project_id,
         "meeting_id": chat.meeting_id,
-        "turns": [{"user": t["user"], "reply": t["reply"]} for t in chat.turns],
+        "mode": "question" if question_chat(chat) else "draft",
+        "turns": [
+            {k: t[k] for k in ("user", "reply", "sources", "sections", "partial") if k in t}
+            for t in chat.turns
+        ],
         "proposal": chat.proposal,
     }
 
 
-async def chat_scope(db, user, project_id, meeting_id):
-    project = await project_context(db, user, project_id, write=True)
+async def chat_scope(db, user, project_id, meeting_id, *, question=False):
+    project = await project_context(db, user, project_id, write=not question)
     if meeting_id:
         _, _, meeting_project = await context(db, user, meeting_id)
         if meeting_project.id != project.id:
@@ -476,7 +497,14 @@ async def get_meeting_conversation(
     )
     if chat is None:
         raise HTTPException(404, "Conversation unavailable")
-    await chat_scope(db_session, current_user, chat.project_id, chat.meeting_id)
+    project = await chat_scope(
+        db_session,
+        current_user,
+        chat.project_id,
+        chat.meeting_id,
+        question=question_chat(chat),
+    )
+    await verify_sources(db_session, current_user, project, chat.turns)
     return conversation_detail(chat)
 
 
@@ -484,8 +512,20 @@ async def get_meeting_conversation(
 async def prepare_meeting_draft(
     data: MeetingChatRequest, current_user: CurrentUser, db_session: DBSession
 ):
+    return await project_chat_turn(data, current_user, db_session)
+
+
+@router.post("/aira/answer")
+async def ask_project(
+    data: ProjectQuestion, current_user: CurrentUser, db_session: DBSession
+):
+    return await project_chat_turn(data, current_user, db_session)
+
+
+async def project_chat_turn(data, current_user, db_session):
+    question = isinstance(data, ProjectQuestion)
     project = await chat_scope(
-        db_session, current_user, data.project_id, data.meeting_id
+        db_session, current_user, data.project_id, data.meeting_id, question=question
     )
     require_ai_enabled()
     chat_id = data.conversation_id or uuid4()
@@ -499,12 +539,16 @@ async def prepare_meeting_draft(
         chat.user_id != current_user.id
         or chat.project_id != project.id
         or chat.meeting_id != data.meeting_id
+        or question_chat(chat) != question
     ):
         raise HTTPException(404, "Conversation unavailable")
     turns = chat.turns if chat else []
+    await verify_sources(db_session, current_user, project, turns)
     for previous_turn in turns:
         if previous_turn["request_id"] == request_id:
-            if previous_turn["user"] != data.message:
+            if previous_turn["user"] != data.message or (
+                question and previous_turn.get("time_zone") != data.time_zone
+            ):
                 raise HTTPException(409, "Request has different content")
             return {
                 "message": previous_turn["reply"],
@@ -513,20 +557,8 @@ async def prepare_meeting_draft(
             }
     if data.expected_turns != len(turns) or len(turns) >= 8:
         raise HTTPException(409, "Reload conversation before continuing")
-    # Older clients supply a temporary draft. Never adopt their local transcript
-    # as verified account history. New clients reconstruct context from the database.
-    model_turn = DraftTurn(
-        project_id=project.id,
-        message=data.message,
-        history=[ConversationTurn(user=t["user"], reply=t["reply"]) for t in turns]
-        if data.conversation_id
-        else data.history,
-        previous=chat.proposal
-        if chat
-        else (None if data.conversation_id else data.previous),
-    )
     usage = create_usage_context(
-        feature="meeting.draft",
+        feature="project.question" if question else "meeting.draft",
         user_id=current_user.id,
         lab_id=project.lab_id,
         project_id=project.id,
@@ -538,14 +570,49 @@ async def prepare_meeting_draft(
     )
     try:
         async with asyncio.timeout(90):
-            reply = await draft_meeting(model_turn, model, usage)
-    except (TimeoutError, ValueError, httpx.HTTPError, HTTPException) as exc:
-        raise HTTPException(502, "Aira could not prepare a meeting draft") from exc
+            if question:
+                result = await answer_project(
+                    db_session,
+                    project,
+                    current_user,
+                    data.message,
+                    turns,
+                    data.time_zone,
+                    data.meeting_id,
+                    model,
+                    usage,
+                )
+                turn = {"mode": "question", "time_zone": data.time_zone, **result}
+                proposal = None
+            else:
+                model_turn = DraftTurn(
+                    project_id=project.id,
+                    message=data.message,
+                    history=[
+                        ConversationTurn(user=t["user"], reply=t["reply"])
+                        for t in turns
+                    ]
+                    if data.conversation_id
+                    else data.history,
+                    previous=chat.proposal
+                    if chat
+                    else (None if data.conversation_id else data.previous),
+                )
+                reply = await draft_meeting(model_turn, model, usage)
+                turn = {"reply": reply.message}
+                proposal = reply.draft
+    except (TimeoutError, ValueError, httpx.HTTPError) as exc:
+        raise HTTPException(
+            502, "Aira could not complete this conversation turn"
+        ) from exc
     db_session.expire_all()
     await db_session.refresh(current_user)
     if chat is not None:
         await db_session.refresh(chat)
-    await chat_scope(db_session, current_user, data.project_id, data.meeting_id)
+    project = await chat_scope(
+        db_session, current_user, data.project_id, data.meeting_id, question=question
+    )
+    await verify_sources(db_session, current_user, project, [*turns, turn])
     require_ai_enabled()
     if chat is None:
         chat = MeetingConversation(
@@ -558,13 +625,13 @@ async def prepare_meeting_draft(
         db_session.add(chat)
     chat.turns = [
         *turns,
-        {"request_id": request_id, "user": data.message, "reply": reply.message},
+        {"request_id": request_id, "user": data.message, **turn},
     ]
-    if reply.draft:
-        chat.proposal = reply.draft.model_dump(mode="json")
+    if proposal:
+        chat.proposal = proposal.model_dump(mode="json")
     detail = conversation_detail(chat)
     await db_session.commit()
-    return {**reply.model_dump(mode="json"), **detail}
+    return {"message": turn["reply"], "draft": detail["proposal"], **detail}
 
 
 @router.post("")

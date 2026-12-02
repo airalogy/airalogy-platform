@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type {
   ResearchActivityFilters,
+  ResearchLogManualEntry,
   ResearchLogScopeParams,
   ResearchLogSource,
   ResearchLogTimelineItem,
 } from "@/service/api/research-log"
-import { fetchResearchActivitySummary, fetchResearchLogTimeline } from "@/service/api/research-log"
+import { fetchResearchActivitySummary, fetchResearchLogEntry, fetchResearchLogTimeline } from "@/service/api/research-log"
 import { documentTimeZone, localDocumentDate } from "@/utils/documentBrowse"
 import ResearchLogEntryModal from "@/views/record-diary/modules/research-log-entry-modal.vue"
 import ResearchLogList from "@/views/record-diary/modules/research-log-list.vue"
@@ -17,6 +18,29 @@ const props = withDefaults(defineProps<{ scope: ResearchLogScopeParams, filters?
 })
 const { t } = useI18n()
 const route = useRoute()
+const linkedEntry = ref<ResearchLogManualEntry>()
+const linkedEntryError = ref(false)
+watch([() => route.query.entry, () => props.scope.project_id, () => props.compact], async ([id, project, compact], _, cleanup) => {
+  let active = true
+  cleanup(() => {
+    active = false
+  })
+  linkedEntry.value = undefined
+  linkedEntryError.value = false
+  if (compact || !project || typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id))
+    return
+  try {
+    const entry = await fetchResearchLogEntry(id)
+    if (entry.project_id !== project)
+      throw new Error("Entry unavailable")
+    if (active)
+      linkedEntry.value = entry
+  }
+  catch {
+    if (active)
+      linkedEntryError.value = true
+  }
+}, { immediate: true })
 const year = ref(new Date().getFullYear())
 const source = ref<ResearchLogSource>("all")
 const selected = ref("")
@@ -128,6 +152,8 @@ onBeforeUnmount(() => requestId++)
     class="research-activity min-w-0 border rounded-xl bg-white p-4 space-y-4 sm:p-5"
     data-testid="research-activity"
   >
+    <research-log-list v-if="linkedEntry" :items="[linkedEntry]" @edit="logModal?.open($event)" />
+    <p v-if="linkedEntryError" role="alert">{{ t("page.meetings.unavailable") }}</p>
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 class="m-0 text-xl font-semibold">

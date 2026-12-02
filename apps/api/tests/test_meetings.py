@@ -17,6 +17,7 @@ from app.models.meeting import MeetingAccess, MeetingWorkLink
 from app.models.project import ProjectUser
 from app.models.research import ResearchTask
 from app.routers import (
+    aira_skills,
     labs,
     meetings,
     project_people,
@@ -64,6 +65,7 @@ def test_preparation_does_not_require_schedule_or_actual_time():
 async def client(sessions):
     app = FastAPI()
     for module in [
+        aira_skills,
         labs,
         meetings,
         project_people,

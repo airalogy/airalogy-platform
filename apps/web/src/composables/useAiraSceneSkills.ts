@@ -159,5 +159,6 @@ export function useAiraSceneSkills(scene: ChatScene, scope: () => Context = () =
     return action ? open(action.id, text) : false
   }
   const canDraftMinutes = computed(() => instance.aiEnabled && projectSkills.value?.has("project-conversation") === true)
-  return { actions, open, dispatch, canDraftMinutes }
+  const canAnswerProject = computed(() => instance.aiEnabled && projectSkills.value?.has("project-question") === true)
+  return { actions, open, dispatch, canDraftMinutes, canAnswerProject }
 }

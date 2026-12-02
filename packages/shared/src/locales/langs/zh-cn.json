@@ -6236,6 +6236,13 @@
     },
     "projectAira": {
       "chooseAvailable": "请选择上方你可以使用的操作。",
+      "partial": "匹配资料较多，回答只引用了其中一部分。可补充日期或关键词缩小范围。",
+      "suggestion": "Aira 建议",
+      "question": "项目问答",
+      "draft": "会议草稿",
+      "questionHint": "可以问项目进展、阻塞和下一步，或描述你想找的实验记录。",
+      "questionInput": "询问当前项目",
+      "sources": "回答来源",
       "restart": "新对话",
       "restartHint": "开始新对话会清除本次未保存的草稿和对话。",
       "panel": "项目 Aira",
@@ -6246,7 +6253,7 @@
       "failed": "未能生成草稿，输入已保留，可重试。",
       "unavailable": "当前没有可用的 AI 模型。",
       "expired": "这份临时草稿已失效。请重新打开 Aira，或手动新建会议。",
-      "limit": "已达到本次草稿的对话上限，请在会议表单中继续编辑。"
+      "limit": "本次对话已达上限，可开始新对话。"
     },
     "researchActivity": {
       "title": "研究活动",

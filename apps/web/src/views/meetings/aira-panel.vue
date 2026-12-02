@@ -3,17 +3,18 @@ import type { useAiraSceneSkills } from "@/composables/useAiraSceneSkills"
 import type { MeetingConversation, MeetingProposal } from "@/service/api/meetings"
 import type { ChatAction } from "@/utils/aira-chat-actions"
 import type { MinutesDraft } from "./aira-handoff"
-import { getMeetingConversation, requestMeetingDraft } from "@/service/api/meetings"
+import { getMeetingConversation, requestProjectTurn } from "@/service/api/meetings"
 import SurveyChatEntry from "@/views/research-documents/survey-chat-entry.vue"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps<{ skills: ReturnType<typeof useAiraSceneSkills>, projectId: string, projectName: string, meetingName: string, meetingId: string | null, initialChat: string, canSend: boolean, minutes?: MinutesDraft }>()
+const props = defineProps<{ skills: ReturnType<typeof useAiraSceneSkills>, projectId: string, projectName: string, meetingName: string, meetingId: string | null, initialChat: string, canSend: boolean, canDraft: boolean, minutes?: MinutesDraft }>()
 const emit = defineEmits<{ close: [], restart: [], review: [proposal: MeetingProposal] }>()
 const { t } = useI18n()
 const { actions, open: openSkill, dispatch } = props.skills
 const confirmRestart = ref(false)
 const input = ref(props.minutes?.prompt || "")
-const turns = ref<{ user: string, reply: string }[]>([])
+const turns = ref<MeetingConversation["turns"]>([])
+const mode = ref<MeetingConversation["mode"]>(props.minutes || !props.skills.canAnswerProject.value ? "draft" : "question")
 const proposal = ref<MeetingProposal | null>(null)
 const error = ref("")
 const busy = ref(false)
@@ -30,6 +31,7 @@ function applyConversation(value: MeetingConversation) {
   if (value.project_id !== props.projectId || value.id !== conversationId.value)
     throw new Error("Conversation unavailable")
   linkedMeeting.value = value.meeting_id
+  mode.value = value.mode || "draft"
   turns.value = value.turns
   proposal.value = value.proposal
   scopeSelected = true
@@ -39,6 +41,7 @@ function newConversation() {
   controller.abort()
   controller = new AbortController()
   conversationId.value = crypto.randomUUID()
+  mode.value = props.minutes || !props.skills.canAnswerProject.value ? "draft" : "question"
   scopeSelected = false
   restoreFailed.value = false
   linkedMeeting.value = null
@@ -134,7 +137,7 @@ async function send() {
       linkedMeeting.value = props.meetingId
       scopeSelected = true
     }
-    const saved = await requestMeetingDraft(props.projectId, message, conversationId.value, linkedMeeting.value, turns.value.length, retry.id, signal)
+    const saved = await requestProjectTurn(mode.value, props.projectId, message, conversationId.value, linkedMeeting.value, turns.value.length, retry.id, signal)
     if (signal.aborted)
       return
     applyConversation(saved)
@@ -200,10 +203,29 @@ async function send() {
       <n-button size="small" class="ml-2" @click="newConversation(); emit('restart')">{{ t("page.projectAira.restart") }}</n-button>
     </div>
     <div ref="history" class="min-h-0 flex-1 overflow-y-auto py-3">
-      <p v-if="!turns.length" class="text-sm color-text-secondary">{{ t("page.projectAira.hint") }}</p>
+      <div v-if="!turns.length && !minutes && canDraft && skills.canAnswerProject.value && !restoreFailed" class="mb-3 flex flex-wrap gap-1" role="group" :aria-label="t('page.projectAira.panel')">
+        <n-button v-for="option in (['question', 'draft'] as const)" :key="option" size="small" :aria-pressed="mode === option" :type="mode === option ? 'primary' : 'default'" :secondary="mode === option" :disabled="busy" @click="mode = option; retry = undefined">
+          {{ t(option === "question" ? "page.projectAira.question" : "page.projectAira.draft") }}
+        </n-button>
+      </div>
+      <p v-if="!turns.length" class="text-sm color-text-secondary">{{ t(mode === "question" ? "page.projectAira.questionHint" : "page.projectAira.hint") }}</p>
       <div v-for="(turn, index) in turns" :key="index" class="mb-4 space-y-2 text-sm">
         <p class="whitespace-pre-wrap break-words rounded-lg bg-gray-100 p-2">{{ turn.user }}</p>
-        <p class="whitespace-pre-wrap break-words">{{ turn.reply }}</p>
+        <template v-if="turn.sections?.length">
+          <div v-for="(section, part) in turn.sections" :key="part">
+            <strong v-if="section.kind === 'suggestion'">{{ t("page.projectAira.suggestion") }}</strong>
+            <p class="whitespace-pre-wrap break-words">{{ section.text }}</p>
+          </div>
+        </template>
+        <p v-else class="whitespace-pre-wrap break-words">{{ turn.reply }}</p>
+        <p v-if="turn.partial" class="text-xs color-text-secondary">
+          {{ t("page.projectAira.partial") }}
+        </p>
+        <ol v-if="turn.sources?.length" class="m-0 list-decimal pl-6" :aria-label="t('page.projectAira.sources')">
+          <li v-for="(source, number) in turn.sources" :key="number" class="break-words">
+            <a :href="source.href" class="text-primary" target="_blank" rel="noopener">{{ source.title }}</a>
+          </li>
+        </ol>
       </div>
       <section v-if="proposal" class="border rounded-lg p-3 text-sm space-y-3" data-testid="aira-proposal">
         <h3 class="m-0 break-words text-base">{{ proposal.title }}</h3>
@@ -218,7 +240,7 @@ async function send() {
       <n-button v-if="restoreFailed" size="small" @click="restore(conversationId)">{{ t("common.retry") }}</n-button>
       <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
       <p v-if="turns.length >= 8" class="text-sm">{{ t("page.projectAira.limit") }}</p>
-      <n-input v-model:value="input" type="textarea" :maxlength="16000" :disabled="!canSubmit || busy || restoreFailed || turns.length >= 8" :autosize="{ minRows: 2, maxRows: 6 }" :placeholder="t('page.projectAira.input')" :aria-label="t('page.projectAira.input')" />
+      <n-input v-model:value="input" type="textarea" :maxlength="16000" :disabled="!canSubmit || busy || restoreFailed || turns.length >= 8" :autosize="{ minRows: 2, maxRows: 6 }" :placeholder="t(mode === 'question' ? 'page.projectAira.questionInput' : 'page.projectAira.input')" :aria-label="t(mode === 'question' ? 'page.projectAira.questionInput' : 'page.projectAira.input')" />
       <p v-if="input.length > 16000" role="alert" class="text-sm">{{ t("page.airaActions.shortenNotes", { limit: 16000 }) }}</p>
       <div class="flex justify-end">
         <n-button attr-type="submit" size="small" :disabled="!canSubmit || restoreFailed || !input.trim() || input.trim().length > 16000 || confirmRestart || turns.length >= 8" :loading="busy">{{ t("page.projectAira.send") }}</n-button>

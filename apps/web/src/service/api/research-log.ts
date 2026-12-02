@@ -132,6 +132,10 @@ export function fetchResearchLogTimeline(params: ResearchLogScopeParams & Resear
   })
 }
 
+export function fetchResearchLogEntry(id: string) {
+  return getData<ResearchLogManualEntry>({ url: `/research-log/entries/${id}`, metadata: { showError: false } })
+}
+
 export function createResearchLogEntry(payload: ResearchLogDraft) {
   return getData<ResearchLogManualEntry>({
     url: "/research-log/entries",

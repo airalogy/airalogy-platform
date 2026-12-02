@@ -73,3 +73,9 @@ The people view groups work owned or supported by each person in this project. O
 ## Drafts and review
 
 Recording saves to the browser first. **Draft synced** confirms a server copy under the same account; the home page can resume it on another device. Keep the browser data while offline and retry saving after reconnecting. Simultaneous changes on two devices are preserved as separate drafts. Reviewers open the Record revision attached to the submitted work. New edits enter review when submitted again.
+
+## Ask Aira about a project
+
+With organization AI enabled, open **Aira → Ask about project**. Ask what changed since the last weekly meeting, which work is still blocked, or which experimental Record matches a date and description. Follow the numbered sources to inspect original work, meetings or exact Record versions. Recorded commitments and Aira's suggestions are distinguished.
+
+Dates use your browser time zone. Meeting occurrence, actual test time and Record submission are distinct. Narrow ambiguous results by meeting title, date or keyword. Reopening a conversation checks the project's current permissions and access to its original evidence. Writers can select **Draft meeting** in a new conversation and review the proposal before saving.

@@ -6240,6 +6240,13 @@ declare namespace I18n {
       }
       projectAira: {
         chooseAvailable: string
+        partial: string
+        suggestion: string
+        question: string
+        draft: string
+        questionHint: string
+        questionInput: string
+        sources: string
         restart: string
         restartHint: string
         panel: string

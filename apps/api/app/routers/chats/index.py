@@ -3,7 +3,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from sqlalchemy import func, literal, or_, select, union_all
+from sqlalchemy import case, func, literal, or_, select, union_all
 
 from app.database import DBSession
 from app.models.chat import (
@@ -84,13 +84,19 @@ async def list_account_conversations(
             )
         )
     ).all()
-    allowed = [
-        project.id
-        for project in projects
+    readers, writers = [], []
+    for project in projects:
+        if await has_research_capability(
+            db_session, user=current_user, project=project, capability="research.read"
+        ):
+            readers.append(project.id)
         if await has_research_capability(
             db_session, user=current_user, project=project, capability="log.write"
-        )
-    ]
+        ):
+            writers.append(project.id)
+    category = case(
+        (meeting.turns[0]["mode"].as_string() == "question", "project"), else_="meeting"
+    )
     general_rows = select(
         Chat.id, Chat.updated_at, literal("general").label("kind")
     ).where(
@@ -98,11 +104,12 @@ async def list_account_conversations(
         Chat.protocol_id.is_(None),
         Chat.type == ChatType.QA,
     )
-    meeting_rows = select(
-        meeting.id, meeting.updated_at, literal("meeting").label("kind")
-    ).where(
+    meeting_rows = select(meeting.id, meeting.updated_at, category.label("kind")).where(
         meeting.user_id == current_user.id,
-        meeting.project_id.in_(allowed),
+        or_(
+            (category == "project") & meeting.project_id.in_(readers),
+            (category == "meeting") & meeting.project_id.in_(writers),
+        ),
         or_(
             meeting.meeting_id.is_(None),
             meeting.meeting_id.in_(
@@ -134,7 +141,9 @@ async def list_account_conversations(
             )
             .outerjoin(Chat, (window.c.kind == "general") & (Chat.id == window.c.id))
             .outerjoin(
-                meeting, (window.c.kind == "meeting") & (meeting.id == window.c.id)
+                meeting,
+                (window.c.kind.in_(["meeting", "project"]))
+                & (meeting.id == window.c.id),
             )
             .outerjoin(Project, Project.id == meeting.project_id)
             .outerjoin(Lab, Lab.id == Project.lab_id)
@@ -143,7 +152,7 @@ async def list_account_conversations(
     ).all()
     items = []
     for row in rows[:page_size]:
-        if row.kind == "meeting":
+        if row.kind in {"meeting", "project"}:
             items.append(
                 {
                     "id": row.id,

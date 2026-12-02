@@ -22,6 +22,7 @@ test_files=(
   tests/test_collaboration_usability.py
   tests/test_project_people_migration_postgres.py
   tests/test_meetings.py
+  tests/test_project_answers.py
   tests/test_meeting_migration_postgres.py
   tests/test_project_work.py
   tests/test_project_work_migration_postgres.py

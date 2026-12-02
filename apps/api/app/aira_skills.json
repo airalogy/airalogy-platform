@@ -34,6 +34,14 @@
     "path": "/aira/skills/activity-review/heatmap",
     "description": "Show a calendar of visible activities, filter people and inspect daily sources. Use for requests to see a heatmap or team activity distribution."
   },
+  "project-question": {
+    "project_capability": "research.read",
+    "scenes": ["project", "meeting"],
+    "mode": "read",
+    "scope": "Visible project work, meetings and authorized Records",
+    "path": "/meetings/aira/answer",
+    "description": "Answer project questions with sources the requester can open."
+  },
   "project-conversation": {
     "project_capability": "log.write",
     "scenes": ["project", "meeting"],

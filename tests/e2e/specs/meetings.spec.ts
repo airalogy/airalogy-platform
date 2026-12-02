@@ -323,7 +323,7 @@ test("project Aira reviews a temporary meeting draft before saving minutes and a
     const response = await route.fetch()
     await route.fulfill({ response, json: { ...await response.json(), ai_enabled: true } })
   })
-  await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-conversation": {} } }))
+  await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-conversation": {}, "project-question": {} } }))
   const title = "Synthetic Aira meeting"
   const draft = { title, body: "Synthetic decision to review fit.", occurred_on: null, actions: ["Check fit", "Review notes"] }
   let finishReply!: () => void
@@ -356,6 +356,7 @@ test("project Aira reviews a temporary meeting draft before saving minutes and a
   const avatar = panel.getByRole("heading", { name: "Aira", exact: true }).locator("svg")
   await expect(avatar).toHaveCSS("width", "24px")
   expect((await panel.boundingBox())!.x).toBeGreaterThan((await filters.boundingBox())!.x)
+  await panel.getByRole("button", { name: "会议草稿" }).click()
   await panel.locator("textarea").fill("Synthetic transcript for a new meeting")
   await page.locator('.n-tabs-tab[data-name="project-work"]').click()
   await expect(panel.locator("textarea")).toHaveValue("Synthetic transcript for a new meeting")
@@ -647,4 +648,50 @@ test("organize minutes reviews current unsaved notes and stages the result in th
   const persisted = await page.request.get(`/api/meetings/${meeting.id}`, { headers })
   expect(persisted.ok()).toBeTruthy()
   expect(await persisted.json()).toMatchObject({ id: meeting.id, body: initialBody, work: [] })
+})
+
+test("project Aira opens cited work from project questions on desktop and phone", async ({ page }, testInfo) => {
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  const { path, projectId, headers } = await createMeetingProject(page.request)
+  const itemId = crypto.randomUUID()
+  const item = await page.request.post("/api/project-work", { headers, data: { project_id: projectId, id: itemId, title: "Synthetic fixture check" } })
+  expect(item.ok(), await item.text()).toBeTruthy()
+  await page.route("**/api/instance", async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), ai_enabled: true } })
+  })
+  await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-question": {} } }))
+  await page.route("**/api/meetings/aira/answer", async (route) => {
+    const input = route.request().postDataJSON()
+    expect(input.project_id).toBe(projectId)
+    expect(input.time_zone).toBeTruthy()
+    await route.fulfill({ json: {
+      id: input.conversation_id,
+      project_id: projectId,
+      meeting_id: null,
+      mode: "question",
+      proposal: null,
+      turns: [{ user: input.message, reply: "等待测试夹具 [1]", sources: [{ title: "Synthetic fixture check", href: `${path}/work?item=${itemId}` }] }],
+    } })
+  })
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 880 })
+    await page.goto(`${path}/overview`)
+    await page.getByTestId("project-aira").click()
+    const panel = page.getByTestId("project-aira-panel")
+    await expect(panel.getByRole("button", { name: "会议草稿" })).toHaveCount(0)
+    await panel.getByRole("textbox").fill("哪些工作还受阻？")
+    await panel.getByRole("button", { name: "发送" }).click()
+    await expect(panel.getByText("等待测试夹具 [1]")).toBeVisible()
+    await expect(panel.getByTestId("aira-proposal")).toHaveCount(0)
+    const source = panel.getByRole("link", { name: "Synthetic fixture check" })
+    await expect(source).toBeInViewport()
+    const popup = page.waitForEvent("popup")
+    await source.click()
+    const opened = await popup
+    await expect(opened).toHaveURL(new RegExp(`/work\\?item=${itemId}$`))
+    await expect(opened.getByText("Synthetic fixture check", { exact: true }).first()).toBeVisible()
+    await opened.close()
+    await page.screenshot({ animations: "disabled", path: testInfo.outputPath(`project-question-${width}.png`) })
+  }
 })
