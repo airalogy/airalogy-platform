@@ -4266,10 +4266,10 @@
         "unknownUses": "{count} Records have not been assigned to confirmed real executions. Their use count is unknown.",
         "disclaimer": "Trial recommendation, not certification of scientific quality or success. Lab count does not establish independent replication.",
         "calculation": "How this is calculated",
-        "formula": "At least 3 non-author use reviewers are required. Ratings contribute up to 90 points; adoption up to 10. Three neutral ratings form the prior. Each Lab contributes at most 5 effective reviewers and 3 uses. Uses and cross-Lab adoption have capped logarithmic gains; adoption is multiplied by the rating quality factor.",
+        "formula": "The trial recommendation score appears after at least 3 non-author reviewers provide ratings backed by use. Ratings contribute up to 90 points and adoption up to 10. The calculation includes 3 neutral prior ratings and caps each organization’s influence at 5 reviewers and 3 uses. Uses and cross-organization reuse have capped, logarithmic gains weighted by the rating score.",
         "points": "Rating contribution {rating} · Adoption contribution {adoption}",
         "distribution": "Rating distribution",
-        "coverage": "All currently eligible, accessible evidence for this version. Derived Protocols contribute adoption, not direct executions of the original. Unclassified Records do not score.",
+        "coverage": "Counts cover the visible data for the selected version. Multiple records from one confirmed use count once. Qualifying uses of derived protocols count separately toward reuse.",
         "notAssessed": "Expert credentials and technical validation are not assessed here.",
         "download": "Download calculation basis",
         "write": "Rate this version",
@@ -4328,7 +4328,10 @@
           "run_not_completed": "The linked research execution is unfinished or cancelled and cannot be confirmed."
         },
         "source": "Open source Protocol",
-        "linkedRecords": "{count} Records linked. The grouping stays fixed; corrections and withdrawal retain the execution identity."
+        "linkedRecords": "{count} Records linked. The grouping stays fixed; corrections and withdrawal retain the execution identity.",
+        "organizations": "Participating organizations",
+        "uncountedRecords": "Records outside the confirmed use count ({count})",
+        "organizationCountHint": "Each organization with a confirmed use, qualifying reuse or eligible use review counts once."
       }
     },
     "labs": {
@@ -7135,6 +7138,13 @@
       "verify": "Verify",
       "unauthorizedTips": "Unauthorized, please verify first.",
       "stopResponding": "Stop responding"
+    },
+    "discussionScope": {
+      "protocol": "Protocol discussions",
+      "project": "Project discussions",
+      "lab": "Lab discussions",
+      "remove": "Remove discussion context",
+      "organization": "Organization discussions"
     }
   },
   "editor": {

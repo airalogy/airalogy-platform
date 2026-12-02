@@ -4267,6 +4267,9 @@ declare namespace I18n {
           reuse: string
           copies: string
           labs: string
+          organizations: string
+          uncountedRecords: string
+          organizationCountHint: string
           unknownUses: string
           disclaimer: string
           calculation: string
@@ -6954,6 +6957,13 @@ declare namespace I18n {
       projects: string
     }
     chat: {
+      discussionScope: {
+        protocol: string
+        project: string
+        lab: string
+        organization: string
+        remove: string
+      }
       answerSources: string
       currentProtocolSource: string
       additionalSources: string

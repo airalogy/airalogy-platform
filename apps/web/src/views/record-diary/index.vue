@@ -12,6 +12,7 @@
       />
       <n-select
         v-if="showProjectFilter"
+        filterable
         :value="selectedProjectUid"
         :options="projectFilterOptions"
         :loading="projectLoading"

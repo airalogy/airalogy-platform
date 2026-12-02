@@ -3,6 +3,7 @@ import { $t as translate } from "@airalogy/shared/locales"
 
 // Explicit interface copy only: user content, IDs, permissions and routes are untouched.
 const organizationKeys: Partial<Record<I18n.I18nKey, I18n.I18nKey>> = {
+  "chat.discussionScope.lab": "chat.discussionScope.organization",
   "page.home.workspace.pinnedHint": "page.organization.labels.page_home_workspace_pinnedHint",
   "page.instance.setupTitle": "page.organization.labels.page_instance_setupTitle",
   "page.instance.setupDescription": "page.organization.labels.page_instance_setupDescription",

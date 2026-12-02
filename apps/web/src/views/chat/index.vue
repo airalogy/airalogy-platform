@@ -66,6 +66,7 @@ import type { DropdownOption } from "naive-ui"
 import ContextSelectDialog from "@/components/chat/modules/context-select-dialog.vue"
 import { useOrProvideChatConfigStore } from "@/composables"
 import { useAiraSceneSkills } from "@/composables/useAiraSceneSkills"
+import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { LAYOUT_SCROLL_EL_ID } from "@/layouts/base-layout/utils/shared"
 import { getCachedAttachment } from "@/service/api/attachments"
 import { useAppStore } from "@/store/modules/app"
@@ -74,7 +75,6 @@ import { useScroll } from "@airalogy/components/chat/composables"
 import { useOrProvideChatInfoStore } from "@airalogy/components/chat/composables/useChatInfoStore"
 import ChatInterface from "@airalogy/components/chat/index.vue"
 import { useBoolean, useScrollTrap } from "@airalogy/composables"
-import { capitalCase } from "@airalogy/shared/utils"
 import ChevronUpIcon from "~icons/ion/chevron-up"
 import RemoveIcon from "~icons/ion/trash-bin-outline"
 import LabIcon from "~icons/local/lab-outline"
@@ -154,28 +154,29 @@ contextDialog.value.readonlyList = []
 enableDiscussion.value = false
 discussionScope.value = "protocol"
 
-const discussionOptions: DropdownOption[] = [
+const { t: translateScope } = useOrganizationTranslation()
+const discussionOptions = computed<DropdownOption[]>(() => [
   {
-    label: "Discussions in the protocol",
+    label: translateScope("chat.discussionScope.protocol"),
     key: "protocol",
     icon: () => h(NIcon, null, { default: () => h(ProtocolIcon) }),
   },
   {
-    label: "Discussions in the project",
+    label: translateScope("chat.discussionScope.project"),
     key: "project",
     icon: () => h(NIcon, null, { default: () => h(ProjectIcon) }),
   },
   {
-    label: "Discussions in the lab",
+    label: translateScope("chat.discussionScope.lab"),
     key: "lab",
     icon: () => h(NIcon, null, { default: () => h(LabIcon) }),
   },
   {
-    label: "Remove discussion context",
+    label: translateScope("chat.discussionScope.remove"),
     key: "remove",
     icon: () => h(NIcon, { size: 14 }, { default: () => h(RemoveIcon) }),
   },
-]
+])
 
 function handleConfirmContexts(
   selected: (Chat.ChatContext & { version: number })[],
@@ -212,7 +213,7 @@ function handleDiscussionContext() {
 function renderDiscussionContextTag() {
   return h(
     NDropdown,
-    { placement: "top-start", options: discussionOptions, onSelect: key => handleDiscussionSelect(key as "protocol" | "project" | "lab" | "remove") },
+    { placement: "top-start", options: discussionOptions.value, onSelect: key => handleDiscussionSelect(key as "protocol" | "project" | "lab" | "remove") },
     {
       default: () => h(
         NTag,
@@ -220,7 +221,7 @@ function renderDiscussionContextTag() {
         {
           icon: () => h(NIcon, { size: 16 }, { default: () => h(DiscussionIcon) }),
           default: () => [
-            h("span", { class: "align-middle" }, `${capitalCase(discussionScope.value)} Discussions`),
+            h("span", { class: "align-middle" }, translateScope(`chat.discussionScope.${discussionScope.value}`)),
             h(NIcon, { size: 16, class: "ml-1 align-middle" }, { default: () => h(ChevronUpIcon) }),
           ],
         },

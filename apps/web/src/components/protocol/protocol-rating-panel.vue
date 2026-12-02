@@ -216,15 +216,12 @@ function changeVersion(value: string) {
             <span>{{ $t("page.protocol.rating.uses") }} {{ summary.use_count }}</span>
             <span>{{ $t("page.protocol.rating.reuse") }} {{ summary.effective_reuse_count }}</span>
             <span>{{ $t("page.protocol.rating.copies") }} {{ summary.copies_count }}</span>
-            <span>{{ $t("page.protocol.rating.labs") }} {{ summary.lab_count }}</span>
+            <span>{{ $t("page.protocol.rating.organizations") }} {{ summary.lab_count }}</span>
           </div>
-          <p class="mb-2 text-sm text-gray-500">
-            {{ $t("page.protocol.rating.unknownUses", { count: summary.unclassified_records }) }}
+          <p v-if="summary.unclassified_records > 0" class="mt-2 text-sm text-gray-500">
+            {{ $t("page.protocol.rating.uncountedRecords", { count: summary.unclassified_records }) }}
           </p>
-          <p class="mb-2 text-sm text-gray-500">
-            {{ $t("page.protocol.rating.disclaimer") }}
-          </p>
-          <n-button text type="primary" @click="details = !details">
+          <n-button text type="primary" class="mt-2" :aria-expanded="details" @click="details = !details">
             {{ $t("page.protocol.rating.calculation") }}
           </n-button>
           <div v-if="details" class="mt-3 break-words border-t pt-3 text-sm space-y-2" data-testid="rating-calculation">
@@ -233,7 +230,7 @@ function changeVersion(value: string) {
             <p>{{ $t("page.protocol.rating.distribution") }}: <span v-for="n in 5" :key="n" class="mr-3">{{ n }}★: {{ summary.distribution[String(n)] }}</span></p>
             <p>{{ summary.algorithm }} · {{ $t(`page.protocol.rating.${summary.scope === 'public' ? 'publicOnly' : 'accessible'}`) }} · {{ new Date(summary.generated_at).toLocaleString() }}</p>
             <p>{{ $t("page.protocol.rating.coverage") }}</p>
-            <p>{{ $t("page.protocol.rating.notAssessed") }}</p>
+            <p>{{ $t("page.protocol.rating.organizationCountHint") }}</p>
             <n-button size="small" @click="downloadBasis">
               {{ $t("page.protocol.rating.download") }}
             </n-button>

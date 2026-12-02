@@ -18,6 +18,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [0.5.0] - 2026-12-02
 
+- The activity calendar supports project search. Protocol ratings explain how participating organizations contribute, and the discussion filter follows the workspace terminology.
+
 - Protocol links identify the displayed version. Record reports show authorized attachments with a retry action when a file cannot be loaded.
 
 - Project Aira can answer questions about visible work and Records. Citations open the source, and replay checks the viewer’s current access.

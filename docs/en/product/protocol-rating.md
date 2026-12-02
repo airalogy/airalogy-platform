@@ -1,6 +1,6 @@
 # Protocol ratings and adoption
 
-Protocol Rating supplements Star with version-specific use feedback and a transparent recommendation. It does not certify scientific quality, physical execution, independent replication, or a success rate. Ratings do not require AI.
+Ratings & use summarizes user ratings, confirmed uses and qualifying reuse for each protocol version. Open **How this is calculated** for the recommendation formula and the definition of participating organizations.
 
 ## Use the feature
 
@@ -21,15 +21,15 @@ This is an explicit product heuristic, calibrated against synthetic boundary exa
 For eligible, distinct non-author reviewers:
 
 1. Display the unweighted raw average and five-bin distribution separately.
-2. Let each Lab's effective reviewer weight be `min(n, 5)`. Multiply its mean score by that weight, sum across Labs, and combine with three neutral prior ratings: `posterior = (weighted_sum + 9) / (effective_reviewers + 3)`.
+2. Let each organization’s effective reviewer weight be `min(n, 5)`. Multiply its mean score by that weight, sum across organizations, and combine with three neutral prior ratings: `posterior = (weighted_sum + 9) / (effective_reviewers + 3)`.
 3. Let `q = (posterior - 1) / 4`. Rating contribution is `90q`.
 4. Let `u = min(sum(min(real_uses_in_lab, 3)), 20)` and `r = min(distinct_cross_lab_adopters, 5)`.
 5. Adoption contribution is `10q × (log(1+u)/log(21) + log(1+r)/log(6)) / 2`.
-6. Round the sum to one decimal. Show no numeric recommendation until at least **3 distinct eligible users** have rated. A single-Lab deployment can meet this threshold; Lab diversity is explanatory, not a requirement.
+6. Round the sum to one decimal. Show no numeric recommendation until at least **3 distinct eligible users** have rated. Reviewers from a single organization can meet this threshold.
 
-Popularity can add at most 10 points and is attenuated by feedback quality. Coverage is not another additive bonus: this avoids counting correlated popularity signals repeatedly. Experts receive no multiplier. Missing ratings do not become zero or five; unclassified Record counts are displayed alongside the confirmed-use count. Latest/updated discovery is retained. Project lists can sort their authorized selection by confirmed uses or effective reuse, before pagination. There is no global composite ranking across disciplines.
+Popularity can add at most 10 points and is attenuated by feedback quality. Coverage is not another additive bonus: this avoids counting correlated popularity signals repeatedly. Experts receive no multiplier. Missing ratings do not become zero or five. The summary shows the number of visible records outside the confirmed use count only when there are any. Latest/updated discovery is retained. Project lists can sort their authorized selection by confirmed uses or effective reuse, before pagination. There is no global composite ranking across disciplines.
 
-A visible empty copy contributes to the raw copy count, not effective reuse. Effective reuse requires an eligible receipt on a direct derived Protocol, an adopting Lab different from the source Lab, and a creator different from the source creator. Repeated copies by the same creator within the same Lab count as one effective adoption. Several creators in one Lab can produce separate raw adoptions, but the score's reuse component counts that Lab only once. Recursion through a lineage tree is deliberately excluded to avoid double attribution. Lab IDs identify platform scopes, not verified independent organizations.
+A visible empty copy contributes to the raw copy count, not effective reuse. Effective reuse requires an eligible receipt on a direct derived Protocol, an adopting organization different from the source organization, and a creator different from the source creator. Repeated copies by the same creator within the same organization count as one effective adoption. Several creators in one organization can produce separate raw adoptions, but the score's reuse component counts that organization only once. Recursion through a lineage tree is deliberately excluded to avoid double attribution. The participating organization count includes each organization with a confirmed use, qualifying reuse or eligible use review once.
 
 **How this is calculated** exposes the policy, components, distribution, scope and calculation time. **Download calculation basis** saves a JSON snapshot with anonymous score histograms and counters sufficient to reproduce that calculation, without review text, reviewer IDs or Record links. Current summaries are computed synchronously; a failed read shows an error instead of a stale cached private score. Revision audit events retain the algorithm policy used at the time of the write. Reopening a historical Protocol version computes its current eligible evidence under the explicitly displayed algorithm; it does not pretend to reproduce a past recommendation. Retain the exported basis when citing a historical score.
 
@@ -52,4 +52,4 @@ No expert badge, self-declared verified identity, or unexecuted technical check 
 
 Migration `0083_protocol_rating` follows `0082_external_research`. It creates separate feedback tables and does not backfill or alter research data. Local verification includes score bounds/diminishing returns, concurrent requests, version separation, private/public/revoked sources, derived adoption, real research identities, migration rollback in an isolated transaction, and bilingual desktop/mobile browser workflows. The real PostgreSQL suite is part of `pnpm research:integration` and the affected extended pre-push plan.
 
-Explicit Lab hard-deletion cleans its own feedback and audit rows in the same transaction. If ratings in another scope still reference its use evidence, deletion is blocked rather than silently deleting foreign lineage. Normal soft deletion simply removes affected current contributions.
+Explicit organization hard-deletion cleans its own feedback and audit rows in the same transaction. If ratings in another scope still reference its use evidence, deletion is blocked rather than silently deleting foreign lineage. Normal soft deletion simply removes affected current contributions.

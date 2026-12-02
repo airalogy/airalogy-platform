@@ -49,7 +49,9 @@ for (const device of [
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
         if (path.startsWith("/users/")) {
           await activity.screenshot({ path: testInfo.outputPath(`personal-${device.label}.png`), animations: "disabled" })
-          await page.locator(".record-diary-project-filter").click()
+          const projectFilter = page.locator(".record-diary-project-filter")
+          await projectFilter.click()
+          await projectFilter.locator("input").fill(projectName)
           const filtered = page.waitForResponse(response => response.url().includes("/research-log/summary")
             && new URL(response.url()).searchParams.get("filter_project_uid") === project.uid)
           await page.locator(".n-base-select-menu:visible .n-base-select-option").filter({ hasText: projectName }).first().click()
