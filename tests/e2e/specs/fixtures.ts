@@ -63,9 +63,8 @@ export function instrumentWorkspaceUrl(labUid: string, gatewayId: string, resour
   return `/labs/${labUid}/resources/gateways?${query}`
 }
 
-export async function changeAccountLanguage(page: Page, next: string) {
-  await page.getByTestId("account-menu").click()
-  await page.locator(".n-dropdown-menu:visible").getByText(next, { exact: true }).click()
+export async function changeHeaderLanguage(page: Page, next: string) {
+  await page.getByTestId("header-language-switch").getByRole("button", { name: next, exact: true }).click()
 }
 
 export async function openWorkspaceLog(page: Page, label: "Log" | "日志") {

@@ -34,6 +34,7 @@
       type="line"
       animated
       class="resource-library__tabs"
+      :theme-overrides="{ tabGapMediumLine: '20px' }"
       @update:value="navigateSection"
     >
       <n-tab
@@ -42,7 +43,10 @@
         :name="section.value"
         :data-testid="`resource-tab-${section.value}`"
       >
-        {{ section.label }}
+        <span class="resource-library__tab-label">
+          <component :is="section.icon" aria-hidden="true" focusable="false" />
+          {{ $t(section.label) }}
+        </span>
         <n-badge
           v-if="section.value === 'reminders' && overview.unread_notifications"
           :value="overview.unread_notifications"
@@ -50,6 +54,9 @@
           class="ml-1"
         />
       </n-tab>
+      <template v-if="canReadResources" #suffix>
+        <workspace-usage-help topic="resources" />
+      </template>
     </n-tabs>
 
     <n-spin :show="loading">
@@ -142,7 +149,7 @@
           <div class="panel-heading">
             <div>
               <h3>{{ activeSection === "inventory" ? $t("page.resourceLibrary.inventory") : $t("page.resourceLibrary.events") }}</h3>
-              <p>{{ $t("page.resourceLibrary.appendOnlyHint") }}</p>
+              <p v-if="activeSection === 'events'">{{ $t("page.resourceLibrary.appendOnlyHint") }}</p>
             </div>
             <n-button secondary @click="exportInventory">
               {{ $t("common.export") }}
@@ -159,6 +166,13 @@
               </n-button>
             </template>
           </div>
+          <template v-if="activeSection === 'inventory' && labId">
+            <organization-procurement :key="labId" :lab-id="labId" />
+            <inventory-balances :lab-id="labId" :revision="stockRevision" @open="id => openResource({ id })" />
+            <h3 class="mb-3">
+              {{ $t("page.resourceLibrary.events") }}
+            </h3>
+          </template>
           <n-data-table
             :columns="inventoryColumns"
             :data="inventoryEvents"
@@ -643,7 +657,7 @@
             <n-select v-model:value="inventoryDraft.kind" :options="inventoryOperationOptions" data-testid="inventory-operation-select" />
           </n-form-item>
           <n-form-item :label="$t('page.resourceLibrary.resource')" required>
-            <n-select v-model:value="inventoryDraft.resource_id" filterable :options="resourceOptions" data-testid="inventory-resource-select" />
+            <n-select v-model:value="inventoryDraft.resource_id" filterable :disabled="!canOperateInventory" :options="inventoryResourceOptions" data-testid="inventory-resource-select" />
           </n-form-item>
         </div>
         <n-form-item :label="$t('page.resourceLibrary.container')" required>
@@ -657,6 +671,9 @@
             <n-input v-model:value="inventoryDraft.unit" placeholder="mL" data-testid="inventory-unit-input" />
           </n-form-item>
         </div>
+        <n-form-item v-if="inventoryDraft.kind === 'consumption'" :label="$t('page.stock.forProject')">
+          <n-select v-model:value="inventoryDraft.project_id" clearable filterable :options="stockProjects" :placeholder="$t('page.stock.noProject')" />
+        </n-form-item>
         <n-form-item :label="$t('page.resourceLibrary.reason')">
           <n-input v-model:value="inventoryDraft.reason" type="textarea" data-testid="inventory-reason-input" />
         </n-form-item>
@@ -674,14 +691,14 @@
     <n-modal v-model:show="transferModalVisible" preset="dialog" :title="$t('page.resourceLibrary.transferInventory')" :show-icon="false" class="resource-dialog">
       <n-form label-placement="top">
         <n-form-item :label="$t('page.resourceLibrary.resource')" required>
-          <n-select v-model:value="transferDraft.resource_id" filterable :options="resourceOptions" />
+          <n-select v-model:value="transferDraft.resource_id" filterable :disabled="!canOperateInventory" :options="inventoryResourceOptions" />
         </n-form-item>
         <div class="form-grid">
           <n-form-item :label="$t('page.resourceLibrary.fromContainer')" required>
             <n-select v-model:value="transferDraft.from_container_id" :options="transferContainerOptions" />
           </n-form-item>
           <n-form-item :label="$t('page.resourceLibrary.toContainer')" required>
-            <n-select v-model:value="transferDraft.to_container_id" :options="transferContainerOptions" />
+            <n-select v-model:value="transferDraft.to_container_id" :options="transferDestinationOptions" />
           </n-form-item>
         </div>
         <div class="form-grid">
@@ -709,7 +726,7 @@
     <n-modal v-model:show="reservationModalVisible" preset="dialog" :title="$t('page.resourceLibrary.reserveInventory')" :show-icon="false" class="resource-dialog">
       <n-form label-placement="top">
         <n-form-item :label="$t('page.resourceLibrary.resource')" required>
-          <n-select v-model:value="reservationDraft.resource_id" filterable :options="resourceOptions" />
+          <n-select v-model:value="reservationDraft.resource_id" filterable :disabled="!canOperateInventory" :options="inventoryResourceOptions" />
         </n-form-item>
         <n-form-item :label="$t('page.resourceLibrary.container')" required>
           <n-select v-model:value="reservationDraft.container_id" :options="reservationContainerOptions" />
@@ -724,6 +741,9 @@
         </div>
         <n-form-item :label="$t('page.resourceLibrary.expiresAt')">
           <n-date-picker v-model:value="reservationDraft.expires_at" type="datetime" class="w-full" />
+        </n-form-item>
+        <n-form-item :label="$t('page.stock.forProject')">
+          <n-select v-model:value="reservationDraft.project_id" clearable filterable :options="stockProjects" :placeholder="$t('page.stock.noProject')" />
         </n-form-item>
         <n-form-item :label="$t('page.resourceLibrary.reason')">
           <n-input v-model:value="reservationDraft.reason" type="textarea" />
@@ -831,15 +851,21 @@
           </n-collapse>
           <div class="drawer-heading mt-6">
             <h3>{{ $t("page.resourceLibrary.inventoryContainers") }}</h3>
-            <n-space v-if="canOperateResource || canOperateInventory">
+            <n-space v-if="canOperateResource || canOperateSelectedStock">
               <n-button v-if="canOperateResource" secondary size="small" @click="lotModalVisible = true">
                 {{ $t("page.resourceLibrary.addLot") }}
               </n-button>
               <n-button v-if="canOperateResource" secondary size="small" @click="containerModalVisible = true">
                 {{ $t("page.resourceLibrary.addContainer") }}
               </n-button>
-              <n-button v-if="canOperateInventory" secondary size="small" @click="openInventoryForResource(selectedResource)">
+              <n-button v-if="canOperateSelectedStock" secondary size="small" @click="openInventoryForResource(selectedResource)">
                 {{ $t("page.resourceLibrary.recordInventory") }}
+              </n-button>
+              <n-button v-if="canOperateSelectedStock" secondary size="small" @click="openReservationForResource(selectedResource)">
+                {{ $t("page.resourceLibrary.reserveInventory") }}
+              </n-button>
+              <n-button v-if="canTransferSelectedStock" secondary size="small" @click="openTransferForResource(selectedResource)">
+                {{ $t("page.resourceLibrary.transferInventory") }}
               </n-button>
               <n-button v-if="canOperateResource" secondary size="small" @click="createLabelForResource">
                 {{ $t("page.resourceLibrary.createLabel") }}
@@ -926,6 +952,9 @@
 
     <n-modal v-model:show="lotModalVisible" preset="dialog" :title="$t('page.resourceLibrary.addLot')" :show-icon="false">
       <n-form label-placement="top">
+        <n-form-item :label="$t('page.stock.stockScope')">
+          <n-select v-model:value="lotDraft.project_id" clearable filterable :options="stockProjects" :placeholder="$t('page.stock.shared')" />
+        </n-form-item>
         <n-form-item :label="$t('page.resourceLibrary.stableCode')" required>
           <n-input v-model:value="lotDraft.code" />
         </n-form-item>
@@ -1047,6 +1076,7 @@ import type {
   SampleLineagePreview,
 } from "@/service/api/resources"
 import type { DataTableColumns } from "naive-ui"
+import WorkspaceUsageHelp from "@/components/common/workspace-usage-help.vue"
 import {
   commitResourceImport,
   confirmSampleLineage,
@@ -1062,6 +1092,7 @@ import {
   dryRunResourceImport,
   fetchEquipmentBookings,
   fetchInventoryEvents,
+  fetchInventoryProjects,
   fetchInventoryReservations,
   fetchResource,
   fetchResourceCapabilities,
@@ -1086,7 +1117,20 @@ import {
 } from "@/service/api/resources"
 import { useLabInfoStore } from "@/views/labs/hooks/useLabsInfoStore"
 import { $t } from "@airalogy/shared/locales"
+import BellIcon from "~icons/tabler/bell"
+import CalendarIcon from "~icons/tabler/calendar-event"
+import FlaskIcon from "~icons/tabler/flask"
+import HandshakeIcon from "~icons/tabler/heart-handshake"
+import HistoryIcon from "~icons/tabler/history"
+import DashboardIcon from "~icons/tabler/layout-dashboard"
+import MapPinIcon from "~icons/tabler/map-pin"
+import PackageIcon from "~icons/tabler/package"
+import PlugIcon from "~icons/tabler/plug-connected"
+import ServerIcon from "~icons/tabler/server"
+import TagsIcon from "~icons/tabler/tags"
 import { NButton, NTag } from "naive-ui"
+import InventoryBalances from "./components/inventory-balances.vue"
+import OrganizationProcurement from "./components/organization-procurement.vue"
 import ResearchInstrumentGatewaysPanel from "./components/research-instrument-gateways-panel.vue"
 
 defineOptions({ name: "LabResourceLibrary" })
@@ -1097,18 +1141,18 @@ const { labInfo } = useLabInfoStore()!
 const labId = computed(() => String(labInfo.value?.id || ""))
 
 const sections = [
-  { value: "overview" as const, label: $t("page.resourceLibrary.overview") },
-  { value: "resources" as const, label: $t("page.resourceLibrary.resources") },
-  { value: "inventory" as const, label: $t("page.resourceLibrary.inventory") },
-  { value: "locations" as const, label: $t("page.resourceLibrary.locations") },
-  { value: "bookings" as const, label: $t("page.resourceLibrary.bookings") },
-  { value: "gateways" as const, label: $t("page.resourceLibrary.instrumentGateways") },
-  { value: "services" as const, label: $t("page.resourceLibrary.externalServices") },
-  { value: "compute" as const, label: $t("page.resourceLibrary.computeEnvironments") },
-  { value: "reminders" as const, label: $t("page.resourceLibrary.reminders") },
-  { value: "events" as const, label: $t("page.resourceLibrary.events") },
-  { value: "types" as const, label: $t("page.resourceLibrary.types") },
-]
+  { value: "overview", label: "page.resourceLibrary.overview", icon: DashboardIcon },
+  { value: "resources", label: "page.resourceLibrary.resources", icon: FlaskIcon },
+  { value: "inventory", label: "page.resourceLibrary.inventory", icon: PackageIcon },
+  { value: "locations", label: "page.resourceLibrary.locations", icon: MapPinIcon },
+  { value: "bookings", label: "page.resourceLibrary.bookings", icon: CalendarIcon },
+  { value: "gateways", label: "page.resourceLibrary.instrumentGateways", icon: PlugIcon },
+  { value: "services", label: "page.resourceLibrary.externalServices", icon: HandshakeIcon },
+  { value: "compute", label: "page.resourceLibrary.computeEnvironments", icon: ServerIcon },
+  { value: "reminders", label: "page.resourceLibrary.reminders", icon: BellIcon },
+  { value: "events", label: "page.resourceLibrary.events", icon: HistoryIcon },
+  { value: "types", label: "page.resourceLibrary.types", icon: TagsIcon },
+] as const
 const activeSection = computed<ResourceLibrarySection>(() => {
   const section = String(route.params.section || "overview") as ResourceLibrarySection
   return sections.some(item => item.value === section) ? section : "overview"
@@ -1128,6 +1172,8 @@ const resourceTypes = ref<ResourceType[]>([])
 const resourceDefinitionVersions = ref<ResourceDefinitionVersion[]>([])
 const inventoryEvents = ref<InventoryEvent[]>([])
 const reservations = ref<InventoryReservation[]>([])
+const stockRevision = ref(0)
+const stockProjects = ref<{ value: string, label: string }[]>([])
 const locations = ref<ResourceLocation[]>([])
 const bookings = ref<EquipmentBooking[]>([])
 const notifications = ref<ResourceNotification[]>([])
@@ -1228,8 +1274,8 @@ const resourceColumns: DataTableColumns<ResourceItem> = [
 
 const inventoryColumns: DataTableColumns<InventoryEvent> = [
   { title: $t("common.time"), key: "created_at", width: 180, render: row => formatDate(row.created_at) },
-  { title: $t("page.resourceLibrary.operation"), key: "kind", width: 150 },
-  { title: $t("page.resourceLibrary.resource"), key: "resource_id", minWidth: 180, ellipsis: { tooltip: true } },
+  { title: $t("page.resourceLibrary.operation"), key: "kind", width: 150, render: row => inventoryOperationOptions.value.find(item => item.value === row.kind)?.label || row.kind },
+  { title: $t("page.resourceLibrary.resource"), key: "resource_id", minWidth: 180, ellipsis: { tooltip: true }, render: row => resources.value.find(item => item.id === row.resource_id)?.name || row.resource_id },
   { title: $t("page.resourceLibrary.quantity"), key: "quantity", width: 150, render: row => `${row.quantity} ${row.unit}` },
   { title: $t("page.resourceLibrary.beforeAfter"), key: "on_hand_after", width: 180, render: row => `${row.on_hand_before ?? "-"} → ${row.on_hand_after ?? "-"}` },
   { title: $t("page.resourceLibrary.reason"), key: "reason", minWidth: 220 },
@@ -1310,7 +1356,7 @@ const reservationColumns: DataTableColumns<InventoryReservation> = [
     title: $t("common.action"),
     key: "actions",
     width: 110,
-    render: row => row.status === "active" && canOperateInventory.value
+    render: row => row.status === "active" && row.can_operate_inventory
       ? <NButton text type="primary" onClick={() => releaseReservation(row)}>{$t("page.resourceLibrary.release")}</NButton>
       : null,
   },
@@ -1650,6 +1696,8 @@ async function runResourceMigration() {
 
 const detailVisible = ref(false)
 const selectedResource = ref<ResourceDetail | null>(null)
+const canOperateSelectedStock = computed(() => selectedResource.value?.containers.some(item => item.can_operate_inventory))
+const canTransferSelectedStock = computed(() => stockContainerOptions(selectedResource.value, true).length > 0)
 const selectedResourceIsSample = computed(() => (
   selectedResource.value ? isSampleResource(selectedResource.value) : false
 ))
@@ -1784,7 +1832,7 @@ async function confirmSampleLineageWrite() {
   }
 }
 
-async function openResource(row: ResourceItem) {
+async function openResource(row: Pick<ResourceItem, "id">) {
   detailVisible.value = true
   if (!labId.value)
     return
@@ -1983,8 +2031,8 @@ async function saveResourceRevision() {
 }
 
 const inventoryModalVisible = ref(false)
-const inventoryResourceDetail = ref<ResourceDetail | null>(null)
 const inventoryDraft = reactive({
+  project_id: null as string | null,
   kind: "receipt" as "receipt" | "consumption" | "adjustment" | "count" | "disposal",
   resource_id: null as string | null,
   container_id: null as string | null,
@@ -1992,21 +2040,75 @@ const inventoryDraft = reactive({
   unit: "",
   reason: "",
 })
-const inventoryContainerOptions = computed(() =>
-  (inventoryResourceDetail.value?.containers || []).map((item: any) => ({
-    label: `${item.code} · ${item.balance?.available ?? "0"} ${item.balance?.unit || item.unit || ""}`,
-    value: String(item.id),
-  })),
-)
-
-watch(() => inventoryDraft.resource_id, async (resourceId) => {
-  inventoryDraft.container_id = null
-  inventoryResourceDetail.value = resourceId && labId.value
-    ? await fetchResource(labId.value, resourceId)
-    : null
-  const first = inventoryResourceDetail.value?.containers?.[0] as any
-  inventoryDraft.unit = String(first?.balance?.unit || first?.unit || "")
+const inventoryResourceOptions = computed(() => {
+  const detail = selectedResource.value
+  if (!detail || resourceOptions.value.some(item => item.value === detail.id))
+    return resourceOptions.value
+  return [...resourceOptions.value, { label: `${detail.name} · ${detail.code}`, value: detail.id }]
 })
+function stockContainerOptions(resource: ResourceDetail | null, forTransfer = false) {
+  if (!resource)
+    return []
+  const projects = new Map(resource.lots.map(lot => [lot.id, lot.project_id]))
+  const counts = new Map<string | null, number>()
+  const options = resource.containers.filter(item => item.can_operate_inventory).map((item) => {
+    const owner = projects.get(item.lot_id)
+    const project = typeof owner === "string" ? owner : null
+    counts.set(project, (counts.get(project) || 0) + 1)
+    return {
+      label: `${item.code} · ${item.balance?.available ?? "0"} ${item.balance?.unit || item.unit}`,
+      value: item.id,
+      unit: item.balance?.unit || item.unit,
+      project,
+    }
+  })
+  return forTransfer ? options.filter(item => (counts.get(item.project) || 0) > 1) : options
+}
+
+function useStockContainers(
+  visible: () => boolean,
+  resourceId: () => string | null,
+  containerId: () => string | null,
+  selectContainer: (id: string | null) => void,
+  setUnit: (unit: string) => void,
+  forTransfer = false,
+) {
+  const detail = ref<ResourceDetail | null>(null)
+  const options = computed(() => stockContainerOptions(detail.value, forTransfer))
+  watch([visible, resourceId, labId], async ([open, id, lab], _, onCleanup) => {
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    detail.value = null
+    selectContainer(null)
+    setUnit("")
+    if (!open || !id || !lab)
+      return
+    const resource = await fetchResource(lab, id)
+    if (active) {
+      detail.value = resource
+      if (options.value.length === 1)
+        selectContainer(options.value[0].value)
+    }
+  })
+  watch(containerId, (id) => {
+    setUnit(options.value.find(item => item.value === id)?.unit || "")
+  })
+  return options
+}
+
+const inventoryContainerOptions = useStockContainers(
+  () => inventoryModalVisible.value,
+  () => inventoryDraft.resource_id,
+  () => inventoryDraft.container_id,
+  (id) => {
+    inventoryDraft.container_id = id
+  },
+  (unit) => {
+    inventoryDraft.unit = unit
+  },
+)
 
 function openInventoryForResource(resource: ResourceDetail) {
   inventoryDraft.resource_id = resource.id
@@ -2021,13 +2123,15 @@ async function saveInventoryOperation() {
   try {
     await postInventoryOperation(labId.value, inventoryDraft.kind, {
       container_id: inventoryDraft.container_id,
+      project_id: inventoryDraft.kind === "consumption" ? inventoryDraft.project_id : null,
       quantity: inventoryDraft.quantity,
       unit: inventoryDraft.unit,
       reason: inventoryDraft.reason,
       idempotency_key: crypto.randomUUID(),
     })
     inventoryModalVisible.value = false
-    Object.assign(inventoryDraft, { container_id: null, quantity: "", reason: "" })
+    stockRevision.value++
+    Object.assign(inventoryDraft, { project_id: null, container_id: null, quantity: "", reason: "" })
     inventoryEvents.value = (await fetchInventoryEvents(labId.value)).items
     window.$message?.success($t("page.resourceLibrary.inventoryRecorded"))
   }
@@ -2037,7 +2141,6 @@ async function saveInventoryOperation() {
 }
 
 const transferModalVisible = ref(false)
-const transferResourceDetail = ref<ResourceDetail | null>(null)
 const transferDraft = reactive({
   resource_id: null as string | null,
   from_container_id: null as string | null,
@@ -2046,21 +2149,31 @@ const transferDraft = reactive({
   unit: "",
   reason: "",
 })
-const transferContainerOptions = computed(() =>
-  (transferResourceDetail.value?.containers || []).map((item: any) => ({
-    label: `${item.code} · ${item.balance?.available ?? "0"} ${item.balance?.unit || item.unit || ""}`,
-    value: String(item.id),
-  })),
+const transferContainerOptions = useStockContainers(
+  () => transferModalVisible.value,
+  () => transferDraft.resource_id,
+  () => transferDraft.from_container_id,
+  (id) => {
+    transferDraft.from_container_id = id
+  },
+  (unit) => {
+    transferDraft.unit = unit
+  },
+  true,
 )
-watch(() => transferDraft.resource_id, async (resourceId) => {
-  transferDraft.from_container_id = null
-  transferDraft.to_container_id = null
-  transferResourceDetail.value = resourceId && labId.value
-    ? await fetchResource(labId.value, resourceId)
-    : null
-  const first = transferResourceDetail.value?.containers?.[0] as any
-  transferDraft.unit = String(first?.balance?.unit || first?.unit || "")
+const transferDestinationOptions = computed(() => {
+  const source = transferContainerOptions.value.find(item => item.value === transferDraft.from_container_id)
+  return source ? transferContainerOptions.value.filter(item => item.value !== source.value && item.project === source.project) : []
 })
+watch(() => transferDraft.from_container_id, () => {
+  transferDraft.to_container_id = null
+})
+
+function openTransferForResource(resource: ResourceDetail) {
+  transferDraft.resource_id = resource.id
+  detailVisible.value = false
+  transferModalVisible.value = true
+}
 
 async function saveTransfer() {
   if (
@@ -2083,6 +2196,7 @@ async function saveTransfer() {
       idempotency_key: crypto.randomUUID(),
     })
     transferModalVisible.value = false
+    stockRevision.value++
     inventoryEvents.value = (await fetchInventoryEvents(labId.value)).items
     window.$message?.success($t("page.resourceLibrary.inventoryTransferred"))
   }
@@ -2092,8 +2206,8 @@ async function saveTransfer() {
 }
 
 const reservationModalVisible = ref(false)
-const reservationResourceDetail = ref<ResourceDetail | null>(null)
 const reservationDraft = reactive({
+  project_id: null as string | null,
   resource_id: null as string | null,
   container_id: null as string | null,
   quantity: "",
@@ -2101,20 +2215,22 @@ const reservationDraft = reactive({
   expires_at: null as number | null,
   reason: "",
 })
-const reservationContainerOptions = computed(() =>
-  (reservationResourceDetail.value?.containers || []).map((item: any) => ({
-    label: `${item.code} · ${item.balance?.available ?? "0"} ${item.balance?.unit || item.unit || ""}`,
-    value: String(item.id),
-  })),
+const reservationContainerOptions = useStockContainers(
+  () => reservationModalVisible.value,
+  () => reservationDraft.resource_id,
+  () => reservationDraft.container_id,
+  (id) => {
+    reservationDraft.container_id = id
+  },
+  (unit) => {
+    reservationDraft.unit = unit
+  },
 )
-watch(() => reservationDraft.resource_id, async (resourceId) => {
-  reservationDraft.container_id = null
-  reservationResourceDetail.value = resourceId && labId.value
-    ? await fetchResource(labId.value, resourceId)
-    : null
-  const first = reservationResourceDetail.value?.containers?.[0] as any
-  reservationDraft.unit = String(first?.balance?.unit || first?.unit || "")
-})
+function openReservationForResource(resource: ResourceDetail) {
+  reservationDraft.resource_id = resource.id
+  detailVisible.value = false
+  reservationModalVisible.value = true
+}
 
 async function saveReservation() {
   if (
@@ -2131,6 +2247,7 @@ async function saveReservation() {
     await createInventoryReservation(labId.value, {
       resource_id: reservationDraft.resource_id,
       container_id: reservationDraft.container_id,
+      project_id: reservationDraft.project_id,
       quantity: reservationDraft.quantity,
       unit: reservationDraft.unit,
       expires_at: reservationDraft.expires_at
@@ -2140,6 +2257,8 @@ async function saveReservation() {
       idempotency_key: crypto.randomUUID(),
     })
     reservationModalVisible.value = false
+    reservationDraft.project_id = null
+    stockRevision.value++
     reservations.value = (await fetchInventoryReservations(labId.value)).items
     window.$message?.success($t("page.resourceLibrary.inventoryReserved"))
   }
@@ -2156,11 +2275,14 @@ async function releaseReservation(reservation: InventoryReservation) {
     reservation.id,
     crypto.randomUUID(),
   )
+  stockRevision.value++
+  inventoryEvents.value = (await fetchInventoryEvents(labId.value)).items
   reservations.value = (await fetchInventoryReservations(labId.value)).items
 }
 
 const lotModalVisible = ref(false)
 const lotDraft = reactive({
+  project_id: null as string | null,
   code: "",
   supplier: "",
   expires_at: null as number | null,
@@ -2188,12 +2310,26 @@ async function refreshSelectedResource() {
   }
 }
 
+watch([labId, lotModalVisible, inventoryModalVisible, reservationModalVisible], async ([lab, lot, operation, reservation], _, onCleanup) => {
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
+  stockProjects.value = []
+  if (!lab || !(lot || operation || reservation))
+    return
+  const { items } = await fetchInventoryProjects(lab)
+  if (active)
+    stockProjects.value = items.map(item => ({ value: item.id, label: item.name }))
+})
+
 async function saveLot() {
   if (!labId.value || !selectedResource.value || !lotDraft.code)
     return
   saving.value = true
   try {
     await createResourceLot(labId.value, selectedResource.value.id, {
+      project_id: lotDraft.project_id,
       code: lotDraft.code,
       supplier: lotDraft.supplier || undefined,
       expires_at: lotDraft.expires_at
@@ -2201,7 +2337,8 @@ async function saveLot() {
         : undefined,
     })
     lotModalVisible.value = false
-    Object.assign(lotDraft, { code: "", supplier: "", expires_at: null })
+    stockRevision.value++
+    Object.assign(lotDraft, { project_id: null, code: "", supplier: "", expires_at: null })
     await refreshSelectedResource()
   }
   finally {
@@ -2227,6 +2364,7 @@ async function saveContainer() {
       unit: containerDraft.unit,
     })
     containerModalVisible.value = false
+    stockRevision.value++
     Object.assign(containerDraft, {
       code: "",
       lot_id: null,
@@ -2426,6 +2564,19 @@ watch([labId, activeSection], loadSection, { immediate: true })
 
 .resource-library__tabs {
   margin-bottom: 20px;
+}
+
+.resource-library__tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.resource-library__tab-label svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .resource-library__panel,

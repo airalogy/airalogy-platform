@@ -1,14 +1,14 @@
 """Revisioned manual R&D work. No Protocol, AI or execution Run is required."""
 
 from datetime import UTC, datetime
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import case, func, select
 
 from app.database import DBSession
 from app.models.lab import Lab
-from app.models.project_work import ProjectWork
+from app.models.project_work import PlannedRecord, ProjectWork
 from app.models.research import ResearchEvent, ResearchTask
 from app.models.user import User
 from app.routers.depends import CurrentUser
@@ -233,6 +233,18 @@ async def validate_content(db, user, project, data, task_id):
     for identity in [data.assignee_person_id, *data.collaborator_person_ids]:
         if identity:
             await require_person(db, project.id, identity)
+    if data.next_work_id:
+        target = await db.get(ResearchTask, data.next_work_id)
+        if (not target or target.archived_at or target.project_id != project.id
+            or data.next_work_id == task_id or not await db.get(ProjectWork, target.id)):
+            raise HTTPException(422, "Choose another work item in this project")
+        source = await db.get(ProjectWork, task_id)
+        if target.status != STORED_STATES["pending"] and (not source or source.next_work_id != target.id):
+            raise HTTPException(422, "Choose a work item that has not started")
+    if data.planned_protocol:
+        if data.planned_protocol.kind != "protocol":
+            raise HTTPException(422, "Select a published Protocol for the plan")
+        await validate_evidence(db, user, project, [data.planned_protocol])
     await validate_evidence(db, user, project, data.evidence)
     await validate_dependencies(
         db, project.id, task_id, data.state, data.dependency_ids
@@ -318,6 +330,10 @@ def apply_content(task, detail, data):
         "next_step",
     ):
         setattr(detail, key, getattr(data, key))
+    if "next_work_id" in data.model_fields_set:
+        detail.next_work_id = data.next_work_id
+    if "planned_protocol" in data.model_fields_set:
+        detail.planned_protocol = data.planned_protocol.model_dump(mode="json") if data.planned_protocol else None
     detail.collaborator_ids = [str(x) for x in data.collaborator_ids]
     detail.collaborator_person_ids = [str(x) for x in data.collaborator_person_ids]
     detail.dependency_ids = [str(x) for x in data.dependency_ids]
@@ -509,6 +525,20 @@ async def get_work(task_id: UUID, current_user: CurrentUser, db_session: DBSessi
     result = await visible_snapshot(
         db_session, current_user, project, work_snapshot(task, detail)
     )
+    if detail.next_work_id:
+        target = await db_session.get(ResearchTask, detail.next_work_id)
+        if target and target.project_id == project.id and not target.archived_at:
+            result["next_work_title"] = target.title
+        else:
+            result["next_work_id"] = None
+    linked = await db_session.execute(
+        select(PlannedRecord.record_id, PlannedRecord.record_version)
+        .where(PlannedRecord.task_id == task.id)
+        .order_by(PlannedRecord.record_id)
+    )
+    result["recordings"] = await safe_evidence(db_session, current_user, project, [
+        {"kind": "record", "id": str(identity), "version": str(version)} for identity, version in linked
+    ])
     result["meetings"] = (await work_meetings(db_session, current_user.id, [task.id])).get(task.id, [])
     from app.models.lab import Lab
     from app.services.browser_paths import project_browser_path
@@ -709,6 +739,13 @@ async def create_work_impl(
         return await visible_snapshot(
             db_session, current_user, project, work_snapshot(existing, detail)
         )
+    if data.follow_from:
+        parent = await db_session.get(ResearchTask, data.follow_from)
+        parent_work = await db_session.get(ProjectWork, data.follow_from)
+        if not parent or not parent_work or parent.project_id != project.id or parent.archived_at:
+            raise HTTPException(404, "Source work unavailable")
+        if parent_work.next_work_id or parent.revision != data.source_revision or data.state != "pending":
+            raise HTTPException(409, "Reopen the source before linking a pending follow-up")
     await validate_content(db_session, current_user, project, data, data.id)
     task = ResearchTask(
         id=data.id,
@@ -734,6 +771,13 @@ async def create_work_impl(
     await db_session.flush()
     db_session.add(detail)
     await db_session.flush()
+    if data.follow_from:
+        parent_work.next_work_id = task.id
+        parent.revision += 1
+        parent.updated_at = datetime.now(UTC)
+        await append_event(db_session, current_user, parent, "updated", {
+            "snapshot": work_snapshot(parent, parent_work), "reason": "Follow-up created", "state_changed": False,
+        }, uuid5(data.id, "follow-up"))
     snapshot = work_snapshot(task, detail)
     await append_event(
         db_session,
@@ -753,7 +797,11 @@ async def update_work_impl(
     task, detail, project = await work_context(
         db_session, current_user, task_id, write=True
     )
-    digest = canonical_digest(data.model_dump(mode="json"))
+    payload = data.model_dump(mode="json")
+    for field in ("planned_protocol", "next_work_id"):
+        if field in data.model_fields_set:
+            payload[field] = payload.get(field)
+    digest = canonical_digest(payload)
     if await replay(db_session, current_user, data.request_id, task_id, digest):
         return await visible_snapshot(
             db_session, current_user, project, work_snapshot(task, detail)

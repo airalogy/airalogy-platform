@@ -204,6 +204,17 @@ export function createFileStructure(fileRecord: Unzipped): { fileStructure: File
   }
 }
 
+export async function readProtocolArchive(blob: Blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  const entries = await new Promise<Unzipped>((resolve, reject) => {
+    unzip(bytes, (error, result) => error ? reject(error) : resolve(result))
+  })
+  const { fileStructure, rootPath } = createFileStructure(entries)
+  const first = fileStructure[0]
+  const files = fileStructure.length === 1 && first && isDirectory(first) ? (first.children ?? []) : fileStructure
+  return { files, rootPath }
+}
+
 function buildFilePath(parent: DirectoryInterface | null, rootPath: string, filename: string): string {
   const basePath = parent?.path || rootPath || ""
   return [basePath, filename].filter(Boolean).join("/")
@@ -362,37 +373,10 @@ export function useFileUpload() {
     }
   }
 
-  async function processZipFile(file: File): Promise<void> {
-    const arrayBuffer = await file.arrayBuffer()
-    const uint8Array = new Uint8Array(arrayBuffer)
-
-    return new Promise((resolve, reject) => {
-      unzip(uint8Array, (err, unzipped) => {
-        if (err) {
-          reject(new Error("Failed to unzip file"))
-          return
-        }
-
-        try {
-          const { fileStructure, rootPath } = createFileStructure(unzipped)
-          // TODO: just set root's first child as fileData
-          if (fileStructure.length === 1 && fileStructure[0] && isDirectory(fileStructure[0])) {
-            if (fileStructure[0]?.children) {
-              setFileData(fileStructure[0]?.children)
-            }
-          }
-          else {
-            setFileData(fileStructure)
-          }
-
-          uploadFileDataStore.rootPath = rootPath
-          resolve()
-        }
-        catch (error) {
-          reject(error)
-        }
-      })
-    })
+  async function processZipFile(file: File) {
+    const archive = await readProtocolArchive(file)
+    setFileData(archive.files)
+    uploadFileDataStore.rootPath = archive.rootPath
   }
 
   async function handleUpload(info: UploadFileInfo) {

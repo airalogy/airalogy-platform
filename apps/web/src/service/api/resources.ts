@@ -75,7 +75,16 @@ export interface ResourceDetail extends ResourceItem {
   } | null
   revisions: Array<Record<string, unknown>>
   lots: Array<Record<string, unknown>>
-  containers: Array<Record<string, unknown>>
+  containers: Array<{
+    id: string
+    code: string
+    status: string
+    unit: string
+    location_id: string | null
+    lot_id: string | null
+    can_operate_inventory: boolean
+    balance: { available: string | number, unit: string } | null
+  }>
   inventory_events: InventoryEvent[]
   record_links: Array<Record<string, unknown>>
   lineage: ResourceLineage[]
@@ -397,6 +406,7 @@ export function createResourceLot(
   labId: string,
   resourceId: string,
   payload: {
+    project_id?: string | null
     code: string
     supplier?: string
     received_at?: string
@@ -440,6 +450,7 @@ export function postInventoryOperation(
   labId: string,
   kind: "receipt" | "consumption" | "adjustment" | "count" | "disposal",
   payload: {
+    project_id?: string | null
     container_id: string
     quantity: string
     unit: string
@@ -473,6 +484,7 @@ export function transferInventory(
 }
 
 export interface InventoryReservation {
+  can_operate_inventory: boolean
   id: string
   resource_id: string
   container_id: string
@@ -492,6 +504,7 @@ export function fetchInventoryReservations(labId: string) {
 export function createInventoryReservation(
   labId: string,
   payload: {
+    project_id?: string | null
     resource_id: string
     container_id: string
     quantity: string
@@ -744,12 +757,12 @@ export function searchResourceRefs(
 
 export interface ResearchInventoryReservationOption {
   id: string
-  research_reservation_id: string
+  research_reservation_id?: string
   container_id: string
   quantity: string
   unit: string
   expires_at?: string | null
-  task_id: string
+  task_id?: string
   task_title: string
   action_title: string
   label: string
@@ -810,5 +823,52 @@ export function prepareResourceOutput(
     url: libraryUrl(labId, "/resolver/prepare-output"),
     method: "POST",
     data: payload,
+  })
+}
+
+export interface InventoryBalanceRow {
+  resource_id: string
+  resource_code: string
+  name: string
+  container_id: string
+  container: string
+  lot: string | null
+  expires_at: string | null
+  location: string | null
+  project: string | null
+  on_hand: string
+  reserved: string
+  available: string
+  unit: string
+}
+
+export function fetchInventoryBalances(labId: string, q: string, page: number) {
+  return getData<{ items: InventoryBalanceRow[], total: number }>({
+    url: libraryUrl(labId, "/inventory/balances"),
+    params: { q, page },
+  })
+}
+
+export function fetchInventoryProjects(labId: string) {
+  return getData<{ items: { id: string, name: string }[] }>({ url: libraryUrl(labId, "/inventory/projects") })
+}
+
+export interface ProjectInventoryUsage {
+  summary: { resource_id: string, name: string, reserved: string, consumed: string, unit: string }[]
+  items: {
+    id: string
+    created_at: string
+    name: string
+    quantity: string
+    unit: string
+    record: { id: string, version: number, protocol_uid: string, protocol_version: string } | null
+  }[]
+  total: number
+}
+
+export function fetchProjectInventoryUsage(labId: string, projectId: string, page: number) {
+  return getData<ProjectInventoryUsage>({
+    url: libraryUrl(labId, `/inventory/projects/${projectId}/usage`),
+    params: { page },
   })
 }

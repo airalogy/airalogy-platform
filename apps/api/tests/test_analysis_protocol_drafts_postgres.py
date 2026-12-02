@@ -305,6 +305,12 @@ async def assert_normal_protocol(sessions, fixture, applied, files):
             link.protocol_id, identity["version"], fixture.scope.analyst, db
         )
         assert version.package_object_key in download["url"]
+        source = await protocol_versions.download_package(
+            link.protocol_id, identity["version"], fixture.scope.analyst, db, download=True
+        )
+        assert source.media_type == "application/zip"
+        assert source.headers["cache-control"] == "private, no-store"
+        assert b"".join([chunk async for chunk in source.body_iterator]) == archive
         assert str(link.method_id) not in json.dumps(package.manifest)
         assert str(link.draft_id) not in json.dumps(package.manifest)
         return ordinary, archive

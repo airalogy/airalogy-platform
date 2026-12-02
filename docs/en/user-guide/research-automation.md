@@ -4,7 +4,7 @@ Research automation in Airalogy starts from a bounded `Research Task`, not from 
 
 ## Start a Research Task
 
-1. Open **Research** and create a Task in the correct Project.
+1. Open the project, then choose **Work → Research automation → New Research Task**. The form uses that project.
 2. State a testable goal, success criteria, and stop conditions. Add a deadline and one-currency budget ceiling when the Task must operate inside hard time or cost boundaries.
 3. Select any Protocol versions, digital tools, reviewed Knowledge, Lab resource types, approved external research services, and governed Compute Environments that may guide or constrain the work. A Protocol is optional when the research path only needs governed digital tools or an external result.
 4. Preview the destination and captured environment, then confirm creation.
@@ -255,6 +255,14 @@ Lab Owners and Managers can open **Executor bindings** from Project Research to 
 Aira can request a pinned resource type, quantity, unit, or equipment window, but it cannot pick an arbitrary hidden resource or reserve it directly. Platform selects an accessible candidate deterministically and presents the exact impact for approval. If inventory, permissions, the resource revision, or a booking window changes before approval, the proposal is rejected and must be replanned.
 
 To record actual inventory use, select that reservation in the matching resource field of the normal Record form and submit the validated Record. Platform atomically deducts the consumed quantity from both stock and the outstanding reservation. Partial use leaves the remainder available for a later Record; full use marks the reservation completed. The Research Task shows an immutable consumption history with links to every exact Record revision. Repeating the same submission does not deduct stock twice.
+
+### Find stock and track project usage
+
+Open **Inventory** on the single-organization home page. Search by material, lot, container or location. Each container shows on-hand, reserved and available quantities. Select a material to open its details. Organization members can read shared stock. If your stock permissions cover a particular material or storage location, open the material details to receive, consume, reserve or count the containers you manage. A transfer requires permission at both ends.
+
+Select a usage project when reserving shared stock or recording consumption. **Project stock usage** shows outstanding reservations, cumulative consumption by material and unit, and links to readable Record versions. Existing research reservations and Record-based consumption retain their project associations. Unassigned historical shelf operations stay in the organization ledger.
+
+To dedicate stock, choose the project when creating a lot and place its containers in that lot. Internal direct or group project members and organization administrators can see those lots. Stock operations still require permission. Lot ownership is fixed at creation and transfers must preserve ownership.
 
 For governed Samples, register a `resource_definition` Protocol and enable its `sample` capability, or start from the built-in Research sample template. The definition controls discipline-specific fields while the normal resource ledger continues to control identity, Restricted access, revisions, batches, containers, locations, and quantities. Open a Sample resource and choose **Add Sample lineage** to relate an upstream Sample as derived, aliquoted, split, or pooled. Review the exact parent, child, revisions, and impact before confirmation. Platform requires access to both Samples, rejects cycles and invalid direct origins, and saves the reason as an immutable event. Record-generated lineage appears in the same view. Use inventory transfer, consumption, or disposal separately whenever physical quantity changes.
 

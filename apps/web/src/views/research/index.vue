@@ -1,12 +1,13 @@
 <template>
   <div class="research-page py-8">
+    <project-work-navigation v-if="inProject" class="mb-4" />
     <header class="research-hero">
       <div class="min-w-0">
         <div class="aira-type-eyebrow aira-type-eyebrow--accent">
           {{ $t("page.research.eyebrow") }}
         </div>
         <h1 class="aira-type-page-title mb-0 mt-1">
-          {{ projectContext ? $t("page.research.projectTitle") : $t("page.research.title") }}
+          {{ inProject ? $t("page.research.projectTitle") : $t("page.research.title") }}
         </h1>
         <p class="aira-type-body aira-text-secondary mb-0 mt-2 max-w-3xl">
           {{ $t("page.research.description") }}
@@ -38,7 +39,7 @@
     </n-alert>
 
     <n-tabs
-      v-if="!projectContext"
+      v-if="!inProject"
       :value="activeView"
       type="line"
       animated
@@ -274,7 +275,6 @@ import type {
 } from "@/service/api/research-tasks"
 import type { TagProps } from "naive-ui"
 import { useAiraSkillHandoff } from "@/composables/useAiraSceneSkills"
-import { getProjectInfo } from "@/service/api/projects"
 import {
   fetchResearchApprovals,
   fetchResearchNotifications,
@@ -284,6 +284,8 @@ import {
   startResearchWorkItem,
 } from "@/service/api/research-tasks"
 import { useInstanceStore } from "@/store/modules/instance"
+import { useOrProvideProjectInfoStore } from "@/views/project-protocols/hooks/useProjectInfoStore"
+import ProjectWorkNavigation from "@/views/project-work/project-work-navigation.vue"
 import { $t } from "@airalogy/shared/locales"
 import { useTemplateRef } from "vue"
 import { useRoute, useRouter } from "vue-router"
@@ -308,10 +310,12 @@ const totalCount = ref(0)
 const page = ref(1)
 const pageSize = 20
 const startingId = ref("")
-const projectContext = ref<Api.Project.MyProjectInfo | null>(null)
+const { projectInfo } = useOrProvideProjectInfoStore(null)
 // The Project route must never open a context-free task dialog while its
 // asynchronous context is still loading (or failed to load).
-const projectContextPending = computed(() => route.name === "project-research" && (loading.value || !projectContext.value))
+const inProject = computed(() => route.name === "project-research")
+const projectContext = computed(() => inProject.value ? projectInfo.value : null)
+const projectContextPending = computed(() => inProject.value && (loading.value || !projectContext.value))
 
 const taskCreator = useTemplateRef("taskCreator")
 const handoff = useAiraSkillHandoff()
@@ -334,20 +338,14 @@ const activeView = computed<"tasks" | "work-items" | "approvals" | "notification
   return "tasks"
 })
 
-async function loadProjectContext() {
-  if (route.name !== "project-research") {
-    projectContext.value = null
-    return
-  }
-  const { labUid, projectUid } = route.params as Record<string, string>
-  projectContext.value = await getProjectInfo({ labUid, projectUid })
-}
-
 async function loadCurrentView() {
   loading.value = true
   loadError.value = false
   try {
-    await loadProjectContext()
+    if (inProject.value && !projectContext.value) {
+      loadError.value = true
+      return
+    }
     if (activeView.value === "tasks") {
       const result = await fetchResearchTasks({
         projectId: projectContext.value ? String(projectContext.value.id) : undefined,

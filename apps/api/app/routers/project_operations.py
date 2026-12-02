@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database import DBSession
 from app.models.knowledge import ResearchFile
+from app.models.organization_finance import FinanceSettings
 from app.models.lab import LabUser
 from app.models.project import Project, ProjectUser
 from app.models.project_operations import (
@@ -89,6 +90,7 @@ async def organization_access(
                 break
     return {
         "admin": admin,
+        "finance_enabled": bool(await db_session.scalar(select(FinanceSettings.enabled).where(FinanceSettings.org_id == org_id))),
         "enabled": bool(setting and setting.enabled),
         "revision": setting.revision if setting else 0,
         "can_overview": can_overview,

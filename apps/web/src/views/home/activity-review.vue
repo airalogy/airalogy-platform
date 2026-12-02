@@ -416,7 +416,7 @@ watch(question, () => {
         </n-button>
       </section>
       <section v-if="aiEnabled">
-        <h2>AIra</h2>
+        <h2>Aira</h2>
         <form @submit.prevent="submitQuestion">
           <n-input v-model:value="question" type="textarea" :disabled="loading" :maxlength="4000" :placeholder="t('page.activityReview.defaultQuestion')" />
           <n-button attr-type="submit" :disabled="loading || !dateCount || dateCount < 1" type="primary">

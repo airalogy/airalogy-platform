@@ -72,7 +72,7 @@
           {{ $t("page.protocol.addRecord.draftSaving") }}
         </n-tag>
         <n-tag v-else-if="autosaveState.lastSavedAt" size="small" type="success" round>
-          {{ $t("page.protocol.addRecord.draftSavedOnDevice") }} ·
+          {{ $t(`page.workPlanning.${syncState}`) }} ·
           <n-time :time="autosaveState.lastSavedAt" type="relative" />
         </n-tag>
         <n-tag v-else size="small" round>
@@ -118,6 +118,9 @@
           <span v-else>{{ issue.message }}</span>
         </li>
       </ul>
+    </n-alert>
+    <n-alert v-if="plannedWork" type="info" class="mx-8 mb-4">
+      {{ plannedWork.title }} · {{ editingProtocolVersion }}
     </n-alert>
     <n-alert v-if="researchWorkItem" type="info" class="mx-8 mb-4">
       <template #header>
@@ -187,6 +190,7 @@ import { useRouterPush } from "@/composables/useRouterPush"
 
 import { useWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { getProtocolRecordReport, postNewResearchRecord, postValidateRecord, putUpdateResearchRecord, transformFields } from "@/service/api/project-protocols"
+import { getProjectWork, type ProjectWork } from "@/service/api/project-work"
 import { fetchResearchWorkItem, type ResearchWorkItemDetail, submitResearchWorkItem } from "@/service/api/research-tasks"
 import { baseURL } from "@/service/request"
 
@@ -194,7 +198,8 @@ import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { useRouteStore } from "@/store/modules/route"
 import { useProtocolWorkflowStore } from "@/store/modules/workflow"
-import { type DraftScope, hasRecordDraftContent, recordDraftQuery } from "@/utils/recordDrafts"
+import { type DraftScope, getRecordDraft, hasRecordDraftContent, recordDraftQuery } from "@/utils/recordDrafts"
+import { removeServerDraft, restoreServerDrafts, syncRecordingDraft } from "@/utils/recordingDraftSync"
 import { useBeforeUnload, useClosableMessage } from "@airalogy/composables"
 import { formatValidateErrors, type PydanticError } from "@airalogy/shared/utils/errorFormatter.js"
 import { get as _get, set as _set } from "lodash-es"
@@ -301,12 +306,14 @@ const uploadAction = computed(() => {
 })
 
 const recordData = ref<Partial<IRecordData>>({})
+const plannedWork = ref<ProjectWork | null>(null)
 const researchWorkItem = ref<ResearchWorkItemDetail | null>(null)
 const { bool: isReadonly, setTrue: setReadonly } = useBoolean()
 
 const draftId = ref("")
 const formGeneration = ref(0)
 const draftScope = ref<DraftScope>({ version: "", query: {} })
+const syncState = ref<"cloud" | "local" | "conflict">("local")
 const draftReady = ref(false)
 let initializingDraft = false
 let draftOwner: string | number | undefined
@@ -403,12 +410,25 @@ function flushAutosave(reason: AutosaveReason, force = false) {
     return
   }
 
+  if (!hasRecordDraftContent(recordData.value)) {
+    const user = String(authStore.userInfo.id)
+    const previous = draftId.value && getRecordDraft(user, protocolId.value, draftId.value)
+    if (previous) {
+      void removeServerDraft(user, protocolId.value, previous.draftId, previous.revision || 0).catch(() => {})
+      deleteDraft(protocolId.value)
+    }
+    resetAutosaveBaseline()
+    autosaveState.lastSavedAt = 0
+    return true
+  }
+
   const saved = saveDraft(protocolId.value, recordData.value, { silent: true, simulatedFields: simulatedFields.value })
   if (!saved) {
     autosaveState.saveFailed = true
     autosaveState.hasPendingChanges = true
     return false
   }
+  syncToServer()
   autosaveState.saveFailed = false
   autosaveState.lastSignature = signature
   autosaveState.hasPendingChanges = false
@@ -416,6 +436,25 @@ function flushAutosave(reason: AutosaveReason, force = false) {
   return true
 }
 
+function syncToServer() {
+  const user = String(authStore.userInfo.id || "")
+  if (!user || !protocolId.value || !draftId.value || !draftReady.value)
+    return
+  const draft = getRecordDraft(user, protocolId.value, draftId.value)
+  if (!draft || draft.syncedAt === draft.timestamp)
+    return
+  syncState.value = "local"
+  void syncRecordingDraft(user, draft).then(async (result) => {
+    if (String(authStore.userInfo.id) !== user || draftId.value !== draft.draftId || !draftReady.value)
+      return
+    syncState.value = result.state
+    if (result.key) {
+      draftId.value = result.key
+      await router.replace({ name: "add-protocol-record", params: route.params, query: { ...route.query, draft: result.key } })
+      message.warning(t("page.workPlanning.conflict"))
+    }
+  }).catch(() => { syncState.value = "local" })
+}
 function handleManualSave() {
   if (flushAutosave("manual", true)) {
     message.success(t("page.protocol.addRecord.draftSavedConfirmation"))
@@ -428,6 +467,11 @@ function handleManualSave() {
 function clearDraftAfterSubmit() {
   if (!protocolId.value) {
     return
+  }
+  const user = String(authStore.userInfo.id || "")
+  if (user && draftId.value) {
+    const local = getRecordDraft(user, protocolId.value, draftId.value)
+    void removeServerDraft(user, protocolId.value, draftId.value, local?.revision || 0).catch(() => {})
   }
   deleteDraft(protocolId.value)
   resetAutosaveBaseline(recordData.value)
@@ -719,6 +763,9 @@ async function handleConfirm() {
         revision_reason: correctionReason.value.trim(),
       })
       : postNewResearchRecord(protocolId.value, {
+        protocol_version: displayProtocolVersion.value || undefined,
+        project_work_id: plannedWork.value?.id,
+        work_draft_key: plannedWork.value ? draftId.value || undefined : undefined,
         quiz: recordData.value.quiz,
         simulated_fields: examples,
         research_variable: research_variable as any,
@@ -731,6 +778,13 @@ async function handleConfirm() {
     if (data) {
       draftReady.value = false
       clearDraftAfterSubmit()
+      if (plannedWork.value) {
+        cleanup()
+        unregister(route.fullPath)
+        hideModal()
+        await router.push({ name: "project-work", params: { labUid: route.params.labUid, projectUid: route.params.projectUid }, query: { item: plannedWork.value.id } })
+        return
+      }
       if (researchWorkItem.value) {
         const completedWork = await submitResearchWorkItem(researchWorkItem.value.id, {
           expected_revision: researchWorkItem.value.revision,
@@ -957,6 +1011,21 @@ onMounted(async () => {
     protocolUid: string
   }
 
+  if (typeof route.query.projectWork === "string") {
+    try {
+      const item = await getProjectWork(route.query.projectWork)
+      if (!item.can_write || item.planned_protocol?.protocol_uid !== protocolUid || !item.planned_protocol.version || route.query.researchWorkItem || route.query.record)
+        throw new Error("Invalid planned execution")
+      plannedWork.value = item
+      editingProtocolVersion.value = item.planned_protocol.version
+    }
+    catch {
+      endLoading()
+      message.error(t("page.protocol.addRecord.researchWorkProtocolMismatch"))
+      await router.replace({ name: "project-work", params: { labUid, projectUid } })
+      return
+    }
+  }
   const workItemId = typeof route.query.researchWorkItem === "string"
     ? route.query.researchWorkItem
     : ""
@@ -981,8 +1050,15 @@ onMounted(async () => {
     labUid,
     projectUid,
     protocolUid,
-    version: researchWorkItem.value?.action.protocol?.version,
+    version: editingProtocolVersion.value || undefined,
   }, true, false)
+
+  if (plannedWork.value && (!info || String(info.id) !== plannedWork.value.planned_protocol?.id || String(info.project_id) !== plannedWork.value.project_id)) {
+    endLoading()
+    message.error(t("page.protocol.addRecord.researchWorkProtocolMismatch"))
+    await router.replace({ name: "project-work", params: { labUid, projectUid } })
+    return
+  }
 
   if (info) {
     await nextTick(() => {
@@ -1002,6 +1078,8 @@ onMounted(() => {
   resetAutosaveBaseline(recordData.value)
   autosaveIntervalId.value = window.setInterval(() => {
     flushAutosave("interval")
+    if (syncState.value === "local")
+      syncToServer()
   }, AUTOSAVE_INTERVAL_MS)
 })
 
@@ -1117,6 +1195,14 @@ watch(
       draftOwner = userId
       draftReady.value = false
       draftScope.value = { version: displayProtocolVersion.value, query: recordDraftQuery(route.query) }
+      try {
+        await restoreServerDrafts(String(userId), String(id))
+      }
+      catch {
+        // Local drafts remain available while offline.
+      }
+      if (userId !== authStore.userInfo.id || id !== protocolId.value)
+        return
       const previousId = draftId.value
       const saved = fresh === "true" ? null : getDraft<Partial<IRecordData>>(id, typeof requested === "string" ? requested : null)
       draftId.value = saved?.draftId || nanoid()
@@ -1125,6 +1211,8 @@ watch(
       if (saved) {
         await handleRestoreDraft(extractAssetId(saved.data) || {}, saved.simulatedFields)
         autosaveState.lastSavedAt = saved.timestamp
+        const stored = getRecordDraft(userId, id, saved.draftId)
+        syncState.value = stored?.syncedAt === saved.timestamp ? "cloud" : "local"
       }
       else if (previousId) {
         await handleRestoreDraft({})

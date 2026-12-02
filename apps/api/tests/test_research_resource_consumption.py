@@ -44,6 +44,7 @@ def test_record_consumption_updates_inventory_and_projects_research_state(
     event_id = uuid4()
     consumption_id = uuid4()
     reservation = SimpleNamespace(
+        project_id=None,
         id=uuid4(),
         lab_id=lab_id,
         resource_id=resource_id,
@@ -178,6 +179,7 @@ def test_repeated_record_consumption_reuses_event_and_consumption_projection(
     resource_id = uuid4()
     container_id = uuid4()
     reservation = SimpleNamespace(
+        project_id=None,
         id=uuid4(),
         lab_id=lab_id,
         resource_id=resource_id,
@@ -255,6 +257,7 @@ def test_research_reservation_cannot_be_consumed_by_another_project_record(
     resource_id = uuid4()
     container_id = uuid4()
     reservation = SimpleNamespace(
+        project_id=None,
         id=uuid4(),
         lab_id=lab_id,
         resource_id=resource_id,

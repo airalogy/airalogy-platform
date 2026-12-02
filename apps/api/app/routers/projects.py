@@ -12,7 +12,7 @@ from typing_extensions import Annotated
 from app.config import config
 from app.database import DBSession
 from app.models.group import Group, GroupProject, GroupUser
-from app.models.lab import Lab, LabUser
+from app.models.lab import Lab, LabRole, LabUser
 from app.models.project import (
     PermissionType,
     Project,
@@ -32,6 +32,7 @@ from app.routers.permission import (
     private_project_permissions,
     public_project_permissions,
 )
+from app.services.inventory_access import can_use_project
 from app.services.access_control import structured_project_ids_for_action
 from app.services.project_people import organization_display_name
 
@@ -475,6 +476,12 @@ async def project_response(
         user_lab_role = lab_user.role if lab_user else None
 
     return project.as_dict(
+        can_read_inventory=bool(
+            user_lab_role and (
+                user_lab_role <= LabRole.MANAGER
+                or await can_use_project(db_session, lab.id, current_user.id, project.id)
+            )
+        ),
         can_publish=await can_publish_workspace(db_session, project, current_user),
         lab_name=lab.name,
         lab_uid=lab.uid,

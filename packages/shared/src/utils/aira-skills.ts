@@ -10,7 +10,7 @@ export function airaSkillPath(id: AiraSkillId, params: Record<string, string> = 
   return catalog[id].path.replace(/\{(\w+)\}/g, (_, key: string) => {
     const value = params[key]
     if (!value || value === "." || value === "..")
-      throw new Error(`Missing or invalid ${key} for AIra skill ${id}`)
+      throw new Error(`Missing or invalid ${key} for Aira skill ${id}`)
     return encodeURIComponent(value)
   })
 }

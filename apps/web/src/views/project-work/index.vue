@@ -6,8 +6,10 @@ import { listProjectPeople } from "@/service/api/project-people"
 import { listProjectWork, projectWorkMembers, workStates } from "@/service/api/project-work"
 import { useProjectInfoStore } from "@/views/project-protocols/hooks/useProjectInfoStore"
 import { useI18n } from "vue-i18n"
+import ProjectWorkNavigation from "./project-work-navigation.vue"
 import WorkBoard from "./work-board.vue"
 import WorkEditor from "./work-editor.vue"
+import WorkPlan from "./work-plan.vue"
 
 const { projectInfo } = useProjectInfoStore()
 const route = useRoute()
@@ -19,7 +21,7 @@ const total = ref(0)
 const page = ref(1)
 const q = ref("")
 const mine = ref(false)
-const personFilter = ref<string | null>(null)
+const personFilter = ref<string | null>(typeof route.query.who === "string" ? route.query.who : null)
 const people = ref<ProjectPerson[]>([])
 const appliedQuery = ref("")
 const stateFilter = ref<WorkState | "all" | "active">("all")
@@ -33,7 +35,11 @@ const stateOptions = computed(() => [
 const loading = ref(true)
 const error = ref("")
 const canWrite = ref(false)
-const view = ref("list")
+const view = computed({
+  get: () => ["board", "plan", "team"].includes(String(route.query.view)) ? String(route.query.view) : "list",
+  set: (value) => { void router.replace({ name: "project-work", params: route.params, query: { ...route.query, view: value === "list" ? undefined : value } }) },
+})
+const refreshKey = ref(0)
 const showNew = ref(false)
 const selectedId = computed(() =>
   typeof route.query.item === "string" ? route.query.item : undefined,
@@ -46,24 +52,6 @@ function owner(item: ProjectWork) {
     || item.people_snapshot?.find(p => p.id === item.assignee_person_id)?.name
     || members.value.find(m => m.id === item.assignee_user_id)?.name
     || (item.assignee_user_id ? t("page.projectWork.formerMember") : t("page.projectWork.unassigned"))
-}
-const plan = computed(() => items.value.filter(item => item.planned_start && item.planned_end))
-const minDate = computed(() => plan.value.map(item => item.planned_start!).sort()[0])
-const maxDate = computed(() =>
-  plan.value
-    .map(item => item.planned_end!)
-    .sort()
-    .at(-1),
-)
-const day = (value: string) => Date.parse(`${value}T00:00:00Z`) / 86400000
-const planDays = computed(() =>
-  minDate.value && maxDate.value ? Math.max(1, day(maxDate.value) - day(minDate.value) + 1) : 1,
-)
-function bar(item: ProjectWork) {
-  return {
-    marginLeft: `${(100 * (day(item.planned_start!) - day(minDate.value))) / planDays.value}%`,
-    width: `${Math.max(1, (100 * (day(item.planned_end!) - day(item.planned_start!) + 1)) / planDays.value)}%`,
-  }
 }
 let sequence = 0
 async function load() {
@@ -93,6 +81,7 @@ async function load() {
     ])
     if (ticket !== sequence)
       return
+    refreshKey.value++
     items.value = result.items
     total.value = result.total
     canWrite.value = result.can_write
@@ -132,7 +121,7 @@ function close() {
   void router.replace({
     name: "project-work",
     params: route.params,
-    query: { ...route.query, item: undefined, create: undefined },
+    query: { ...route.query, item: undefined, create: undefined, from: undefined, copy: undefined, protocol: undefined, version: undefined },
   })
 }
 function saved(id: string) {
@@ -141,7 +130,7 @@ function saved(id: string) {
     void router.replace({
       name: "project-work",
       params: route.params,
-      query: { ...route.query, item: id, create: undefined },
+      query: { ...route.query, item: id, create: undefined, from: undefined, copy: undefined, protocol: undefined, version: undefined },
     })
   }
   void load()
@@ -167,18 +156,24 @@ onBeforeUnmount(() => sequence++)
 
 <template>
   <section class="min-w-0 space-y-4" data-testid="project-work">
+    <project-work-navigation />
     <header class="flex flex-wrap items-center justify-between gap-3">
-      <div
-      ><h1 class="aira-type-page-title m-0">{{ t("page.projectWork.title") }}</h1
-      ><p class="mb-0 mt-1 text-sm text-gray-500">{{ t("page.projectWork.intro") }}</p></div
-      >
-      <n-button v-if="canWrite && showControls" type="primary" data-testid="work-new" @click="showNew = true"
-      >+ {{ t("page.projectWork.new") }}</n-button
-      >
+      <div>
+        <h1 class="aira-type-page-title m-0">
+          {{ t("page.projectWork.title") }}
+        </h1><p class="mb-0 mt-1 text-sm text-gray-500">
+          {{ t("page.projectWork.intro") }}
+        </p>
+      </div>
+      <n-button v-if="canWrite && showControls" type="primary" data-testid="work-new" @click="showNew = true">
+        + {{ t("page.projectWork.new") }}
+      </n-button>
     </header>
-    <n-alert v-if="error" type="error"
-    >{{ error }}<n-button @click="load">{{ t("page.projectWork.reload") }}</n-button></n-alert
-    >
+    <n-alert v-if="error" type="error">
+      {{ error }}<n-button @click="load">
+        {{ t("page.projectWork.reload") }}
+      </n-button>
+    </n-alert>
     <form
       v-if="showControls"
       class="flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 p-3"
@@ -191,7 +186,9 @@ onBeforeUnmount(() => sequence++)
         :placeholder="t('page.projectWork.search')"
         @clear="q = ''; search()"
       />
-      <n-button attr-type="submit" :loading="loading">{{ t("common.search") }}</n-button>
+      <n-button attr-type="submit" :loading="loading">
+        {{ t("common.search") }}
+      </n-button>
       <n-select
         v-model:value="stateFilter"
         :options="stateOptions"
@@ -204,21 +201,26 @@ onBeforeUnmount(() => sequence++)
       <n-checkbox
         v-model:checked="mine"
         @update:checked="search"
-      >{{ t("page.projectWork.mine") }}</n-checkbox
       >
-      <n-button v-if="hasFilters" quaternary data-testid="work-clear-filters" @click="clearFilters">{{ t("page.projectWork.clearFilters") }}</n-button>
+        {{ t("page.projectWork.mine") }}
+      </n-checkbox>
+      <n-button v-if="hasFilters" quaternary data-testid="work-clear-filters" @click="clearFilters">
+        {{ t("page.projectWork.clearFilters") }}
+      </n-button>
       <n-radio-group
         v-model:value="view"
         size="small"
         class="sm:ml-auto"
         :aria-label="t('page.projectWork.view')"
       >
-        <n-radio-button v-for="mode in ['list', 'board', 'plan']" :key="mode" :value="mode">{{
-          t(`page.projectWork.views.${mode}`)
-        }}</n-radio-button>
+        <n-radio-button v-for="mode in ['list', 'board', 'plan', 'team']" :key="mode" :value="mode">
+          {{
+            t(mode === "team" ? "page.workPlanning.team" : mode === "plan" ? "page.workPlanning.schedule" : `page.projectWork.views.${mode}`)
+          }}
+        </n-radio-button>
       </n-radio-group>
     </form>
-    <div v-if="showControls" class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-600">
+    <div v-if="showControls && (view === 'list' || view === 'board')" class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-600">
       <span>{{ t("page.projectWork.count", { count: total }) }}</span>
       <span>{{ t("page.projectWork.inProgressCount", { count: active.length }) }}</span>
       <span>{{
@@ -228,18 +230,33 @@ onBeforeUnmount(() => sequence++)
       }}</span>
     </div>
     <n-spin :show="loading" class="min-h-64">
+      <work-plan v-if="projectInfo && (view === 'plan' || view === 'team')" :key="projectInfo.id" :project-id="projectInfo.id" :team="view === 'team'" :q="appliedQuery" :state="stateFilter" :mine="mine" :person="personFilter" :members="members" :people="people" :can-write="canWrite" :refresh-key="refreshKey" @open="open" @saved="load" />
       <div
-        v-if="!items.length && !loading && !error"
+        v-else-if="!items.length && !loading && !error"
         class="work-empty"
         data-testid="work-empty"
       >
-        <div class="work-empty-icon" aria-hidden="true"><n-icon :size="26"><icon-tabler-clipboard-list /></n-icon></div>
-        <h2 class="m-0 text-lg font-semibold">{{ t(hasFilters ? "page.projectWork.noMatches" : "page.projectWork.empty") }}</h2>
-        <p class="mb-6 mt-2 max-w-sm text-sm leading-relaxed text-gray-500">{{ t(hasFilters ? "page.projectWork.noMatchesHint" : canWrite ? "page.projectWork.emptyHint" : "page.projectWork.emptyReadOnlyHint") }}</p>
-        <n-button v-if="hasFilters" @click="clearFilters">{{ t("page.projectWork.clearFilters") }}</n-button>
-        <n-button v-else-if="canWrite" type="primary" data-testid="work-new" @click="showNew = true"><template #icon><n-icon><icon-tabler-plus /></n-icon></template>{{
-          t("page.projectWork.new")
-        }}</n-button>
+        <div class="work-empty-icon" aria-hidden="true">
+          <n-icon :size="26">
+            <icon-tabler-clipboard-list />
+          </n-icon>
+        </div>
+        <h2 class="m-0 text-lg font-semibold">
+          {{ t(hasFilters ? "page.projectWork.noMatches" : "page.projectWork.empty") }}
+        </h2>
+        <p class="mb-6 mt-2 max-w-sm text-sm text-gray-500 leading-relaxed">
+          {{ t(hasFilters ? "page.projectWork.noMatchesHint" : canWrite ? "page.projectWork.emptyHint" : "page.projectWork.emptyReadOnlyHint") }}
+        </p>
+        <n-button v-if="hasFilters" @click="clearFilters">
+          {{ t("page.projectWork.clearFilters") }}
+        </n-button>
+        <n-button v-else-if="canWrite" type="primary" data-testid="work-new" @click="showNew = true">
+          <template #icon>
+            <n-icon><icon-tabler-plus /></n-icon>
+          </template>{{
+            t("page.projectWork.new")
+          }}
+        </n-button>
       </div>
       <div v-else-if="view === 'list'" class="space-y-2">
         <button
@@ -249,20 +266,22 @@ onBeforeUnmount(() => sequence++)
           class="work-row"
           @click="open(item.id)"
         >
-          <div class="min-w-0 flex-1"
-          ><div class="flex flex-wrap items-baseline gap-2"
-          ><span class="text-xs text-gray-500">{{
-            t(`page.projectWork.kinds.${item.kind}`)
-          }}</span
-          ><strong class="break-words">{{ item.title }}</strong></div
-          ><p
-            v-if="item.blocker && item.state === 'blocked'"
-            class="mb-0 mt-1 text-sm text-amber-700"
-          >{{ item.blocker }}</p
-          ><p v-else-if="item.next_step" class="mb-0 mt-1 text-sm text-gray-500">{{
-            item.next_step
-          }}</p></div
-          >
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-baseline gap-2">
+              <span class="text-xs text-gray-500">{{
+                t(`page.projectWork.kinds.${item.kind}`)
+              }}</span><strong class="break-words">{{ item.title }}</strong>
+            </div><p
+              v-if="item.blocker && item.state === 'blocked'"
+              class="mb-0 mt-1 text-sm text-amber-700"
+            >
+              {{ item.blocker }}
+            </p><p v-else-if="item.next_step" class="mb-0 mt-1 text-sm text-gray-500">
+              {{
+                item.next_step
+              }}
+            </p>
+          </div>
           <span class="text-sm text-gray-500">{{ owner(item) }}</span>
           <time v-if="item.planned_end" class="text-sm text-gray-500">{{ item.planned_end }}</time>
           <n-tag
@@ -270,8 +289,9 @@ onBeforeUnmount(() => sequence++)
             :type="
               item.state === 'blocked' ? 'warning' : item.state === 'done' ? 'success' : 'default'
             "
-          >{{ t(`page.projectWork.states.${item.state}`) }}</n-tag
           >
+            {{ t(`page.projectWork.states.${item.state}`) }}
+          </n-tag>
         </button>
       </div>
       <work-board
@@ -285,40 +305,9 @@ onBeforeUnmount(() => sequence++)
         @open="open"
         @saved="load"
       />
-      <div v-else-if="view === 'plan'" class="rounded-lg border border-gray-200 p-4">
-        <p class="mt-0 text-sm text-gray-500">{{ t("page.projectWork.planHint") }}</p>
-        <div v-if="plan.length" class="overflow-x-auto" tabindex="0">
-          <div class="min-w-160"
-          ><div class="mb-3 ml-48 flex justify-between text-xs text-gray-500"
-           ><time>{{ minDate }}</time
-           ><time>{{ maxDate }}</time></div
-           >
-            <button
-              v-for="item in plan"
-              :key="item.id"
-              type="button"
-              class="mb-3 grid w-full grid-cols-[12rem_1fr] items-center gap-3 text-left"
-              @click="open(item.id)"
-            ><span class="truncate">{{ item.title }}</span
-            ><div class="min-w-0 rounded bg-gray-100"
-            ><div
-              :style="bar(item)"
-              class="min-h-7 rounded bg-blue-200 px-2 text-xs leading-7"
-              :title="`${item.planned_start} → ${item.planned_end}`"
-            >{{ t(`page.projectWork.states.${item.state}`) }}</div
-            ></div
-            ></button
-            >
-          </div>
-        </div>
-        <p v-else>{{ t("page.projectWork.noPlan") }}</p>
-        <p v-if="items.length > plan.length" class="text-sm text-gray-500">{{
-          t("page.projectWork.unplanned", { count: items.length - plan.length })
-        }}</p>
-      </div>
     </n-spin>
     <n-pagination
-      v-if="total > 100"
+      v-if="total > 100 && (view === 'list' || view === 'board')"
       v-model:page="page"
       :page-size="100"
       :item-count="total"

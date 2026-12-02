@@ -818,6 +818,9 @@ importers:
       fflate:
         specifier: 'catalog:'
         version: 0.8.2
+      frappe-gantt:
+        specifier: 1.2.2
+        version: 1.2.2
       handlebars:
         specifier: 'catalog:'
         version: 4.7.8
@@ -6811,6 +6814,9 @@ packages:
   forwarded@0.2.0:
     resolution: {integrity: sha512-buRG0fpBtRHSTCOASe6hD258tEubFoRLb4ZNA6NxMVHNw2gOcwHo9wyablzMzOA5z9xA9L1KNjk/Nt6MT9aYow==}
     engines: {node: '>= 0.6'}
+
+  frappe-gantt@1.2.2:
+    resolution: {integrity: sha512-1+uPNRa92LBIeKiZCVhJMiGIifJk5ONaoerXI8eBREXWRZGGoTJR5ATpMpsnAQcyBA6Gnq5wIht4eL+e4eHMBA==}
 
   fresh@0.5.2:
     resolution: {integrity: sha512-zJ2mQYM18rEFOudeV4GShTGIQ7RbzA7ozbU9I/XBpm7kqgMywgmylMwXHxZJmkVoYkna9d2pVXVXPdYTP9ej8Q==}
@@ -13629,7 +13635,7 @@ snapshots:
       express: 4.21.2
       fast-glob: 3.3.2
       openpgp: 5.11.3
-      webpack-dev-server: 5.2.2(debug@4.3.7)(webpack@5.94.0(esbuild@0.25.6))
+      webpack-dev-server: 5.2.2(debug@4.3.7)(webpack@5.94.0)
     transitivePeerDependencies:
       - '@rspack/core'
       - '@swc/core'
@@ -17442,6 +17448,8 @@ snapshots:
       mime-types: 2.1.35
 
   forwarded@0.2.0: {}
+
+  frappe-gantt@1.2.2: {}
 
   fresh@0.5.2: {}
 
@@ -21802,7 +21810,7 @@ snapshots:
 
   webidl-conversions@7.0.0: {}
 
-  webpack-dev-middleware@7.4.2(webpack@5.94.0(esbuild@0.25.6)):
+  webpack-dev-middleware@7.4.2(webpack@5.94.0):
     dependencies:
       colorette: 2.0.20
       memfs: 4.17.2
@@ -21813,7 +21821,7 @@ snapshots:
     optionalDependencies:
       webpack: 5.94.0(esbuild@0.25.6)
 
-  webpack-dev-server@5.2.2(debug@4.3.7)(webpack@5.94.0(esbuild@0.25.6)):
+  webpack-dev-server@5.2.2(debug@4.3.7)(webpack@5.94.0):
     dependencies:
       '@types/bonjour': 3.5.13
       '@types/connect-history-api-fallback': 1.5.4
@@ -21841,7 +21849,7 @@ snapshots:
       serve-index: 1.9.1
       sockjs: 0.3.24
       spdy: 4.0.2
-      webpack-dev-middleware: 7.4.2(webpack@5.94.0(esbuild@0.25.6))
+      webpack-dev-middleware: 7.4.2(webpack@5.94.0)
       ws: 8.18.3
     optionalDependencies:
       webpack: 5.94.0(esbuild@0.25.6)

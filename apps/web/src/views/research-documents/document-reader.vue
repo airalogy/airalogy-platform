@@ -4,16 +4,20 @@ import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { fetchResearchFile } from "@/service/api/knowledge"
 import { getResearchDocument } from "@/service/api/research-documents"
+import { useInstanceStore } from "@/store/modules/instance"
 import { documentBrowseQuery, localDocumentDate } from "@/utils/documentBrowse"
 import { AimdRecorderWysiwygSurface } from "@airalogy/aimd-recorder"
 import { useI18n } from "vue-i18n"
 import DocumentAudience from "./document-audience.vue"
+import SurveyNoteDialog from "./survey-note-dialog.vue"
 
 const props = defineProps<{ id: string, previous: boolean, next: boolean, pending?: boolean }>()
 const emit = defineEmits<{ previous: [], next: [], close: [] }>()
 const { locale } = useI18n()
 const { t } = useOrganizationTranslation()
 const route = useRoute()
+const instance = useInstanceStore()
+const surveyOpen = ref(false)
 const doc = ref<ResearchDocument>()
 const loading = ref(false)
 const error = ref("")
@@ -22,6 +26,7 @@ const readerRoot = ref<HTMLElement>()
 const denyCollector = () => false
 let sequence = 0
 async function load() {
+  surveyOpen.value = false
   const ticket = ++sequence
   loading.value = true
   doc.value = undefined
@@ -78,6 +83,7 @@ onBeforeUnmount(() => sequence++)
       <n-button size="small" :disabled="!next || pending || loading" data-testid="document-next" @click="emit('next')">
         {{ t('page.documentBrowse.next') }}
       </n-button>
+      <n-button v-if="doc?.can_edit && !doc.meeting_id && instance.aiEnabled" size="small" quaternary data-testid="reader-continue-survey" @click="surveyOpen = true">{{ t('page.survey.continue') }}</n-button>
       <router-link v-if="doc" :to="{ name: 'research-document-detail', params: { documentId: doc.id }, query: { ...documentBrowseQuery(route.query), browse: '1' } }" class="ml-auto text-primary" data-testid="document-open-editor">
         {{ t(doc.can_edit ? 'page.documentBrowse.edit' : 'page.documentBrowse.details') }}
       </router-link>
@@ -116,6 +122,7 @@ onBeforeUnmount(() => sequence++)
       </template>
     </n-spin>
   </section>
+  <survey-note-dialog v-if="surveyOpen && doc" :key="doc.id" :document="doc" @close="surveyOpen = false" @saved="value => { doc = value; surveyOpen = false }" />
 </template>
 
 <style scoped>

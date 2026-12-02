@@ -25,15 +25,17 @@ Platform uses four connected resource types:
 
 A deployment may present one fixed Lab or allow users to join several Labs. Projects and Protocols can have additional access rules, so seeing a Lab does not automatically mean that every resource inside it is visible.
 
+Organizations can enable funding and expenses for reimbursements, supplier payments and grant balances. [Funding and expenses](./organization-finance)
+
 ## Continue from Home
 
 The signed-in home page leads with **Your projects**: pinned projects first, followed by your own recent visits. Without visit history, it offers available projects and explains how to start. Another member updating a project does not change your personal recency order.
 
-The desktop header links to Home, Projects, Protocols, Documents, and Knowledge. Open More for research tasks and logs. Use New on the right to create content. On phones, tap the current section to navigate or open the account menu for language settings and Aira when enabled.
+The desktop header links to Home, Projects, Protocols, Documents, and Knowledge. Open More for your log. To view or create research tasks, open a project and choose Work → Research automation. Use New on the right to create content. Select 中文 or English on the right of the header to switch languages on the current page. On phones, tap the current section to navigate or open the account menu for Aira when enabled.
 
 Ask Aira on Home opens a side panel. All chats in the panel opens the dedicated chat page in a new tab, keeping the Home draft in place. Conversation history lists general chats and private meeting drafts saved for your account on this deployment. Meeting conversations show their project and reopen in its Aira panel. Sign in to the same deployment and account on another device to continue. On phones, open Conversation history first. Older conversations with verified server ownership appear here. Legacy browser-only data without an identifiable owner is left unassigned.
 
-- Select a project name to open Overview. Project navigation is Overview, Protocols, Documents, Materials, then Knowledge.
+- Select a project name to open Overview. Use Protocols to find a method or fill in a Record. Open Work to track R&D work items or use research automation.
 - **Continue** opens the last document, Protocol page or Record report. The Protocols and Documents shortcuts retain the project context.
 - A compatible Record draft on this browser offers **Continue Record**, labeled **Saved on this device**. Visit history never uploads draft values. Another device can reopen a recent page, but cannot restore unsynchronized values from the original browser.
 - **My documents** remains separate: personal writing is visible only to you and does not require a Project.
@@ -54,6 +56,7 @@ History is private to the account and retains up to 50 projects; project pins re
 
 - [Protocols](./protocols) explains creation, versions, editing, and reuse.
 - [Records](./records) covers entry, validation, files, history, and safe handling.
+- [Write a research note with Aira](./research-documents#write-a-research-note-with-aira) shows how to save a discussion with references and add later findings to the same document.
 - [Research automation](./research-automation) explains auditable Research Tasks, human work, digital tools, external result boundaries, and scientific review.
 - [Collaboration](./collaboration) explains workspace roles and sharing.
 - [Search](./search) describes finding resources without assuming access you do not have.

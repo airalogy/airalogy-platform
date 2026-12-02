@@ -25,6 +25,7 @@ import {
   submitResearchDocument,
   validateResearchDocument,
 } from "@/service/api/research-documents"
+import { useInstanceStore } from "@/store/modules/instance"
 import { documentBrowseQuery, documentDateInstant, localDocumentDate } from "@/utils/documentBrowse"
 import { downloadBlob } from "@/utils/downloadBlob"
 import { preserveVisualFenceMetadata } from "@/utils/recorderMarkdown"
@@ -37,8 +38,11 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router"
 import DocumentAudience from "./document-audience.vue"
 import MaterialLibrary from "./material-library.vue"
 import SnapshotPreview from "./snapshot-preview.vue"
+import SurveyNoteDialog from "./survey-note-dialog.vue"
 import TemplateEditorDialog from "./template-editor-dialog.vue"
 
+const instance = useInstanceStore()
+const surveyOpen = ref(false)
 const { locale } = useI18n()
 const { t } = useOrganizationTranslation()
 const route = useRoute()
@@ -274,6 +278,11 @@ async function save(confirmImpact = false): Promise<boolean> {
       scheduleSave()
   }
 }
+async function openSurvey() {
+  if (await save() && !dirty.value)
+    surveyOpen.value = true
+}
+
 function updateBody(content: string, visual = false) {
   if (!form.value || !editable.value)
     return
@@ -613,6 +622,7 @@ onBeforeUnmount(() => {
               <n-button v-if="saveError && editable" size="small" :loading="saving" data-testid="document-save-retry" @click="save()">
                 {{ t('common.retry') }}
               </n-button>
+              <n-button v-if="editable && !doc.meeting_id && instance.aiEnabled" quaternary :disabled="busy || saving" data-testid="document-continue-survey" @click="openSurvey">{{ t('page.survey.continue') }}</n-button>
               <n-button quaternary :aria-expanded="showDetails" aria-controls="document-details" data-testid="document-details-toggle" @click="showDetails = !showDetails">
                 {{ t('page.documentUx.details') }}
               </n-button>
@@ -1044,6 +1054,7 @@ onBeforeUnmount(() => {
         </template>
       </template>
     </n-modal>
+    <survey-note-dialog v-if="surveyOpen && doc" :key="doc.id" :document="doc" @close="surveyOpen = false" @saved="value => { apply(value); surveyOpen = false }" />
   </main>
 </template>
 

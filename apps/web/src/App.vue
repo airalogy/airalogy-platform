@@ -7,7 +7,9 @@
     class="h-full"
   >
     <app-provider>
-      <router-view />
+      <router-view v-slot="{ Component }">
+        <component :is="Component" :key="route.name === 'protocol-editor' ? route.path : undefined" />
+      </router-view>
     </app-provider>
   </n-config-provider>
 </template>

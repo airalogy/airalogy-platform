@@ -25,6 +25,7 @@ export interface WorkEvidence {
   version?: string
   label?: string
   href?: string
+  protocol_uid?: string
   available?: boolean
 }
 export interface WorkContent {
@@ -42,11 +43,15 @@ export interface WorkContent {
   planned_start: string | null
   planned_end: string | null
   blocker: string
+  next_work_id: string | null
+  planned_protocol: WorkEvidence | null
   next_step: string
   dependency_ids: string[]
   evidence: WorkEvidence[]
 }
 export interface ProjectWork extends WorkContent {
+  next_work_title?: string
+  recordings?: WorkEvidence[]
   meetings?: MeetingLink[]
   people_snapshot?: { id: string, name: string, organization: string }[]
   id: string
@@ -97,6 +102,8 @@ export function blankWork(): WorkContent {
     planned_end: null,
     blocker: "",
     next_step: "",
+    planned_protocol: null,
+    next_work_id: null,
     dependency_ids: [],
     evidence: [],
   }
@@ -142,18 +149,20 @@ export function saveProjectWork(
   revision: number,
   requestId: string,
   reason: string,
+  follow?: { follow_from: string, source_revision: number },
 ) {
   return documentRequest<ProjectWork>({
     url: revision ? `/project-work/${id}` : "/project-work",
     method: revision ? "PUT" : "POST",
     data: {
       ...item,
+      planned_protocol: item.planned_protocol?.kind === "unavailable" ? undefined : item.planned_protocol ? evidencePayload([item.planned_protocol])[0] : null,
       planned_start: item.planned_start || null,
       planned_end: item.planned_end || null,
       evidence: evidencePayload(item.evidence),
       ...(revision
         ? { expected_revision: revision, request_id: requestId, change_reason: reason }
-        : { id, project_id: projectId }),
+        : { id, project_id: projectId, ...follow }),
     },
   })
 }

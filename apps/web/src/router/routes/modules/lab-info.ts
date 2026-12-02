@@ -6,6 +6,7 @@ export const labInfoRoute: CustomRoute<LabInfoNameKey> = {
   redirect: { name: "lab-projects" },
   component: () => import("@/views/labs/layout.vue"),
   children: [
+    { path: "finance", name: "lab-finance", meta: { title: "Funding and expenses", i18nKey: "page.finance.title", allowGuest: false }, component: () => import("@/views/organization-finance/index.vue") },
     { path: "operations", name: "lab-operations", meta: { title: "Project operations", i18nKey: "page.operations.overview", allowGuest: false }, component: () => import("@/views/project-operations/overview.vue") },
     {
       path: "research-overview",

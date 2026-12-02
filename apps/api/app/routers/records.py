@@ -97,6 +97,7 @@ def escape_like_pattern(value: str) -> str:
 
 
 class VarAssignParams(BaseModel):
+    protocol_version: str | None = Field(default=None, max_length=128)
     var_name: str
     dependent_data: dict[str, Any]
 
@@ -122,7 +123,7 @@ async def protocol_var_assign(
         db_session,
         [
             ProtocolVersion.protocol_id == protocol_id,
-            ProtocolVersion.version == protocol.latest_version,
+            ProtocolVersion.version == (data.protocol_version or protocol.latest_version),
         ],
     )
     if protocol_version is None:
@@ -145,7 +146,7 @@ async def protocol_var_assign(
         }
     )
 
-    assign_params = data.model_dump()
+    assign_params = data.model_dump(exclude={"protocol_version"})
     assign_params.update({"env_vars": env_vars})
     await prepare_protocol_package(protocol_version)
     res = await protocol_exec(
@@ -331,6 +332,9 @@ async def get_protocol_records(
 
 
 class RecordCreateParams(BaseModel):
+    protocol_version: str | None = Field(default=None, max_length=128)
+    project_work_id: UUID | None = None
+    work_draft_key: str | None = Field(default=None, min_length=1, max_length=128)
     step: Dict[str, Any]
     var: Dict[str, Any]
     check: Dict[str, Any]
@@ -796,11 +800,37 @@ async def create_protocol_record(
     from app.services.workflow_files import authorize_record_files
     await authorize_record_files(db_session, params.model_dump(), current_user)
 
+    from app.models.project_work import PlannedRecord
+    from app.services.knowledge import canonical_digest
+    from app.services.project_work import work_context
+
+    version = params.protocol_version or protocol.latest_version
+    if params.project_work_id is not None:
+        if not params.work_draft_key or not params.protocol_version:
+            raise HTTPException(422, "A planned execution needs a draft key and protocol version")
+        task, detail, work_project = await work_context(db_session, current_user, params.project_work_id, write=True)
+        if project.id != work_project.id:
+            raise HTTPException(404, "Work unavailable in this project")
+        digest = canonical_digest(params.model_dump(mode="json"))
+        prior = await db_session.get(PlannedRecord, (task.id, current_user.id, params.work_draft_key))
+        if prior:
+            if prior.digest != digest:
+                raise HTTPException(409, "This execution was already submitted with different content")
+            existing = await db_session.get(Record, (prior.record_id, 1))
+            if not existing or existing.deleted_at or existing.protocol_id != protocol_id:
+                raise HTTPException(404, "Record unavailable")
+            await check_user_permission(db_session, project, current_user, "read_record", protocol=protocol, record=existing)
+            return existing
+        plan = detail.planned_protocol or {}
+        if plan.get("id") != str(protocol_id) or plan.get("version") != version:
+            raise HTTPException(409, "The planned protocol has changed. Reopen the work item")
+    # Allocate the next protocol-wide Record number while holding its parent lock.
+    await db_session.execute(select(Protocol.id).where(Protocol.id == protocol_id).with_for_update())
     protocol_version = await ProtocolVersion.find_by(
         db_session,
         [
             ProtocolVersion.protocol_id == protocol_id,
-            ProtocolVersion.version == protocol.latest_version,
+            ProtocolVersion.version == version,
         ],
     )
     if protocol_version is None:
@@ -844,6 +874,8 @@ async def create_protocol_record(
     )
     db_session.add(record)
     await db_session.flush()
+    if params.project_work_id:
+        db_session.add(PlannedRecord(task_id=task.id, user_id=current_user.id, draft_key=params.work_draft_key, record_id=record.id, record_version=record.version, digest=digest))
     try:
         bindings = extract_resource_bindings(protocol_version.fields or {}, data)
         if getattr(current_user, "project_guest", False) and bindings:

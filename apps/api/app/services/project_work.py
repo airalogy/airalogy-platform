@@ -201,6 +201,8 @@ def work_snapshot(task, detail):
         "planned_end": detail.planned_end.isoformat() if detail.planned_end else None,
         "blocker": detail.blocker,
         "next_step": detail.next_step,
+        "next_work_id": str(detail.next_work_id) if detail.next_work_id else None,
+        "planned_protocol": detail.planned_protocol,
         "dependency_ids": detail.dependency_ids,
         "evidence": detail.evidence,
     }
@@ -208,6 +210,12 @@ def work_snapshot(task, detail):
 
 async def visible_snapshot(db, user, project, snapshot):
     snapshot = deepcopy(snapshot)
+    plan = snapshot.get("planned_protocol")
+    if plan:
+        snapshot["planned_protocol"] = (await safe_evidence(db, user, project, [plan]))[0]
+        if snapshot["planned_protocol"].get("available"):
+            proto = await db.get(Protocol, UUID(plan["id"]))
+            snapshot["planned_protocol"]["protocol_uid"] = proto.uid
     snapshot["evidence"] = await safe_evidence(
         db, user, project, snapshot.get("evidence", [])
     )

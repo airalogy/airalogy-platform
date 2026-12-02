@@ -303,25 +303,17 @@ export async function getDownloadPackage(id: string, version: string) {
   })
 }
 
-/**
- * Download protocol package directly from backend as binary blob
- * This is the actual implementation - the API returns binary zip file directly
- * (OpenAPI schema description may be inaccurate, showing application/json)
- */
+/** Fetch the original versioned files through the authorized Platform API. */
 export async function getDownloadPackageDataDirect(id: string, version: string) {
-  if (!id) {
-    throw new Error("id is required")
-  }
-
-  const { data } = await request<Blob, "blob">({
+  const { data, error } = await request<Blob, "blob">({
     url: `/protocols/${id}/download_package`,
-    method: "GET",
-    params: {
-      version,
-    },
+    params: { version, download: true },
     responseType: "blob",
+    timeout: 5 * 60 * 1000,
+    metadata: { showError: false },
   })
-
+  if (error || !data?.size)
+    throw error || new Error("Empty Protocol source package")
   return data
 }
 
@@ -484,6 +476,9 @@ export async function postNewResearchRecord(
       Record<string, string | number | boolean | undefined>
     >
   > & {
+    protocol_version?: string
+    project_work_id?: string
+    work_draft_key?: string
     quiz?: Record<string, unknown>
     simulated_fields?: string[]
     report?: string
@@ -502,6 +497,9 @@ export async function postNewResearchRecord(
       check: research_check || {},
       step: research_step || {},
       var: research_variable || {},
+      protocol_version: payload.protocol_version,
+      project_work_id: payload.project_work_id,
+      work_draft_key: payload.work_draft_key,
       quiz: payload.quiz,
       simulated_fields: payload.simulated_fields,
       report: "",
@@ -696,6 +694,7 @@ export async function postGetRvAssign(
   id: string | number,
   payload: { name: string, dependencies: Record<string, any> },
   requestId?: string,
+  protocolVersion?: string,
 ) {
   if (!id) {
     throw new Error("id is required")
@@ -707,6 +706,7 @@ export async function postGetRvAssign(
     url: `/protocols/${id}/records/var_assign`,
     method: "POST",
     data: {
+      protocol_version: protocolVersion,
       var_name: name,
       dependent_data: dependencies,
     },

@@ -225,6 +225,12 @@ async def save(db, user, pid, change: Change, *, commit=True):
             raise HTTPException(409, "Request ID already used")
         return {"id": str(previous.entry_id), "revision": previous.after["revision"]}
     entry = await db.get(OperationsEntry, change.entry_id)
+    if entry and entry.data.get("finance_claim"):
+        raise HTTPException(409, "Managed by organization finance")
+    if change.data and (cost_id := getattr(change.data, "cost_id", None)):
+        cost = await db.get(OperationsEntry, cost_id)
+        if cost and cost.project_id == pid and cost.data.get("finance_claim"):
+            raise HTTPException(409, "Reconcile this expense in organization finance")
     if entry and entry.project_id != pid:
         raise HTTPException(409, "Record ID unavailable")
     if (entry.revision if entry else 0) != change.expected_revision:

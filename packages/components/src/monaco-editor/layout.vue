@@ -1,7 +1,7 @@
 <template>
   <n-layout class="size-screen" content-class="flex flex-col">
     <n-layout-header :theme-overrides="{ headerColor: '#f7fafc' }">
-      <tab-header :protocol-info="null" @new-file="emit('newFile', $event)" @save="handleSave">
+      <tab-header :protocol-info="null" :save-disabled="props.saveDisabled" @new-file="emit('newFile', $event)" @save="handleSave">
         <template v-if="$slots.title" #title>
           <slot name="title" />
         </template>
@@ -11,7 +11,7 @@
 
     <!-- Read-only mode banner -->
     <n-alert
-      v-if="isReadOnly"
+      v-if="isReadOnly && !props.saveDisabled"
       type="info"
       :bordered="false"
       class="rounded-none"
@@ -27,7 +27,7 @@
       </template>
       <div class="flex items-center justify-between">
         <span class="font-medium">
-          You are viewing a read-only version. Click the "Edit" button in the top bar to create an editable copy.
+          {{ $t("editor.publishedSourceHint") }}
         </span>
       </div>
     </n-alert>
@@ -196,6 +196,7 @@ interface IProps {
   packageId?: string | null
   emitZip?: boolean
   reloadFlag?: boolean
+  saveDisabled?: boolean
   disabled?: boolean
 }
 
@@ -462,7 +463,8 @@ async function handleInit(id: string, prevId?: string | null, resist = false) {
   await initWebContainer(id, fileData, rootPath.value, saveData)
 
   // Use recursive search to find protocol.aimd file
-  const protocolFile = fileData.value ? findByFilename(fileData.value, "protocol.aimd") : null
+  const protocolFile = getFileById(DEFAULT_FILE_ID_MAP.protocol)
+    ?? (fileData.value ? findByFilename(fileData.value, "protocol.aimd") : null)
 
   if (!protocolFile || !isFile(protocolFile)) {
     return
@@ -548,7 +550,7 @@ watch(() => props.reloadFlag, (val) => {
 })
 
 export interface ExposeState {
-  handleInit: (id: string, prevId?: string | null, resist?: boolean) => void
+  handleInit: (id: string, prevId?: string | null, resist?: boolean) => Promise<void>
   handleClean: (resist?: boolean, id?: string | null) => void
   monaco: ShallowRef<typeof Monaco | null>
   loadingState: ReturnType<typeof useLoading>

@@ -4913,6 +4913,32 @@ declare namespace I18n {
         failed: string
         saved: string
       }
+      workspaceHelp: {
+        project: string
+        documents: string
+        materials: string
+        knowledge: string
+        library: string
+        resources: string
+        inventory: string
+      }
+      stock: {
+        material: string
+        onHand: string
+        reserved: string
+        consumed: string
+        stockScope: string
+        shared: string
+        noProject: string
+        forProject: string
+        projectUsage: string
+        search: string
+        loadFailed: string
+        retry: string
+        emptyUsage: string
+        usageHistory: string
+        record: string
+      }
       resourceLibrary: {
         labWorkspace: string
         title: string
@@ -5553,6 +5579,40 @@ declare namespace I18n {
         details: string
         notInResults: string
       }
+      survey: {
+        sourceLimit: string
+        trimPrevious: string
+        checkSources: string
+        previous: string
+        edit: string
+        start: string
+        create: string
+        continue: string
+        summarize: string
+        destination: string
+        excerpts: string
+        trim: string
+        question: string
+        questionHint: string
+        papers: string
+        paperHint: string
+        retryPapers: string
+        references: string
+        refHint: string
+        processing: string
+        preview: string
+        title: string
+        addition: string
+        body: string
+        review: string
+        save: string
+        append: string
+        refine: string
+        conflict: string
+        reload: string
+        failed: string
+        you: string
+      }
       documentUx: {
         documents: string
         details: string
@@ -5793,6 +5853,72 @@ declare namespace I18n {
         empty: string
         error: string
         retry: string
+      }
+      workPlanning: {
+        chooseSuccessor: string
+        linkSuccessor: string
+        scheduleProtocol: string
+        newFollow: string
+        copyWork: string
+        participating: string
+        responsible: string
+        more: string
+        nextWork: string
+        suggest: string
+        analyse: string
+        review: string
+        repeat: string
+        planProtocol: string
+        record: string
+        records: string
+        team: string
+        claim: string
+        release: string
+        requested: string
+        claimed: string
+        ordered: string
+        received: string
+        cancelled: string
+        order: string
+        receive: string
+        cancel: string
+        purchase: string
+        apply: string
+        item: string
+        quantity: string
+        purpose: string
+        needed: string
+        requester: string
+        handler: string
+        purchaseHint: string
+        empty: string
+        today: string
+        week: string
+        month: string
+        day: string
+        previous: string
+        following: string
+        editPlan: string
+        preview: string
+        applyPlan: string
+        cascade: string
+        invalid: string
+        noDates: string
+        schedule: string
+        planHelp: string
+        open: string
+        before: string
+        after: string
+        noOwner: string
+        resume: string
+        cloud: string
+        local: string
+        conflict: string
+        goals: string
+        submittedOnly: string
+        purchaseNew: string
+        details: string
+        teamHelp: string
       }
       projectWork: {
         moveTo: string
@@ -6098,6 +6224,119 @@ declare namespace I18n {
           protocol: string
           knowledge: string
         }
+      }
+      finance: {
+        overview: string
+        myClaims: string
+        myPayments: string
+        bankBalance: string
+        asOf: string
+        outstanding: string
+        estimatedAvailable: string
+        laterReceipts: string
+        laterPayments: string
+        noBalance: string
+        balanceHelp: string
+        recordBalance: string
+        cancelEdit: string
+        grantsHelp: string
+        delegateOverview: string
+        inheritedOverview: string
+        importBookings: string
+        returnCsv: string
+        title: string
+        enable: string
+        roleHelp: string
+        member: string
+        approver: string
+        finance: string
+        both: string
+        save: string
+        saved: string
+        failedRequest: string
+        unavailable: string
+        retry: string
+        claims: string
+        newClaim: string
+        kind: string
+        employee: string
+        supplier: string
+        payee: string
+        purpose: string
+        expense: string
+        description: string
+        day: string
+        amount: string
+        category: string
+        material: string
+        travel: string
+        subcontract: string
+        labor: string
+        cloud: string
+        other: string
+        project: string
+        orgExpense: string
+        fund: string
+        none: string
+        invoice: string
+        remove: string
+        addLine: string
+        files: string
+        submit: string
+        amountError: string
+        search: string
+        state: string
+        all: string
+        empty: string
+        submitted: string
+        review: string
+        due: string
+        processing: string
+        partial: string
+        paid: string
+        rejected: string
+        withdrawn: string
+        archived: string
+        booked: string
+        claimNumber: string
+        requested: string
+        approved: string
+        reason: string
+        approve: string
+        verify: string
+        reject: string
+        withdraw: string
+        voucher: string
+        bookDate: string
+        book: string
+        archive: string
+        dueQueue: string
+        noDue: string
+        choose: string
+        thisPayment: string
+        prepare: string
+        payments: string
+        paymentNumber: string
+        reconcile: string
+        result: string
+        bankSuccess: string
+        bankFailed: string
+        bankDate: string
+        bankRef: string
+        failed: string
+        confirm: string
+        funds: string
+        newFund: string
+        budget: string
+        deadline: string
+        fundManager: string
+        received: string
+        committed: string
+        available_budget: string
+        available_cash: string
+        receipts: string
+        receipt: string
+        export: string
       }
       operations: {
         changedBy: string
@@ -6809,6 +7048,13 @@ declare namespace I18n {
         repairInstruction: string
       }
       loadFailed: string
+      publishedSourceHint: string
+      copySource: string
+      copySourceHint: string
+      copySourceAction: string
+      reopenSource: string
+      sourcePackageUnavailable: string
+      savedSourceHint: string
       visualFenceConflict: string
       examplePreview: {
         start: string

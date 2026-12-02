@@ -598,3 +598,268 @@ async def exercise_counts_expiry_and_job_recovery():
 
 def test_physical_counts_expired_reservations_and_job_leases_recover():
     asyncio.run(exercise_counts_expiry_and_job_recovery())
+
+
+def test_project_inventory_balances_visibility_and_record_use():
+    asyncio.run(exercise_project_inventory())
+
+
+async def exercise_project_inventory():
+    from fastapi import HTTPException
+    from app.models.access_control import AccessGrant
+    from app.models.lab import LabUser, LabRole
+    from app.models.resource import ResourceLocation
+    from app.models.project import Project, ProjectUser, ProjectRole, ProjectType
+    from app.models.protocol import Protocol
+    from app.models.record import Record
+    from app.models.user import User
+    from app.routers import resources as api, inventory_views
+    from app.services.resource_inventory import consume_reserved_inventory_for_record
+
+    engine = create_async_engine(DATABASE_URL)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    owner_id, lab, material, shared = await seed_inventory(sessions)
+    viewer_id, _, _, _ = await seed_inventory(sessions)
+    try:
+        async with sessions() as db:
+            owner = await db.get(User, owner_id)
+            viewer = await db.get(User, viewer_id)
+            project = Project(
+                uid="stock",
+                name="Inventory project",
+                type=ProjectType.PRIVATE,
+                create_user_id=owner_id,
+                lab_id=lab,
+            )
+            db.add_all(
+                [
+                    project,
+                    LabUser(
+                        lab_id=lab,
+                        user_id=owner_id,
+                        role=LabRole.OWNER,
+                        create_user_id=owner_id,
+                    ),
+                    LabUser(
+                        lab_id=lab,
+                        user_id=viewer_id,
+                        role=LabRole.MEMBER,
+                        create_user_id=owner_id,
+                    ),
+                ]
+            )
+            await db.flush()
+            protocol = Protocol(
+                project_id=project.id,
+                user_id=owner_id,
+                uid="observation",
+                name="Observation",
+                latest_version="1.0.0",
+            )
+            db.add(protocol)
+            await db.flush()
+            record = Record(
+                protocol_id=protocol.id,
+                protocol_version="1.0.0",
+                user_id=owner_id,
+                number=1,
+                data={},
+                hash="demo",
+            )
+            db.add(record)
+            await db.commit()
+
+            lot = await api.create_lot(
+                lab,
+                material,
+                api.LotParams(
+                    code="dedicated",
+                    project_id=project.id,
+                    expires_at=datetime.now(UTC) + timedelta(days=5),
+                ),
+                owner,
+                db,
+            )
+            location = ResourceLocation(lab_id=lab, code="A", name="Shelf A", path="A")
+            db.add(location)
+            await db.flush()
+            box = await api.create_container(
+                lab,
+                material,
+                api.ContainerParams(
+                    code="dedicated-box",
+                    lot_id=lot["id"],
+                    location_id=location.id,
+                    unit="mL",
+                ),
+                owner,
+                db,
+            )
+            box_id = box["id"]
+            receipt = api.InventoryOperationParams(
+                container_id=box_id,
+                quantity="0.123456789012345678",
+                unit="mL",
+                idempotency_key="receive",
+            )
+            await api.inventory_operation(lab, "receipt", receipt, owner, db)
+            await api.inventory_operation(lab, "receipt", receipt, owner, db)
+            assert (
+                await inventory_views.inventory_balances(
+                    lab, owner, db, "dedicated", 1, 25
+                )
+            )["items"][0]["available"] == "0.123456789012345678"
+            assert (
+                await inventory_views.inventory_balances(lab, viewer, db, "", 1, 25)
+            )["total"] == 1
+            assert not (
+                await inventory_views.inventory_balances(
+                    lab, viewer, db, "dedicated", 1, 25
+                )
+            )["items"]
+            assert not (await api.inventory_events(lab, viewer, db, None, 100))["items"]
+            assert not (await api.list_notifications(lab, viewer, db))["items"]
+            assert (await api.resource_overview(lab, viewer, db))[
+                "expiring_within_30_days"
+            ] == 0
+            detail = await api.get_resource(lab, material, viewer, db)
+            assert not detail["lots"]
+            assert not any(row["can_operate_inventory"] for row in detail["containers"])
+            with pytest.raises(HTTPException) as error:
+                await api.inventory_operation(
+                    lab,
+                    "receipt",
+                    api.InventoryOperationParams(
+                        container_id=shared,
+                        quantity=1,
+                        unit="mL",
+                        idempotency_key="forbidden",
+                    ),
+                    viewer,
+                    db,
+                )
+            assert error.value.status_code == 403
+            with pytest.raises(HTTPException):
+                await inventory_views.project_inventory_usage(
+                    lab, project.id, viewer, db, 1, 25
+                )
+
+            membership = ProjectUser(
+                user_id=viewer_id,
+                project_id=project.id,
+                role=ProjectRole.COLLABORATOR,
+                create_user_id=owner_id,
+            )
+            db.add(membership)
+            await db.commit()
+            assert (
+                await inventory_views.inventory_balances(
+                    lab, viewer, db, "dedicated", 1, 25
+                )
+            )["total"] == 1
+            assert len((await api.list_notifications(lab, viewer, db))["items"]) == 1
+            db.add(
+                AccessGrant(
+                    lab_id=lab,
+                    subject_type="user",
+                    user_id=viewer_id,
+                    scope_type="location",
+                    location_id=location.id,
+                    role_key="resource_operator",
+                    created_by_user_id=owner_id,
+                )
+            )
+            await db.commit()
+            detail = await api.get_resource(lab, material, viewer, db)
+            assert {
+                row["id"]
+                for row in detail["containers"]
+                if row["can_operate_inventory"]
+            } == {box_id}
+            local_hold = await api.create_reservation(
+                lab,
+                api.ReservationParams(
+                    resource_id=material,
+                    container_id=box_id,
+                    quantity="0.01",
+                    unit="mL",
+                    idempotency_key="shelf-hold",
+                ),
+                viewer,
+                db,
+            )
+            listed = await api.list_reservations(lab, viewer, db)
+            assert [
+                (row["id"], row["can_operate_inventory"]) for row in listed["items"]
+            ] == [(local_hold["id"], True)]
+            await api.release_reservation(
+                lab, local_hold["id"], viewer, db, "shelf-release"
+            )
+            with pytest.raises(HTTPException) as error:
+                await api._stock_target(db, viewer_id, lab, shared)
+            assert error.value.status_code == 403
+            with pytest.raises(HTTPException):
+                await api.inventory_transfer(
+                    lab,
+                    api.TransferParams(
+                        from_container_id=box_id,
+                        to_container_id=shared,
+                        quantity="0.01",
+                        unit="mL",
+                        idempotency_key="transfer",
+                    ),
+                    owner,
+                    db,
+                )
+
+            reservation = await api.create_reservation(
+                lab,
+                api.ReservationParams(
+                    resource_id=material,
+                    container_id=shared,
+                    project_id=project.id,
+                    quantity="5",
+                    unit="mL",
+                    idempotency_key="reserve",
+                ),
+                owner,
+                db,
+            )
+            # A researcher submits the same Record again after a retry.
+            stock = await db.get(Resource, material)
+            for _ in range(2):
+                await consume_reserved_inventory_for_record(
+                    db,
+                    lab_id=lab,
+                    resource=stock,
+                    container_id=shared,
+                    reservation_id=reservation["id"],
+                    quantity="2",
+                    unit="mL",
+                    record=record,
+                    field_path="var.stock",
+                    actor_user_id=owner_id,
+                )
+                await db.commit()
+            usage = await inventory_views.project_inventory_usage(
+                lab, project.id, owner, db, 1, 25
+            )
+            assert usage["summary"] == [
+                {
+                    "resource_id": material,
+                    "name": "Test stock",
+                    "unit": "mL",
+                    "reserved": "3",
+                    "consumed": "2",
+                }
+            ]
+            assert usage["total"] == 1
+            assert usage["items"][0]["record"]["version"] == record.version
+            balance = await db.get(InventoryBalance, shared)
+            assert (balance.on_hand, balance.reserved, balance.available) == (8, 3, 5)
+            await db.delete(membership)
+            await db.commit()
+            assert not (await api.list_notifications(lab, viewer, db))["items"]
+            assert not (await api.list_reservations(lab, viewer, db))["items"]
+    finally:
+        await engine.dispose()

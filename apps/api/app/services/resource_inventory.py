@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.protocol import Protocol
@@ -33,6 +33,8 @@ from app.models.resource import (
     ResourceTypeRevision,
 )
 
+from .access_control import resolve_resource_access
+from .inventory_access import can_use_project, lot_matches_project, readable_resources
 from .resource_bindings import ResourceBinding
 from .resource_index import build_resource_indexes
 from .resource_lineage import ResourceLineageError, ensure_lineage_is_acyclic
@@ -50,6 +52,24 @@ def _uuid(value: object, label: str) -> UUID:
         raise InventoryError(f"{label} must be a Platform UUID") from error
 
 
+def _same_quantity(quantity, unit, expected_unit, expected_quantity):
+    try:
+        return convert_quantity(quantity, unit, expected_unit) == expected_quantity
+    except UnitError:
+        return False
+
+
+async def _lock_request(db_session: AsyncSession, lab_id: UUID, key: str) -> None:
+    """Serialize retries before checking the event, including concurrent first attempts."""
+    await db_session.scalar(
+        select(
+            func.pg_advisory_xact_lock(
+                func.hashtextextended(f"inventory:{lab_id}:{key}", 0)
+            )
+        )
+    )
+
+
 async def _lock_container_balance(
     db_session: AsyncSession,
     container_id: UUID,
@@ -61,7 +81,7 @@ async def _lock_container_balance(
                 ResourceContainer.id == container_id,
                 ResourceContainer.archived_at.is_(None),
             )
-            .with_for_update()
+            .with_for_update().execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
     if container is None:
@@ -70,7 +90,7 @@ async def _lock_container_balance(
         await db_session.execute(
             select(InventoryBalance)
             .where(InventoryBalance.container_id == container_id)
-            .with_for_update()
+            .with_for_update().execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
     if balance is None:
@@ -96,6 +116,7 @@ async def apply_inventory_event(
     quantity: object,
     unit: str,
     idempotency_key: str,
+    project_id: UUID | None = None,
     on_hand_direction: int = 0,
     reserved_direction: int = 0,
     record_id: UUID | None = None,
@@ -103,6 +124,7 @@ async def apply_inventory_event(
     reason: str = "",
     metadata: dict | None = None,
 ) -> InventoryEvent:
+    await _lock_request(db_session, lab_id, idempotency_key)
     existing = (
         await db_session.execute(
             select(InventoryEvent).where(
@@ -112,6 +134,24 @@ async def apply_inventory_event(
         )
     ).scalar_one_or_none()
     if existing is not None:
+        legacy_record_retry = (
+            existing.project_id is None
+            and record_id is not None
+            and existing.record_id == record_id
+            and existing.record_version == record_version
+        )
+        if (
+            existing.container_id != container_id
+            or existing.kind != kind
+            or not _same_quantity(quantity, unit, existing.unit, existing.quantity)
+            or existing.on_hand_after - existing.on_hand_before
+            != existing.quantity * on_hand_direction
+            or existing.reserved_after - existing.reserved_before
+            != existing.quantity * reserved_direction
+            or existing.actor_user_id != actor_user_id
+            or (existing.project_id != project_id and not legacy_record_retry)
+        ):
+            raise InventoryError("Inventory request key belongs to a different operation")
         return existing
 
     container, balance = await _lock_container_balance(db_session, container_id)
@@ -139,6 +179,7 @@ async def apply_inventory_event(
     balance.reserved = after_reserved
     balance.version += 1
     event = InventoryEvent(
+        project_id=project_id,
         lab_id=lab_id,
         kind=kind,
         resource_id=container.resource_id,
@@ -171,9 +212,11 @@ async def set_inventory_on_hand(
     quantity: object,
     unit: str,
     idempotency_key: str,
+    project_id: UUID | None = None,
     reason: str = "",
 ) -> InventoryEvent:
     """Record a physical count whose quantity is the new on-hand balance."""
+    await _lock_request(db_session, lab_id, idempotency_key)
     existing = (
         await db_session.execute(
             select(InventoryEvent).where(
@@ -183,6 +226,14 @@ async def set_inventory_on_hand(
         )
     ).scalar_one_or_none()
     if existing is not None:
+        if (
+            existing.container_id != container_id
+            or existing.kind != InventoryEventKind.COUNT.value
+            or not _same_quantity(quantity, unit, existing.unit, existing.on_hand_after)
+            or existing.actor_user_id != actor_user_id
+            or existing.project_id != project_id
+        ):
+            raise InventoryError("Inventory request key belongs to a different operation")
         return existing
     container, balance = await _lock_container_balance(
         db_session, container_id
@@ -204,6 +255,7 @@ async def set_inventory_on_hand(
     balance.on_hand = counted
     balance.version += 1
     event = InventoryEvent(
+        project_id=project_id,
         lab_id=lab_id,
         kind=InventoryEventKind.COUNT.value,
         resource_id=container.resource_id,
@@ -238,10 +290,12 @@ async def reserve_inventory(
     unit: str,
     actor_user_id: UUID,
     idempotency_key: str,
+    project_id: UUID | None = None,
     expires_at=None,
     record_id: UUID | None = None,
     reason: str = "",
 ) -> InventoryReservation:
+    await _lock_request(db_session, lab_id, idempotency_key)
     existing = (
         await db_session.execute(
             select(InventoryReservation).where(
@@ -251,9 +305,31 @@ async def reserve_inventory(
         )
     ).scalar_one_or_none()
     if existing is not None:
+        if (
+            existing.resource_id != resource_id
+            or existing.container_id != container_id
+            or existing.expires_at != expires_at
+            or existing.created_by_user_id != actor_user_id
+            or existing.project_id != project_id
+        ):
+            raise InventoryError(
+                "Inventory request key belongs to a different operation"
+            )
+        # quantity on the reservation is the remaining amount after partial use.
+        original = await db_session.scalar(
+            select(InventoryEvent).where(
+                InventoryEvent.lab_id == lab_id,
+                InventoryEvent.idempotency_key == f"{idempotency_key}:event",
+            )
+        )
+        if original is None or not _same_quantity(
+            quantity, unit, original.unit, original.quantity
+        ):
+            raise InventoryError("Reservation request quantity changed")
         return existing
     event = await apply_inventory_event(
         db_session,
+        project_id=project_id,
         lab_id=lab_id,
         actor_user_id=actor_user_id,
         container_id=container_id,
@@ -268,6 +344,7 @@ async def reserve_inventory(
     if event.resource_id != resource_id:
         raise InventoryError("inventory container belongs to another resource")
     reservation = InventoryReservation(
+        project_id=project_id,
         lab_id=lab_id,
         resource_id=resource_id,
         container_id=container_id,
@@ -295,7 +372,7 @@ async def release_inventory_reservation(
         await db_session.execute(
             select(InventoryReservation)
             .where(InventoryReservation.id == reservation.id)
-            .with_for_update()
+            .with_for_update().execution_options(populate_existing=True)
         )
     ).scalar_one()
     if reservation.status != "active":
@@ -307,7 +384,17 @@ async def release_inventory_reservation(
                 )
             )
         ).scalar_one_or_none()
-        if existing is not None:
+        if (
+            existing is not None
+            and existing.kind == InventoryEventKind.RESERVATION_RELEASE.value
+            and existing.container_id == reservation.container_id
+            and existing.actor_user_id == actor_user_id
+            and existing.project_id == reservation.project_id
+            and (existing.event_metadata or {}).get(
+                "reservation_id", str(reservation.id)
+            )
+            == str(reservation.id)
+        ):
             return existing
         raise InventoryError("inventory reservation is not active")
     event = await apply_inventory_event(
@@ -320,6 +407,8 @@ async def release_inventory_reservation(
         unit=reservation.unit,
         idempotency_key=idempotency_key,
         reserved_direction=-1,
+        project_id=reservation.project_id,
+        metadata={"reservation_id": str(reservation.id)},
         record_id=reservation.record_id,
         reason=reason or "Inventory reservation released",
     )
@@ -485,7 +574,7 @@ async def _research_resource_context(
                 ResearchResourceReservation.inventory_reservation_id
                 == inventory_reservation.id
             )
-            .with_for_update()
+            .with_for_update().execution_options(populate_existing=True)
         )
     ).first()
     if typed is None:
@@ -528,7 +617,7 @@ async def consume_reserved_inventory_for_record(
         await db_session.scalars(
             select(InventoryReservation)
             .where(InventoryReservation.id == reservation_id)
-            .with_for_update()
+            .with_for_update().execution_options(populate_existing=True)
         )
     ).first()
     existing_event = (
@@ -539,6 +628,16 @@ async def consume_reserved_inventory_for_record(
             )
         )
     ).first()
+    if reservation is not None and reservation.project_id:
+        protocol = await db_session.get(Protocol, record.protocol_id)
+        if (
+            not protocol
+            or reservation.project_id != protocol.project_id
+            or not await can_use_project(
+                db_session, lab_id, actor_user_id, protocol.project_id
+            )
+        ):
+            raise InventoryError("Reservation is unavailable to this project")
     if existing_event is not None:
         if (
             reservation is None
@@ -597,6 +696,7 @@ async def consume_reserved_inventory_for_record(
     )
     event = await apply_inventory_event(
         db_session,
+        project_id=reservation.project_id,
         lab_id=lab_id,
         actor_user_id=actor_user_id,
         container_id=container_id,
@@ -639,10 +739,12 @@ async def transfer_inventory(
     quantity: object,
     unit: str,
     idempotency_key: str,
+    project_id: UUID | None = None,
     reason: str = "",
 ) -> InventoryEvent:
     if from_container_id == to_container_id:
         raise InventoryError("source and destination containers must differ")
+    await _lock_request(db_session, lab_id, idempotency_key)
     existing = (
         await db_session.execute(
             select(InventoryEvent).where(
@@ -652,6 +754,17 @@ async def transfer_inventory(
         )
     ).scalar_one_or_none()
     if existing is not None:
+        if (
+            (
+                existing.from_container_id != from_container_id
+                or existing.to_container_id != to_container_id
+            )
+            or existing.kind != InventoryEventKind.TRANSFER.value
+            or not _same_quantity(quantity, unit, existing.unit, existing.quantity)
+            or existing.actor_user_id != actor_user_id
+            or existing.project_id != project_id
+        ):
+            raise InventoryError("Inventory request key belongs to a different operation")
         return existing
 
     locked: dict[UUID, tuple[ResourceContainer, InventoryBalance]] = {}
@@ -689,6 +802,7 @@ async def transfer_inventory(
     source_balance.version += 1
     destination_balance.version += 1
     event = InventoryEvent(
+        project_id=project_id,
         lab_id=lab_id,
         kind=InventoryEventKind.TRANSFER.value,
         resource_id=source.resource_id,
@@ -889,6 +1003,11 @@ async def commit_record_resources(
 ) -> None:
     input_resources: list[Resource] = []
     output_resources: list[Resource] = []
+    if not bindings:
+        return
+    protocol = await db_session.get(Protocol, record.protocol_id)
+    if not protocol:
+        raise InventoryError("Record protocol unavailable")
     for binding in bindings:
         resource = await _resource_for_binding(
             db_session,
@@ -907,6 +1026,52 @@ async def commit_record_resources(
             if binding.value.get("lot_id")
             else None
         )
+        if resource.visibility == "restricted":
+            allowed = await readable_resources(db_session, lab_id, actor_user_id)
+            if not await db_session.scalar(allowed.where(Resource.id == resource.id)):
+                raise InventoryError("Resource unavailable")
+        if container_id:
+            container = await db_session.get(ResourceContainer, container_id)
+            if container is not None and (
+                container.resource_id != resource.id
+                or not await lot_matches_project(
+                    db_session, container, protocol.project_id, actor_user_id
+                )
+            ):
+                raise InventoryError("Container unavailable to this project")
+        if lot_id:
+            lot = await db_session.get(ResourceLot, lot_id)
+            if (
+                lot is None
+                or lot.resource_id != resource.id
+                or (
+                    lot.project_id
+                    and (
+                        lot.project_id != protocol.project_id
+                        or not await can_use_project(
+                            db_session, lab_id, actor_user_id, lot.project_id
+                        )
+                    )
+                )
+            ):
+                raise InventoryError("Lot unavailable to this project")
+        if (
+            apply_inventory
+            and binding.quantity is not None
+            and binding.role in ("input", "output")
+        ):
+            access = await resolve_resource_access(
+                db_session,
+                actor_user_id,
+                lab_id,
+                resource_type_id=resource.resource_type_id,
+                resource_id=resource.id,
+                location_id=container.location_id
+                if container_id and container
+                else None,
+            )
+            if not access.allows("inventory.operate"):
+                raise InventoryError("Inventory operation permission required")
         booking_id = (
             _uuid(binding.value["booking_id"], "booking_id")
             if binding.value.get("booking_id")
@@ -948,6 +1113,7 @@ async def commit_record_resources(
                     actor_user_id=actor_user_id,
                     container_id=container_id,
                     kind=InventoryEventKind.CONSUMPTION.value,
+                    project_id=protocol.project_id,
                     quantity=binding.quantity,
                     unit=binding.unit,
                     idempotency_key=(
@@ -971,8 +1137,13 @@ async def commit_record_resources(
                 container = await _ensure_output_container(
                     db_session, resource=resource, binding=binding
                 )
+                if not await lot_matches_project(
+                    db_session, container, protocol.project_id, actor_user_id
+                ):
+                    raise InventoryError("Output container unavailable to this project")
                 await apply_inventory_event(
                     db_session,
+                    project_id=protocol.project_id,
                     lab_id=lab_id,
                     actor_user_id=actor_user_id,
                     container_id=container.id,
@@ -1038,7 +1209,7 @@ async def commit_record_resources(
             select(Resource.id)
             .where(Resource.id.in_(lineage_resource_ids))
             .order_by(Resource.id)
-            .with_for_update()
+            .with_for_update().execution_options(populate_existing=True)
         )
 
     for parent in input_by_id.values():

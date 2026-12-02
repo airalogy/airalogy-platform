@@ -73,6 +73,8 @@ class WorkContent(BaseModel):
     planned_end: date | None = None
     blocker: str = Field(default="", max_length=4000)
     next_step: str = Field(default="", max_length=4000)
+    next_work_id: UUID | None = Field(default=None, exclude_if=lambda v: v is None)
+    planned_protocol: EvidenceLink | None = Field(default=None, exclude_if=lambda v: v is None)
     dependency_ids: list[UUID] = Field(default_factory=list, max_length=50)
     evidence: list[EvidenceLink] = Field(default_factory=list, max_length=50)
 
@@ -100,6 +102,8 @@ class WorkContent(BaseModel):
 
 
 class WorkCreate(WorkContent):
+    follow_from: UUID | None = Field(default=None, exclude_if=lambda v: v is None)
+    source_revision: int | None = Field(default=None, ge=1, exclude_if=lambda v: v is None)
     id: UUID
     project_id: UUID
 

@@ -1,6 +1,6 @@
 <template>
   <global-layout>
-    <content-layout v-if="tabs.length > 0" :tabs="tabs" :title="title" :title-icon="LabIcon">
+    <content-layout v-if="tabs.length > 0" :tabs="tabs" show-tab-icons :title="title" :title-icon="LabIcon">
       <template v-if="userLabRole === LabRole.OWNER || userLabRole === LabRole.MANAGER" #suffix>
         <create-lab-modal
           v-if="route.name === 'labs-my' && !instanceStore.isSingleLab" show-icon trigger="New Lab"
@@ -98,13 +98,14 @@ const instanceStore = useInstanceStore()
 const routerStore = useRouteStore()
 const { userInfo } = useAuthStore()
 
-const showIconRoute = ["lab-projects", "lab-knowledge", "lab-records", "lab-research-overview", "lab-operations", "lab-resources", "lab-members", "lab-groups", "lab-organization", "lab-access", "lab-settings", "project-protocols", "project-records", "project-members"]
+const showIconRoute = ["lab-projects", "lab-knowledge", "lab-records", "lab-research-overview", "lab-finance", "lab-operations", "lab-resources", "lab-members", "lab-groups", "lab-organization", "lab-access", "lab-settings", "project-protocols", "project-records", "project-members"]
 const showIcon = computed(() => typeof route.name === "string" && showIconRoute.includes(route.name))
 
 const { routerPushByKey } = useRouterPush()
 const { fetchLabInfoByUid, labInfo, userLabRole } = useProvideLabInfoStore(null)
 const { canManageLab } = useLabPermissions(labInfo)
 const operationsEnabled = ref(false)
+const financeEnabled = ref(false)
 const operationsRefresh = ref(0)
 function refreshOperations() {
   operationsRefresh.value++
@@ -117,12 +118,15 @@ watch([() => labInfo.value?.id, operationsRefresh], async ([id], _, cleanup) => 
     current = false
   })
   operationsEnabled.value = false
+  financeEnabled.value = false
   if (!id)
     return
   try {
-    const { can_overview } = await readOps<{ can_overview: boolean }>(`/organizations/${id}/access`)
-    if (current)
+    const { can_overview, finance_enabled } = await readOps<{ can_overview: boolean, finance_enabled: boolean }>(`/organizations/${id}/access`)
+    if (current) {
       operationsEnabled.value = can_overview
+      financeEnabled.value = finance_enabled
+    }
   }
   catch { /* Optional in existing organizations. */ }
 }, { immediate: true })
@@ -138,6 +142,8 @@ const tabs = computed((): TabPaneProps[] => {
     const result: TabPaneProps[] = entries.map(entry => ({ name: entry.name, tab: $t(entry.label) }))
     if (operationsEnabled.value || name === "lab-operations")
       result.push({ name: "lab-operations", tab: $t("page.operations.overview") })
+    if (financeEnabled.value)
+      result.push({ name: "lab-finance", tab: $t("page.finance.title") })
     return result
   }
   if (name === "labs-my" || name === "labs-public") {
@@ -147,7 +153,7 @@ const tabs = computed((): TabPaneProps[] => {
     ]
   }
 
-  if (["lab-projects", "lab-knowledge", "lab-records", "lab-research-overview", "lab-operations", "lab-resources", "lab-members", "lab-groups", "lab-organization", "lab-access", "lab-settings"].includes(String(name))) {
+  if (["lab-projects", "lab-knowledge", "lab-records", "lab-research-overview", "lab-finance", "lab-operations", "lab-resources", "lab-members", "lab-groups", "lab-organization", "lab-access", "lab-settings"].includes(String(name))) {
     const membersHint = $t("page.labs.tab.membersHint")
     const groupsHint = $t("page.labs.tab.groupsHint")
     const hintTab = (label: string, hint: string) =>
@@ -166,6 +172,9 @@ const tabs = computed((): TabPaneProps[] => {
 
     if (operationsEnabled.value || name === "lab-operations")
       list.push({ name: "lab-operations", tab: $t("page.operations.overview") })
+
+    if (financeEnabled.value)
+      list.push({ name: "lab-finance", tab: $t("page.finance.title") })
 
     if (!instanceStore.isStructuredLab) {
       list.push({
@@ -221,7 +230,7 @@ const title = computed(() => {
     return "Labs"
   }
 
-  if (["lab-projects", "lab-knowledge", "lab-records", "lab-research-overview", "lab-operations", "lab-resources", "lab-members", "lab-groups", "lab-organization", "lab-access", "lab-settings"].includes(String(name))) {
+  if (["lab-projects", "lab-knowledge", "lab-records", "lab-research-overview", "lab-finance", "lab-operations", "lab-resources", "lab-members", "lab-groups", "lab-organization", "lab-access", "lab-settings"].includes(String(name))) {
     const { name: labName, uid } = labInfo.value || {}
 
     return labName || uid || "Labs"

@@ -5,7 +5,7 @@
         <template #icon>
           <n-icon><icon-tabler-arrow-left /></n-icon>
         </template>
-        {{ $t("page.research.backToTasks") }}
+        {{ task ? $t("page.research.backToTasks") : $t("common.projectsLabel") }}
       </n-button>
       <n-button quaternary :loading="loading" @click="() => loadTask()">
         <template #icon>
@@ -1785,7 +1785,10 @@ function reproductionOutcomeType(value: ResearchReproductionAssessment["outcome"
 }
 
 function goBack() {
-  void router.push({ name: "research-tasks" })
+  const current = task.value
+  void router.push(current
+    ? { name: "project-research", params: { labUid: current.lab.uid, projectUid: current.project.uid } }
+    : { name: "project-dashboard" })
 }
 
 function openProtocol(protocol: ResearchProtocolRef) {

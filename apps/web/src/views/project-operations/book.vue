@@ -212,7 +212,7 @@ async function openEvidence(e: Entry, field: string, download = false) {
 const canLead = computed(() => canManageContracts(book.value?.role))
 const canFinance = computed(() => canManageCash(book.value?.role))
 function canEdit(e: Entry) {
-  if (!book.value || book.value.role === "viewer" || e.status === "void")
+  if (!book.value || book.value.role === "viewer" || e.status === "void" || e.data.finance_claim)
     return false
   if (e.kind === "cost")
     return true

@@ -1,6 +1,6 @@
 <template>
   <global-layout>
-    <content-layout :title="$t('breadcrumb.projects')" :tabs="tabs" :title-icon="ProjectIcon">
+    <content-layout :title="$t('breadcrumb.projects')" :tabs="tabs" show-tab-icons :title-icon="ProjectIcon">
       <template v-if="route.name === 'projects-research-overview' && !canManageLab" #default>
         <n-spin v-if="loading" size="small" :aria-label="$t('common.loading')" />
         <n-alert v-else type="warning" role="alert">

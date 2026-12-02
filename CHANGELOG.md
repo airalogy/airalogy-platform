@@ -16,11 +16,32 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 - Project meeting setup and material uploads can share one MCP authorization. Clients can check the permissions needed for the whole meeting task before sending files.
 
-- The standalone `@airalogy/shared` build now includes its documented Markdown entry, AIra skill helpers and TypeScript declarations. It builds without application-specific icon settings. The packed Markdown entry also includes plugins used internally by the AIMD renderer.
+- Schedule versioned Protocols and follow-up work in a project, browse assignments, and preview dependency shifts on the Gantt chart. Open the resulting Record from its work item.
+- Recording drafts sync between a user's devices and support local recovery offline. Organization inventory now tracks purchase requests through receipt.
 
-- Workspace and project AIra use one skill catalog. Chat can open an individual review or team activity heatmap, prepare a research task brief or take instructions to the current project's Protocol editor. The available entries follow the member's permissions.
+- Owners and finance staff can view reconciled organization cash and outstanding commitments. Owners can grant read-only access to these totals independently of claim and payment roles.
 
-- Review your activity or a managed team by project, organization and date. Questions can select a member and time period. AIra cites visible Records, meetings and work history and distinguishes explicit requests for help from suggested follow-up.
+- Organizations can opt into funding and reimbursements with scoped roles, grant receipts, shared and project expenses, split or combined bank payments, accounting vouchers and a portable reconciliation package. Verified costs and confirmed payments flow into the respective project books.
+
+- Opening a published Protocol in the editor displays the source of the selected version. If the package cannot be loaded, the editor keeps the saved AIMD visible and offers a retry.
+
+- Aira can turn a conversation and selected sources into a personal or project research note. Authors can preview and append follow-up findings to a new revision.
+
+- Open Research automation from Work in a project. Home shows assignments and reviews across projects, with links to the relevant work.
+
+- Switch between English and Chinese directly in the workspace header. Switching keeps the current page open and updates its language for screen readers.
+
+- Project tabs keep Protocols and team activities up front, followed by Documents, Materials and Knowledge. The project and resource library tab bars include a help button explaining when to use each destination.
+
+- The workspace navigation and the organization, project and resource library tabs now pair icons with their labels. Shared destinations use the same icon in navigation menus and tabs.
+
+- Single-organization home opens searchable container stock directly. Project usage shows reservations, actual consumption and readable Record revisions. New lots can be dedicated to a project.
+
+- The standalone `@airalogy/shared` build now includes its documented Markdown entry, Aira skill helpers and TypeScript declarations. It builds without application-specific icon settings. The packed Markdown entry also includes plugins used internally by the AIMD renderer.
+
+- Workspace and project Aira use one skill catalog. Chat can open an individual review or team activity heatmap, prepare a research task brief or take instructions to the current project's Protocol editor. The available entries follow the member's permissions.
+
+- Review your activity or a managed team by project, organization and date. Questions can select a member and time period. Aira cites visible Records, meetings and work history and distinguishes explicit requests for help from suggested follow-up.
 
 - Meeting archives preserve SRT point timestamps and identify invalid cues. My Work separates attendance from shared minutes, and meeting minutes and document previews use the shared AIMD Renderer. Ordinary Markdown keeps field examples literal. On small screens, long code lines scroll within the minutes.
 

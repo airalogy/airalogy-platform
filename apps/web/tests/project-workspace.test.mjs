@@ -59,3 +59,8 @@ test("reloading the same recording page still offers its existing device draft",
   assert.equal(result[0].draft.draftId, "draft-one")
   assert.equal(result[0].lastUsed, 100)
 })
+
+test("continuing a project work item preserves its identity", () => {
+  const visit = projectVisitForRoute({ name: "project-work", params: { labUid: "lab", projectUid: "project" }, query: { item: "work-id" } })
+  assert.deepEqual(visit, { lab_uid: "lab", project_uid: "project", kind: "project", section: "work", resource_id: "work-id" })
+})

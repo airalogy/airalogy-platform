@@ -25,6 +25,7 @@ test_files=(
   tests/test_meeting_migration_postgres.py
   tests/test_project_work.py
   tests/test_project_work_migration_postgres.py
+  tests/test_organization_finance_postgres.py
   tests/test_organization_postgres.py
   tests/test_aira_memory_postgres.py
   tests/test_protocol_rating_postgres.py

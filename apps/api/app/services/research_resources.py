@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.inventory_access import lot_for_project, lot_matches_project
 from app.models.research import (
     ResearchAction,
     ResearchActionStatus,
@@ -173,6 +174,7 @@ async def resolve_aira_resource_request(
                         )
                         .where(
                             ResourceContainer.resource_id == resource.id,
+                            lot_for_project(task.project_id, task.lab_id, user_id),
                             ResourceContainer.status == "active",
                             ResourceContainer.archived_at.is_(None),
                             or_(
@@ -338,6 +340,7 @@ async def resource_availability_for_planner(
                             )
                             .where(
                                 ResourceContainer.resource_id == resource.id,
+                                lot_for_project(task.project_id, task.lab_id, user_id),
                                 ResourceContainer.status == "active",
                                 ResourceContainer.archived_at.is_(None),
                                 InventoryBalance.on_hand > InventoryBalance.reserved,
@@ -517,6 +520,7 @@ async def activate_aira_resource_action(
             or container.resource_id != resource.id
             or container.status != "active"
             or container.archived_at is not None
+            or not await lot_matches_project(db_session, container, task.project_id, actor_user_id)
         ):
             raise ResearchResourceError("Resolved inventory container is unavailable")
         if getattr(container, "lot_id", None) is not None:
@@ -545,6 +549,7 @@ async def activate_aira_resource_action(
         try:
             inventory = await reserve_inventory(
                 db_session,
+                project_id=task.project_id,
                 lab_id=task.lab_id,
                 resource_id=resource.id,
                 container_id=container.id,

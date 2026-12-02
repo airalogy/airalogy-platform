@@ -64,11 +64,12 @@ const instanceStore = useInstanceStore()
 
 const resourceEntries = computed(() => [
   ...(instanceStore.isSingleLab && instanceStore.lab
-    ? singleLabSharedEntries.map(entry => ({ ...entry, params: { labUid: instanceStore.lab!.uid } }))
+    ? singleLabSharedEntries.map(entry => entry.name === "lab-resources"
+      ? { name: entry.name, label: "page.resourceLibrary.inventory", params: { labUid: instanceStore.lab!.uid, section: "inventory" } }
+      : { ...entry, params: { labUid: instanceStore.lab!.uid } })
     : [{ name: "labs-my", label: "common.labs" }]),
   { name: "protocols-my", label: "page.home.workspace.section.protocols" },
   { name: "knowledge-home", label: instanceStore.isSingleLab ? "page.knowledge.myKnowledge" : "page.home.workspace.section.knowledge" },
-  { name: "research-tasks", label: "page.research.title" },
 ] as { name: App.Global.RouteNameKey, label: I18n.I18nKey, params?: { labUid: string } }[])
 
 const { loading, startLoading, endLoading } = useLoading()

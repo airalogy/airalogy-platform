@@ -3,17 +3,20 @@
     <resource-access-state v-if="failure" :failure="failure" @retry="retry" />
     <n-spin v-else-if="loading" class="mx-auto my-12" />
     <resource-access-state v-else-if="protocolInfo?.organization_reader && route.name !== 'protocol-detail'" failure="unavailable" />
-    <article v-else-if="protocolInfo?.organization_reader" class="mx-auto w-full max-w-3xl space-y-4 px-4 py-6">
+    <article v-else-if="protocolInfo?.organization_reader" class="mx-auto max-w-3xl w-full px-4 py-6 space-y-4">
       <p>{{ $t('sharing.organization') }} · v{{ protocolInfo.metadata.version }}</p>
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h1 class="text-2xl">{{ protocolInfo.name }}</h1>
+        <h1 class="text-2xl">
+          {{ protocolInfo.name }}
+        </h1>
         <workspace-share :project="protocolInfo.project_id" organization-readable />
       </div>
       <shared-protocol-text :body="protocolInfo.aimd" />
     </article>
-    <content-layout v-else-if="protocolInfo"
-                    :tabs="tabs" :title="title" :initial-active-tab="initialActiveTab"
-                    :loading="loading" :map-tab-name="mapTabName"
+    <content-layout
+      v-else-if="protocolInfo"
+      :tabs="tabs" :title="title" :initial-active-tab="initialActiveTab"
+      :loading="loading" :map-tab-name="mapTabName"
     >
       <template #title>
         <protocol-title-section :protocol-info="protocolInfo" :title="title" class="mt-5" />
@@ -21,6 +24,9 @@
       </template>
 
       <template #suffix>
+        <router-link v-if="canSchedule && route.name === 'protocol-detail'" :to="{ name: 'project-work', params: { labUid: route.params.labUid, projectUid: route.params.projectUid }, query: { create: '1', protocol: protocolInfo.id, version: protocolInfo.metadata?.version || protocolInfo.latest_version } }" class="text-primary">
+          {{ $t('page.workPlanning.scheduleProtocol') }}
+        </router-link>
         <workspace-share v-if="instance.isSingleLab && authStore.isLogin" :key="protocolInfo.id" :project="protocolInfo.project_id" :protocol="protocolInfo.id" :version="protocolInfo.metadata?.version || protocolInfo.latest_version" :organization-readable="protocolInfo.organization_readable" :manage="protocolInfo.can_publish" />
         <n-button
           v-if="route.name === 'protocol-discussion-detail'"
@@ -80,6 +86,7 @@ import { useSeoMeta } from "@/composables/useSeoMeta"
 import ContentLayout from "@/layouts/content-layout/index.vue"
 import GlobalLayout from "@/layouts/global-layout/index.vue"
 import { getProtocolInfoByUid } from "@/service/api/project-protocols"
+import { listProjectWork } from "@/service/api/project-work"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { useRouteStore } from "@/store/modules/route"
@@ -199,6 +206,24 @@ const basicTabs: TabPaneProps[] = [
 ]
 
 const { hasPermission, projectInfo, fetchProjectInfoById } = useOrProvideProjectInfoStore(null)
+const canSchedule = ref(false)
+watch([() => protocolInfo.value?.project_id, () => route.name, () => authStore.userInfo.id], async ([id, page, user], _, onCleanup) => {
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
+  canSchedule.value = false
+  if (!id || !user || page !== "protocol-detail")
+    return
+  try {
+    const result = await listProjectWork({ project_id: String(id), page_size: 1 })
+    if (active)
+      canSchedule.value = result.can_write
+  }
+  catch {
+    // The action is available only to project editors.
+  }
+}, { immediate: true })
 const { canOpenDataEntryForOthers } = useProjectPermissions(projectInfo)
 
 const tabs = asyncComputed(async (): Promise<TabPaneProps[]> => {

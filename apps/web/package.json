@@ -100,6 +100,7 @@
     "dayjs": "catalog:",
     "diff": "catalog:",
     "fflate": "catalog:",
+    "frappe-gantt": "1.2.2",
     "handlebars": "catalog:",
     "html2pdf.js": "catalog:",
     "js-yaml": "catalog:",

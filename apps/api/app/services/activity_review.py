@@ -1,4 +1,4 @@
-"""Member activity projections shared by the calendar, drill-down and AIra."""
+"""Member activity projections shared by the calendar, drill-down and Aira."""
 
 from dataclasses import dataclass
 from datetime import date

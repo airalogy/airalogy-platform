@@ -11,7 +11,8 @@ import { recentProjectWorkspaces, resolveDraftDestinations } from "@/service/api
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { mergeProjectWorkspaces } from "@/utils/projectWorkspace"
-import { listRecordDrafts, recordDraftQuery } from "@/utils/recordDrafts"
+import { recordDraftQuery } from "@/utils/recordDrafts"
+import { homeDrafts } from "@/utils/recordingDraftSync"
 import CreateProjectModal from "@/views/projects/modules/create-project-modal.vue"
 import PinIcon from "~icons/tabler/pin"
 import { useI18n } from "vue-i18n"
@@ -39,7 +40,7 @@ async function load() {
   loading.value = true
   error.value = false
   try {
-    const drafts = listRecordDrafts(userId)
+    const drafts = await homeDrafts(String(userId))
     const protocolIds = [...new Set(drafts.map(item => item.protocolId).filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))].slice(0, 50)
     const [recent, destinations] = await Promise.all([
       recentProjectWorkspaces(),
@@ -100,11 +101,12 @@ function targetTitle(item: ProjectCard) {
   if (!target)
     return t("page.home.workspace.noTarget")
   if (target.kind === "project")
-    return t(`page.home.workspace.section.${target.section || "overview"}`)
+    return target.title || t(`page.home.workspace.section.${target.section || "overview"}`)
   if (target.kind === "record")
     return t("page.home.workspace.recordTitle", { name: target.title, number: target.record_number })
   return target.title
 }
+const latest = computed(() => [...cards.value].filter(card => card.target && card.lastUsed).sort((a, b) => Number(b.lastUsed) - Number(a.lastUsed))[0])
 function pinKey(item: ProjectCard) {
   return `${PinnedResourceType.Project}:${item.id}`
 }
@@ -143,6 +145,9 @@ onBeforeUnmount(() => sequence++)
       <p class="aira-type-meta mb-3 mt-0" data-testid="home-project-history-hint">
         {{ t(hasHistory ? 'page.home.workspace.historyHint' : 'page.home.workspace.firstVisitHint') }}
       </p>
+      <router-link v-if="latest" :to="resumeRoute(latest)" class="mb-4 block border border-blue-200 rounded-lg bg-blue-50 p-4 text-primary">
+        <strong>{{ t('page.workPlanning.resume') }}</strong><span class="ml-2">{{ latest.name }} · {{ targetTitle(latest) }} →</span>
+      </router-link>
       <div v-if="cards.length" class="grid gap-3 sm:grid-cols-2">
         <article v-for="item in visibleCards" :key="item.id" class="project-workspace" data-testid="home-project-card" :data-project-id="item.id">
           <div class="flex items-start justify-between gap-3">

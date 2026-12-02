@@ -3,7 +3,7 @@ import { localStg } from "@/utils/storage"
 import { cloneDeep as _cloneDeep } from "lodash-es"
 import { toRaw } from "vue"
 
-const contextKeys = ["record", "recordVersion", "researchWorkItem", "chain", "target"] as const
+const contextKeys = ["record", "recordVersion", "researchWorkItem", "projectWork", "chain", "target"] as const
 
 export function recordDraftQuery(query: Record<string, unknown>): Record<string, string> {
   const selected: Record<string, string> = {}
@@ -20,6 +20,8 @@ export interface DraftScope {
 }
 
 export interface RecordDraft<T = Partial<IRecordData>> {
+  revision?: number
+  syncedAt?: number
   draftId: string
   scope?: DraftScope
   simulatedFields?: string[]
@@ -102,7 +104,7 @@ export function listProtocolDrafts(userId: string | number, protocolId: string |
   return listRecordDrafts(userId).filter(item =>
     item.protocolId === String(protocolId)
     && (!scope || (item.scope
-      ? item.scope.version === scope.version && JSON.stringify(item.scope.query) === JSON.stringify(scope.query)
+      ? item.scope.version === scope.version && Object.keys(item.scope.query).length === Object.keys(scope.query).length && Object.entries(scope.query).every(([k, v]) => item.scope?.query[k] === v)
       : !Object.keys(scope.query).length)),
   )
 }
@@ -127,6 +129,8 @@ export function saveRecordDraft<T>(
   const userKey = String(userId)
   const draftId = options.draftId || String(protocolId)
   const draft = {
+    revision: storage[userKey]?.[draftId]?.revision,
+    syncedAt: storage[userKey]?.[draftId]?.syncedAt,
     protocolId: String(protocolId),
     scope: options.scope,
     simulatedFields: options.simulatedFields,
@@ -150,5 +154,12 @@ export function deleteRecordDraft(userId: string | number, protocolId: string | 
   if (Object.keys(storage[userKey]).length === 0) {
     delete storage[userKey]
   }
+  localStg.set("unitRecordDraft", storage)
+}
+
+export function storeSyncedDraft(user: string, draft: RecordDraft) {
+  const { storage } = readDraftStorage()
+  storage[user] ||= {}
+  storage[user][draft.draftId] = draft
   localStg.set("unitRecordDraft", storage)
 }

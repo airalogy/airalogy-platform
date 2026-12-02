@@ -335,6 +335,9 @@ class ResourceLot(Base):
         Index("ix_resource_lots_expiry", "expires_at"),
     )
 
+    project_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="RESTRICT"), index=True
+    )
     id: Mapped[UUID] = mapped_column(
         primary_key=True, server_default=func.uuid_generate_v7()
     )
@@ -417,6 +420,9 @@ class InventoryEvent(Base):
         Index("ix_inventory_events_record", "record_id", "record_version"),
     )
 
+    project_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="RESTRICT"), index=True
+    )
     id: Mapped[UUID] = mapped_column(
         primary_key=True, server_default=func.uuid_generate_v7()
     )
@@ -467,6 +473,9 @@ class InventoryReservation(Base):
         Index("ix_inventory_reservations_container_status", "container_id", "status"),
     )
 
+    project_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="RESTRICT"), index=True
+    )
     id: Mapped[UUID] = mapped_column(
         primary_key=True, server_default=func.uuid_generate_v7()
     )

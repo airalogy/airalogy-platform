@@ -29,6 +29,7 @@ from app.models.research_execution import (
     ResearchResourceReservation,
     ResearchResourceReservationStatus,
 )
+from app.services.inventory_access import lot_matches_project
 from app.models.resource import (
     BookingStatus,
     EquipmentBooking,
@@ -291,6 +292,7 @@ async def _resource_context(
             or container.lab_id != task.lab_id
             or container.archived_at is not None
             or container.status != "active"
+            or not await lot_matches_project(db_session, container, task.project_id, user.id)
         ):
             raise HTTPException(status_code=422, detail="Inventory container is unavailable")
         balance = await db_session.get(InventoryBalance, container.id)
@@ -564,6 +566,7 @@ async def create_resource_action(
         if params.kind == "inventory":
             inventory = await reserve_inventory(
                 db_session,
+                project_id=task.project_id,
                 lab_id=lab.id,
                 resource_id=resource.id,
                 container_id=params.container_id,

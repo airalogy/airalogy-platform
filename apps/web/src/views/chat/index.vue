@@ -28,6 +28,7 @@
       <div ref="conversationViewport" class="h-full w-full overflow-x-hidden" :class="{ 'overflow-y-auto overscroll-contain': embedded }">
         <div class="mx-auto max-w-3xl min-h-full w-full flex flex-col">
           <div class="my-2 flex flex-wrap gap-x-4 gap-y-1">
+            <survey-chat-entry :key="chatId || 'new'" :turns="surveyTurns" :disabled="loading" />
             <n-button v-for="action in actions" :key="action.id" :data-testid="`aira-action-${action.id}`" text @click="openSkill(action.id)">
               {{ $t(action.label) }}
             </n-button>
@@ -68,6 +69,7 @@ import { useAiraSceneSkills } from "@/composables/useAiraSceneSkills"
 import { LAYOUT_SCROLL_EL_ID } from "@/layouts/base-layout/utils/shared"
 import { getCachedAttachment } from "@/service/api/attachments"
 import { useAppStore } from "@/store/modules/app"
+import SurveyChatEntry from "@/views/research-documents/survey-chat-entry.vue"
 import { useScroll } from "@airalogy/components/chat/composables"
 import { useOrProvideChatInfoStore } from "@airalogy/components/chat/composables/useChatInfoStore"
 import ChatInterface from "@airalogy/components/chat/index.vue"
@@ -112,6 +114,9 @@ watch([() => scrollRef.value?.clientHeight, () => contentRef.value?.clientHeight
 
 const {
   handleAddNewSession,
+  session,
+  currentMessagePath,
+  loading,
   chatId,
   context,
   updateContext,
@@ -123,6 +128,13 @@ const {
     handleScrollToBottom(smart)
   }
 }, dispatch)
+
+const surveyTurns = computed(() => currentMessagePath.value.flatMap((index) => {
+  const msg = session.value?.data[index]
+  if (!msg || msg.memorySummary || msg.loading || msg.cancelled || msg.error || msg.isDraft || !msg.text?.trim())
+    return []
+  return [{ user: Boolean(msg.inversion), text: msg.text }]
+}))
 
 const { bool: isCollapsed, setFalse: expand, toggle } = useBoolean(false)
 const docked = ref(false)

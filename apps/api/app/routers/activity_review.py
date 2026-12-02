@@ -1,4 +1,4 @@
-"""Read-only AIra activity review. Calendar access is independent of model availability."""
+"""Read-only Aira activity review. Calendar access is independent of model availability."""
 
 import asyncio
 import json
@@ -26,7 +26,7 @@ from app.services.document_browse import date_bounds
 from app.services.model_usage import create_usage_context
 from app.services.organization_ai import bind_organization
 
-router = APIRouter(prefix="/aira/skills/activity-review", tags=["AIra activity review"])
+router = APIRouter(prefix="/aira/skills/activity-review", tags=["Aira activity review"])
 
 
 @router.get("/organizations")
@@ -103,7 +103,7 @@ async def model_json(db, user_id: UUID, data, feature, instructions, payload):
                 max_response_bytes=50000,
             )
     except (TimeoutError, ValueError, httpx.HTTPError) as exc:
-        raise HTTPException(502, "AIra review unavailable") from exc
+        raise HTTPException(502, "Aira review unavailable") from exc
 
 
 @router.post("/interpret")
@@ -244,7 +244,7 @@ async def cited_findings(db, user_id, data, instructions, facts, allowed):
             raise ValueError("Unknown source")
         return findings
     except ValueError as exc:
-        raise HTTPException(502, "AIra returned invalid citations") from exc
+        raise HTTPException(502, "Aira returned invalid citations") from exc
 
 
 def evidence_batches(ids, sources, period_count):

@@ -419,6 +419,7 @@ declare module 'vue' {
     WorkflowTimeline: typeof import('./../components/chain/workflow-timeline.vue')['default']
     WorkspaceShare: typeof import('./../components/protocol/workspace-share.vue')['default']
     WorkspaceSharingSettings: typeof import('./../components/common/workspace-sharing-settings.vue')['default']
+    WorkspaceUsageHelp: typeof import('./../components/common/workspace-usage-help.vue')['default']
     Wrapper: typeof import('./../components/Layout/Wrapper.vue')['default']
   }
 }

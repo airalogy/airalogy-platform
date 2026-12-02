@@ -681,7 +681,7 @@ def test_aira_resource_resolution_selects_a_permissioned_available_container(
     monkeypatch.setattr(
         research_resources, "resolve_resource_access", AsyncMock(return_value=access)
     )
-    task = SimpleNamespace(id=uuid4(), lab_id=resource.lab_id)
+    task = SimpleNamespace(id=uuid4(), lab_id=resource.lab_id, project_id=uuid4())
     run = SimpleNamespace(
         environment_snapshot={
             "resources": [
@@ -761,6 +761,7 @@ def test_approved_aira_resource_action_rechecks_inventory_version(monkeypatch):
     )
     type_revision = SimpleNamespace(booking_policy="none")
     container = SimpleNamespace(
+        lot_id=None,
         id=container_id,
         resource_id=resource_id,
         status="active",
@@ -795,7 +796,7 @@ def test_approved_aira_resource_action_rechecks_inventory_version(monkeypatch):
     )
     reserve = AsyncMock()
     monkeypatch.setattr(research_resources, "reserve_inventory", reserve)
-    task = SimpleNamespace(id=uuid4(), lab_id=resource.lab_id)
+    task = SimpleNamespace(id=uuid4(), lab_id=resource.lab_id, project_id=uuid4())
     run = SimpleNamespace(
         environment_snapshot={"resources": [requirement]},
         requested_by_user_id=uuid4(),

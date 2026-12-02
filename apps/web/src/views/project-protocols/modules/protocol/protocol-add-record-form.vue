@@ -943,6 +943,7 @@ function mergeDependents(
 }
 
 const { handleAssigner, handleDependent, assignerLoadingRecord, assignerErrorRecord, handleAssignerCancel, assignerRequestRecord } = useAssignerManagement({
+  protocolVersion: () => props.recorderVersion || undefined,
   protocolContent: () => props.protocol?.aimd || "",
   protocolLocale: () => locale.value,
   protocolSchema: () => ({ ...props.protocol?.json_schema }),

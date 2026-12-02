@@ -182,7 +182,7 @@ const actionList = computed<DropdownOption[] >(() => [
             labUid: lab.uid,
             projectUid: project.uid,
             protocolUid: uid,
-            protocolVersion: latest_version,
+            protocolVersion: props.item.metadata?.version || latest_version,
           },
         })
         endTargetLoading("edit")

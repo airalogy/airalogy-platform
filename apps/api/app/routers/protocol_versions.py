@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from dotenv import dotenv_values
 from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic_core import ValidationError
 from sqlalchemy import select
 from starlette.background import BackgroundTask
@@ -848,6 +848,7 @@ async def download_package(
     version: str,
     current_user: OptionalCurrentUser,
     db_session: DBSession,
+    download: bool = False,
 ):
     protocol = await Protocol.find(db_session, id)
     if protocol is None:
@@ -871,6 +872,15 @@ async def download_package(
     )
     if protocol_version is None:
         raise HTTPException(status_code=404, detail="Protocol version not found")
+
+    if download:
+        if not await object_exists(protocol_version.package_object_key):
+            raise HTTPException(status_code=404, detail="Protocol source package not found")
+        return StreamingResponse(
+            protocol_version.download_package_with_stream(),
+            media_type="application/zip",
+            headers={"Cache-Control": "private, no-store"},
+        )
 
     url = await protocol_version.download_url()
     return {"url": url}

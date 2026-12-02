@@ -121,8 +121,8 @@ onBeforeUnmount(() => sequence++)
           <h2 class="aira-type-card-title m-0">
             {{ t('page.home.workbench.attentionLabel') }}<span v-if="!loadError && !loading && attentionCount" class="ml-2 text-primary">{{ attentionCount }}</span>
           </h2>
-          <router-link :to="{ name: 'research-tasks' }" class="text-primary hover:underline">
-            {{ t('page.research.title') }} →
+          <router-link to="/my-work?view=todos&amp;scope=mine&amp;period=all" class="text-primary hover:underline">
+            {{ t('page.myWork.mineTodos') }} →
           </router-link>
         </div>
         <n-skeleton v-if="loading" text :repeat="2" />
@@ -138,7 +138,7 @@ onBeforeUnmount(() => sequence++)
                 {{ item.action.title }}
               </p>
               <p class="aira-type-meta mb-0 mt-1 break-words">
-                {{ item.project.name }} · {{ item.task.title }}
+                {{ item.project.name }} · <router-link :to="{ name: 'research-task-detail', params: { taskId: item.task.id } }" class="hover:underline">{{ item.task.title }}</router-link>
               </p>
             </div>
             <n-button size="small" secondary @click="executeResearchWork(item)">
@@ -158,9 +158,9 @@ onBeforeUnmount(() => sequence++)
           </div>
           <div v-for="item in researchTasks" :key="item.id" class="workbench-task">
             <div class="min-w-0 flex-1">
-              <p class="aira-type-label m-0 break-words">
+              <router-link :to="{ name: 'research-task-detail', params: { taskId: item.id } }" class="aira-type-label break-words hover:text-primary">
                 {{ item.title }}
-              </p>
+              </router-link>
               <p class="aira-type-meta mb-0 mt-1">
                 {{ t('page.research.reviewResult') }} · {{ item.project.name }}
               </p>

@@ -12,7 +12,7 @@ See [same-repository AI development](../masterbrain-development.md) for the shar
 
 Prompts and context assembly that depend on Platform objects remain in Platform. A model response cannot grant access, approve itself, write a final asset or authorize an instrument operation. Built-in provider SDK imports in API product code are guarded by an offline regression test; integration goes through `app/libs/masterbrain.py`. Protocol executor code supplied by users is a separate execution boundary, not a built-in model capability.
 
-## AIra skills
+## Aira skills
 
 Platform owns the built-in skill catalog in `apps/api/app/aira_skills.json`. Each entry defines its scenes, operating mode, domain scope, purpose and POST operation. Domain clients use that same manifest to construct their requests. The endpoint in OpenAPI defines its input and result. Signed-in clients can discover descriptors with `GET /aira/skills?scene=project&project_id=…`. For project chat, discovery checks membership and the capability required by each entry. The selected operation verifies the specific objects and current permissions again.
 

@@ -21,7 +21,7 @@ from app.services.chat_models import enabled_chat_model_types
 from app.services.model_usage import create_usage_context
 from app.services.project_work import project_context
 
-router = APIRouter(prefix="/aira/skills", tags=["AIra skills"])
+router = APIRouter(prefix="/aira/skills", tags=["Aira skills"])
 
 
 class Skill(BaseModel):

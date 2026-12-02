@@ -2,17 +2,23 @@
   <div class="human-work-page py-8">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <n-button quaternary @click="openTask">
-        <template #icon><n-icon><icon-tabler-arrow-left /></n-icon></template>
+        <template #icon>
+          <n-icon><icon-tabler-arrow-left /></n-icon>
+        </template>
         {{ $t("page.research.backToTask") }}
       </n-button>
       <n-button quaternary :loading="loading" @click="load">
-        <template #icon><n-icon><icon-tabler-refresh /></n-icon></template>
+        <template #icon>
+          <n-icon><icon-tabler-refresh /></n-icon>
+        </template>
         {{ $t("page.research.refresh") }}
       </n-button>
     </div>
 
     <n-alert v-if="loadError" type="error" :title="$t('page.research.loadError')">
-      <n-button size="small" class="mt-2" @click="load">{{ $t("common.retry") }}</n-button>
+      <n-button size="small" class="mt-2" @click="load">
+        {{ $t("common.retry") }}
+      </n-button>
     </n-alert>
 
     <n-spin v-else :show="loading && !item" class="min-h-80">
@@ -21,12 +27,16 @@
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
               <span class="aira-type-meta">{{ item.lab.name }} / {{ item.project.name }}</span>
-              <n-tag data-testid="human-work-status" :type="statusType" round size="small">{{ statusLabel }}</n-tag>
+              <n-tag data-testid="human-work-status" :type="statusType" round size="small">
+                {{ statusLabel }}
+              </n-tag>
               <n-tag round size="small">
                 {{ isProtocolWork ? $t("page.research.protocolWork") : $t("page.research.structuredHumanWork") }}
               </n-tag>
             </div>
-            <h1 class="aira-type-page-title mb-0 mt-2">{{ item.action.title }}</h1>
+            <h1 class="aira-type-page-title mb-0 mt-2">
+              {{ item.action.title }}
+            </h1>
             <p class="aira-type-body aira-text-secondary mb-0 mt-3 whitespace-pre-wrap">
               {{ item.instructions }}
             </p>
@@ -41,6 +51,12 @@
           </n-button>
         </header>
 
+        <n-alert v-if="item.record_id && item.record_version && item.action.protocol" type="info" class="mt-4">
+          {{ $t('page.workPlanning.submittedOnly') }}
+          <router-link class="text-primary" :to="{ name: 'protocol-record-report', params: { labUid: item.lab.uid, projectUid: item.project.uid, protocolUid: item.action.protocol.uid, protocolVersion: item.action.protocol.version, recordId: item.record_id, recordVersion: String(item.record_version) } }">
+            Record · v{{ item.record_version }} →
+          </router-link>
+        </n-alert>
         <n-alert v-if="changeReason" type="warning" class="mt-5" :title="$t('page.research.changesRequested')">
           {{ changeReason }}
         </n-alert>
@@ -51,11 +67,17 @@
               <section class="human-work-panel">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div class="aira-type-eyebrow">{{ $t("page.research.structuredSubmission") }}</div>
-                    <h2 class="aira-type-section-title mb-0 mt-1">{{ $t("page.research.requiredResults") }}</h2>
+                    <div class="aira-type-eyebrow">
+                      {{ $t("page.research.structuredSubmission") }}
+                    </div>
+                    <h2 class="aira-type-section-title mb-0 mt-1">
+                      {{ $t("page.research.requiredResults") }}
+                    </h2>
                   </div>
                   <div class="min-w-44">
-                    <div class="aira-type-meta mb-1">{{ $t("page.research.requiredProgress", { completed: completedRequired, total: requiredCount }) }}</div>
+                    <div class="aira-type-meta mb-1">
+                      {{ $t("page.research.requiredProgress", { completed: completedRequired, total: requiredCount }) }}
+                    </div>
                     <n-progress type="line" :percentage="completionPercentage" :show-indicator="false" />
                   </div>
                 </div>
@@ -88,7 +110,9 @@
                       class="w-full"
                       @update:value="value => setValue(field.key, value)"
                     >
-                      <template v-if="field.unit" #suffix>{{ field.unit }}</template>
+                      <template v-if="field.unit" #suffix>
+                        {{ field.unit }}
+                      </template>
                     </n-input-number>
                     <n-radio-group
                       v-else-if="field.value_type === 'boolean'"
@@ -97,8 +121,12 @@
                       @update:value="value => setValue(field.key, value)"
                     >
                       <n-space>
-                        <n-radio :value="true">{{ $t("page.research.booleanYes") }}</n-radio>
-                        <n-radio :value="false">{{ $t("page.research.booleanNo") }}</n-radio>
+                        <n-radio :value="true">
+                          {{ $t("page.research.booleanYes") }}
+                        </n-radio>
+                        <n-radio :value="false">
+                          {{ $t("page.research.booleanNo") }}
+                        </n-radio>
                       </n-space>
                     </n-radio-group>
                     <n-date-picker
@@ -118,7 +146,9 @@
                       :disabled="!item.permissions.can_submit"
                       @update:value="value => setValue(field.key, value)"
                     />
-                    <template v-if="field.description" #feedback>{{ field.description }}</template>
+                    <template v-if="field.description" #feedback>
+                      {{ field.description }}
+                    </template>
                   </n-form-item>
 
                   <n-form-item v-if="contract.data_asset_max_count" :label="$t('page.research.supportingDataAssets')">
@@ -165,16 +195,27 @@
               </section>
 
               <section v-if="submissionPreview" class="human-work-panel human-work-panel--attention">
-                <div class="aira-type-eyebrow">{{ $t("page.research.previewImpact") }}</div>
-                <h2 class="aira-type-section-title mb-0 mt-1">{{ $t("page.research.submissionReady") }}</h2>
+                <div class="aira-type-eyebrow">
+                  {{ $t("page.research.previewImpact") }}
+                </div>
+                <h2 class="aira-type-section-title mb-0 mt-1">
+                  {{ $t("page.research.submissionReady") }}
+                </h2>
                 <ul class="human-work-effects">
-                  <li v-for="effect in submissionPreview.effects" :key="effect">{{ effect }}</li>
+                  <li v-for="effect in submissionPreview.effects" :key="effect">
+                    {{ effect }}
+                  </li>
                 </ul>
               </section>
 
               <section v-if="item.status === 'submitted'" class="human-work-panel human-work-panel--attention">
-                <div class="aira-type-eyebrow">{{ $t("page.research.humanReview") }}</div>
-                <h2 class="aira-type-section-title mb-0 mt-1">{{ $t("page.research.reviewSubmission") }}</h2>
+                <p>{{ $t("page.workPlanning.submittedOnly") }}</p>
+                <div class="aira-type-eyebrow">
+                  {{ $t("page.research.humanReview") }}
+                </div>
+                <h2 class="aira-type-section-title mb-0 mt-1">
+                  {{ $t("page.research.reviewSubmission") }}
+                </h2>
                 <n-alert v-if="!item.permissions.can_review" type="info" class="mt-4">
                   {{ $t("page.research.waitingForHumanReview") }}
                 </n-alert>
@@ -183,8 +224,12 @@
                     <n-form-item :label="$t('page.research.reviewDecision')" required>
                       <n-radio-group v-model:value="reviewDecision">
                         <n-space>
-                          <n-radio value="accept">{{ $t("page.research.acceptSubmission") }}</n-radio>
-                          <n-radio value="changes_requested">{{ $t("page.research.requestChanges") }}</n-radio>
+                          <n-radio value="accept">
+                            {{ $t("page.research.acceptSubmission") }}
+                          </n-radio>
+                          <n-radio value="changes_requested">
+                            {{ $t("page.research.requestChanges") }}
+                          </n-radio>
                         </n-space>
                       </n-radio-group>
                     </n-form-item>
@@ -195,11 +240,15 @@
                   <div v-if="reviewPreview" class="human-work-review-preview mb-4">
                     <strong class="aira-type-label">{{ $t("page.research.previewImpact") }}</strong>
                     <ul class="human-work-effects">
-                      <li v-for="effect in reviewPreview.effects" :key="effect">{{ effect }}</li>
+                      <li v-for="effect in reviewPreview.effects" :key="effect">
+                        {{ effect }}
+                      </li>
                     </ul>
                   </div>
                   <div class="flex flex-wrap justify-end gap-2">
-                    <n-button v-if="reviewPreview" @click="reviewPreview = null">{{ $t("page.research.backToEdit") }}</n-button>
+                    <n-button v-if="reviewPreview" @click="reviewPreview = null">
+                      {{ $t("page.research.backToEdit") }}
+                    </n-button>
                     <n-button v-if="!reviewPreview" data-testid="human-work-preview-review" type="primary" :disabled="reviewDecision === 'changes_requested' && !reviewReason.trim()" :loading="mutating" @click="previewReview">
                       {{ $t("page.research.previewReview") }}
                     </n-button>
@@ -212,14 +261,18 @@
 
               <n-result v-if="item.status === 'accepted'" status="success" :title="$t('page.research.humanWorkAccepted')">
                 <template #footer>
-                  <n-button type="primary" @click="openTask">{{ $t("page.research.viewTask") }}</n-button>
+                  <n-button type="primary" @click="openTask">
+                    {{ $t("page.research.viewTask") }}
+                  </n-button>
                 </template>
               </n-result>
             </main>
 
             <aside class="space-y-5">
               <section class="human-work-panel">
-                <div class="aira-type-eyebrow">{{ $t("page.research.submissionContract") }}</div>
+                <div class="aira-type-eyebrow">
+                  {{ $t("page.research.submissionContract") }}
+                </div>
                 <dl class="human-work-facts mt-3">
                   <div>
                     <dt>{{ $t("page.research.evidenceKind") }}</dt>
@@ -236,7 +289,9 @@
                 </dl>
               </section>
               <section v-if="submittedAssets.length" class="human-work-panel">
-                <div class="aira-type-eyebrow">{{ $t("page.research.linkedDataAssets") }}</div>
+                <div class="aira-type-eyebrow">
+                  {{ $t("page.research.linkedDataAssets") }}
+                </div>
                 <div class="mt-3 space-y-2">
                   <div v-for="asset in submittedAssets" :key="asset.data_asset_version_id" class="human-work-asset">
                     <strong class="aira-type-label">{{ asset.name }}</strong>
@@ -245,8 +300,12 @@
                 </div>
               </section>
               <section class="human-work-panel">
-                <div class="aira-type-eyebrow">{{ $t("page.research.governance") }}</div>
-                <p class="aira-type-meta mb-0 mt-3">{{ $t("page.research.humanWorkGovernanceHint") }}</p>
+                <div class="aira-type-eyebrow">
+                  {{ $t("page.research.governance") }}
+                </div>
+                <p class="aira-type-meta mb-0 mt-3">
+                  {{ $t("page.research.humanWorkGovernanceHint") }}
+                </p>
               </section>
             </aside>
           </div>

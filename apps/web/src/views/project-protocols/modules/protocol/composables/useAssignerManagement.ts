@@ -20,6 +20,7 @@ import { runProtocolClientAssigner } from "../helpers/clientAssigners"
 import { EMPTY_ARRAY_MESSAGE } from "../helpers/parseFieldStructure"
 
 interface IUseAssignerManagementOptions {
+  protocolVersion?: () => string | undefined
   protocolContent?: () => string
   protocolSchema?: () => AimdRecordValidationSchema | undefined
   protocolLocale?: () => string
@@ -751,7 +752,7 @@ export function useAssignerManagement(options: IUseAssignerManagementOptions) {
       try {
         const assignedRfs = assigner.runtime === "client"
           ? runProtocolClientAssigner(options.protocolContent?.() || "", assigner, assignerPayload.dependencies, options.protocolSchema?.(), !shouldTrigger, options.protocolLocale?.())
-          : await postGetRvAssign(protocolId, assignerPayload, requestId)
+          : await postGetRvAssign(protocolId, assignerPayload, requestId, options.protocolVersion?.())
 
         // Clear the tracked request once completed
         cleanupRequest(formattedProp, requestId)

@@ -145,6 +145,8 @@ function createAppStore(): AppStoreSetup {
 
     // watch locale
     watch(locale, () => {
+      document.documentElement.lang = locale.value
+
       // update document title by locale
       updateDocumentTitleByLocale()
 

@@ -4,7 +4,7 @@
     :style="{ '--aira-rail-width': `${panelWidth}px`, '--aira-header-height': '0px', 'width': aira.expanded.value && !panelDrawer ? 'calc(100% - var(--aira-rail-width))' : '100%' }"
     v-model:is-preview-mode="isPreviewMode"
     v-model:is-full-screen="isFullScreen"
-    :loading="loading" :protocol-info="protocolInfo" :side-menus="sideMenus" :emit-zip="false" :package-id="packageId" :reload-flag="reloadFlag" :is-read-only="isReadOnly" @save:dry="handleSaveProtocol" @new-file="handleNewProtocol"
+    :save-disabled="editBlocked" :loading="loading" :protocol-info="protocolInfo" :side-menus="sideMenus" :emit-zip="false" :package-id="packageId" :reload-flag="reloadFlag" :is-read-only="isReadOnly" @save:dry="handleSaveProtocol" @new-file="handleNewProtocol"
   >
     <template #header-actions>
       <aira-action-button v-if="instanceStore.aiEnabled" class="mr-2" :aria-expanded="aira.expanded.value" data-testid="editor-open-aira" @click="editorAssistantMode = 'chat'; aira.open($event.currentTarget)">
@@ -12,7 +12,7 @@
       </aira-action-button>
     </template>
     <template #assistant>
-      <context-aira-panel v-if="instanceStore.aiEnabled" :key="JSON.stringify([editorChatAiralogyId, packageId, isReadOnly])" :title="protocolInfo?.name || $t('common.protocol')" :version="isReadOnly ? String(route.params.protocolVersion || '') : $t('chat.editorCodeEdit.draft')"
+      <context-aira-panel v-if="instanceStore.aiEnabled" :key="JSON.stringify([editorChatAiralogyId, packageId, isReadOnly])" :title="protocolInfo?.name || $t('common.protocol')" :version="isReadOnly ? publishedVersion : $t('chat.editorCodeEdit.draft')"
                           @select-text="editorAssistantMode = 'chat'">
         <div v-if="!isReadOnly" class="flex gap-2 px-3 py-2">
           <n-button size="small" :type="editorAssistantMode === 'chat' ? 'primary' : 'default'" @click="editorAssistantMode = 'chat'">{{ $t('chat.askAira') }}</n-button>
@@ -96,7 +96,17 @@
       </protocol-title-section>
     </template>
     <template #landing>
-      <landing-page class="size-full flex-center" @created="handleLandingProtocolCreated" />
+      <section v-if="existingProtocolEntry" class="h-full overflow-auto p-4">
+        <template v-if="sourceLoadFailed">
+          <n-alert type="warning" :title="$t('editor.sourcePackageUnavailable')" data-testid="protocol-source-error">
+            <p v-if="protocolInfo?.aimd">{{ $t("editor.savedSourceHint") }}</p>
+            <n-button size="small" class="mt-2" @click="initializeEditor">{{ $t("common.retry") }}</n-button>
+          </n-alert>
+          <pre v-if="protocolInfo?.aimd" class="mt-4 whitespace-pre-wrap break-words" data-testid="protocol-saved-source">{{ protocolInfo.aimd }}</pre>
+        </template>
+        <n-button v-else-if="!loading && publishedReady" @click="initializeEditor">{{ $t("editor.reopenSource") }}</n-button>
+      </section>
+      <landing-page v-else class="size-full flex-center" @created="handleLandingProtocolCreated" />
     </template>
     <template #raw>
       <n-spin :show="false" class="size-full" content-class="size-full !p-0">
@@ -199,7 +209,7 @@ import { useAiraPanelSize } from "@/composables/useAiraPanelSize"
 import { provideWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { DEFAULT_FILE_ID_MAP } from "@/constants/protocol"
 import { $t } from "@/locales"
-import { getDownloadPackage, getDownloadPackageData } from "@/service/api/project-protocols"
+import { getDownloadPackageDataDirect } from "@/service/api/project-protocols"
 import { extractProtocolInstructionFile, generateProtocolAimd, generateProtocolAssigner, generateProtocolModel, postEditorCodeEdit } from "@/service/api/protocol-generate"
 import { fetchProtocolImprovement } from "@/service/api/research-assets"
 import { useInstanceStore } from "@/store/modules/instance"
@@ -211,7 +221,7 @@ import { AimdMarkdownPreview } from "@airalogy/aimd-renderer/vue"
 import { useChatProvider } from "@airalogy/components/chat/providers/useChatProvider"
 import { useChatStore } from "@airalogy/components/chat/store"
 import MermaidBlock from "@airalogy/components/markdown-editor/modules/mermaid/mermaid-block.vue"
-import { useFileUpload } from "@airalogy/components/monaco-editor/composables/useFileUpload"
+import { readProtocolArchive, useFileUpload } from "@airalogy/components/monaco-editor/composables/useFileUpload"
 import EditorLayout from "@airalogy/components/monaco-editor/layout.vue"
 import EditorChatPanel from "@airalogy/components/monaco-editor/modules/panel/chat.vue"
 import ProtocolDocumentsPanel from "@airalogy/components/monaco-editor/modules/panel/protocol-documents.vue"
@@ -242,7 +252,7 @@ defineOptions({
 })
 
 const route = useRoute()
-const { routerPushByKey, toHome, routerReplace, router } = useRouterPush()
+const { routerPushByKey, routerReplace, router } = useRouterPush()
 const sourceKnowledgeReference = computed(() => {
   const itemId = typeof route.query.source_knowledge_item_id === "string"
     ? route.query.source_knowledge_item_id
@@ -287,6 +297,21 @@ async function loadProtocolImprovementSource() {
 const editorContext = useProvideProtocolEditorContext(route)
 
 const { protocolInfo, fetchProtocolInfoByUid } = useProvideProtocolInfoStore(null)
+const packageId = useRouteQuery<string>("package_id")
+// A version in the URL always identifies a publication, even for legacy UIDs.
+const existingProtocolEntry = computed(() => Boolean(route.params.protocolVersion || (
+  route.params.protocolUid && route.params.protocolUid !== "new"
+  && !/^protocol-[\w-]{21}$/.test(String(route.params.protocolUid))
+)))
+const sourceLoadFailed = ref(false)
+const publishedReady = ref(false)
+const publishedVersion = ref("")
+const editBlocked = computed(() => existingProtocolEntry.value && (sourceLoadFailed.value || (!packageId.value && !publishedReady.value)))
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+})
+const authorMode = ref<"source" | "wysiwyg">("wysiwyg")
 const isReadOnly = ref(true)
 const isFullScreen = ref(false)
 
@@ -320,6 +345,7 @@ const breadcrumbs = computed(() => {
         ghost: true,
         size: "tiny",
         iconPlacement: "right",
+        disabled: editBlocked.value,
         onClick: () => handleNewProtocol("copy"),
       }, {
         icon: () => h(NIcon, {
@@ -384,7 +410,6 @@ const breadcrumbs = computed(() => {
 })
 
 const editorRef = ref<ExposeState | null>(null)
-const packageId = useRouteQuery<string>("package_id")
 const activeEditorStore = useActiveEditorStore()
 const splitStore = useSplitStore()
 const aira = provideWorkspaceAira()
@@ -392,7 +417,7 @@ const { width: panelWidth, drawer: panelDrawer } = useAiraPanelSize()
 const editorAssistantMode = ref<"chat" | "generate">("chat")
 const uploadFileDataStore = useUploadFileDataStore()
 const { createInitialFileData, getFileById, getFileByPath } = uploadFileDataStore
-const { processZipFile, compressFiles } = useFileUpload()
+const { compressFiles } = useFileUpload()
 const { activeEditorId } = storeToRefs(activeEditorStore)
 const { splitState } = storeToRefs(splitStore)
 const { rootPath } = storeToRefs(uploadFileDataStore)
@@ -609,6 +634,8 @@ async function handleApplyProtocol() {
 }
 
 async function handleSaveProtocol() {
+  if (editBlocked.value || loading.value)
+    return
   if (isReadOnly.value) {
     handleNewProtocol("copy")
     return
@@ -696,66 +723,52 @@ async function handleSaveProtocol() {
 }
 
 async function handleNewProtocol(mode: "empty" | "copy") {
+  if ((mode === "copy" && editBlocked.value) || loading.value)
+    return
   const isImprovementDraft = mode === "copy" && Boolean(sourceProtocolImprovement.value)
   const action = dialog.warning({
     title: isImprovementDraft
       ? $t("editor.protocolImprovement.draftConfirmTitle")
-      : mode === "empty" ? "Create empty protocol" : "Create copy of protocol",
+      : mode === "empty" ? "Create empty protocol" : $t("editor.copySource"),
     content: isImprovementDraft
       ? $t("editor.protocolImprovement.draftConfirmBody")
       : isReadOnly.value
-        ? mode === "empty" ? "Are you sure you want to create a new protocol?" : "This protocol is in readonly mode. To make changes, you must first create a copy."
+        ? mode === "empty" ? "Are you sure you want to create a new protocol?" : $t("editor.copySourceHint")
         : "Unsaved changes will be lost. Are you sure you want to create a new protocol?",
     positiveText: isImprovementDraft
       ? $t("editor.protocolImprovement.startDraft")
-      : isReadOnly.value && mode === "copy" ? "Create Copy" : "Yes",
-    negativeText: isReadOnly.value ? "Cancel" : "No",
+      : isReadOnly.value && mode === "copy" ? $t("editor.copySourceAction") : "Yes",
+    negativeText: isReadOnly.value ? $t("common.cancel") : "No",
     onPositiveClick: async () => {
       const id = nanoid()
-      reloadFlag.value = true
-      const prevId = packageId.value
+      const editor = editorRef.value
+      if (!editor)
+        return
+      startLoading()
       try {
-        const { fileData, rootPath } = uploadFileDataStore
-
-        await routerReplace({
-          ...route,
-          query: {
-            ...route.query,
-            package_id: id,
-          },
-        })
-
+        // Persist the complete copy before changing the URL or clearing the current editor.
+        if (mode === "copy") {
+          const { fileData } = uploadFileDataStore
+          if (!fileData?.length)
+            throw new Error($t("editor.sourcePackageUnavailable"))
+          await saveProjectData(id, fileData, () => Promise.resolve())
+        }
+        else {
+          await createInitialFileData(id, protocolInfo.value)
+        }
+        await routerReplace({ path: route.path, query: { ...route.query, package_id: id } })
+        reloadFlag.value = true
+        await nextTick()
         reloadFlag.value = false
-
-        const stop = watch(editorRef, async (val) => {
-          if (!val) {
-            return
-          }
-          const { handleInit } = val
-          startLoading()
-          try {
-            if (mode === "empty") {
-              await createInitialFileData(id, protocolInfo.value)
-              await handleInit(id)
-            }
-            else {
-              uploadFileDataStore.fileData = fileData
-              uploadFileDataStore.rootPath = rootPath
-              await saveProjectData(id, fileData || [], () => Promise.resolve())
-              await handleInit(id, prevId, true)
-            }
-          }
-          finally {
-            endLoading()
-            stop()
-            isReadOnly.value = false
-          }
-        }, { immediate: true })
+        isReadOnly.value = false
+        await nextTick()
+        await editor.handleInit(id)
       }
       catch (error) {
-        console.error(error)
+        message.error((error as Error).message)
       }
       finally {
+        endLoading()
         action.destroy()
       }
     },
@@ -782,195 +795,85 @@ watch(
   { immediate: true },
 )
 
+async function initializeEditor() {
+  const editor = editorRef.value
+  if (!editor || loading.value)
+    return
+  const { protocolUid, labUid, projectUid, protocolVersion } = route.params as Record<string, string>
+  let id = packageId.value
+  startLoading()
+  sourceLoadFailed.value = false
+  try {
+    if (existingProtocolEntry.value && !id) {
+      isReadOnly.value = true
+      publishedReady.value = false
+      protocolInfo.value = null
+      const protocol = await fetchProtocolInfoByUid({ labUid, projectUid, protocolUid, version: protocolVersion || publishedVersion.value || undefined }, false, false)
+      if (disposed)
+        return
+      if (!protocol)
+        throw new Error($t("editor.sourcePackageUnavailable"))
+      const version = protocolVersion || protocol.metadata?.version || protocol.latest_version
+      if (!version)
+        throw new Error($t("editor.sourcePackageUnavailable"))
+      publishedVersion.value = version
+      const archive = await readProtocolArchive(await getDownloadPackageDataDirect(String(protocol.id), version))
+      if (disposed)
+        return
+      uploadFileDataStore.setFileData(archive.files)
+      uploadFileDataStore.rootPath = archive.rootPath
+      if (!getFileById(DEFAULT_FILE_ID_MAP.protocol))
+        throw new Error($t("editor.sourcePackageUnavailable"))
+      // Viewing a publication needs no writable browser storage.
+      id = `${protocol.id}-v${version}`
+      authorMode.value = "source"
+      await editor.handleInit(id)
+      publishedReady.value = true
+    }
+    else {
+      isReadOnly.value = false
+      if (!id) {
+        id = nanoid()
+        if (route.query.from_landing !== "true" && String(route.name) !== "protocol-editor-playground") {
+          if (route.query.show_template !== "true" && route.query.show_ai_create !== "true")
+            await router.replace({ path: route.path, query: { ...route.query, show_template: "true", package_id: id } })
+          return
+        }
+        await createInitialFileData(id, null)
+        await router.replace({ path: route.path, query: { ...route.query, package_id: id } })
+      }
+      if (existingProtocolEntry.value)
+        authorMode.value = "source"
+      await editor.handleInit(id)
+      if (existingProtocolEntry.value && !uploadFileDataStore.getFileByFilename("protocol.aimd"))
+        throw new Error($t("editor.sourcePackageUnavailable"))
+    }
+    if (disposed)
+      return
+    if (route.query.ai_created === "true") {
+      await showAiEditPanel(true)
+    }
+    else if (typeof route.query.chat === "string") {
+      const session = useChatStore().findSessionByUUID(route.query.chat)
+      if (session?.airalogyId === editorChatAiralogyId.value && ["protocol", "editor"].includes(session.source))
+        openEditorChat()
+    }
+  }
+  catch (error) {
+    if (existingProtocolEntry.value)
+      sourceLoadFailed.value = true
+    else
+      message.error((error as Error).message)
+  }
+  finally {
+    endLoading()
+  }
+}
+
 onMounted(async () => {
   await loadProtocolImprovementSource()
-  startLoading()
-  const { protocolUid, labUid, projectUid, protocolVersion } = route.params as {
-    labUid: string
-    projectUid: string
-    protocolUid: string
-    protocolVersion: string
-  }
-
-  let currPackageId = packageId.value as string
-  // Only try to fetch protocol info if we don't have a package_id (not a new protocol)
-  // and protocolUid is not a placeholder like "new" or a temporary ID (e.g., "protocol-xxx")
-  const isTemporaryProtocolId = protocolUid?.startsWith("protocol-") && protocolUid.length > 20
-  if (labUid && projectUid && protocolUid && !currPackageId && protocolUid !== "new" && !isTemporaryProtocolId) {
-    try {
-      const protocol = await fetchProtocolInfoByUid({
-        labUid,
-        projectUid,
-        protocolUid,
-        // Only pass version if it exists and is not empty
-        version: protocolVersion || undefined,
-      })
-
-      if (!protocol) {
-        // If fetch with version failed or returned null, try fetching the latest version
-        // This handles the case where version might be invalid or not found
-        const newestProtocol = await fetchProtocolInfoByUid({ labUid, projectUid, protocolUid })
-
-        if (newestProtocol && !currPackageId) {
-          routerReplace({
-            ...route,
-            // @ts-expect-error params is required
-            params: {
-              ...route.params,
-              protocolVersion: newestProtocol.metadata.version || newestProtocol.latest_version,
-            },
-          })
-        }
-      }
-    }
-    catch (e) {
-      // Fallback to fetching latest if the specific version fetch failed (e.g. 404)
-      try {
-        const newestProtocol = await fetchProtocolInfoByUid({ labUid, projectUid, protocolUid })
-        if (newestProtocol && !currPackageId) {
-          routerReplace({
-            ...route,
-            // @ts-expect-error params is required
-            params: {
-              ...route.params,
-              protocolVersion: newestProtocol.metadata.version || newestProtocol.latest_version,
-            },
-          })
-        }
-      }
-      catch (err) {
-        // Only redirect to home if both attempts fail
-        toHome()
-      }
-    }
-  }
-
-  await nextTick()
-
-  // Function to initialize the editor once it's ready
-  async function initializeEditor() {
-    if (!editorRef.value) {
-      return
-    }
-
-    try {
-      const { handleInit } = editorRef.value
-      if (!currPackageId) {
-        if (protocolUid && protocolInfo.value?.id) {
-        // Set readonly mode if protocolUUID is present but no package_id
-          isReadOnly.value = true
-
-          try {
-            // Get download URL from backend
-            const res = await getDownloadPackage(protocolInfo.value?.id, protocolVersion)
-
-            // Download the actual file from OSS
-            const data = res?.data?.url ? await getDownloadPackageData(res.data.url) : null
-
-            if (data && data.size > 0) {
-              await processZipFile(new File([data], "protocol.zip"))
-
-              currPackageId = protocolUid as string
-              const { fileData } = uploadFileDataStore
-
-              // Save the processed files to OPFS so handleInit can load them
-              if (fileData && fileData.length > 0) {
-                await saveProjectData(currPackageId, fileData, () => Promise.resolve())
-              }
-              else {
-                currPackageId = nanoid()
-              }
-            }
-            else {
-              currPackageId = nanoid()
-            }
-          }
-          catch (e) {
-            console.error("Error downloading/processing protocol:", e)
-            currPackageId = nanoid()
-          }
-          // Don't automatically show the copy dialog, let user trigger it via the lock icon
-          // handleNewProtocol("copy")
-        }
-        else {
-          // Creating a new protocol - should not be in readonly mode
-          isReadOnly.value = false
-          currPackageId = nanoid()
-
-          // Check if we're coming from the landing page with a template request
-          const fromLanding = route.query.from_landing === "true" || (route.name as any) === "protocol-editor-playground"
-
-          if (!fromLanding) {
-            // Creation entry points intentionally remain on the landing surface until
-            // the user confirms a template or Aira-generated draft. Landing owns the
-            // temporary package id and must retain any versioned source context.
-            if (route.query.show_template === "true" || route.query.show_ai_create === "true") {
-              endLoading()
-              return
-            }
-            // If not from landing, redirect to landing with package_id
-            routerPushByKey("protocol-editor", {
-              query: {
-                show_template: "true",
-                package_id: currPackageId,
-              },
-            })
-            endLoading()
-            return
-          }
-
-          await createInitialFileData(currPackageId, protocolInfo.value)
-
-          await router.replace({
-            ...route,
-            query: {
-              package_id: currPackageId,
-              ...(route.query.ai_created === "true" ? { ai_created: "true" } : {}),
-              ...(typeof route.query.source_knowledge_item_id === "string"
-                ? { source_knowledge_item_id: route.query.source_knowledge_item_id }
-                : {}),
-              ...(typeof route.query.source_knowledge_revision === "string"
-                ? { source_knowledge_revision: route.query.source_knowledge_revision }
-                : {}),
-            },
-          })
-        }
-      }
-      else {
-        isReadOnly.value = false
-      }
-
-      await handleInit(currPackageId)
-
-      if (route.query.ai_created === "true") {
-        await showAiEditPanel(true)
-      }
-      else if (typeof route.query.chat === "string") {
-        const session = useChatStore().findSessionByUUID(route.query.chat)
-        if (session?.airalogyId === editorChatAiralogyId.value && ["protocol", "editor"].includes(session.source))
-          openEditorChat()
-      }
-    }
-    catch (e) {
-      message.error((e as Error)?.message)
-    }
-    finally {
-      endLoading()
-    }
-  }
-
-  // Wait for editorRef to be ready
-  if (editorRef.value) {
+  if (!disposed)
     await initializeEditor()
-  }
-  else {
-    const stop = watch(editorRef, async (val) => {
-      if (val) {
-        stop()
-        await initializeEditor()
-      }
-    }, { immediate: true })
-  }
 })
 
 const { bool: contentReady, setTrue: setContentReady } = useBoolean()
@@ -1071,7 +974,6 @@ const showAimdEditor = computed(() => {
 })
 
 const { locale } = useI18n()
-const authorMode = ref<"source" | "wysiwyg">("wysiwyg")
 const denyCollector = () => false
 function handleAuthorChange(value: string) {
   if (isReadOnly.value || value === liveProtocolContent.value)

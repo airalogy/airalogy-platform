@@ -8,6 +8,7 @@ declare namespace Api {
       organization_readable?: boolean
       can_publish?: boolean
       organization_reader?: boolean
+      can_read_inventory?: boolean
       reader_protocols?: readonly { uid: string, name: string }[]
       id: string
       name: string

@@ -80,3 +80,9 @@ def convert_quantity(value: object, source_unit: str, target_unit: str) -> Decim
             f'to {target_definition.dimension} unit "{target}"'
         )
     return quantity * source_definition.factor / target_definition.factor
+
+
+def quantity_text(value: Decimal) -> str:
+    # JSON numbers and browser Number cannot represent NUMERIC(38,18) exactly.
+    whole, _, fraction = format(value, "f").partition(".")
+    return (whole + "." + fraction.rstrip("0")).rstrip(".")

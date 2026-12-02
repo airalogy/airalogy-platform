@@ -6,6 +6,7 @@
         class="workspace-nav__link" :class="{ 'workspace-nav__link--active': activeName === item.name }"
         :aria-current="activeName === item.name ? 'page' : undefined"
       >
+        <workspace-nav-icon :name="item.name" />
         {{ item.label }}
       </router-link>
     </div>
@@ -31,6 +32,7 @@
           class="workspace-nav__menu-link" :aria-current="activeName === item.name ? 'page' : undefined"
           @click="expanded = false"
         >
+          <workspace-nav-icon :name="item.name" />
           {{ item.label }}
         </router-link>
         <slot name="extra" />
@@ -41,6 +43,7 @@
 
 <script setup lang="ts">
 import type { ButtonProps } from "naive-ui"
+import { WorkspaceNavIcon } from "@/components/common/workspace-navigation-icons"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { workspaceDestination } from "@/utils/workspaceNavigation"
@@ -64,7 +67,6 @@ const primaryItems = computed<Array<{ name: App.Global.RouteNameKey, label: stri
 ])
 const items = computed<Array<{ name: App.Global.RouteNameKey, label: string }>>(() => [
   ...primaryItems.value,
-  { name: "research-tasks", label: $t("page.research.title") },
   { name: "profile-records", label: $t("page.recordDiary.tab") },
   ...(!instance.isSingleLab ? [{ name: "labs-my" as const, label: $t("common.labsLabel") }] : []),
 ])
@@ -92,6 +94,7 @@ watch(() => route.fullPath, () => {
 @media (max-width: 1279px) {
   .workspace-nav__links { display: none; }
 }
+.workspace-nav__link, .workspace-nav__menu-link { display: inline-flex; align-items: center; gap: 0.375rem; }
 .workspace-nav__link {
   border-radius: 0.5rem;
   padding: 0.625rem 0.75rem;

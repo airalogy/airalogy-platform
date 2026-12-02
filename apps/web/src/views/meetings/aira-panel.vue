@@ -4,6 +4,7 @@ import type { MeetingConversation, MeetingProposal } from "@/service/api/meeting
 import type { ChatAction } from "@/utils/aira-chat-actions"
 import type { MinutesDraft } from "./aira-handoff"
 import { getMeetingConversation, requestMeetingDraft } from "@/service/api/meetings"
+import SurveyChatEntry from "@/views/research-documents/survey-chat-entry.vue"
 import { useI18n } from "vue-i18n"
 
 const props = defineProps<{ skills: ReturnType<typeof useAiraSceneSkills>, projectId: string, projectName: string, meetingName: string, meetingId: string | null, initialChat: string, canSend: boolean, minutes?: MinutesDraft }>()
@@ -189,6 +190,8 @@ async function send() {
           {{ t(action.label) }}
         </n-button>
       </div>
+      <survey-chat-entry v-if="!minutes && !meetingId && !linkedMeeting && !restoreFailed" :key="conversationId" :disabled="busy"
+                         :project-id="projectId" :turns="turns.flatMap(turn => [{ user: true, text: turn.user }, { user: false, text: turn.reply }])" @opened-document="emit('close')" />
       <p v-if="meetingName" class="m-0 truncate text-sm" :title="meetingName">{{ meetingName }}</p>
     </header>
     <div v-if="confirmRestart" class="my-2 border rounded-lg p-2 text-sm">

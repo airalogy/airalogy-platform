@@ -188,6 +188,7 @@
         </div>
       </settings-card>
     </template>
+    <finance-settings v-if="labInfo?.id && canManageLab" :org-id="String(labInfo.id)" />
     <operations-settings v-if="labInfo?.id && canManageLab" :org-id="String(labInfo.id)" />
     <external-access-policy v-if="labInfo?.id" :lab-id="String(labInfo.id)" />
 
@@ -293,6 +294,7 @@ import {
 import { useInstanceStore } from "@/store/modules/instance"
 import KitCatalog from "@/views/scenario-kits/kit-catalog.vue"
 import { useClosableMessage } from "@airalogy/composables"
+import FinanceSettings from "../organization-finance/settings.vue"
 import OperationsSettings from "../project-operations/settings.vue"
 import { useOrProvideLabInfoStore } from "./hooks/useLabsInfoStore"
 import ExternalAccessPolicy from "./modules/external-access-policy.vue"

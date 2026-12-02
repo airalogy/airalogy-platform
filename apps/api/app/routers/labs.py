@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, StringConstraints
 from pydash import py_
-from sqlalchemy import and_, delete, select
+from sqlalchemy import and_, delete, select, update
 from sqlalchemy.orm import selectinload
 from typing_extensions import Annotated
 
@@ -20,6 +20,7 @@ from app.models.access_control import AccessAuditAction, AccessGrant, AccessGran
 from app.models.group import Group, GroupProject, GroupUser
 from app.models.lab import Lab, LabRole, LabUser, OrganizationType
 from app.models.lab_force_delete_job import LabForceDeleteJob
+from app.models.organization_finance import FinanceSettings, Fund
 from app.models.pinned_item import PinnedItem, PinnedResourceType
 from app.models.project import Project, ProjectUser
 from app.models.project_group import (
@@ -781,6 +782,19 @@ async def delete_user_from_lab(
 
 async def remove_membership_access(db_session, lab, lab_user, current_user):
     user_id = lab_user.user_id
+    # A new membership must not inherit financial access from an earlier one.
+    await db_session.execute(select(Lab.id).where(Lab.id == lab.id).with_for_update())
+    finance_settings = await db_session.get(FinanceSettings, lab.id)
+    if finance_settings and str(user_id) in finance_settings.roles:
+        finance_settings.roles = {
+            uid: role for uid, role in finance_settings.roles.items() if uid != str(user_id)
+        }
+        finance_settings.revision += 1
+    await db_session.execute(
+        update(Fund)
+        .where(Fund.org_id == lab.id, Fund.manager_id == user_id)
+        .values(manager_id=None)
+    )
     await revoke_lab_account_tokens(
         db_session,
         lab_id=lab.id,

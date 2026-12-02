@@ -23,14 +23,15 @@
         <router-link :to="{ name: 'protocol-detail', params: { labUid: projectInfo.lab_uid, projectUid: projectInfo.uid, protocolUid: item.uid } }" class="text-primary">{{ item.name }}</router-link>
       </p>
     </section>
-    <content-layout v-else-if="projectInfo" :title="projectTitle" :tabs="tabs" compact-header>
+    <content-layout v-else-if="projectInfo" :title="projectTitle" :tabs="tabs" show-tab-icons compact-header>
       <template v-if="authStore.isLogin" #suffix>
         <div class="flex flex-wrap items-center justify-end gap-2">
+          <workspace-usage-help topic="project" />
           <workspace-share v-if="instanceStore.isSingleLab" :key="projectInfo.id" :project="projectInfo.id" :organization-readable="projectInfo.organization_readable" :manage="projectInfo.can_publish" />
           <aira-action-button v-if="assistantAvailable && route.name === 'project-meetings' && !route.query.meeting" ref="assistantTrigger" :aria-expanded="assistantOpen" data-testid="project-aira" @click="openProjectAssistant($event.currentTarget)">
             {{ $t("page.airaActions.draft") }}
           </aira-action-button>
-          <n-dropdown trigger="click" :options="workspaceNavigation" @select="navigateWorkspace">
+          <n-dropdown trigger="click" :options="workspaceNavigation" :render-icon="workspaceMenuIcon" @select="navigateWorkspace">
             <n-button data-testid="project-more">
               {{ $t('common.more') }}
             </n-button>
@@ -90,6 +91,8 @@ import type { MeetingHandoff, MinutesDraft } from "../meetings/aira-handoff"
 import AiraActionButton from "@/components/common/aira-action-button.vue"
 import AiraSidePanel from "@/components/common/aira-side-panel.vue"
 import ResourceAccessState from "@/components/common/resource-access-state.vue"
+import { workspaceMenuIcon } from "@/components/common/workspace-navigation-icons"
+import WorkspaceUsageHelp from "@/components/common/workspace-usage-help.vue"
 import WorkspaceShare from "@/components/protocol/workspace-share.vue"
 import { useProjectPermissions } from "@/composables"
 import { useAiraSceneSkills } from "@/composables/useAiraSceneSkills"
@@ -147,6 +150,7 @@ const showIcon = computed(
     route.name === "lab-projects"
     || route.name === "lab-members"
     || route.name === "project-protocols"
+    || route.name === "project-inventory"
     || route.name === "project-work"
     || route.name === "project-meetings"
     || route.name === "project-overview"
@@ -299,12 +303,12 @@ const baseTabs = computed<(TabPaneProps & { name: App.Global.TabKey })[]>(() => 
       { name: "project-documents", tab: $t("page.documentUx.documents") },
       { name: "project-materials", tab: $t("page.researchDocuments.materials") },
       { name: "project-knowledge", tab: $t("page.knowledge.title") },
+      ...(projectInfo.value?.can_read_inventory ? [{ name: "project-inventory" as const, tab: $t("page.stock.projectUsage") }] : []),
       { name: "project-analysis", tab: $t("page.analysis.title") },
     )
     if (showOperations.value || route.name === "project-operations")
       tabs.push({ name: "project-operations", tab: $t("page.project.tab.operations") })
     const additional = [
-      { name: "project-research", tab: $t("page.research.title") },
       { name: "project-workflows", tab: $t("page.workflowDefinitions.title") },
       { name: "project-scenarios", tab: $t("page.scenarioKits.workbench") },
       { name: "project-records", tab: $t("page.recordDiary.tab") },
@@ -326,7 +330,6 @@ const workspaceNavigation = computed(() => [
     { key: "project-scenarios", label: $t("page.scenarioKits.workbench") },
   ] },
   { key: "automation", type: "group", label: $t("page.researchDocuments.automation"), children: [
-    { key: "project-research", label: $t("page.research.title") },
     { key: "project-workflows", label: $t("page.workflowDefinitions.title") },
     { key: "external-access", label: $t("externalResearch.connectProject") },
   ] },
@@ -474,9 +477,9 @@ async function setBreadcrumbs(info?: Api.Project.MyProjectInfo | null) {
         },
         {
           key: "project-research",
-          label: "Project research",
-          i18nKey: "page.research.title",
-          breadcrumbLabel: "Project research",
+          label: "Research automation",
+          i18nKey: "page.research.projectTitle",
+          breadcrumbLabel: "Research automation",
         },
         {
           key: "project-workflows",

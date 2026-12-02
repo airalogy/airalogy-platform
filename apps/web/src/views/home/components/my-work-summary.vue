@@ -52,7 +52,7 @@ watch([() => auth.userInfo.id, retry], async ([id], _, onCleanup) => {
           {{ $t("page.myWork.urgent") }}
         </div>
         <router-link v-if="summary.todo" :to="summary.todo.href" class="break-words hover:underline">
-          {{ summary.todo.title }}
+          {{ summary.todo.title }}<span v-if="summary.todo.project" class="aira-type-meta"> · {{ summary.todo.project }}</span>
         </router-link>
         <span v-else>{{ $t("page.myWork.noneTodo") }}</span>
       </div>

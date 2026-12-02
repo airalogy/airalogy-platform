@@ -326,7 +326,7 @@ function handleEdit() {
       labUid: lab.uid,
       projectUid: project.uid,
       protocolUid: uid,
-      protocolVersion: latest_version,
+      protocolVersion: protocolVal.metadata?.version || latest_version,
     },
   })
 }

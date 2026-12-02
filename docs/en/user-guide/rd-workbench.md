@@ -38,7 +38,7 @@ Work uses existing Project permissions. Public visibility does not expose work, 
 
 ## Delivery boundary
 
-This is the local P0 workflow for [Issue #26](https://github.com/airalogy/platform/issues/26), with a basic planning timeline. Time sheets, resource scheduling, cost accounting, BD synchronization, shared identity and autonomous coding agents are separate follow-ups. Validate task granularity and review habits with the real team before expanding those areas.
+This guide covers work items, assignments, planned Protocols and the project Gantt chart. Time sheets, resource scheduling, cost accounting, BD synchronization, shared identity and autonomous coding agents are separate follow-ups. Validate task granularity and review habits with the real team before expanding those areas.
 
 ## Daily navigation
 
@@ -55,3 +55,21 @@ On a single-organization instance, open Projects → Research overview, or use t
 The overview shows project owners, blockers, recorded next steps and the next open milestone. Blocked projects appear first. Milestones use the earliest planned end date, falling back to the planned start date. Overdue open milestones remain visible. Follow a link to open the original work item.
 
 Select a day on the 90-day heatmap to see its project activities and sources in your browser time zone. Select it again to return to recent activity. Organization owners and managers can use this page. Source permissions still apply to meetings, records and other research assets.
+
+## From a plan to a Record
+
+Create a work item from the project overview. Start with a title, leave uncertain dates or the owner open, and use **More settings** for priority and acceptance conditions. Contributors can claim unassigned work in the editor and save the assignment. Reassigning an item preserves its history.
+
+Select a published version under **Planned Protocol** and save, or use **Schedule project work** on the Protocol detail page. On the day of the experiment, open Recording from the item. Aira is available there. Submission returns to the work item with a link to its Record. Two items using the same Protocol retain separate Records. Copying an item carries its goal, method and acceptance criteria into a new plan.
+
+Describe an open question in **Next step**, choose a common action, link a pending project item, or create a follow-up. Use prerequisites to express scheduling dependencies.
+
+## Schedule, assignments and purchasing
+
+Open the Gantt chart from the project overview. Drag a bar or enter its dates, then preview changes. Review the list of successors and decide whether to shift them too. Cancel discards the proposal. Select a connector on the chart followed by a successor, or edit prerequisites in the form. Unscheduled work appears below the chart.
+
+The people view groups work owned or supported by each person in this project. Open an item to claim it or change its owner. In organization inventory, members can request an item and quantity, claim a request, and mark it ordered and received. Enter inventory receipts or financial payments separately when needed.
+
+## Drafts and review
+
+Recording saves to the browser first. **Draft synced** confirms a server copy under the same account; the home page can resume it on another device. Keep the browser data while offline and retry saving after reconnecting. Simultaneous changes on two devices are preserved as separate drafts. Reviewers open the Record revision attached to the submitted work. New edits enter review when submitted again.

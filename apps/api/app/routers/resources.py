@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException, Query, UploadFile
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.database import DBSession
@@ -49,6 +49,15 @@ from app.models.resource import (
     ResourceTypeRevision,
     ResourceVisibility,
 )
+from app.services.inventory_access import (
+    container_operation_allowed,
+    can_use_project,
+    inventory_projects,
+    lot_for_project,
+    project_visible,
+    readable_containers,
+    readable_resources,
+)
 from app.services.access_control import resolve_resource_access
 from app.services.resource_index import build_resource_indexes
 from app.services.resource_inventory import (
@@ -64,7 +73,7 @@ from app.services.resource_lineage import (
     validate_sample_lineage,
 )
 from app.services.resource_schema import resource_data_schema
-from app.services.resource_units import UnitError, normalize_ucum_unit
+from app.services.resource_units import UnitError, normalize_ucum_unit, quantity_text
 
 from .depends import CurrentUser
 
@@ -97,6 +106,7 @@ async def _refresh_user_notifications(
     *,
     lab_id: UUID,
     user_id: UUID,
+    visible,
 ) -> bool:
     """Materialize deterministic expiry and service reminders idempotently."""
     horizon = _now() + timedelta(days=30)
@@ -108,6 +118,7 @@ async def _refresh_user_notifications(
             .where(
                 Resource.lab_id == lab_id,
                 Resource.archived_at.is_(None),
+                Resource.id.in_(visible), project_visible(ResourceLot.project_id, lab_id, user_id),
                 ResourceLot.status == "active",
                 ResourceLot.expires_at.is_not(None),
                 ResourceLot.expires_at <= horizon,
@@ -129,6 +140,7 @@ async def _refresh_user_notifications(
     service_events = (
         await db_session.scalars(
             select(EquipmentServiceEvent).where(
+                EquipmentServiceEvent.resource_id.in_(visible),
                 EquipmentServiceEvent.lab_id == lab_id,
                 EquipmentServiceEvent.due_at.is_not(None),
                 EquipmentServiceEvent.due_at <= horizon,
@@ -178,6 +190,24 @@ async def _refresh_user_notifications(
     if created:
         await db_session.flush()
     return created
+
+
+def _visible_notification(visible, lab_id, user_id):
+    lots = select(cast(ResourceLot.id, String)).where(
+        ResourceLot.resource_id.in_(visible),
+        project_visible(ResourceLot.project_id, lab_id, user_id),
+    )
+    resources = select(cast(Resource.id, String)).where(Resource.id.in_(visible))
+    return or_(
+        and_(
+            ResourceNotification.target_type == "lot",
+            ResourceNotification.target_id.in_(lots),
+        ),
+        and_(
+            ResourceNotification.target_type == "resource",
+            ResourceNotification.target_id.in_(resources),
+        ),
+    )
 
 
 def _json_hash(value: Any) -> str:
@@ -609,6 +639,7 @@ class ContainerParams(BaseModel):
 
 
 class LotParams(BaseModel):
+    project_id: UUID | None = None
     id: UUID | None = None
     code: str = Field(min_length=1, max_length=128)
     supplier: str | None = None
@@ -618,6 +649,7 @@ class LotParams(BaseModel):
 
 
 class InventoryOperationParams(BaseModel):
+    project_id: UUID | None = None
     container_id: UUID
     quantity: Decimal
     unit: str
@@ -892,18 +924,19 @@ async def resource_overview(
         lab_id=lab_id,
         capability="resource.read",
     )
+    visible = await readable_resources(db_session, lab_id, current_user.id)
     if await _refresh_user_notifications(
-        db_session, lab_id=lab_id, user_id=current_user.id
+        db_session, lab_id=lab_id, user_id=current_user.id, visible=visible
     ):
         await db_session.commit()
     resources = await db_session.scalar(
         select(func.count(Resource.id)).where(
-            Resource.lab_id == lab_id, Resource.archived_at.is_(None)
+            Resource.id.in_(visible), Resource.lab_id == lab_id, Resource.archived_at.is_(None)
         )
     )
     depleted = await db_session.scalar(
         select(func.count(Resource.id)).where(
-            Resource.lab_id == lab_id,
+            Resource.id.in_(visible), Resource.lab_id == lab_id,
             Resource.status == ResourceStatus.DEPLETED.value,
             Resource.archived_at.is_(None),
         )
@@ -913,6 +946,7 @@ async def resource_overview(
         .join(Resource, Resource.id == ResourceLot.resource_id)
         .where(
             Resource.lab_id == lab_id,
+            Resource.id.in_(visible), project_visible(ResourceLot.project_id, lab_id, current_user.id),
             ResourceLot.expires_at.is_not(None),
             ResourceLot.expires_at <= _now() + timedelta(days=30),
         )
@@ -921,12 +955,13 @@ async def resource_overview(
         select(func.count(ResourceNotification.id)).where(
             ResourceNotification.lab_id == lab_id,
             ResourceNotification.user_id == current_user.id,
+            _visible_notification(visible, lab_id, current_user.id),
             ResourceNotification.read_at.is_(None),
         )
     )
     active_bookings = await db_session.scalar(
         select(func.count(EquipmentBooking.id)).where(
-            EquipmentBooking.lab_id == lab_id,
+            EquipmentBooking.resource_id.in_(visible), EquipmentBooking.lab_id == lab_id,
             EquipmentBooking.ends_at >= func.now(),
             EquipmentBooking.status.in_(
                 [BookingStatus.PENDING.value, BookingStatus.APPROVED.value]
@@ -1416,14 +1451,16 @@ async def get_resource(
             .order_by(ResourceRevision.revision.desc())
         )
     ).all()
+    visible_lot = project_visible(ResourceLot.project_id, lab_id, current_user.id)
+    visible_containers = readable_containers(select(Resource.id).where(Resource.id == resource_id), lab_id, current_user.id)
+    operation = await container_operation_allowed(db_session, lab_id, current_user.id)
     containers = (
         await db_session.execute(
-            select(ResourceContainer, InventoryBalance)
-            .outerjoin(
-                InventoryBalance,
-                InventoryBalance.container_id == ResourceContainer.id,
-            )
+            select(ResourceContainer, InventoryBalance, operation)
+            .join(Resource, Resource.id == ResourceContainer.resource_id)
+            .outerjoin(InventoryBalance, InventoryBalance.container_id == ResourceContainer.id)
             .where(
+                ResourceContainer.id.in_(visible_containers),
                 ResourceContainer.resource_id == resource.id,
                 ResourceContainer.archived_at.is_(None),
             )
@@ -1433,14 +1470,18 @@ async def get_resource(
     lots = (
         await db_session.scalars(
             select(ResourceLot)
-            .where(ResourceLot.resource_id == resource.id)
+            .where(ResourceLot.resource_id == resource.id, visible_lot)
             .order_by(ResourceLot.created_at.desc())
         )
     ).all()
     events = (
         await db_session.scalars(
             select(InventoryEvent)
-            .where(InventoryEvent.resource_id == resource.id)
+            .where(
+                InventoryEvent.resource_id == resource.id,
+                InventoryEvent.container_id.in_(visible_containers),
+                project_visible(InventoryEvent.project_id, lab_id, current_user.id),
+            )
             .order_by(InventoryEvent.created_at.desc())
             .limit(100)
         )
@@ -1448,7 +1489,19 @@ async def get_resource(
     links = (
         await db_session.scalars(
             select(RecordResourceLink)
-            .where(RecordResourceLink.resource_id == resource.id)
+            .where(
+                RecordResourceLink.resource_id == resource.id,
+                or_(
+                    RecordResourceLink.container_id.is_(None),
+                    RecordResourceLink.container_id.in_(visible_containers),
+                ),
+                or_(
+                    RecordResourceLink.lot_id.is_(None),
+                    RecordResourceLink.lot_id.in_(
+                        select(ResourceLot.id).where(visible_lot)
+                    ),
+                ),
+            )
             .order_by(RecordResourceLink.created_at.desc())
         )
     ).all()
@@ -1513,6 +1566,7 @@ async def get_resource(
         containers=[
             _model_data(
                 container,
+                can_operate_inventory=can_operate,
                 balance=(
                     {
                         **_model_data(balance),
@@ -1522,7 +1576,7 @@ async def get_resource(
                     else None
                 ),
             )
-            for container, balance in containers
+            for container, balance, can_operate in containers
         ],
         inventory_events=[_model_data(item) for item in events],
         record_links=[_model_data(item) for item in links],
@@ -1632,6 +1686,36 @@ async def archive_resource(
     return {"archived": True}
 
 
+async def _stock_target(db, user_id, lab_id, container_id, project_id=None):
+    container = await db.get(ResourceContainer, container_id)
+    if (
+        container is None
+        or container.lab_id != lab_id
+        or container.archived_at is not None
+    ):
+        raise HTTPException(404, "Inventory container unavailable")
+    resource = await _resource(db, lab_id, container.resource_id)
+    if not await _can_read_resource(db, user_id, resource):
+        raise HTTPException(404, "Inventory container unavailable")
+    await _require(
+        db,
+        user_id=user_id,
+        lab_id=lab_id,
+        capability="inventory.operate",
+        resource_id=resource.id,
+        resource_type_id=resource.resource_type_id,
+        location_id=container.location_id,
+    )
+    lot = await db.get(ResourceLot, container.lot_id) if container.lot_id else None
+    owner = lot.project_id if lot else None
+    if owner and project_id and owner != project_id:
+        raise HTTPException(404, "Inventory container unavailable")
+    project_id = owner or project_id
+    if project_id and not await can_use_project(db, lab_id, user_id, project_id):
+        raise HTTPException(404, "Inventory container unavailable")
+    return container, project_id
+
+
 @router.post("/resources/{resource_id}/lots")
 async def create_lot(
     lab_id: UUID,
@@ -1641,6 +1725,8 @@ async def create_lot(
     db_session: DBSession,
 ):
     resource = await _resource(db_session, lab_id, resource_id)
+    if not await _can_read_resource(db_session, current_user.id, resource):
+        raise HTTPException(404, "Resource unavailable")
     await _require(
         db_session,
         user_id=current_user.id,
@@ -1649,7 +1735,12 @@ async def create_lot(
         resource_id=resource.id,
         resource_type_id=resource.resource_type_id,
     )
+    if params.project_id and not await can_use_project(
+        db_session, lab_id, current_user.id, params.project_id
+    ):
+        raise HTTPException(404, "Project unavailable")
     lot = ResourceLot(
+        project_id=params.project_id,
         id=params.id,
         resource_id=resource.id,
         code=params.code,
@@ -1672,6 +1763,8 @@ async def create_container(
     db_session: DBSession,
 ):
     resource = await _resource(db_session, lab_id, resource_id)
+    if not await _can_read_resource(db_session, current_user.id, resource):
+        raise HTTPException(404, "Resource unavailable")
     await _require(
         db_session,
         user_id=current_user.id,
@@ -1685,6 +1778,10 @@ async def create_container(
         lot = await db_session.get(ResourceLot, params.lot_id)
         if lot is None or lot.resource_id != resource.id:
             raise HTTPException(status_code=422, detail="Lot belongs to another resource")
+        if lot.project_id and not await can_use_project(
+            db_session, lab_id, current_user.id, lot.project_id
+        ):
+            raise HTTPException(404, "Lot unavailable")
     if params.location_id:
         location = await db_session.get(ResourceLocation, params.location_id)
         if location is None or location.lab_id != lab_id:
@@ -1726,17 +1823,7 @@ async def inventory_operation(
     current_user: CurrentUser,
     db_session: DBSession,
 ):
-    container = await db_session.get(ResourceContainer, params.container_id)
-    if container is None or container.lab_id != lab_id:
-        raise HTTPException(status_code=404, detail="Container not found")
-    await _require(
-        db_session,
-        user_id=current_user.id,
-        lab_id=lab_id,
-        capability="inventory.operate",
-        resource_id=container.resource_id,
-        location_id=container.location_id,
-    )
+    _, project_id = await _stock_target(db_session, current_user.id, lab_id, params.container_id, params.project_id)
     try:
         if kind == "count":
             event = await set_inventory_on_hand(
@@ -1747,6 +1834,7 @@ async def inventory_operation(
                 quantity=params.quantity,
                 unit=params.unit,
                 idempotency_key=params.idempotency_key,
+                project_id=project_id,
                 reason=params.reason,
             )
         else:
@@ -1774,6 +1862,7 @@ async def inventory_operation(
                 quantity=abs(signed_quantity),
                 unit=params.unit,
                 idempotency_key=params.idempotency_key,
+                project_id=project_id,
                 on_hand_direction=direction,
                 reason=params.reason,
             )
@@ -1791,17 +1880,20 @@ async def inventory_transfer(
     current_user: CurrentUser,
     db_session: DBSession,
 ):
-    await _require(
-        db_session,
-        user_id=current_user.id,
-        lab_id=lab_id,
-        capability="inventory.operate",
+    _, source_project = await _stock_target(
+        db_session, current_user.id, lab_id, params.from_container_id
     )
+    _, destination_project = await _stock_target(
+        db_session, current_user.id, lab_id, params.to_container_id
+    )
+    if source_project != destination_project:
+        raise HTTPException(409, "Transfers must preserve project ownership")
     try:
         event = await transfer_inventory(
             db_session,
             lab_id=lab_id,
             actor_user_id=current_user.id,
+            project_id=source_project,
             from_container_id=params.from_container_id,
             to_container_id=params.to_container_id,
             quantity=params.quantity,
@@ -1823,13 +1915,11 @@ async def create_reservation(
     current_user: CurrentUser,
     db_session: DBSession,
 ):
-    await _require(
-        db_session,
-        user_id=current_user.id,
-        lab_id=lab_id,
-        capability="inventory.operate",
-        resource_id=params.resource_id,
+    container, project_id = await _stock_target(
+        db_session, current_user.id, lab_id, params.container_id, params.project_id
     )
+    if container.resource_id != params.resource_id:
+        raise HTTPException(422, "Container belongs to another resource")
     try:
         reservation = await reserve_inventory(
             db_session,
@@ -1840,6 +1930,7 @@ async def create_reservation(
             unit=params.unit,
             actor_user_id=current_user.id,
             idempotency_key=params.idempotency_key,
+            project_id=project_id,
             expires_at=params.expires_at,
             reason=params.reason,
         )
@@ -1865,19 +1956,32 @@ async def list_reservations(
         capability="inventory.read",
         resource_id=resource_id,
     )
-    conditions = [InventoryReservation.lab_id == lab_id]
+    resources = await readable_resources(db_session, lab_id, current_user.id)
+    containers = readable_containers(resources, lab_id, current_user.id)
+    conditions = [
+        InventoryReservation.lab_id == lab_id,
+        InventoryReservation.container_id.in_(containers),
+        project_visible(InventoryReservation.project_id, lab_id, current_user.id),
+    ]
     if resource_id:
         conditions.append(InventoryReservation.resource_id == resource_id)
     if status:
         conditions.append(InventoryReservation.status == status)
-    rows = (
-        await db_session.scalars(
-            select(InventoryReservation)
-            .where(*conditions)
-            .order_by(InventoryReservation.created_at.desc())
-        )
-    ).all()
-    return {"items": [_model_data(item) for item in rows]}
+    operation = await container_operation_allowed(db_session, lab_id, current_user.id)
+    rows = await db_session.execute(
+        select(InventoryReservation, operation)
+        .join(Resource, Resource.id == InventoryReservation.resource_id)
+        .join(ResourceContainer, ResourceContainer.id == InventoryReservation.container_id)
+        .where(*conditions)
+        .order_by(InventoryReservation.created_at.desc())
+    )
+    return {
+        "items": [
+            _model_data(item, can_operate_inventory=can_operate)
+            for item, can_operate in rows
+        ]
+    }
+
 
 
 @router.post("/inventory/reservations/{reservation_id}/release")
@@ -1892,13 +1996,7 @@ async def release_reservation(
     reservation = await db_session.get(InventoryReservation, reservation_id)
     if reservation is None or reservation.lab_id != lab_id:
         raise HTTPException(status_code=404, detail="Reservation not found")
-    await _require(
-        db_session,
-        user_id=current_user.id,
-        lab_id=lab_id,
-        capability="inventory.operate",
-        resource_id=reservation.resource_id,
-    )
+    await _stock_target(db_session, current_user.id, lab_id, reservation.container_id, reservation.project_id)
     try:
         event = await release_inventory_reservation(
             db_session,
@@ -1929,7 +2027,13 @@ async def inventory_events(
         capability="inventory.read",
         resource_id=resource_id,
     )
-    conditions = [InventoryEvent.lab_id == lab_id]
+    resources = await readable_resources(db_session, lab_id, current_user.id)
+    containers = readable_containers(resources, lab_id, current_user.id)
+    conditions = [
+        InventoryEvent.lab_id == lab_id,
+        InventoryEvent.container_id.in_(containers),
+        project_visible(InventoryEvent.project_id, lab_id, current_user.id),
+    ]
     if resource_id:
         conditions.append(InventoryEvent.resource_id == resource_id)
     rows = (
@@ -2232,8 +2336,9 @@ async def list_notifications(
         lab_id=lab_id,
         capability="resource.read",
     )
+    visible = await readable_resources(db_session, lab_id, current_user.id)
     if await _refresh_user_notifications(
-        db_session, lab_id=lab_id, user_id=current_user.id
+        db_session, lab_id=lab_id, user_id=current_user.id, visible=visible
     ):
         await db_session.commit()
     rows = (
@@ -2242,6 +2347,7 @@ async def list_notifications(
             .where(
                 ResourceNotification.lab_id == lab_id,
                 ResourceNotification.user_id == current_user.id,
+                _visible_notification(visible, lab_id, current_user.id),
             )
             .order_by(ResourceNotification.created_at.desc())
         )
@@ -2281,6 +2387,16 @@ async def create_label(
         lab_id=lab_id,
         capability="resource.operate",
     )
+    if params.target_type == "container":
+        visible = await readable_resources(db_session, lab_id, current_user.id)
+        containers = readable_containers(visible, lab_id, current_user.id)
+        if not await db_session.scalar(
+            select(ResourceContainer.id).where(
+                ResourceContainer.id == params.target_id,
+                ResourceContainer.id.in_(containers),
+            )
+        ):
+            raise HTTPException(404, "Container unavailable")
     label = ResourceLabel(
         lab_id=lab_id,
         code=f"AR-{uuid4().hex.upper()}",
@@ -2319,6 +2435,16 @@ async def resolve_label(
     )
     if label is None:
         raise HTTPException(status_code=404, detail="Label not found")
+    if label.target_type == "container":
+        visible = await readable_resources(db_session, lab_id, current_user.id)
+        containers = readable_containers(visible, lab_id, current_user.id)
+        if not await db_session.scalar(
+            select(ResourceContainer.id).where(
+                ResourceContainer.id == label.target_id,
+                ResourceContainer.id.in_(containers),
+            )
+        ):
+            raise HTTPException(404, "Container unavailable")
     return _model_data(label)
 
 
@@ -2391,6 +2517,13 @@ async def resolver_availability(
                 InventoryBalance.container_id == ResourceContainer.id,
             )
             .where(
+                (
+                    lot_for_project(project_id, lab_id, current_user.id)
+                    if project_id is not None
+                    else project_visible(
+                        ResourceLot.project_id, lab_id, current_user.id
+                    )
+                ),
                 ResourceContainer.resource_id == resource.id,
                 ResourceContainer.archived_at.is_(None),
             )
@@ -2465,6 +2598,34 @@ async def resolver_availability(
                     .limit(50)
                 )
             ).all()
+    manual = []
+    if project_id is not None:
+        manual = (
+            await db_session.scalars(
+                select(InventoryReservation)
+                .where(
+                    InventoryReservation.lab_id == lab_id,
+                    InventoryReservation.resource_id == resource.id,
+                    InventoryReservation.project_id == project_id,
+                    InventoryReservation.project_id.in_(
+                        inventory_projects(lab_id, current_user.id)
+                    ),
+                    InventoryReservation.status == "active",
+                    or_(
+                        InventoryReservation.expires_at.is_(None),
+                        InventoryReservation.expires_at > _now(),
+                    ),
+                    ~select(ResearchResourceReservation.id)
+                    .where(
+                        ResearchResourceReservation.inventory_reservation_id
+                        == InventoryReservation.id
+                    )
+                    .exists(),
+                )
+                .order_by(InventoryReservation.created_at.desc())
+                .limit(50)
+            )
+        ).all()
     return {
         "resource": {
             "id": resource.id,
@@ -2496,8 +2657,7 @@ async def resolver_availability(
                 "ends_at": booking.ends_at,
                 "status": booking.status,
                 "label": (
-                    f"{booking.starts_at.isoformat()} – "
-                    f"{booking.ends_at.isoformat()}"
+                    f"{booking.starts_at.isoformat()} – {booking.ends_at.isoformat()}"
                 ),
                 "available": booking.status == BookingStatus.APPROVED.value,
             }
@@ -2514,11 +2674,22 @@ async def resolver_availability(
                 "task_id": task.id,
                 "task_title": task.title,
                 "action_title": action.title,
-                "label": (
-                    f"{task.title} · {inventory.quantity} {inventory.unit}"
-                ),
+                "label": (f"{task.title} · {inventory.quantity} {inventory.unit}"),
             }
             for reservation, inventory, action, task in research_reservations
+        ]
+        + [
+            {
+                "id": item.id,
+                "container_id": item.container_id,
+                "quantity": quantity_text(item.quantity),
+                "unit": item.unit,
+                "expires_at": item.expires_at,
+                "task_title": "",
+                "action_title": "",
+                "label": f"{project.name} · {quantity_text(item.quantity)} {item.unit}",
+            }
+            for item in manual
         ],
     }
 

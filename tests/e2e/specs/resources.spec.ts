@@ -69,6 +69,9 @@ test("resource creation rejects invalid AIMD data and accepts valid data", async
 test("inventory rejects over-consumption and commits a valid operation", async ({ page }) => {
   const fixtures = await loadFixtures()
   await page.goto(`/labs/${fixtures.lab.uid}/resources/inventory`)
+  const balances = page.getByTestId("inventory-balances")
+  await balances.getByRole("textbox").fill("E2E-TUBE-001")
+  await expect(balances.getByRole("button", { name: "E2E Plasmid pUC19" })).toBeVisible()
   await page.getByTestId("inventory-record-button").click()
   await page.getByTestId("inventory-operation-select").click()
   await selectVisibleOption(page, /consumption/i)
@@ -99,6 +102,7 @@ test("inventory rejects over-consumption and commits a valid operation", async (
   await committed
   await expect(page.getByText("E2E valid consumption")).toBeVisible()
   await expect(page.getByText(/10 → 8/)).toBeVisible()
+  await expect(balances.getByText("8 mL", { exact: true }).first()).toBeVisible()
 })
 
 test("Sample lineage uses preview-confirm and returns to the immutable timeline", async ({ page }) => {

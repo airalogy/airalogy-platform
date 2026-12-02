@@ -60,16 +60,30 @@ watchEffect(async (onCleanup) => {
       }}
     </h1>
     <template v-if="auth.isLogin">
-      <research-activity v-if="overview" :scope="scope" compact />
+      <section v-if="overview && projectInfo?.description" class="border border-gray-200 rounded-lg p-4">
+        <h2 class="aira-type-section-title">
+          {{ t('page.workPlanning.goals') }}
+        </h2><p class="whitespace-pre-wrap">
+          {{ projectInfo.description }}
+        </p>
+      </section>
+      <nav v-if="overview" class="flex flex-wrap gap-4 text-primary">
+        <router-link v-for="view in ['plan', 'team']" :key="view" :to="{ name: 'project-work', params: route.params, query: { view } }">
+          {{ t(view === 'plan' ? 'page.workPlanning.schedule' : 'page.workPlanning.team') }} →
+        </router-link>
+      </nav>
       <work-summary v-if="overview" :project-id="scope.project_id" />
-      <section v-if="overview && shortcuts.length" class="rounded-lg border border-gray-200 p-4" data-testid="project-kit-shortcuts">
-        <h2 class="aira-type-section-title mb-2">{{ t('page.scenarioKits.workbench') }}</h2>
+      <section v-if="overview && shortcuts.length" class="border border-gray-200 rounded-lg p-4" data-testid="project-kit-shortcuts">
+        <h2 class="aira-type-section-title mb-2">
+          {{ t('page.scenarioKits.workbench') }}
+        </h2>
         <div class="flex flex-wrap gap-x-5 gap-y-2">
           <router-link v-for="kit in shortcuts" :key="kit.id" :to="{ name: 'project-scenarios', params: route.params, query: { kit: kit.id } }" class="text-primary hover:underline">
             {{ kit.name[locale] || kit.name['en-US'] }}
           </router-link>
         </div>
       </section>
+      <research-activity v-if="overview" :scope="scope" compact />
       <material-library v-if="materials" :scope="scope" />
       <document-list v-else :scope="scope" :scope-name="projectInfo?.name" :compact="overview" />
       <router-link v-if="overview" :to="{ name: 'project-documents', params: route.params }" class="inline-block text-primary">

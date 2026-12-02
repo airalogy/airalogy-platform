@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
-import { changeAccountLanguage, loadFixtures, mockAIEnabled } from "./fixtures"
+import { changeHeaderLanguage, loadFixtures, mockAIEnabled } from "./fixtures"
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
@@ -172,7 +172,7 @@ test("Home Aira account history opens the same conversation on a fresh phone", a
   const desktopTitle = popup.getByTestId("account-chat-history").locator(`[data-chat-id="${id}"]`)
   await expect(desktopTitle).toHaveText("个人记忆请求")
   await expect(popup.getByText("平台已处理这次个人记忆请求，科研数据未变更。", { exact: true })).toBeVisible()
-  await changeAccountLanguage(popup, "English")
+  await changeHeaderLanguage(popup, "English")
   await expect(desktopTitle).toHaveText("Personal memory request")
   await expect(popup.getByText("Platform handled this personal memory request. Research data was unchanged.", { exact: true })).toBeVisible()
   await popup.close()
@@ -206,7 +206,7 @@ test("Home Aira account history opens the same conversation on a fresh phone", a
       return !!key && JSON.parse(localStorage.getItem(key)!).data.legacyOwnershipChecked
     })).toBe(true)
     await expect(fresh.getByText("平台已处理这次个人记忆请求，科研数据未变更。", { exact: true })).toHaveCount(2)
-    await changeAccountLanguage(fresh, "English")
+    await changeHeaderLanguage(fresh, "English")
     await expect(fresh.getByText("Platform handled this personal memory request. Research data was unchanged.", { exact: true })).toHaveCount(2)
     await expect(fresh.getByText("Personal memory request", { exact: true }).first()).toBeVisible()
     expect(await fresh.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)

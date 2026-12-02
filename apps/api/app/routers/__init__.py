@@ -75,9 +75,13 @@ from .pinned_items import router as pinned_items_router
 from .project_analyses import router as project_analyses_router
 from .project_groups import router as project_groups_router
 from .project_guests import router as project_guests_router
+from .organization_finance import router as organization_finance_router
 from .project_operations import router as project_operations_router
 from .project_people import router as project_people_router
 from .project_work import router as project_work_router
+from .work_planning import router as planning_router
+from .organization_procurement import router as procurement_router
+from .recording_drafts import router as recording_draft_router
 from .projects import router as projects_router
 from .protocol_folders import router as protocol_folders_router
 from .protocol_ratings import router as protocol_ratings_router
@@ -101,6 +105,7 @@ from .research_compute_jobs import (
 from .research_compute_runners import router as research_compute_runners_router
 from .research_compute_runners import runtime_router as research_compute_runtime_router
 from .research_documents import router as research_documents_router
+from .survey_notes import router as survey_notes_router
 from .research_executor_bindings import router as research_executor_bindings_router
 from .research_human_executors import router as research_human_executors_router
 from .research_instrument_gateways import router as research_instrument_gateways_router
@@ -125,6 +130,7 @@ from .research_tasks import (
     work_items_router as research_work_items_router,
 )
 from .resources import router as resources_router
+from .inventory_views import router as inventory_views_router
 from .scenario_kits import router as scenario_kits_router
 from .schema_governance import router as schema_governance_router
 from .search import router as search_router
@@ -273,6 +279,9 @@ async def logger_middleware(request: Request, call_next):
     body = ""
     if (
         config.LOG_REQUEST_BODIES
+        and "/organization-finance/" not in request.url.path
+        and "/recording-drafts" not in request.url.path
+        and "/organization-procurement/" not in request.url.path
         and "/ai-settings" not in request.url.path
         and not request.url.path.startswith("/analysis-protocol-drafts")
         and not is_external_path(request.url.path)
@@ -297,8 +306,8 @@ async def logger_middleware(request: Request, call_next):
 
 @app.exception_handler(SQLAlchemyError)
 async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
-    if is_external_path(request.url.path):
-        logger.error("External request database failure: %s", type(exc).__name__)
+    if is_external_path(request.url.path) or any(path in request.url.path for path in ("/organization-finance/", "/recording-drafts", "/organization-procurement/")):
+        logger.error("Restricted request database failure: %s", type(exc).__name__)
         return ORJSONResponse(
             status_code=500,
             content={
@@ -360,6 +369,10 @@ app.include_router(organizations_router)
 app.include_router(projects_router)
 app.include_router(project_people_router)
 app.include_router(project_operations_router)
+app.include_router(organization_finance_router)
+app.include_router(planning_router)
+app.include_router(procurement_router)
+app.include_router(recording_draft_router)
 app.include_router(project_work_router)
 app.include_router(meetings_router)
 app.include_router(meeting_workspace_router)
@@ -415,10 +428,12 @@ app.include_router(research_services_router)
 app.include_router(research_service_jobs_router)
 app.include_router(knowledge_router)
 app.include_router(research_documents_router)
+app.include_router(survey_notes_router)
 app.include_router(workspace_router)
 app.include_router(document_templates_router)
 app.include_router(research_materials_router)
 app.include_router(resources_router)
+app.include_router(inventory_views_router)
 app.include_router(scenario_kits_router)
 app.include_router(airalogy_files_router)
 app.include_router(airalogy_router)

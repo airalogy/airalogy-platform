@@ -22,7 +22,7 @@
         type="primary"
         size="small"
         :theme-overrides="buttonThemeOverrides"
-        :loading="loading"
+        :loading="loading" :disabled="props.saveDisabled"
         @click="handleSave"
       >
         <template #icon>
@@ -48,6 +48,7 @@ import IconSave from "~icons/lucide/save"
 import { NIcon } from "naive-ui"
 
 interface Props {
+  saveDisabled?: boolean
   protocolInfo: ProtocolModels.ProjectProtocolInfo | null
 }
 const props = defineProps<Props>()

@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer"
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
-import { changeAccountLanguage, loadFixtures, mockAIEnabled } from "./fixtures"
+import { changeHeaderLanguage, loadFixtures, mockAIEnabled } from "./fixtures"
 
 test.skip(process.env.E2E_DEPLOYMENT_MODE !== "single_organization", "Uses the isolated company workspace profile")
 test.beforeEach(async ({ page }) => {
@@ -17,6 +17,7 @@ test("company home, navigation and management remain usable at mobile and deskto
   await page.goto("/home")
   await expect(page.getByTestId("single-lab-identity")).toHaveText("Dev R&D Company")
   await expect(page.getByTestId("home-project-card").first()).toBeVisible()
+  await expect(page.getByTestId("home-resources").getByRole("link", { name: "库存", exact: true })).toHaveAttribute("href", "/organization/resources/inventory")
   await expect(page.getByTestId("home-resources")).toContainText("组织日志")
   await expect(page.getByTestId("home-resources")).not.toContainText("实验室")
   for (const width of [1440, 820, 390]) {
@@ -51,7 +52,7 @@ test("organization log and export use the organization vocabulary", async ({ pag
     await modal.getByRole("button", { name: "取消", exact: true }).click()
   }
   await page.setViewportSize({ width: 1440, height: 860 })
-  await changeAccountLanguage(page, "English")
+  await changeHeaderLanguage(page, "English")
   await expect(page.getByRole("heading", { name: "Organization log", exact: true })).toBeVisible()
 })
 
@@ -127,15 +128,18 @@ test("narrow navigation shows the full location and marks the active desktop ent
 
 test("English navigation keeps the current section readable on a narrow phone", async ({ page }) => {
   await mockAIEnabled(page, () => true)
-  for (const [route, label] of [["/organization/members", "Organization"], ["/chat", "All chats"]]) {
+  for (const [route, label] of [["/organization/members", "Organization"], ["/chat", "All chats"], ["/research/tasks", "Home"]]) {
     await page.setViewportSize({ width: 876, height: 844 })
     await page.goto(route)
     const header = page.getByTestId("app-shell-header")
-    await changeAccountLanguage(page, "English")
-    await page.setViewportSize({ width: 320, height: 844 })
-    const current = header.getByTestId("workspace-menu-trigger").locator(".truncate")
-    await expect(current).toHaveText(label)
-    await expect.poll(() => current.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await changeHeaderLanguage(page, "English")
+    for (const width of [761, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      const current = header.getByTestId("workspace-menu-trigger").locator(".truncate")
+      await expect(current).toHaveText(label)
+      await expect.poll(() => current.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      await expect(header.getByRole("button", { name: "中文", exact: true })).toBeInViewport({ ratio: 1 })
+    }
   }
 })
 
@@ -206,6 +210,86 @@ test("organization display names can be cleared and personal notes stay secondar
       await dialog.getByRole("button", { name: "保存", exact: true }).click()
     }
   }
+})
+
+test("project work opens research automation with the current project selected", async ({ page }) => {
+  await page.goto("/home")
+  await page.getByTestId("home-project-card").first().locator('a[href$="/overview"]').first().click()
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/overview$/)
+  const projectBase = new URL(page.url()).pathname.replace(/\/overview$/, "")
+  const projectName = (await page.getByTestId("project-header").getByRole("heading").textContent())!.trim()
+  expect(projectName).toBeTruthy()
+  const workTab = page.locator('.n-tabs-tab[data-name="project-work"]')
+  await expect(workTab).toHaveText("工作")
+  await workTab.click()
+  const nav = page.getByTestId("project-work-navigation")
+  const link = nav.getByRole("link", { name: "科研自动化" })
+  await expect(link).toHaveAttribute("href", `${projectBase}/research`)
+  const scopedList = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname === "/api/research-tasks" && Boolean(url.searchParams.get("project_id"))
+  })
+  await link.click()
+  expect((await scopedList).ok()).toBeTruthy()
+  await expect(page.getByRole("heading", { name: "科研自动化", exact: true })).toBeVisible()
+  await expect(link).toHaveAttribute("aria-current", "page")
+  await expect(workTab).toHaveClass(/n-tabs-tab--active/)
+  await page.getByRole("button", { name: "新建科研任务" }).first().click()
+  const projectSelect = page.getByRole("dialog").locator(".n-base-selection--disabled").first()
+  await expect(projectSelect).toContainText(projectName)
+  await page.keyboard.press("Escape")
+  await nav.getByRole("link", { name: "研发事项" }).click()
+  await expect(page).toHaveURL(`${projectBase}/work`)
+})
+
+test("home links a pending research review to its task and labels the project", async ({ page }) => {
+  const taskId = "a182eb65-e9e7-4a1c-9d3c-66d513994d67"
+  await page.route(/\/api\/research-tasks\?/, route => route.fulfill({ json: {
+    tasks: [{ id: taskId, title: "复核成像结果", project: { name: "细胞成像项目" } }],
+    total_count: 1,
+  } }))
+  await page.goto("/home")
+  const panel = page.getByTestId("home-attention-panel")
+  const review = panel.locator(".workbench-task").filter({ hasText: "复核成像结果" })
+  await expect(review).toContainText("细胞成像项目")
+  await expect(review.getByRole("link", { name: "复核成像结果" })).toHaveAttribute("href", `/research/tasks/${taskId}`)
+  await expect(panel.getByRole("link", { name: /待我处理/ })).toHaveAttribute("href", "/my-work?view=todos&scope=mine&period=all")
+  await expect(page.getByTestId("home-resources").locator('a[href="/research/tasks"]')).toHaveCount(0)
+})
+
+test("workspace help explains neighboring tabs without changing the active view", async ({ page }) => {
+  await page.goto("/home")
+  await page.getByTestId("home-project-card").first().locator('a[href$="/overview"]').first().click()
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/overview$/)
+  const projectUrl = page.url()
+  const overview = page.locator('.n-tabs-tab[data-name="project-overview"]')
+  await expect(overview).toBeVisible()
+  const tabs = page.locator('.n-tabs-tab[data-name^="project-"]')
+  const names = await tabs.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-name")))
+  expect(names.slice(0, 8)).toEqual([
+    "project-overview",
+    "project-protocols",
+    "project-work",
+    "project-meetings",
+    "project-members",
+    "project-documents",
+    "project-materials",
+    "project-knowledge",
+  ])
+
+  const help = page.getByRole("button", { name: "文档、资料和知识怎么选？" })
+  await help.focus()
+  const explanation = page.getByRole("tooltip").filter({ hasText: "显微镜" })
+  await expect(explanation.locator("dt")).toHaveText(["文档", "资料", "知识"])
+  await page.keyboard.press("Escape")
+  await expect(explanation).toHaveCount(0)
+  await expect(page).toHaveURL(projectUrl)
+
+  await page.goto("/organization/resources/inventory")
+  const stockHelp = page.getByRole("button", { name: "资源和库存有什么区别？" })
+  await stockHelp.hover()
+  await expect(page.getByRole("tooltip").locator("dt")).toHaveText(["资源", "库存"])
+  await expect(page).toHaveURL("/organization/resources/inventory")
 })
 
 test("recent meeting and log destinations have labels and reopen their original section", async ({ page }) => {
@@ -301,13 +385,16 @@ test("workspace header separates navigation from creation and opens Aira on the 
       const moreBox = (await more.boundingBox())!
       expect((await create.boundingBox())!.x - moreBox.x - moreBox.width).toBeGreaterThan(16)
       await more.click()
-      await page.locator(".n-dropdown-menu:visible").getByText("科研任务", { exact: true }).click()
-      await expect(page).toHaveURL(/\/research\/tasks$/)
+      const menu = page.locator(".n-dropdown-menu:visible")
+      await expect(menu.getByText("日志", { exact: true })).toBeVisible()
+      await expect(menu.getByText(/科研任务|科研自动化/)).toHaveCount(0)
+      await more.click()
       await header.getByTestId("header-aira").click()
     }
     else {
       await header.getByTestId("workspace-menu-trigger").click()
       await expect(page.getByRole("link", { name: "日志", exact: true }).last()).toBeVisible()
+      await expect(page.getByRole("link", { name: /科研任务|科研自动化/ })).toHaveCount(0)
       await header.getByTestId("workspace-menu-trigger").click()
       await account.click()
       await page.locator(".n-dropdown-menu:visible").getByText("Aira", { exact: true }).click()
@@ -326,16 +413,23 @@ test("workspace header separates navigation from creation and opens Aira on the 
 test.describe("touch navigation", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
-  test("a phone user can switch account language with taps", async ({ page }) => {
+  test("a phone user can change language directly from the workspace header", async ({ page }) => {
     await page.goto("/home")
-    const account = page.getByTestId("account-menu")
-    const menu = page.locator(".n-dropdown-menu:visible")
+    const language = page.getByTestId("header-language-switch")
     const create = page.getByTestId("global-create-trigger")
-    await account.tap()
-    await menu.getByText("English", { exact: true }).tap()
+    const english = language.getByRole("button", { name: "English", exact: true })
+    await expect(english).toBeInViewport({ ratio: 1 })
+    await expect(english).toHaveAttribute("lang", "en-US")
+    await english.tap()
+    await expect(page.locator("html")).toHaveAttribute("lang", "en-US")
     await expect(create).toHaveAccessibleName("New")
-    await account.tap()
-    await menu.getByText("中文", { exact: true }).tap()
+    const chinese = language.getByRole("button", { name: "中文", exact: true })
+    await expect(chinese).toHaveAttribute("lang", "zh-CN")
+    await chinese.focus()
+    await chinese.press("Enter")
+    await expect(english).toBeFocused()
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN")
     await expect(create).toHaveAccessibleName("新建")
+    await expect(page).toHaveURL(/\/home$/)
   })
 })

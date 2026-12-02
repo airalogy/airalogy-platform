@@ -73,3 +73,11 @@ The home workbench retains real task priority and compares the latest document w
 The document list keeps New document visible for members with write access. More contains document templates and archive import. Empty spaces show a getting-started prompt; populated lists group search, sort and filters in one toolbar. A search with no matches offers to clear the search and filters without creating documents or changing scope.
 
 Use the header **New → New document** shortcut from any workspace. From a Project, Lab or an existing document, it opens the same template dialog in that explicit scope after checking write access. From Home or other global pages, it starts in private personal storage; having only one Lab does not make personal writing shared. Review the destination and audience before creating. The workspace navigation menu opens existing content; New creates content. Project and Lab creation sit below the everyday content actions.
+
+## Write a research note with Aira
+
+Select **Turn chat into a research note** in an Aira conversation. Review or trim the discussion and choose your personal space or a writable project. Select **Start a research note** to begin with a question in an empty chat. Meeting-linked conversations use the meeting minutes workflow.
+
+Choose papers from the destination library or enter one reference per line as “paper title, DOI or URL | supporting excerpt”. Aira uses bibliographic data and abstracts for selected papers. URLs and DOIs link back to the original source. This action does not fetch websites or full texts. Review numbered findings and references, edit the draft or ask a follow-up, then choose **Save as document**. Ideas without source support appear under **Discussion and unverified points**.
+
+From the reader or editor of a document you can edit, choose **Continue research with Aira** to ask another question and add sources. Review the proposed addition and select **Append to document** to create a new revision. If the document changed, reload its latest revision and preview again. Draft generation requires Aira in the current scope.

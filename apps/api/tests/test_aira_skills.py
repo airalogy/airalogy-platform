@@ -132,6 +132,7 @@ def test_discovery_checks_project_and_only_offers_authorized_entries():
                     owner, db, "project", seed.project.id
                 )
                 assert set(available) == {
+                    "survey-note-draft",
                     "activity-review",
                     "activity-heatmap",
                     "project-conversation",

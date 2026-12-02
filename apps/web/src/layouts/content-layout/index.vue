@@ -26,7 +26,7 @@
           <template v-for="(pane, index) in props.tabs" :key="resolvePaneName(pane, index)">
             <n-tab-pane
               :name="resolvePaneName(pane, index)"
-              :tab="pane.tab"
+              :tab="showTabIcons ? workspaceTabLabel(pane) : pane.tab"
               :disabled="pane.disabled"
               :closable="pane.closable"
               :display-directive="pane.displayDirective"
@@ -51,7 +51,7 @@
         <template v-for="(pane, index) in props.tabs" :key="resolvePaneName(pane, index)">
           <n-tab-pane
             :name="resolvePaneName(pane, index)"
-            :tab="pane.tab"
+            :tab="showTabIcons ? workspaceTabLabel(pane) : pane.tab"
             :disabled="pane.disabled"
             :closable="pane.closable"
             :display-directive="pane.displayDirective"
@@ -70,6 +70,7 @@ import type { TabPaneProps, TabsProps } from "naive-ui/es/tabs"
 import type { Component, StyleValue } from "vue"
 
 import GlobalBreadcrumb from "@/components/common/global-breadcrumb.vue"
+import { workspaceTabLabel } from "@/components/common/workspace-navigation-icons"
 
 import { useRouterPush } from "@/composables/useRouterPush"
 import { defaultTabsProps } from "@/constants/content-layout"
@@ -89,6 +90,7 @@ const props = withDefaults(defineProps<IProps>(), {
 })
 
 interface IProps {
+  showTabIcons?: boolean
   compactHeader?: boolean
   title?: string
   tabs?: TabPaneProps[]
@@ -152,6 +154,9 @@ watch(
     const routeName = key as App.Global.TabKey
     if (key === "protocol-discussion-detail") {
       activeTab.value = "protocol-discussions"
+    }
+    else if (key === "project-research") {
+      activeTab.value = "project-work"
     }
     else if (key === "protocol-info-apply-protocol") {
       activeTab.value = "protocol-detail" as any

@@ -28,7 +28,7 @@ export interface WorkspaceProject {
     protocol_id?: string
     protocol_version?: string
     record_number?: number
-    route: { name: "project-meetings" | "project-records" | "project-work" | "project-overview" | "project-protocols" | "project-documents" | "project-materials" | "project-knowledge" | "research-document-detail" | "protocol-detail" | "protocol-editor" | "protocol-record-report", params: Record<string, string> }
+    route: { name: "project-meetings" | "project-records" | "project-work" | "project-overview" | "project-protocols" | "project-documents" | "project-materials" | "project-knowledge" | "research-document-detail" | "protocol-detail" | "protocol-editor" | "protocol-record-report", params: Record<string, string>, query?: Record<string, string> }
   }
 }
 

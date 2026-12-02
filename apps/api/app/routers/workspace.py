@@ -116,9 +116,20 @@ async def resolve_target(db, user, request):
                 capability="log.read",
             )
         if request.section == "work":
-            from app.services.project_work import project_context
+            from app.services.project_work import project_context, work_context
 
             await project_context(db, user, project.id)
+            if request.resource_id:
+                task, work, scope = await work_context(db, user, request.resource_id)
+                if scope.id != project.id:
+                    raise missing()
+                if task.status == "completed" and work.next_work_id:
+                    from app.models.research import ResearchTask
+                    successor = await db.get(ResearchTask, work.next_work_id)
+                    if successor and not successor.archived_at and successor.project_id == project.id:
+                        task = successor
+                target["title"] = task.title
+                target["route"]["query"] = {"item": str(task.id)}
         if request.section == "knowledge":
             # Use the same scope gate as the Knowledge listing.
             from app.services.knowledge import resolve_scope

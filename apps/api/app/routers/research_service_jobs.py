@@ -32,6 +32,7 @@ from app.models.research_execution import (
     ResearchServiceQuote,
     ResearchServiceResultAsset,
 )
+from app.services.inventory_access import lot_matches_project
 from app.models.resource import Resource, ResourceContainer, ResourceVisibility
 from app.models.user import User
 from app.routers.depends import CurrentUser
@@ -959,6 +960,7 @@ async def _custody_resource(
     db_session: DBSession,
     *,
     user: User,
+    project_id: UUID,
     lab: Lab,
     params: ServiceCustodyDraft,
 ) -> tuple[Resource, ResourceContainer | None]:
@@ -988,6 +990,7 @@ async def _custody_resource(
             or container.lab_id != lab.id
             or container.resource_id != resource.id
             or container.archived_at is not None
+            or not await lot_matches_project(db_session, container, project_id, user.id)
         ):
             raise HTTPException(status_code=404, detail="Custody container not found")
     return resource, container
@@ -1000,7 +1003,7 @@ async def preview_service_custody(
     current_user: CurrentUser,
     db_session: DBSession,
 ):
-    job, _action, _run, _task, _project_context, lab = await _job_context(
+    job, _action, _run, task, _project_context, lab = await _job_context(
         db_session, current_user, job_id, lock=False, manage=True
     )
     if job.status not in {
@@ -1011,7 +1014,7 @@ async def preview_service_custody(
     if job.revision != params.expected_revision:
         raise HTTPException(status_code=409, detail="Service Job has changed")
     resource, container = await _custody_resource(
-        db_session, user=current_user, lab=lab, params=params
+        db_session, user=current_user, lab=lab, project_id=task.project_id, params=params
     )
     sequence = (
         await db_session.scalar(
@@ -1056,7 +1059,7 @@ async def create_service_custody(
         raise HTTPException(status_code=409, detail="Approve the service order first")
     if job.revision != params.expected_revision:
         raise HTTPException(status_code=409, detail="Service Job has changed")
-    await _custody_resource(db_session, user=current_user, lab=lab, params=params)
+    await _custody_resource(db_session, user=current_user, lab=lab, project_id=task.project_id, params=params)
     sequence = (
         await db_session.scalar(
             select(func.max(ResearchServiceCustodyEvent.sequence)).where(

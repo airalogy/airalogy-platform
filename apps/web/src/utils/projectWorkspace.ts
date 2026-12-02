@@ -22,6 +22,8 @@ export function projectVisitForRoute(route: RouteContext): ProjectVisitInput | n
   }
   if (!base.lab_uid || !base.project_uid)
     return null
+  if (name === "project-work" && text(route.query.item))
+    return { ...base, kind: "project", section: "work", resource_id: text(route.query.item) }
   const section = name.replace("project-", "")
   if (["overview", "protocols", "documents", "materials", "knowledge", "work", "meetings", "records"].includes(section))
     return { ...base, kind: "project", section: section as ProjectVisitInput["section"] }
@@ -49,7 +51,7 @@ export interface ProjectCard extends WorkspaceProject {
 export function mergeProjectWorkspaces(recent: WorkspaceProject[], authorizedDrafts: WorkspaceProject[], drafts: RecordDraft[]): ProjectCard[] {
   const result = new Map<string, ProjectCard>(recent.map(item => [item.id, { ...item, lastUsed: item.visited_at ? Date.parse(item.visited_at) || 0 : 0 }]))
   for (const project of authorizedDrafts) {
-    const draft = drafts.filter(item => item.protocolId === project.target?.protocol_id && Number.isFinite(item.timestamp) && (!item.scope?.version || item.scope.version === project.target?.protocol_version)).sort((a, b) => b.timestamp - a.timestamp)[0]
+    const draft = drafts.filter(item => item.protocolId === project.target?.protocol_id && Number.isFinite(item.timestamp) && (!item.scope?.version || item.scope.query?.projectWork || item.scope.version === project.target?.protocol_version)).sort((a, b) => b.timestamp - a.timestamp)[0]
     if (!draft)
       continue
     const current = result.get(project.id)

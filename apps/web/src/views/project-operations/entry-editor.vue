@@ -84,6 +84,7 @@ function options(key: string): { value: string, label: string }[] | undefined {
         e =>
           e.kind === kind
           && e.status !== "void"
+          && !(key === "cost_id" && e.data.finance_claim)
           && (key !== "installment_id"
             || !form.contract_id
             || e.data.contract_id === form.contract_id),

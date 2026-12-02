@@ -183,8 +183,7 @@ export const useUploadFileDataStore = defineStore("uploadFileData", () => {
 
   function hasProtocolFiles(projectData: (FileSystemItem)[]): boolean {
     // Check if the project has essential protocol files
-    const hasProtocolToml = projectData.some(file => file.name === "protocol.toml")
-    return hasProtocolToml
+    return ["protocol.toml", "protocol.aimd"].some(name => isFile(findByFilename(projectData, name)))
   }
 
   async function createFromTemplate(template: ProtocolTemplate) {

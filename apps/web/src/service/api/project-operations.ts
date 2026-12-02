@@ -122,14 +122,4 @@ export function readOps<T>(path: string, params?: Record<string, string>) {
 export function writeOps<T>(path: string, data: unknown, method: "POST" | "PUT" = "PUT") {
   return documentRequest<T>({ url: prefix + path, method, data })
 }
-export function money(fen: number | null) {
-  return fen === null
-    ? "—"
-    : new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY" }).format(fen / 100)
-}
-export function toFen(text: string) {
-  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(text))
-    throw new Error("amount")
-  const [whole, fraction = ""] = text.split(".")
-  return Number(whole) * 100 + Number(fraction.padEnd(2, "0"))
-}
+export { money, toFen } from "@/utils/cny"

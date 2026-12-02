@@ -1,4 +1,12 @@
 {
+  "survey-note-draft": {
+    "project_capability": "log.write",
+    "scenes": ["workspace", "project", "document"],
+    "mode": "draft",
+    "scope": "Personal or writable project documents and selected sources",
+    "path": "/aira/survey-notes/preview",
+    "description": "Organize a conversation into a research note or draft a source-numbered addition to an existing document."
+  },
   "question-answer": {
     "scenes": ["workspace", "protocol", "record"],
     "mode": "read",
