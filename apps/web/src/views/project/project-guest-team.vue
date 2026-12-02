@@ -48,11 +48,11 @@ function open() {
   show.value = true
 }
 async function submit() {
-  if (busy.value || !email.value.trim() || (!reuse.value && !displayName.value.trim()))
+  if (busy.value || (!reuse.value && !displayName.value.trim()))
     return
   busy.value = true
   try {
-    const { data } = await inviteGuest(props.projectId, { email: email.value.trim(), display_name: reuse.value ? undefined : displayName.value.trim(), role: role.value, access_until: until.value ? new Date(until.value).toISOString() : null, locale: locale.value })
+    const { data } = await inviteGuest(props.projectId, { email: email.value.trim() || undefined, display_name: reuse.value ? undefined : displayName.value.trim(), role: role.value, access_until: until.value ? new Date(until.value).toISOString() : null, locale: locale.value })
     if (data) {
       result.value = data
       await reload()
@@ -95,7 +95,7 @@ watch(() => props.projectId, reload, { immediate: true })
       </n-popconfirm>
     </div>
     <div v-for="row in team?.pending" :key="row.id" class="flex flex-wrap items-center gap-2 py-1">
-      <strong v-if="row.name">{{ row.name }}</strong><span class="break-all">{{ row.email }}</span><n-tag size="small">
+      <strong v-if="row.name">{{ row.name }}</strong><span class="break-all">{{ row.email || t("page.guests.singleUseLink") }}</span><n-tag size="small">
         {{ t("page.guests.pending") }}
       </n-tag>
       <n-popconfirm @positive-click="remove('invitations', row.id)">
@@ -108,7 +108,7 @@ watch(() => props.projectId, reload, { immediate: true })
     </div>
     <n-modal v-model:show="show" preset="card" :title="t('page.guests.invite')" style="width: min(30rem, calc(100vw - 2rem))">
       <form v-if="!result" class="grid gap-4" @submit.prevent="submit">
-        <label>{{ t("page.guests.email") }}<n-input v-model:value="email" type="text" autocomplete="off" :input-props="{ type: 'email', required: true }" /></label>
+        <label>{{ t("page.guests.email") }}<n-input v-model:value="email" type="text" autocomplete="off" :input-props="{ type: 'email' }" /></label>
         <p v-if="reuse" role="status" class="aira-type-meta m-0">
           {{ t("page.guests.reuseName") }}
         </p>
@@ -116,15 +116,15 @@ watch(() => props.projectId, reload, { immediate: true })
         <label>{{ t("page.guests.access") }}<n-select v-model:value="role" :options="roles" /></label>
         <label>{{ t("page.guests.until") }}<n-date-picker v-model:value="until" type="datetime" clearable /></label>
         <p class="aira-type-meta">
-          {{ t("page.guests.inviteHint") }}
+          {{ t(email.trim() ? "page.guests.inviteHint" : "page.guests.linkInviteHint") }}
         </p>
-        <n-button type="primary" attr-type="submit" :loading="busy" :disabled="!email.trim() || (!reuse && !displayName.trim())">
+        <n-button type="primary" attr-type="submit" :loading="busy" :disabled="!reuse && !displayName.trim()">
           {{ t("page.guests.create") }}
         </n-button>
       </form>
       <div v-else class="grid gap-3">
         <p role="status">
-          {{ t(`page.guests.${result.delivery}`, { email }) }}
+          {{ email.trim() ? t(`page.guests.${result.delivery}`, { email }) : t("page.guests.shareLink") }}
         </p>
         <n-input :value="result.url" readonly aria-label="URL" />
         <n-button @click="copyToClip(result.url)">

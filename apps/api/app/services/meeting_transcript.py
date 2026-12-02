@@ -2,7 +2,7 @@
 
 import html
 import re
-from io import BytesIO, StringIO
+from io import StringIO
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -10,6 +10,8 @@ from uuid import UUID
 import webvtt
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from webvtt.errors import MalformedFileError, WebVTTError
 
 from app.models.meeting_workspace import MeetingTranscript
 
@@ -74,18 +76,67 @@ def srt_speakers(body):
         yield speaker, "\n".join(lines)
 
 
+# Recognize an exporter header only in its structural position, not when someone
+# mentions a time or an arrow during ordinary speech.
+TIMED_TXT_HEADER = re.compile(
+    r"^[^:：\r\n]{1,255}?[（(]\d{1,3}:\d{2}(?::\d{2})?[)）]\s*[:：]"
+)
+SUBTITLE_TIMING = re.compile(r"^\s*(?:\d+:)?\d{2}:\d{2}[,.]\d{1,3}\s*-->")
+SRT_TIMECODE_START = re.compile(r"^\s*\d+:\d{2}:\d{2}[,.]\d+")
+BINARY_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
 def parse_transcript(filename: str, original: bytes) -> list[Cue]:
     ext = Path(filename).suffix.lower()
+    try:
+        text = original.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError("Save the transcript as UTF-8 text") from None
+    if BINARY_CONTROL.search(text):
+        raise ValueError("The transcript contains binary control characters")
     if ext == ".txt":
-        blocks = (
-            (None, None, block)
-            for block in original.decode("utf-8-sig").splitlines()
-            if block.strip()
-        )
+        lines = text.splitlines()
+        first_content = True
+        for number, line in enumerate(lines, 1):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            header = first_content and stripped.split(maxsplit=1)[0] == "WEBVTT"
+            first_content = False
+            if header or SUBTITLE_TIMING.match(stripped):
+                raise ValueError(
+                    f"Line {number}: timed subtitle in TXT. Upload as SRT or WebVTT"
+                )
+            if TIMED_TXT_HEADER.match(stripped):
+                raise ValueError(
+                    f"Line {number}: convert the timestamped speaker export to SRT or WebVTT to keep its timeline"
+                )
+        blocks = ((None, None, line) for line in lines if line.strip())
     elif ext in {".srt", ".vtt"}:
-        document = webvtt.from_buffer(
-            BytesIO(original), format=ext[1:], strict=ext == ".vtt"
-        )
+        if ext == ".srt":
+            # A damaged separator after a cue number is otherwise absorbed into the previous speech.
+            lines = text.splitlines()
+            for number, (index, timing) in enumerate(zip(lines, lines[1:]), 2):
+                if (
+                    index.strip().isdigit()
+                    and SRT_TIMECODE_START.match(timing)
+                    and "-->" not in timing
+                ):
+                    raise ValueError(
+                        f"Invalid subtitle timing on line {number}: expected -->"
+                    )
+        try:
+            document = webvtt.from_buffer(
+                StringIO(text, newline=None), format=ext[1:], strict=ext == ".vtt"
+            )
+        except MalformedFileError:
+            raise ValueError(f"Invalid {ext[1:].upper()} header or first cue") from None
+        except WebVTTError as exc:
+            location = re.search(r"\bline (\d+)\b", str(exc))
+            where = f" near line {location[1]}" if location else ""
+            raise ValueError(
+                f"Invalid subtitle{where}: check timing and cue structure"
+            ) from None
         if document.parse_issues:
             raise ValueError(
                 "Invalid subtitle near line " + str(document.parse_issues[0].line)
@@ -100,6 +151,8 @@ def parse_transcript(filename: str, original: bytes) -> list[Cue]:
     for index, (start, end, body) in enumerate(blocks, 1):
         if start is not None and end < start:
             raise ValueError(f"Cue {index}: end time precedes start time")
+        if not body.strip():
+            raise ValueError(f"Cue {index}: missing speech text")
         parts = (
             spoken_parts(body)
             if ext == ".vtt"
@@ -148,6 +201,14 @@ def export_transcript(cues: list[Cue], fmt: Literal["vtt", "srt", "txt"]) -> str
     return out.getvalue()
 
 
+def transcript_summary(filename, cues):
+    return {
+        "transcript_format": Path(filename).suffix.lower()[1:],
+        "segment_count": len(cues),
+        "has_timeline": all(cue["start"] is not None for cue in cues),
+    }
+
+
 async def import_original(db, identity, filename: str, original: bytes, *, save=True):
     if len(original) > 4 * 1024 * 1024:
         raise HTTPException(413, "Transcript exceeds 4 MiB")
@@ -155,21 +216,30 @@ async def import_original(db, identity, filename: str, original: bytes, *, save=
     if previous:
         if original != previous.original:
             raise HTTPException(409, "This meeting already has an original transcript")
-        return {"revision": previous.revision}
+        # Allow an idempotent retry of original bytes archived under older parsing rules.
+        return {
+            "revision": previous.revision,
+            **transcript_summary(previous.filename, previous.cues),
+        }
     filename = Path(filename).name[:255]
     try:
         cues = parse_transcript(filename, original)
     except ValueError as exc:
         raise HTTPException(422, "Invalid transcript: " + str(exc)[:200]) from None
+    data = [cue.model_dump() for cue in cues]
+    result = {
+        "revision": 1,
+        **transcript_summary(filename, data),
+    }
     if not save:
-        return {"revision": 1}
+        return result
     db.add(
         MeetingTranscript(
             meeting_id=identity,
             original=original,
             filename=filename,
             revision=1,
-            cues=[cue.model_dump() for cue in cues],
+            cues=data,
         )
     )
-    return {"revision": 1}
+    return result

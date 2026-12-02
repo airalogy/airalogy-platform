@@ -55,6 +55,32 @@ async function findPerson(page: Page, row: Locator) {
   await expect(row).toBeVisible()
 }
 
+test("project manager shares a single-use invitation without knowing an email", async ({ page, request }) => {
+  await locale(page)
+  await login(page, ownerEmail, ownerPassword)
+  const owner = await post(request, "/signin_by_email", { email: ownerEmail, password: ownerPassword })
+  const { lab } = await (await request.get("/api/instance")).json()
+  const uid = `guest_link_${randomUUID().slice(0, 8)}`
+  await post(request, "/projects", { lab_id: lab.id, uid, name: uid }, owner.token)
+  await page.goto(`/projects/${uid}/members`)
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.getByRole("button", { name: zh.page.guests.invite }).click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog.getByLabel(zh.page.guests.email)).toHaveValue("")
+    await dialog.getByLabel(zh.common.labAliasLabel).fill(`Invited partner ${width}`)
+    const issuing = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/invitations"))
+    await dialog.getByRole("button", { name: zh.page.guests.create }).click()
+    const issued = await issuing
+    expect(issued.ok()).toBeTruthy()
+    const { url, delivery } = await issued.json()
+    expect(delivery).toBe("link")
+    await expect(dialog.getByText(zh.page.guests.shareLink)).toBeVisible()
+    await expect(dialog.locator("input[readonly]")).toHaveValue(url)
+    await page.keyboard.press("Escape")
+  }
+})
+
 for (const width of [1440, 759, 390]) {
   test(`project invite, account reuse, membership conversion and isolation at ${width}px`, async ({ page, browser, request }) => {
     test.setTimeout(180000)
@@ -216,16 +242,16 @@ for (const width of [1440, 759, 390]) {
       }, account.token)
       expect(submitted.user_id).toBe(account.user.id)
       const reset = await post(request, "/instance/password-reset-links", { user_id: account.user.id }, owner.token)
-      const resetPath = "/instance/password-resets/" + new URL(reset.url).searchParams.get("token")
+      const resetPath = `/instance/password-resets/${new URL(reset.url).searchParams.get("token")}`
       const newPassword = "ChangedDev123!"
       await post(request, resetPath, { password: newPassword, confirm_password: newPassword })
-      expect((await request.post("/api" + resetPath, { data: { password, confirm_password: password } })).status()).toBe(404)
+      expect((await request.post(`/api${resetPath}`, { data: { password, confirm_password: password } })).status()).toBe(404)
       expect((await request.get("/api/project-guests/mine", { headers })).status()).toBe(401)
       const reauthed = await post(request, "/signin_by_email", { email, password: newPassword })
       expect(reauthed.user.project_guest).toBe(true)
-      const promotion = "/project-guests/promotion/" + account.user.id
-      expect((await request.post("/api" + promotion, { headers: adminHeaders, data: { projects: [internal.id], confirm: true } })).status()).toBe(422)
-      expect((await request.get("/api" + promotion, { headers: { "Auth-Token": reauthed.token } })).status()).toBe(403)
+      const promotion = `/project-guests/promotion/${account.user.id}`
+      expect((await request.post(`/api${promotion}`, { headers: adminHeaders, data: { projects: [internal.id], confirm: true } })).status()).toBe(422)
+      expect((await request.get(`/api${promotion}`, { headers: { "Auth-Token": reauthed.token } })).status()).toBe(403)
       const previous = await invite(internal.id, email)
       await post(request, `/instance/invitations/${new URL(previous.url).searchParams.get("token")}/accept`, {}, reauthed.token)
       await page.goto("/organization/members")

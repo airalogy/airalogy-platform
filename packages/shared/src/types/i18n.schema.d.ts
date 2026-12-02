@@ -182,6 +182,15 @@ declare namespace I18n {
       savePolicy: string
       saved: string
       readCollaboration: string
+      meetingSaveMode: string
+      reviewEachFile: string
+      saveDirectly: string
+      directSaveHint: string
+      directSaveUnavailable: string
+      firstDirectUpload: string
+      directMeetingUpload: string
+      timedTranscript: string
+      untimedTranscript: string
       meetingUpload: string
       projectMeetingsPreset: string
       firstProjectMeeting: string
@@ -6501,6 +6510,9 @@ declare namespace I18n {
         email: string
         access: string
         until: string
+        singleUseLink: string
+        linkInviteHint: string
+        shareLink: string
         inviteHint: string
         create: string
         sent: string
@@ -6596,6 +6608,11 @@ declare namespace I18n {
         cite: string
         actions: string
         addTask: string
+        noMeetingTasks: string
+        taskListFailed: string
+        taskOptionsFailed: string
+        taskSaveFailed: string
+        taskConflict: string
         taskTitle: string
         taskDescription: string
         audience: string

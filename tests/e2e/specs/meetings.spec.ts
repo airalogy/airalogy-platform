@@ -20,6 +20,43 @@ async function meetingProject(api: APIRequestContext) {
   return (await createMeetingProject(api)).path
 }
 
+test("meeting follow-ups omit an empty project filter and persist a personal task", async ({ page }) => {
+  const { path, projectId, headers } = await createMeetingProject(page.request)
+  const meetingId = crypto.randomUUID()
+  const meeting = await page.request.post("/api/meetings", { headers, data: {
+    id: meetingId,
+    project_id: projectId,
+    title: "Synthetic task check",
+    body: "",
+    status: "planned",
+    time_precision: "date",
+    time_zone: "Asia/Shanghai",
+    visibility: "project",
+    participants: [],
+    access: [],
+  } })
+  expect(meeting.ok(), await meeting.text()).toBeTruthy()
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  await page.goto(`${path}/meetings?meeting=${meetingId}`)
+  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "会议待办", exact: true }) }).last()
+  await expect(section.getByText("暂无会议待办。", { exact: true })).toBeVisible()
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const options = page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/options") && r.url().includes("/meeting-workspace/organizations/"))
+    await section.getByRole("button", { name: "创建待办", exact: true }).click()
+    const response = await options
+    expect(response.ok(), await response.text()).toBeTruthy()
+    expect(new URL(response.url()).searchParams.has("project_id")).toBe(false)
+    const title = `Synthetic personal task ${width}`
+    await section.getByLabel("待办标题").fill(title)
+    await section.getByRole("button", { name: "创建待办", exact: true }).click()
+    await expect(section.getByRole("link", { name: title })).toBeVisible()
+    await page.reload()
+    await expect(section.getByRole("link", { name: title })).toBeVisible()
+    await expect(section.getByRole("alert")).toHaveCount(0)
+  }
+})
+
 test("project meeting, participants, comments, shared action and activity day survive reload", async ({
   page,
 }, testInfo) => {

@@ -16,7 +16,7 @@ from app.models.base import Base
 from app.models.lab import Lab, LabUser
 from app.models.project import Project
 from app.models.user import User
-from app.routers import instance, labs, organizations
+from app.routers import instance, labs, login, organizations, project_guests
 from app.routers.depends import create_access_token
 from app.services.single_lab import ensure_default_project
 from fastapi import FastAPI
@@ -33,9 +33,9 @@ pytestmark = pytest.mark.skipif(
 
 
 @asynccontextmanager
-async def client(sessions):
+async def client(sessions, *additional_routers):
     app = FastAPI()
-    for router in (instance.router, labs.router, organizations.router):
+    for router in (instance.router, labs.router, organizations.router, *additional_routers):
         app.include_router(router)
 
     async def session():
@@ -562,5 +562,95 @@ def test_private_invitations_claim_history_and_revocation(monkeypatch):
                         ],
                     )
                     assert original.alias == "合成成员"
+
+    asyncio.run(run())
+
+
+def test_external_guest_single_use_link_or_bound_email(monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+    from app.models.project_guest import ProjectGuest
+
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            monkeypatch.setattr(config, "DEPLOYMENT_MODE", "single_organization")
+            monkeypatch.setattr(config, "SINGLE_LAB_UID", seed.lab.uid)
+            owner = {"Auth-Token": create_access_token(seed.owner)}
+            outsider = {"Auth-Token": create_access_token(seed.outsider)}
+            path = f"/project-guests/projects/{seed.project.id}/invitations"
+
+            async with client(sessions, login.router, project_guests.router) as http:
+
+                async def issue(**kwargs):
+                    result = await http.post(
+                        path, headers=owner, json={"display_name": "Visitor", **kwargs}
+                    )
+                    assert result.status_code == 200, result.text
+                    data = result.json()
+                    raw = parse_qs(urlsplit(data["url"]).query)["token"][0]
+                    return data, raw
+
+                assert (
+                    await http.post(
+                        path,
+                        headers=owner,
+                        json={"display_name": "Visitor", "email": "invalid"},
+                    )
+                ).status_code == 422
+                _, bound = await issue(email="designated@example.org")
+                assert (
+                    await http.post(
+                        f"/instance/invitations/{bound}/accept", headers=outsider
+                    )
+                ).status_code == 403
+                invitation, raw = await issue()
+                assert invitation["delivery"] == "link"
+                info = await http.get(f"/instance/invitations/{raw}")
+                assert info.json()["email"] == "" and info.json()["project"][
+                    "id"
+                ] == str(seed.project.id)
+                result = await http.post(
+                    f"/instance/invitations/{raw}/accept", headers=outsider
+                )
+                assert result.status_code == 200, result.text
+                assert (
+                    await http.post(
+                        f"/instance/invitations/{raw}/accept", headers=outsider
+                    )
+                ).status_code == 404
+                another, raw = await issue(email="  ")
+                assert (
+                    await http.post(
+                        f"/instance/invitations/{raw}/accept", headers=outsider
+                    )
+                ).status_code == 409
+                assert (
+                    await http.delete(path + "/" + another["id"], headers=owner)
+                ).status_code == 200
+                assert (
+                    await http.get(f"/instance/invitations/{raw}")
+                ).status_code == 404
+
+                _, raw = await issue()
+                fresh = "guest_" + uuid4().hex[:12]
+                signup = await http.post(
+                    "/signup",
+                    json=dict(
+                        invite_token=raw,
+                        username=fresh,
+                        name="Test collaborator",
+                        email=fresh + "@example.org",
+                        password="MeetingsTest42!",
+                        confirm_password="MeetingsTest42!",
+                    ),
+                )
+                assert signup.status_code == 200, signup.text
+                async with sessions() as db:
+                    user = await db.scalar(select(User).where(User.username == fresh))
+                    assert user.project_guest
+                    assert await db.get(ProjectGuest, (user.id, seed.project.id))
+                    assert not await db.scalar(
+                        select(LabUser.user_id).where(LabUser.user_id == user.id)
+                    )
 
     asyncio.run(run())

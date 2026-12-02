@@ -395,6 +395,9 @@ onMounted(async () => {
         </dl>
         <section v-if="current.kind === 'meeting_upload'" class="space-y-2">
           <p>{{ $t(current.summary?.audience === 'participants' ? 'externalAccess.meetingParticipants' : current.summary?.audience === 'selected' ? 'externalAccess.meetingSelected' : 'externalAccess.meetingProject') }}</p>
+          <p v-if="current.summary?.transcript_format">
+            {{ $t(current.summary.has_timeline ? 'externalAccess.timedTranscript' : 'externalAccess.untimedTranscript', { format: current.summary.transcript_format.toUpperCase(), count: current.summary.segment_count }) }}
+          </p>
           <pre v-if="current.payload" class="max-h-80 overflow-auto whitespace-pre-wrap break-words">{{ current.payload.content }}</pre>
         </section>
         <div v-if="current.summary?.changes" class="max-h-80 overflow-auto">

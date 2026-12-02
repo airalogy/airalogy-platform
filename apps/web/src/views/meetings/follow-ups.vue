@@ -30,19 +30,27 @@ const title = ref("")
 const description = ref("")
 const due = ref("")
 const busy = ref(false)
-const error = ref("")
+const listError = ref(false)
+const optionsError = ref(false)
+const saveError = ref("")
+const loaded = ref(false)
 const expanded = ref(false)
 let key = createResearchDocumentId()
 async function load() {
-  tasks.value = await workspaceGet<Task[]>(`${spaceUrl(props.id)}/actions`)
+  listError.value = false
+  loaded.value = false
+  try {
+    tasks.value = await workspaceGet<Task[]>(`${spaceUrl(props.id)}/actions`)
+    loaded.value = true
+  }
+  catch {
+    listError.value = true
+  }
 }
-onMounted(() =>
-  load().catch((e) => {
-    error.value = e.message
-  }),
-)
+onMounted(load)
+const optionsAttempt = ref(0)
 watch(
-  [() => props.lab, project],
+  [() => props.lab, () => props.manage, expanded, project, optionsAttempt],
   async (_, __, cleanup) => {
     let current = true
     cleanup(() => {
@@ -50,16 +58,18 @@ watch(
     })
     readers.value = []
     assignee.value = null
-    if (!props.manage || !props.lab)
+    optionsError.value = false
+    options.value = { people: [], projects: [] }
+    if (!expanded.value || !props.manage || !props.lab)
       return
     try {
       const result = await roomOptions(props.lab, project.value)
       if (current)
         options.value = result
     }
-    catch (e) {
+    catch {
       if (current)
-        error.value = (e as Error).message
+        optionsError.value = true
     }
   },
   { immediate: true },
@@ -68,7 +78,7 @@ async function save() {
   if (busy.value)
     return
   busy.value = true
-  error.value = ""
+  saveError.value = ""
   try {
     await workspaceSave(`${spaceUrl(props.id)}/actions`, "POST", {
       id: key,
@@ -87,7 +97,8 @@ async function save() {
     await load()
   }
   catch (e) {
-    error.value = (e as Error).message
+    const status = (e as { response?: { status?: number } })?.response?.status
+    saveError.value = tr(status === 409 ? "taskConflict" : "taskSaveFailed")
   }
   finally {
     busy.value = false
@@ -103,9 +114,11 @@ defineExpose({ fromSelection })
 <template>
   <section class="space-y-3">
     <h3>{{ tr("actions") }}</h3>
-    <p v-if="error" role="alert">
-      {{ error }}
-    </p>
+    <div v-if="listError" role="alert">
+      {{ tr("taskListFailed") }}
+      <n-button text @click="load">{{ t("common.retry") }}</n-button>
+    </div>
+    <p v-else-if="loaded && !tasks.length" class="aira-type-meta">{{ tr("noMeetingTasks") }}</p>
     <ul v-if="tasks.length" class="pl-4">
       <li v-for="item in tasks" :key="item.id">
         <router-link :to="item.href || { name: 'my-work', query: { task: item.id } }">
@@ -135,6 +148,11 @@ defineExpose({ fromSelection })
       {{ tr("addTask") }}
     </n-button>
     <form v-if="expanded && manage" class="grid gap-2" @submit.prevent="save">
+      <div v-if="optionsError" role="alert">
+        {{ tr("taskOptionsFailed") }}
+        <n-button text @click="optionsAttempt++">{{ t("common.retry") }}</n-button>
+      </div>
+      <p v-if="saveError" role="alert">{{ saveError }}</p>
       <label>{{ tr("taskTitle") }}<n-input v-model:value="title" required maxlength="255" /></label>
       <label>{{ tr("taskDescription") }}<n-input v-model:value="description" type="textarea" /></label>
       <label>{{ tr("audience") }}

@@ -164,6 +164,8 @@ pnpm agent:preview
 
 预览地址为 `http://127.0.0.1:3109/agent-preview.html`，复用官方 `AimdEditor`、`AimdRecorder` 和示例数据生成，支持打开、编辑、下载 AIMD 与测试内联字段，不上传、不创建 Record。Python 模型和服务端 Assigner 仍需平台校验。服务器仅监听回环地址，禁用目录浏览和外部连接，不应对公网开放。
 
+在自己的电脑上长期使用 MCP，可以在**账号设置 → 外部 AI 工具**为这台电脑单独创建连接，选择项目、所需权限和最长 90 天的有效期。将凭证保存在客户端的私密凭据存储中，有效期内可重复连接，到期后再更换。可在账号设置单独撤销该连接。会议上传是否逐份确认，由该连接的会议材料保存方式决定。
+
 ## 浏览器授权（OAuth + PKCE）
 
 在账号设置注册公共客户端名称和准确回调地址。回调要求 HTTPS 或字面量本机回环 HTTP 地址，不允许用户名密码、查询参数、片段。返回客户端 ID，不生成客户端机密。在受控本地终端执行：
@@ -211,7 +213,7 @@ pnpm agent:codex:test
 
 ## 通过 MCP 上传会议材料
 
-ChatGPT 插件和独立 MCP 客户端都使用同一实例的 `/api/mcp`。已有会议链接时，选择「上传会议材料」。需要查找或新建项目会议时，选择「管理项目会议、事项和会议材料」，一次授权合并 `collaboration:read collaboration:write meetings:upload`。其中协作权限也允许读写项目事项和人员姓名。上传原稿仍需要本人确认预览。
+ChatGPT 插件和独立 MCP 客户端都使用同一实例的 `/api/mcp`。已有会议链接时，选择「上传会议材料」。需要查找或新建项目会议时，选择「管理项目会议、事项和会议材料」，一次授权合并 `collaboration:read collaboration:write meetings:upload`。其中协作权限也允许读写项目事项和人员姓名。默认由本人逐份确认上传预览。
 
 客户端可先调用 `access_context`，传入 `{"task":"project_meetings"}`，仅上传已有会议的材料时传 `{"task":"meeting_materials"}`。多项目连接同时传入目标的 `project_id`。缺少授权时，使用 2025-11-25 协议的 OAuth 客户端会收到 HTTP 403 和 `WWW-Authenticate`，工具结果也带有 `mcp/www_authenticate`。可在原客户端一次重新申请所需权限。若插件设置固定申请收支权限，插件维护者须在 OAuth 请求中包含所需权限，更新插件工具列表，并由用户重新确认。
 
@@ -220,5 +222,9 @@ ChatGPT 插件和独立 MCP 客户端都使用同一实例的 `/api/mcp`。已�
 1. 把目标会议的链接和文件交给外部 AI。让它按链接中的会议 ID 调用 `preview_meeting_upload`，传入 `meeting_id`、`filename`、UTF-8 原文 `content` 和稳定的 `request_key`。多项目连接还需传入授权的 `project_id`。每份文件使用独立的请求标识，重试沿用原标识。
 2. 打开返回的确认链接，核对会议、文件、内容与可见范围。逐字稿支持 SRT、WebVTT（.vtt）和 TXT。纪要支持 Markdown（.md）和 AIMD（.aimd），确认后会成为纪要的新版本。每次提交一份文件，最多 1 MiB，纪要最多 20 万字符。
 3. 本人在平台确认后，由 AI 调用 `execute_operation` 保存。确认有效期为 15 分钟，重复执行同一请求会返回原回执。若会议版本已经改变，请检查最新内容后重新预览。
+
+平台会在预览和保存时检查逐字稿。SRT 和 WebVTT 需要能完整解析并保留时间轴。损坏的时间码、缺少发言正文等错误会返回 `invalid_transcript`，附校验原因及可定位的行号或段号。普通 UTF-8 TXT 可以保存无时间轴的口语逐字稿。腾讯会议等带时间戳的发言导出，请先转换成 SRT 或 WebVTT。预览列出文件格式、发言段数和时间轴状态。
+
+如果希望在某个项目连续上传，选择单个项目和「上传会议材料」，在「会议材料保存方式」中选择「校验后直接保存」。OAuth 客户端需同时申请 `meetings:upload` 和 `meetings:upload:direct`。客户端可以调用 `upload_meeting_material`，在一次请求中校验文件并保存。替换已有纪要时传入已核对的 `expected_revision`。也可以先调用 `preview_meeting_upload`，再将返回的 `id` 和 `digest` 传给 `save_validated_meeting_upload`（参数名为 `operation_id` 和 `digest`）。保存前会再次核对会议版本和权限。请求重试会返回同一回执。现有连接、组织级连接和多项目连接仍按原确认流程上传。
 
 上传沿用网页上的权限。组织会议由创建者上传。项目会议的纪要允许会议编辑者上传，逐字稿按原始材料的管理权限上传。参会名单、会议可见范围、已单独分享的纪要版本均保持原设置。已存在的逐字稿原件不能被另一份文件覆盖。

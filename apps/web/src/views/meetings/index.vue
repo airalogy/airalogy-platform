@@ -808,7 +808,7 @@ watch(page, loadList)
         <template v-if="selected.can_read_sources">
           <n-button @click="showSources = !showSources">{{ t("page.meetingSpace.sources") }}</n-button>
           <component :is="SourcePanel" ref="sourcePlayback" v-if="showSources" :key="selected.id" :id="selected.id" :manage="selected.can_manage" @draft="(body, tasks) => { if (form) { form.body = body; suggestedTasks = tasks; editing = true } }" @cite="ms => { if (form) { form.body += ` [${Math.floor(ms / 1000)}s](#recording-${ms})`; editing = true } }" />
-          <follow-ups :suggestions="suggestedTasks" :id="selected.id" :lab="selected.lab_id" :projects="[selected.project_id]" :revision="selected.revision" :manage="selected.can_manage" />
+          <follow-ups :key="selected.id" :suggestions="suggestedTasks" :id="selected.id" :lab="selected.lab_id" :projects="[selected.project_id]" :revision="selected.revision" :manage="selected.can_manage" />
         </template>
       </article>
       <template v-if="editing">

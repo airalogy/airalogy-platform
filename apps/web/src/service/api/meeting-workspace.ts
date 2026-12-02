@@ -58,7 +58,7 @@ export function workspaceSave<T>(url: string, method: "PUT" | "POST" | "PATCH", 
   return documentRequest<T>({ url, method, data })
 }
 export function roomOptions(id: string, project?: string) {
-  return workspaceGet<Options>(`/meeting-workspace/organizations/${id}/options`, { project_id: project })
+  return workspaceGet<Options>(`/meeting-workspace/organizations/${id}/options`, project ? { project_id: project } : undefined)
 }
 export async function sourceFile(id: string, path: string) {
   const blob = await fetchBlobContent(`${spaceUrl(id)}/${path}`)

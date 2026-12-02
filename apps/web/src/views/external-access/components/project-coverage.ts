@@ -3,6 +3,8 @@ import type { ExternalDashboard } from "@/service/api/external-access"
 import { canManageCash, canManageContracts } from "@/service/api/project-operations"
 import { $t } from "@airalogy/shared/locales"
 
+export const directMeetingScope = "meetings:upload:direct"
+
 export type Coverage = "single" | "selected" | "accessible"
 export interface ProjectTarget {
   mode: Coverage
@@ -30,7 +32,7 @@ export function eligibleScope(scope: string, projects: Project[], ongoing: boole
       return p.can_record !== false
     if (scope === "collaboration:read")
       return p.can_collaborate !== false
-    if (scope === "collaboration:write" || scope === "meetings:upload")
+    if (scope === "collaboration:write" || scope === "meetings:upload" || scope === directMeetingScope)
       return p.can_collaborate !== false && p.can_write_collaboration !== false
     if (scope === "contracts:create")
       return canManageContracts(p.cash_role)
@@ -61,6 +63,7 @@ export function canRegisterAndLink(projects: Project[], ongoing: boolean) {
 }
 
 const scopeLabels = {
+  [directMeetingScope]: "externalAccess.directMeetingUpload",
   "meetings:upload": "externalAccess.meetingUpload",
   "projects:find": "externalAccess.findProject",
   "projects:create": "externalAccess.registerProject",

@@ -363,6 +363,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           </div>
           <follow-ups
             v-if="room.can_read_sources"
+            :key="identity"
             :id="identity"
             ref="actions"
             :suggestions="suggestedTasks"

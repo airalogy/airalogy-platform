@@ -7,7 +7,8 @@ import { $t } from "@airalogy/shared/locales"
 import { copyToClip } from "@airalogy/shared/utils"
 import ExternalGuideLink from "./external-guide-link.vue"
 import GrantDuration from "./grant-duration.vue"
-import { canRegisterAndLink, contractReceiptScopes, coveredProjects, eligibleScope, externalScopes, projectMeetingScopes, projectTarget, scopeForTarget, scopeLabel } from "./project-coverage"
+import MeetingUploadMode from "./meeting-upload-mode.vue"
+import { canRegisterAndLink, contractReceiptScopes, coveredProjects, directMeetingScope, eligibleScope, externalScopes, projectMeetingScopes, projectTarget, scopeForTarget, scopeLabel } from "./project-coverage"
 import ProjectCoveragePicker from "./project-coverage-picker.vue"
 
 const props = defineProps<{ projects: ExternalDashboard["projects"], organizations?: ExternalDashboard["organizations"], projectId?: string, failed: boolean }>()
@@ -34,6 +35,8 @@ const organizationId = ref<string | null>(null)
 const organization = computed(() => props.organizations?.find(org => org.id === organizationId.value))
 const organizationOptions = computed(() => (props.organizations || []).map(org => ({ value: org.id, label: org.name, disabled: !org.enabled })))
 function allowed(scope: string) {
+  if (scope === directMeetingScope && (organizationMode.value || target.value.mode !== "single"))
+    return false
   if (organizationMode.value)
     return scope === "meetings:upload" || organization.value?.can_register === true
   return eligibleScope(scope, destinations.value, target.value.mode === "accessible")
@@ -57,12 +60,31 @@ const presets: Record<string, string[]> = {
   analyze: ["protocols:read", "records:read", "records:export", "analysis:read", "analysis:write"],
   author: ["protocols:read", "protocols:source", "protocols:candidate", "protocols:publish"],
 }
-const scopeOptions = computed(() => externalScopes.filter(scope => scopeForTarget(scope, organizationMode.value))
+const scopeOptions = computed(() => externalScopes.filter(scope => scope !== directMeetingScope && scopeForTarget(scope, organizationMode.value))
   .map(scope => ({ label: scopeLabel(scope), value: scope })))
-const firstTask = computed(() => projectMeetingScopes.every(scope => selectedScopes.value.includes(scope)) ? $t("externalAccess.firstProjectMeeting") : selectedScopes.value.includes("meetings:upload") ? $t("externalAccess.firstMeetingUpload") : organizationMode.value ? $t("externalAccess.firstOrganizationTask") : selectedScopes.value.some(s => s.startsWith("cash:")) ? $t("externalAccess.firstCashTask") : $t("externalOnboarding.firstTask"))
+const firstTask = computed(() => {
+  const scopes = selectedScopes.value
+  if (scopes.includes(directMeetingScope))
+    return $t("externalAccess.firstDirectUpload")
+  if (projectMeetingScopes.every(scope => scopes.includes(scope)))
+    return $t("externalAccess.firstProjectMeeting")
+  if (scopes.includes("meetings:upload"))
+    return $t("externalAccess.firstMeetingUpload")
+  if (organizationMode.value)
+    return $t("externalAccess.firstOrganizationTask")
+  if (scopes.some(scope => scope.startsWith("cash:")))
+    return $t("externalAccess.firstCashTask")
+  return $t("externalOnboarding.firstTask")
+})
 const permissionUnavailable = computed(() => (organizationMode.value ? organization.value : destinations.value.length > 0) && selectedScopes.value.some(scope => !allowed(scope)))
 const canCreate = computed(() => Boolean(name.value.trim() && selectedScopes.value.length && (organizationMode.value ? organization.value?.enabled : destinations.value.length)
   && days.value && !busy.value && !props.failed && !permissionUnavailable.value))
+function setDirectUpload(direct: boolean) {
+  selectedScopes.value = selectedScopes.value.filter(s => s !== directMeetingScope)
+  if (direct && allowed(directMeetingScope))
+    selectedScopes.value = [...selectedScopes.value, directMeetingScope]
+}
+watch([projectId, () => target.value.mode], () => setDirectUpload(false), { flush: "sync" })
 function allEligible() {
   preset.value = "custom"
   selectedScopes.value = scopeOptions.value.map(option => option.value).filter(allowed)
@@ -80,6 +102,8 @@ function applyPreset(value: string) {
 }
 watch(selectedScopes, (scopes) => {
   const required = new Set(scopes)
+  if (!scopes.includes("meetings:upload"))
+    required.delete(directMeetingScope)
   if (scopes.includes("collaboration:write"))
     required.add("collaboration:read")
   if (scopes.some(s => ["records:export", "analysis:read", "analysis:write"].includes(s))) {
@@ -215,6 +239,7 @@ onBeforeUnmount(dismiss)
       <p class="mb-3 text-sm color-text-secondary">
         {{ $t("externalOnboarding.scopeHint") }}
       </p>
+      <meeting-upload-mode v-if="selectedScopes.includes('meetings:upload')" :direct="selectedScopes.includes(directMeetingScope)" :available="allowed(directMeetingScope)" @change="setDirectUpload" />
       <p class="mb-3 break-words" data-testid="external-selected-scopes">
         {{ selectedScopes.map(scopeLabel).join(' · ') }}
       </p>
