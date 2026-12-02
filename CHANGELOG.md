@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Project meeting details bring minutes and transcripts to the top, group document actions, and keep project follow-up forms collapsed until needed.
+
 ## [0.5.0] - 2026-12-02
 
 - Customer installation bundles now pull Redis and all bundled services from GHCR by digest. Generating local settings retains the exact release identity.

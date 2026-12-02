@@ -5,7 +5,7 @@ import { saveMeetingActions } from "@/service/api/meetings"
 import { blankWork } from "@/service/api/project-work"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps<{ meeting: Meeting, members: MeetingMember[], disabled: boolean, draft?: boolean, initialTitles?: string[] }>()
+const props = withDefaults(defineProps<{ meeting: Meeting, members: MeetingMember[], disabled: boolean, draft?: boolean, showHeading?: boolean, initialTitles?: string[] }>(), { showHeading: true })
 const emit = defineEmits<{ saved: [meeting: Meeting], dirty: [value: boolean], rows: [value: MeetingActionDraft[]] }>()
 const { t } = useI18n()
 const rows = ref<MeetingActionDraft[]>((props.initialTitles ?? []).map(title => ({ ...blankWork(), id: crypto.randomUUID(), title })))
@@ -71,7 +71,7 @@ async function save() {
 
 <template>
   <section class="mt-4 space-y-3" data-testid="meeting-action-batch">
-    <h3 class="text-base font-medium">{{ t("page.meetings.batchTitle") }}</h3>
+    <h3 v-if="showHeading" class="text-base font-medium">{{ t("page.meetings.batchTitle") }}</h3>
     <p class="text-sm text-gray-500">{{ t("page.meetings.actionAudience") }}</p>
     <details>
       <summary class="cursor-pointer text-sm">{{ t("page.meetings.pasteTitles") }}</summary>

@@ -6134,6 +6134,15 @@
       "deadlineNote": "时间要求（可填“下次会议前”，不代填日期）"
     },
     "meetings": {
+      "writeComment": "写意见",
+      "workOptionsError": "暂时无法加载项目事项。",
+      "noAvailableWork": "项目中暂无可关联的事项。",
+      "downloadMinutes": "下载纪要",
+      "noMinutes": "尚未填写会议纪要。",
+      "documentInfo": "文档信息",
+      "noLinkedWork": "尚未关联项目事项。",
+      "linkExisting": "关联已有事项",
+      "linkedWorkShort": "关联事项",
       "reviewPrevious": "跟进上次会议事项",
       "previousMeeting": "上次会议",
       "choosePrevious": "选择已召开的会议",
