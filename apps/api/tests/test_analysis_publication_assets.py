@@ -246,33 +246,10 @@ def test_log_does_not_disclose_denied_candidate_title(monkeypatch):
     check.assert_awaited_once()
 
 
-def test_log_filters_candidate_identity_before_counting_or_paging(monkeypatch):
-    item = SimpleNamespace(id=uuid4())
-    result_rows = MagicMock()
-    result_rows.unique.return_value = rows([item])
-    db = SimpleNamespace(scalars=AsyncMock(return_value=result_rows))
-    scope = research_log.LogScopeContext(
-        research_log.ResearchLogScope.PROJECT,
-        None,
-        SimpleNamespace(id=uuid4()),
-        SimpleNamespace(id=uuid4()),
-    )
-    monkeypatch.setattr(
-        knowledge_service,
-        "authorize_knowledge_item",
-        AsyncMock(side_effect=HTTPException(403, "Source revoked")),
-    )
-    assert asyncio.run(
-        research_log._hidden_analysis_knowledge_ids(db, object(), scope)
-    ) == [str(item.id)]
-    query = str(db.scalars.await_args.args[0])
-    assert "knowledge_items.project_id =" in query
-    assert "knowledge_items.state IN" in query
-    assert "research_evidence.artifact_type =" in query
-
-
-def test_log_applies_candidate_exclusions_to_both_count_and_page(monkeypatch):
-    hidden_id = str(uuid4())
+@pytest.mark.parametrize("status", [400, 403, 404, 409, 410, 422])
+def test_log_applies_candidate_exclusions_to_both_count_and_page(monkeypatch, status):
+    item = KnowledgeItem(id=uuid4(), state="draft")
+    hidden_id = str(item.id)
     scope = research_log.LogScopeContext(
         research_log.ResearchLogScope.PROJECT,
         None,
@@ -280,15 +257,22 @@ def test_log_applies_candidate_exclusions_to_both_count_and_page(monkeypatch):
         SimpleNamespace(id=uuid4()),
     )
     monkeypatch.setattr(research_log, "_scope_context", AsyncMock(return_value=scope))
-    monkeypatch.setattr(
-        knowledge_service,
-        "authorize_knowledge_item",
-        AsyncMock(side_effect=HTTPException(404, "Hidden analysis publication")),
-    )
+    check = AsyncMock(side_effect=HTTPException(status, "Hidden analysis publication"))
+    monkeypatch.setattr(knowledge_service, "authorize_knowledge_item", check)
+
+    def scoped_rows(query):
+        entity = query.column_descriptions[0]["entity"]
+        if entity is KnowledgeItem:
+            assert "activity_candidates" in str(query)
+            assert scope.project_id in query.compile().params.values()
+            return rows([item])
+        assert entity is Project
+        return rows([])
+
     db = SimpleNamespace(
         scalar=AsyncMock(return_value=0),
-        scalars=AsyncMock(side_effect=[rows([]), rows([]), rows([SimpleNamespace(id=hidden_id)])]),
-        execute=AsyncMock(return_value=rows([]))
+        scalars=AsyncMock(side_effect=scoped_rows),
+        execute=AsyncMock(return_value=rows([])),
     )
     result = asyncio.run(
         research_log.get_research_log_timeline(
@@ -305,6 +289,7 @@ def test_log_applies_candidate_exclusions_to_both_count_and_page(monkeypatch):
             page_size=20,
         )
     )
+    check.assert_awaited_once()
     assert result["items"] == []
     assert result["total_count"] == 0
     for query in [db.scalar.await_args.args[0], db.execute.await_args.args[0]]:

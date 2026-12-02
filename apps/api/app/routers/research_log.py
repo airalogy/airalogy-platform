@@ -25,7 +25,7 @@ from sqlalchemy import (
 
 from app.config import config
 from app.database import DBSession
-from app.models.knowledge import KnowledgeItem, KnowledgeState
+from app.models.knowledge import KnowledgeItem
 from app.models.lab import Lab, LabRole, LabUser
 from app.models.project import Project
 from app.models.protocol import Protocol
@@ -36,8 +36,8 @@ from app.models.meeting import Meeting, MeetingWorkLink
 from app.services.meetings import authorize_meeting, meeting_read_condition
 from app.services.document_browse import date_bounds
 from app.services.organization_overview import require_overview_access
+from app.services.research_asset_visibility import HIDDEN_SOURCE_STATUSES
 from app.models.research import ResearchEvent, ResearchTask
-from app.models.research_asset import KnowledgeEvidenceLink, ResearchEvidence
 from app.models.research_log import (
     ResearchLogEntry,
     ResearchLogEntryKind,
@@ -740,12 +740,11 @@ async def _system_event_payload(
         if item is None:
             return None
         from app.services.knowledge import authorize_knowledge_item
-        from app.services.research_asset_visibility import HIDDEN_SOURCE_STATUSES
 
         try:
             await authorize_knowledge_item(db_session, current_user, item)
         except HTTPException as exc:
-            if exc.status_code in HIDDEN_SOURCE_STATUSES:
+            if exc.status_code in HIDDEN_SOURCE_STATUSES or exc.status_code == 410:
                 return None
             raise
         return {
@@ -818,57 +817,6 @@ async def _system_event_payload(
             "asset": {"type": "research_task", "id": str(task.id), "version": ""},
         }
     return None
-
-
-async def _hidden_analysis_knowledge_ids(db_session, current_user, scope):
-    """Exclude private candidate events before counting or paging the timeline."""
-    if scope.scope_type == ResearchLogScope.PERSONAL:
-        return []
-    from app.services.knowledge import authorize_knowledge_item
-    from app.services.research_asset_visibility import HIDDEN_SOURCE_STATUSES
-
-    items = list(
-        (
-            await db_session.scalars(
-                select(KnowledgeItem)
-                .join(
-                    KnowledgeEvidenceLink,
-                    KnowledgeEvidenceLink.knowledge_item_id == KnowledgeItem.id,
-                )
-                .join(
-                    ResearchEvidence,
-                    ResearchEvidence.id == KnowledgeEvidenceLink.evidence_id,
-                )
-                .where(
-                    KnowledgeItem.project_id == scope.project_id
-                    if scope.scope_type == ResearchLogScope.PROJECT
-                    else KnowledgeItem.lab_id == scope.lab_id,
-                    KnowledgeItem.state.in_(
-                        [KnowledgeState.SUGGESTED.value, KnowledgeState.DRAFT.value]
-                    ),
-                    or_(
-                        ResearchEvidence.artifact_type == "analysis_publication",
-                        KnowledgeEvidenceLink.source_snapshot[
-                            "artifact_type"
-                        ].as_string()
-                        == "analysis_publication",
-                    ),
-                )
-            )
-        )
-        .unique()
-        .all()
-    )
-    hidden = []
-    for item in items:
-        try:
-            await authorize_knowledge_item(db_session, current_user, item)
-        except HTTPException as exc:
-            if exc.status_code in HIDDEN_SOURCE_STATUSES:
-                hidden.append(str(item.id))
-                continue
-            raise
-    return hidden
 
 
 async def activity_query(
@@ -1050,7 +998,7 @@ async def activity_query(
             try:
                 await authorize_knowledge_item(db_session, current_user, item)
             except HTTPException as error:
-                if error.status_code not in {403, 404, 410}:
+                if error.status_code not in HIDDEN_SOURCE_STATUSES and error.status_code != 410:
                     raise
                 hidden_knowledge.append(str(item.id))
         if hidden_knowledge:
