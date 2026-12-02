@@ -61,7 +61,11 @@ export function externalBuildInputs(repositoryRoot = root) {
   const refs = [...references, ...external]
   if (refs.filter(ref => built.has(ref)).length !== 4)
     throw new Error("Expected source-built object storage in both test and release defaults")
-  return [...refs.filter(ref => !built.has(ref)), ...bases]
+  const redisDockerfile = readFileSync(join(repositoryRoot, "deploy/redis/Dockerfile"), "utf8")
+  const redisBase = /^FROM (redis:[\w.-]+@sha256:[a-f0-9]{64})$/m.exec(redisDockerfile)?.[1]
+  if (!redisBase)
+    throw new Error("The GHCR Redis build requires a pinned upstream image")
+  return [...refs.filter(ref => !built.has(ref)), ...bases, redisBase]
 }
 
 export async function checkStorageSourceAvailability(request = fetch) {

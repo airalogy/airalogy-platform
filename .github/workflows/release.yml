@@ -177,6 +177,9 @@ jobs:
           - component: postgres
             context: ./apps/api
             dockerfile: ./apps/api/postgresql.Dockerfile
+          - component: redis
+            context: ./deploy/redis
+            dockerfile: ./deploy/redis/Dockerfile
           - component: object-storage
             context: ./deploy/object-storage
             dockerfile: ./deploy/object-storage/Dockerfile
@@ -364,7 +367,7 @@ jobs:
         if: github.event.repository.visibility == 'public'
         run: |
           anonymous_docker_config=$(mktemp -d "$RUNNER_TEMP/platform-public-pull.XXXXXX")
-          for component in api web protocol-executor postgres object-storage; do
+          for component in api web protocol-executor postgres object-storage redis; do
             reference="$(cat "image-metadata/$component.repository")@$(cat "image-metadata/$component.digest")"
             if ! DOCKER_CONFIG="$anonymous_docker_config" docker buildx imagetools inspect "$reference" > /dev/null; then
               echo "::error::Release image is not anonymously readable: $reference. An organization package administrator must publish this release package, then rerun the failed release job."

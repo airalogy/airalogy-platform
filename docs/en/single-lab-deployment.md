@@ -24,6 +24,10 @@ This profile is suitable for a laboratory that can operate one Linux server and 
 
 It is not an HA cluster or an enterprise identity system. SSO/LDAP, multi-node failover, air-gapped installers, and compliance-specific controls remain outside this profile.
 
+The official release bundle pulls the API, Web, Protocol Executor, PostgreSQL, Redis and object storage by digest from GitHub Container Registry (GHCR). Verify the downloaded bundle checksum, then generate the configuration and install from the extracted directory. The customer host needs anonymous GHCR access. Building from source also requires access to upstream image registries.
+
+On a 64-bit Intel Windows Server host, run Ubuntu Server 24.04 LTS in Hyper-V and install the Linux AMD64 release inside the VM. Start with four virtual CPUs and 8 GB of guest memory. Allow separate capacity for research data and backups.
+
 ## Prerequisites
 
 Bundled object storage is built from locked official MinIO/mc source and included in the immutable Platform release. Existing MinIO installations require a separate, rehearsed migration when the engine changes; `platformctl upgrade` and `rollback` refuse unverified changes before touching data. See the [storage build and recovery boundaries](https://github.com/airalogy/platform/blob/main/deploy/object-storage/README.md). The newer console does not retain all old administration screens; use `mc`.

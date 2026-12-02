@@ -103,6 +103,12 @@ else
 fi
 chmod 600 "$previous_snapshot"
 
+# Releases before the GHCR Redis image did not record it in their snapshot.
+if [[ -z "$(env_value_from "$previous_snapshot" REDIS_IMAGE)" ]]; then
+  previous_redis="$(docker inspect --format '{{.Config.Image}}' "$(compose ps -q redis)")"
+  [[ -n "$previous_redis" ]] || die "unable to identify the running Redis image for rollback"
+  printf 'REDIS_IMAGE=%s\n' "$previous_redis" >>"$previous_snapshot"
+fi
 previous_manifest_checksum="$(env_value_from "$previous_snapshot" AIRALOGY_RELEASE_MANIFEST_SHA256)"
 previous_release_metadata="$(archived_release_metadata_for_checksum "$previous_manifest_checksum")"
 previous_release_manifest=""

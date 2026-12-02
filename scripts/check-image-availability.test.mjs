@@ -9,6 +9,7 @@ test("cold checks include pinned source-build bases and exact reachable source a
   assert.ok(refs.some(ref => ref.startsWith("golang:") && ref.includes("@sha256:")))
   assert.ok(refs.some(ref => ref.startsWith("alpine:") && ref.includes("@sha256:")))
   assert.ok(!refs.some(ref => ref.startsWith("airalogy-platform-object-storage:")))
+  assert.ok(refs.some(ref => /^redis:.+@sha256:[0-9a-f]{64}$/.test(ref)))
   const urls = []
   await checkStorageSourceAvailability(async (url, options) => {
     urls.push(url)

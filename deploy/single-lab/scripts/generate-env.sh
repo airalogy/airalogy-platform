@@ -3,9 +3,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEPLOY_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-REPO_ROOT="$(cd "$DEPLOY_DIR/../.." && pwd)"
-ENV_FILE="${AIRALOGY_ENV_FILE:-$DEPLOY_DIR/.env}"
+source "$SCRIPT_DIR/lib.sh"
 
 site_url="http://localhost:8080"
 lab_name="Airalogy Lab"
@@ -159,6 +157,9 @@ fi
 
 umask 077
 mkdir -p "$(dirname "$ENV_FILE")"
+destination="$ENV_FILE"
+ENV_FILE="$(mktemp "$destination.XXXXXX")"
+trap 'rm -f "$ENV_FILE" "$ENV_FILE.tmp.$$"' EXIT
 cat >"$ENV_FILE" <<EOF
 COMPOSE_PROJECT_NAME=airalogy-single-lab
 AIRALOGY_DOCKER_SUBNET=$docker_subnet
@@ -286,7 +287,27 @@ BACKUP_RESERVE_MIB=256
 # The single-organization owner has access automatically and can delegate in Settings.
 BACKUP_OPERATOR_IDS=
 EOF
+# Release bundles carry the image digests and build identity in their rendered template.
+template="$DEPLOY_DIR/.env.example"
+if [[ -f "$DEPLOY_DIR/release-manifest.json" || -f "$DEPLOY_DIR/release-manifest.env" ]] || grep -qs '^AIRALOGY_RELEASE_METADATA_REQUIRED=true$' "$template"; then
+  [[ -f "$DEPLOY_DIR/release-manifest.json" && -f "$DEPLOY_DIR/release-manifest.env" ]] || die "incomplete release bundle"
+  [[ "$(env_value_from "$template" AIRALOGY_RELEASE_METADATA_REQUIRED)" == true ]] || die "missing release configuration template"
+  [[ "$(env_value_from "$template" PLATFORM_VERSION)" == "$platform_version" ]] || die "release version mismatch"
+  for key in GIT_TAG GIT_COMMIT BUILD_TIME BUILD_DIRTY AIRALOGY_RELEASE_METADATA_REQUIRED \
+    AIRALOGY_RELEASE_MANIFEST_SHA256 AIRALOGY_API_IMAGE AIRALOGY_WEB_IMAGE \
+    AIRALOGY_PROTOCOL_EXECUTOR_IMAGE AIRALOGY_POSTGRES_IMAGE REDIS_IMAGE MINIO_IMAGE MINIO_MC_IMAGE; do
+    value="$(env_value_from "$template" "$key")"
+    [[ -n "$value" ]] || die "release template is missing $key"
+    set_env_value "$key" "$value"
+  done
+  verify_release_metadata
+fi
 chmod 600 "$ENV_FILE"
+if [[ "$force" == true ]]; then
+  mv -f "$ENV_FILE" "$destination"
+else
+  ln "$ENV_FILE" "$destination" || die "unable to create $destination"
+fi
 
-printf 'Wrote %s with mode 600.\n' "$ENV_FILE"
+printf 'Wrote %s with mode 600.\n' "$destination"
 printf 'Initial setup code: %s\n' "$initial_admin_token"

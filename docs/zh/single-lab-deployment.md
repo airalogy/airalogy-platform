@@ -24,6 +24,10 @@
 
 它不是高可用集群，也不是企业身份系统。SSO/LDAP、多节点故障切换、离线安装包和特定合规控制不属于这个 profile 的范围。
 
+正式发布包从 GitHub Container Registry（GHCR）按摘要拉取 API、Web、Protocol Executor、PostgreSQL、Redis 和对象存储。下载发布包并验证校验和后，在解压目录运行下方的配置与安装命令。客户机需要能匿名访问 GHCR。自行从源码构建还会访问上游镜像仓库。
+
+Intel 64 位 Windows 服务器可用 Hyper-V 运行 Ubuntu Server 24.04 LTS 虚拟机，在虚拟机内按本文安装 Linux AMD64 镜像。起步可给虚拟机分配 4 核、8 GB 内存，并为业务数据及独立备份预留空间。
+
 ## 前置条件
 
 配套对象存储由锁定的官方 MinIO/mc 源码构建，并纳入 Platform 不可变发布集。已有 MinIO 实例切换引擎时须单独演练迁移；`platformctl upgrade` 与 `rollback` 会在接触数据前拒绝未验证的变更。参见[构建与恢复边界](https://github.com/airalogy/platform/blob/main/deploy/object-storage/README.md)。新版内嵌控制台不保留全部旧管理页面，管理操作使用 `mc`。

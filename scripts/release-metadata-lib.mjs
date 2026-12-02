@@ -86,6 +86,8 @@ function serializeReleaseEnv(manifest, manifestDigest) {
     AIRALOGY_RELEASE_POSTGRES_IMAGE: manifest.components.postgres.deployment_reference,
     AIRALOGY_RELEASE_POSTGRES_TAGGED_IMAGE: manifest.components.postgres.tagged_reference,
     AIRALOGY_RELEASE_POSTGRES_DIGEST: manifest.components.postgres.digest,
+    AIRALOGY_RELEASE_REDIS_IMAGE: manifest.components.redis.deployment_reference,
+    AIRALOGY_RELEASE_REDIS_DIGEST: manifest.components.redis.digest,
     AIRALOGY_RELEASE_OBJECT_STORAGE_IMAGE: manifest.components.object_storage.deployment_reference,
     AIRALOGY_RELEASE_OBJECT_STORAGE_TAGGED_IMAGE: manifest.components.object_storage.tagged_reference,
     AIRALOGY_RELEASE_OBJECT_STORAGE_DIGEST: manifest.components.object_storage.digest,
@@ -116,12 +118,13 @@ export async function createReleaseMetadata({
     throw new TypeError("Release creation time must be an ISO-compatible timestamp")
   }
 
-  const [api, web, protocolExecutor, postgres, objectStorage, databaseRevision, envTemplate] = await Promise.all([
+  const [api, web, protocolExecutor, postgres, objectStorage, redis, databaseRevision, envTemplate] = await Promise.all([
     readImageMetadata(metadataDirectory, "api"),
     readImageMetadata(metadataDirectory, "web"),
     readImageMetadata(metadataDirectory, "protocol-executor"),
     readImageMetadata(metadataDirectory, "postgres"),
     readImageMetadata(metadataDirectory, "object-storage"),
+    readImageMetadata(metadataDirectory, "redis"),
     latestAlembicRevision(repositoryRoot),
     readFile(envTemplatePath, "utf8"),
   ])
@@ -144,6 +147,7 @@ export async function createReleaseMetadata({
       web: componentMetadata(web, version),
       protocol_executor: componentMetadata(protocolExecutor, version),
       postgres: componentMetadata(postgres, version),
+      redis: componentMetadata(redis, version),
       object_storage: componentMetadata(objectStorage, version),
     },
   }
@@ -158,6 +162,7 @@ export async function createReleaseMetadata({
     AIRALOGY_WEB_IMAGE: manifest.components.web.deployment_reference,
     AIRALOGY_PROTOCOL_EXECUTOR_IMAGE: manifest.components.protocol_executor.deployment_reference,
     AIRALOGY_POSTGRES_IMAGE: manifest.components.postgres.deployment_reference,
+    REDIS_IMAGE: manifest.components.redis.deployment_reference,
     MINIO_IMAGE: manifest.components.object_storage.deployment_reference,
     MINIO_MC_IMAGE: manifest.components.object_storage.deployment_reference,
     AIRALOGY_RELEASE_METADATA_REQUIRED: "true",

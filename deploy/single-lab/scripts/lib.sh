@@ -218,7 +218,7 @@ activate_deployment_snapshot() {
     set_env_value "$key" "$value"
     export "$key=$value"
   done
-  for key in MINIO_IMAGE MINIO_MC_IMAGE; do
+  for key in MINIO_IMAGE MINIO_MC_IMAGE REDIS_IMAGE; do
     value="$(env_value_from "$snapshot_file" "$key")"
     if [[ -n "$value" ]]; then
       set_env_value "$key" "$value"
@@ -326,6 +326,12 @@ verify_release_metadata() {
   verify_release_image_reference AIRALOGY_WEB_IMAGE AIRALOGY_RELEASE_WEB_IMAGE
   verify_release_image_reference AIRALOGY_PROTOCOL_EXECUTOR_IMAGE AIRALOGY_RELEASE_PROTOCOL_EXECUTOR_IMAGE
   verify_release_image_reference AIRALOGY_POSTGRES_IMAGE AIRALOGY_RELEASE_POSTGRES_IMAGE
+  if grep -Fq '"redis":' "$manifest_file"; then
+    verify_release_image_reference REDIS_IMAGE AIRALOGY_RELEASE_REDIS_IMAGE
+    local redis_ref
+    redis_ref="$(release_value AIRALOGY_RELEASE_REDIS_IMAGE)"
+    grep -Fq "\"deployment_reference\": \"$redis_ref\"" "$manifest_file" || die "release Redis metadata disagree"
+  fi
   if [[ -n "$(release_value AIRALOGY_RELEASE_OBJECT_STORAGE_IMAGE)" ]]; then
     verify_release_image_reference MINIO_IMAGE AIRALOGY_RELEASE_OBJECT_STORAGE_IMAGE
     verify_release_image_reference MINIO_MC_IMAGE AIRALOGY_RELEASE_OBJECT_STORAGE_IMAGE
@@ -338,6 +344,9 @@ verify_release_metadata() {
 
 pull_release_images() {
   local key image
+  if [[ -n "$(release_value AIRALOGY_RELEASE_REDIS_IMAGE)" ]]; then
+    docker pull "$(env_value REDIS_IMAGE)"
+  fi
   for key in \
     AIRALOGY_API_IMAGE AIRALOGY_WEB_IMAGE AIRALOGY_PROTOCOL_EXECUTOR_IMAGE \
     AIRALOGY_POSTGRES_IMAGE; do
@@ -367,6 +376,9 @@ verify_release_images() {
   verify_image_identity "$(env_value AIRALOGY_WEB_IMAGE)" "Web"
   verify_image_identity "$(env_value AIRALOGY_PROTOCOL_EXECUTOR_IMAGE)" "Protocol executor"
   verify_image_identity "$(env_value AIRALOGY_POSTGRES_IMAGE)" "PostgreSQL"
+  if [[ -n "$(release_value AIRALOGY_RELEASE_REDIS_IMAGE)" ]]; then
+    verify_image_identity "$(env_value REDIS_IMAGE)" "Redis"
+  fi
   if [[ -n "$(release_value AIRALOGY_RELEASE_OBJECT_STORAGE_IMAGE)" ]]; then
     verify_image_identity "$(env_value MINIO_IMAGE)" "Object storage"
   fi
@@ -390,12 +402,14 @@ verify_object_storage_compatibility() {
 }
 
 restore_storage_snapshot() {
-  local snapshot="$1" storage client
+  local snapshot="$1" storage client redis
   storage="$(env_value_from "$snapshot" MINIO_IMAGE)"
   client="$(env_value_from "$snapshot" MINIO_MC_IMAGE)"
+  redis="$(env_value_from "$snapshot" REDIS_IMAGE)"
   verify_object_storage_compatibility "${storage:-$(env_value MINIO_IMAGE)}"
   if [[ -n "$storage" ]]; then export MINIO_IMAGE="$storage"; fi
   if [[ -n "$client" ]]; then export MINIO_MC_IMAGE="$client"; fi
+  if [[ -n "$redis" ]]; then export REDIS_IMAGE="$redis"; fi
 }
 
 running_version_payload() {
@@ -458,6 +472,7 @@ write_deployment_state() {
     printf 'AIRALOGY_POSTGRES_IMAGE=%s\n' "$(env_value AIRALOGY_POSTGRES_IMAGE)"
     printf 'MINIO_IMAGE=%s\n' "$(env_value MINIO_IMAGE)"
     printf 'MINIO_MC_IMAGE=%s\n' "$(env_value MINIO_MC_IMAGE)"
+    printf 'REDIS_IMAGE=%s\n' "$(env_value REDIS_IMAGE)"
     printf 'AIRALOGY_RELEASE_MANIFEST_SHA256=%s\n' "$manifest_checksum"
   } >"$current_file"
   chmod 600 "$current_file"
