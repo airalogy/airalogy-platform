@@ -358,6 +358,20 @@ def test_initial_revision_excludes_tables_owned_by_later_revisions():
     receipts_merge = import_module("migrations.versions.0103_merge_import_receipts")
     assert set(receipts_merge.down_revision) == {workspace_revision.revision, receipts_revision.revision}
     later_tables.add("record_import_receipts")
+    inventory = import_module("migrations.versions.0104_project_inventory")
+    finance = import_module("migrations.versions.0105_organization_finance")
+    overview = import_module("migrations.versions.0106_finance_overview")
+    planning = import_module("migrations.versions.0107_research_planning")
+    assert inventory.down_revision == receipts_merge.revision
+    assert finance.down_revision == inventory.revision
+    assert overview.down_revision == finance.revision
+    assert planning.down_revision == overview.revision
+    later_tables.update({
+        "finance_claims", "finance_events", "finance_funds", "finance_payments",
+        "finance_settings", "finance_expense_lines", "finance_files", "finance_receipts",
+        "finance_allocations", "finance_overview_grants", "finance_bank_balances",
+        "project_planned_records", "recording_drafts", "purchase_requests",
+    })
     expected_initial_tables = set(Base.metadata.tables) - later_tables
 
     assert set(initial_revision.INITIAL_TABLE_NAMES) == expected_initial_tables

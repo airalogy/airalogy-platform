@@ -90,6 +90,9 @@ def test_new_qa_chat_has_model_before_first_flush(monkeypatch):
     current_user = SimpleNamespace(id=uuid.uuid4())
     monkeypatch.setattr("app.routers.chats.qa.check_model_usage", AsyncMock())
 
+    memory = AsyncMock(return_value={"status": "not_used", "enabled": False, "preferences": {}, "revision": 0})
+    monkeypatch.setattr("app.routers.chats.qa.load_for_inference", memory)
+
     response = asyncio.run(
         send_qa_chat_message(
             db_session=db_session,
@@ -104,6 +107,7 @@ def test_new_qa_chat_has_model_before_first_flush(monkeypatch):
 
     assert response.status_code == 200
     db_session.flush.assert_awaited_once()
+    memory.assert_awaited_once_with(current_user.id, disabled=False)
 
 
 def test_readonly_record_revision_reaches_the_analysis_context():
