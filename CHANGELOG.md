@@ -14,6 +14,11 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Project managers can invite external collaborators by email or privately share a single-use link. Opening meeting tasks with no project selected now loads correctly.
+- Single-project MCP connections can explicitly opt in to validating and saving meeting materials in one call.
+
+- Meeting uploads validate subtitle timing and show the format, segment count and timeline. A separately authorized single-project connection can save validated materials directly.
+
 - Project meeting setup and material uploads can share one MCP authorization. Clients can check the permissions needed for the whole meeting task before sending files.
 
 - The standalone `@airalogy/shared` build now includes its documented Markdown entry, AIra skill helpers and TypeScript declarations. It builds without application-specific icon settings. The packed Markdown entry also includes plugins used internally by the AIMD renderer.

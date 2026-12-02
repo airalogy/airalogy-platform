@@ -164,6 +164,8 @@ Use `--help` for exact command arguments. `call TOOL request.json` exposes the s
 
 Preview opens at `http://127.0.0.1:3109/agent-preview.html` and uses official `AimdEditor`, `AimdRecorder` and example-data generation. It edits/downloads local AIMD and tests inline fields without uploading or creating Records. Python models/server Assigners still require server validation. The preview server binds loopback, disables directory browsing and external connections; do not expose it publicly.
 
+For a personal computer, create a separate connection in **Account settings → External AI tools**. Choose the project, permissions and a lifetime of up to 90 days. Save the credential in the client’s private credential store and reuse it until it expires. You can revoke this connection separately in account settings. The meeting upload mode controls whether each file needs confirmation.
+
 ## Browser authorization (OAuth + PKCE)
 
 Account settings supports registering a public client name and exact callback URI. Callbacks require HTTPS or a literal loopback HTTP address, with no credentials, query or fragment. Registration returns a client ID, not a client secret. In a controlled local terminal:
@@ -211,7 +213,7 @@ The platform's authorization check is not evidence that a client is connected. V
 
 ## Upload meeting materials over MCP
 
-The ChatGPT plugin and standalone MCP clients use the same instance endpoint, `/api/mcp`. Choose **Upload meeting materials** when you already have the meeting link. Choose **Manage project meetings, work items and meeting materials** to find or create a project meeting and upload its materials with one grant for `collaboration:read collaboration:write meetings:upload`. The collaboration permissions include project work items and people names. The user reviews each file before it is saved.
+The ChatGPT plugin and standalone MCP clients use the same instance endpoint, `/api/mcp`. Choose **Upload meeting materials** when you already have the meeting link. Choose **Manage project meetings, work items and meeting materials** to find or create a project meeting and upload its materials with one grant for `collaboration:read collaboration:write meetings:upload`. The collaboration permissions include project work items and people names. By default, the user reviews each file before it is saved.
 
 Call `access_context` with `{"task":"project_meetings"}`, or `{"task":"meeting_materials"}` for uploads to an existing meeting. Supply the target `project_id` for multi-project connections. OAuth clients using protocol version 2025-11-25 receive HTTP 403 with a `WWW-Authenticate` header. The tool result also includes `mcp/www_authenticate`. The same client can request the required scopes together. If a plugin requests only cash permissions, its maintainer must include the meeting scopes in its OAuth request, refresh its tools, and have the user review the new grant.
 
@@ -220,5 +222,9 @@ Enable **Upload meeting materials** (`meetings:upload`) on the external connecti
 1. Provide the meeting link and file to the external tool. Call `preview_meeting_upload` with the linked `meeting_id`, `filename`, original UTF-8 `content`, and a stable `request_key`. A multi-project connection must also supply the authorized `project_id`. Use one key per file and reuse it on retry.
 2. Follow the confirmation link to review the meeting, file, text and audience. SRT, WebVTT (.vtt) and TXT become original transcripts. Markdown (.md) and AIMD (.aimd) become a new minutes revision. Submit one file at a time, up to 1 MiB and up to 200,000 characters for minutes.
 3. After you approve in Platform, the tool calls `execute_operation`. Approval expires after 15 minutes. Repeating the same operation returns its receipt. If the meeting revision changed, review the current minutes and prepare a fresh preview.
+
+Platform validates transcripts before preview and at save time. SRT and WebVTT must parse completely. Invalid timing or a missing utterance returns `invalid_transcript` with a reason and a line or cue number when available. Plain UTF-8 TXT can contain informal speech without a timeline. Convert timestamped speaker exports such as Tencent Meeting TXT to SRT or WebVTT first. The preview identifies the format, segment count and timeline status.
+
+For recurring uploads to one project, select one project and **Upload meeting materials**, then choose **Save after validation** under the meeting save mode. OAuth clients request both `meetings:upload` and `meetings:upload:direct`. Call `upload_meeting_material` to validate and save a file in one request. Supply the reviewed `expected_revision` to replace existing minutes. Alternatively, call `preview_meeting_upload`, then pass its `id` as `operation_id` and its `digest` to `save_validated_meeting_upload`. Platform rechecks the meeting revision and access at save time. Retries return the same receipt. Existing, organization and multi-project connections continue to use per-file review.
 
 The same permissions apply as in the web app. Organization meeting owners can upload. Project meeting editors can upload minutes, while original transcripts require source-management access. The participant list, meeting audience and separately shared minutes editions keep their existing permissions. A different file cannot overwrite an original transcript.

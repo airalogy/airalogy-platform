@@ -86,6 +86,13 @@ async def accept_project_invitation(db, invitation, user):
         )
     if invitation.access_until and invitation.access_until <= utcnow():
         raise HTTPException(410, "Project access has expired")
+    if (
+        not invitation.email
+        and (
+            await db.execute(active_projects(user.id).where(Project.id == project.id))
+        ).first()
+    ):
+        raise HTTPException(409, "This account already has access to the project")
     await ensure_guest_profile(
         db, project.lab_id, user.id, invitation.invitation_display_name
     )

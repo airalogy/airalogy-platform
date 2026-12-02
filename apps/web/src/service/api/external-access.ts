@@ -23,6 +23,9 @@ export interface ExternalOperation {
   tool_name?: string
   summary?: {
     project_name?: string
+    transcript_format?: string
+    segment_count?: number
+    has_timeline?: boolean
     meeting_url?: string
     filename?: string
     audience?: "participants" | "selected" | "project"

@@ -38,6 +38,7 @@ def test_meeting_task_upgrade_preserves_existing_scopes_and_tool_shapes():
     assert access.grant.scopes == ["collaboration:read", "collaboration:write"]
     for name, scopes in [
         ("preview_meeting_upload", ["meetings:upload"]),
+        ("save_validated_meeting_upload", ["meetings:upload", "meetings:upload:direct"]),
         ("list_meetings", ["collaboration:read"]),
         ("create_meeting", ["collaboration:read", "collaboration:write"]),
     ]:

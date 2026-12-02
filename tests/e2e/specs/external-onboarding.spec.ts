@@ -16,7 +16,8 @@ for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
     expect((await request.put(`${api}/external-access/labs/${fixtures.lab.id}/policy`, { headers, data: { enabled: true, blocked_fields: [], expected_revision: previousPolicy.revision } })).ok()).toBeTruthy()
     await page.addInitScript(lang => localStorage.setItem("lang", JSON.stringify({ data: lang, expire: null })), locale)
     await page.setViewportSize({ width, height: 900 })
-    const project = `/orgs/${fixtures.lab.uid}/projects/${fixtures.project.uid}`
+    const orgPath = process.env.E2E_DEPLOYMENT_MODE?.startsWith("single_") ? "" : `/orgs/${fixtures.lab.uid}`
+    const project = `${orgPath}/projects/${fixtures.project.uid}`
     await page.goto(`${project}/protocols`)
     await page.locator(".n-tabs-tab").getByText(language.page.analysis.title, { exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`${project}/analysis$`))
@@ -81,7 +82,7 @@ for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
       const meetingPreset = page.getByTestId("oauth-project-meetings")
       await expect(meetingPreset).toBeDisabled()
       await expect(page.getByRole("status").filter({ hasText: language.externalAccess.meetingUpload })).toContainText(language.externalAccess.writeCollaboration)
-      query.set("scope", "collaboration:read collaboration:write meetings:upload protocols:read")
+      query.set("scope", "collaboration:read collaboration:write meetings:upload meetings:upload:direct protocols:read")
       await page.goto(`/api/external-access/oauth/authorize?${query}`)
       const select = page.getByTestId("oauth-project")
       if (!(await select.textContent() || "").includes("Quickstart Protocol Testing")) {
@@ -89,6 +90,10 @@ for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
         await selectVisibleOption(page, "Quickstart Protocol Testing")
       }
       await meetingPreset.click()
+      const mode = page.getByTestId("meeting-upload-mode")
+      await expect(mode.getByRole("radio", { name: language.externalAccess.reviewEachFile })).toBeChecked()
+      if (locale === "zh-CN")
+        await mode.getByRole("radio", { name: language.externalAccess.saveDirectly }).check()
       await expect(page.getByRole("checkbox", { name: language.externalAccess.readProtocols, exact: true })).not.toBeChecked()
       await page.getByRole("checkbox", { name: language.externalAccess.authorizationReviewed, exact: true }).check()
       await page.getByRole("button", { name: language.externalAccess.approve, exact: true }).click()
@@ -104,7 +109,7 @@ for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
       } })
       expect(exchange.ok()).toBeTruthy()
       const credentials = await exchange.json()
-      expect(credentials.scope.split(" ").sort()).toEqual(["collaboration:read", "collaboration:write", "meetings:upload"])
+      expect(credentials.scope.split(" ").sort()).toEqual(["collaboration:read", "collaboration:write", "meetings:upload", ...(locale === "zh-CN" ? ["meetings:upload:direct"] : [])])
       const context = await request.post(`${api}/mcp`, {
         headers: { Authorization: `Bearer ${credentials.access_token}`, Accept: "application/json, text/event-stream" },
         data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "access_context", arguments: { task: "project_meetings" } } },

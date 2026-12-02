@@ -87,13 +87,13 @@ def test_meeting_upload_visibility_and_retries(monkeypatch):
                 )
                 assert response.status_code == 200, response.text
 
-                async def issue(user, **target):
+                async def issue(user, *, scopes=None, **target):
                     response = await http.post(
                         "/external-access/grants",
                         headers=browser(user),
                         json=dict(
                             name="Synthetic meeting uploader",
-                            scopes=["meetings:upload"],
+                            scopes=scopes or ["meetings:upload"],
                             expires_in_days=1,
                             **target,
                         ),
@@ -146,6 +146,17 @@ def test_meeting_upload_visibility_and_retries(monkeypatch):
                             )
 
                 async with agent(app, token) as mcp:
+                    invalid = await mcp.call_tool(
+                        "preview_meeting_upload",
+                        {
+                            **transcript,
+                            "filename": "timestamped.txt",
+                            "content": "Speaker(00:00:12): example",
+                            "request_key": uuid4().hex,
+                        },
+                    )
+                    assert invalid.isError and "Line 1" in invalid.content[0].text
+                    assert "invalid_transcript" in invalid.content[0].text
                     tools = {t.name for t in (await mcp.list_tools()).tools}
                     assert {
                         "preview_meeting_upload",
@@ -384,6 +395,10 @@ def test_meeting_upload_visibility_and_retries(monkeypatch):
                     op = (
                         await owner.call_tool("preview_meeting_upload", txt)
                     ).structuredContent
+                    assert (
+                        op["summary"]["has_timeline"] is False
+                        and op["summary"]["segment_count"] == 1
+                    )
                     await approve(seed.owner, op)
                     result = await owner.call_tool(
                         "execute_operation", {"operation_id": op["id"]}
@@ -392,6 +407,211 @@ def test_meeting_upload_visibility_and_retries(monkeypatch):
                     assert result.structuredContent["result"]["links"][0].endswith(
                         f"/meetings?meeting={mid}"
                     )
+                # Direct saving is separately granted per project. Validation and the live ACL remain mandatory.
+                direct_scopes = ["meetings:upload", "meetings:upload:direct"]
+                invalid_grant = await http.post(
+                    "/external-access/grants",
+                    headers=browser(seed.owner),
+                    json=dict(
+                        name="Direct",
+                        scopes=direct_scopes,
+                        expires_in_days=1,
+                        **org_target,
+                    ),
+                )
+                assert invalid_grant.status_code == 422
+                async with agent(
+                    app, await issue(seed.owner, scopes=direct_scopes, **project_target)
+                ) as direct:
+                    direct_name = "save_validated_meeting_upload"
+                    assert direct_name in {
+                        t.name for t in (await direct.list_tools()).tools
+                    }
+                    changed_minutes = {
+                        **minutes,
+                        "meeting_id": mid,
+                        "request_key": uuid4().hex,
+                        "content": "Signed-off notes",
+                    }
+                    prepared = (
+                        await direct.call_tool(
+                            "preview_meeting_upload", changed_minutes
+                        )
+                    ).structuredContent
+                    save = {
+                        "operation_id": prepared["id"],
+                        "digest": prepared["digest"],
+                    }
+                    assert (
+                        await direct.call_tool(
+                            direct_name, {**save, "digest": "0" * 64}
+                        )
+                    ).isError
+                    async with agent(
+                        app, await issue(seed.owner, **project_target)
+                    ) as ordinary:
+                        assert (
+                            await ordinary.call_tool(
+                                "upload_meeting_material", changed_minutes
+                            )
+                        ).isError
+                        assert direct_name not in {
+                            t.name for t in (await ordinary.list_tools()).tools
+                        }
+                        assert (await ordinary.call_tool(direct_name, save)).isError
+                    stale = (
+                        await direct.call_tool(
+                            "preview_meeting_upload",
+                            {**changed_minutes, "request_key": uuid4().hex},
+                        )
+                    ).structuredContent
+                    rejected = (
+                        await direct.call_tool(
+                            "preview_meeting_upload",
+                            {**changed_minutes, "request_key": uuid4().hex},
+                        )
+                    ).structuredContent
+                    decision = await http.post(
+                        f"/external-access/operations/{rejected['id']}/decision",
+                        headers=browser(seed.owner),
+                        json={"digest": rejected["digest"], "approve": False},
+                    )
+                    assert decision.status_code == 200
+                    assert (
+                        await direct.call_tool(
+                            direct_name,
+                            {
+                                "operation_id": rejected["id"],
+                                "digest": rejected["digest"],
+                            },
+                        )
+                    ).isError
+                    assert (
+                        await direct.call_tool(
+                            "execute_operation", {"operation_id": prepared["id"]}
+                        )
+                    ).isError
+                    saved = await direct.call_tool(direct_name, save)
+                    assert not saved.isError, saved
+                    assert saved.structuredContent["state"] == "succeeded"
+                    assert (
+                        await direct.call_tool(
+                            direct_name,
+                            {"operation_id": stale["id"], "digest": stale["digest"]},
+                        )
+                    ).isError
+                    again = (
+                        await direct.call_tool(direct_name, save)
+                    ).structuredContent
+                    assert again["result"] == saved.structuredContent["result"]
+                    final = (
+                        await http.get("/meetings/" + mid, headers=browser(seed.owner))
+                    ).json()
+                    assert (
+                        final["body"] == changed_minutes["content"]
+                        and final["revision"] == again["result"]["revision"]
+                    )
+                    assert (
+                        await direct.call_tool(
+                            "preview_meeting_upload",
+                            {**transcript, "request_key": uuid4().hex},
+                        )
+                    ).isError
+                    direct_mid = str(uuid4())
+                    created = await http.post(
+                        "/meetings",
+                        headers=browser(seed.owner),
+                        json={**obj, "id": direct_mid},
+                    )
+                    assert created.status_code == 200
+                    source_data = {
+                        **transcript,
+                        "meeting_id": direct_mid,
+                        "request_key": uuid4().hex,
+                    }
+                    direct_source = await direct.call_tool(
+                        "upload_meeting_material", source_data
+                    )
+                    assert not direct_source.isError, direct_source
+                    assert (
+                        await direct.call_tool("upload_meeting_material", source_data)
+                    ).structuredContent == direct_source.structuredContent
+                    assert (
+                        await direct.call_tool(
+                            "upload_meeting_material",
+                            {
+                                **source_data,
+                                "request_key": uuid4().hex,
+                                "content": source_data["content"] + "More",
+                            },
+                        )
+                    ).isError
+                    upload_minutes = {
+                        **changed_minutes,
+                        "meeting_id": direct_mid,
+                        "request_key": uuid4().hex,
+                    }
+                    missing = await direct.call_tool(
+                        "upload_meeting_material", upload_minutes
+                    )
+                    assert (
+                        missing.isError
+                        and "existing_minutes_require_revision"
+                        in missing.content[0].text
+                    )
+                    fresh = (
+                        await http.get(
+                            "/meetings/" + direct_mid, headers=browser(seed.owner)
+                        )
+                    ).json()
+                    upload_minutes["expected_revision"] = fresh["revision"]
+                    immediate = await direct.call_tool(
+                        "upload_meeting_material", upload_minutes
+                    )
+                    assert not immediate.isError, immediate
+                    replay = await direct.call_tool(
+                        "upload_meeting_material", upload_minutes
+                    )
+                    assert replay.structuredContent == immediate.structuredContent
+                    final_minutes = (
+                        await http.get(
+                            "/meetings/" + direct_mid, headers=browser(seed.owner)
+                        )
+                    ).json()
+                    assert (
+                        final_minutes["body"] == upload_minutes["content"]
+                        and final_minutes["revision"] == fresh["revision"] + 1
+                    )
+                    assert (
+                        await direct.call_tool(
+                            "upload_meeting_material",
+                            {**upload_minutes, "request_key": uuid4().hex},
+                        )
+                    ).isError
+                    prepared_source = (
+                        await direct.call_tool("preview_meeting_upload", source_data)
+                    ).structuredContent
+                    assert (
+                        prepared_source["summary"]["has_timeline"]
+                        and prepared_source["summary"]["segment_count"] == 1
+                    )
+                    direct_source = await direct.call_tool(
+                        direct_name,
+                        {
+                            "operation_id": prepared_source["id"],
+                            "digest": prepared_source["digest"],
+                        },
+                    )
+                    assert not direct_source.isError, direct_source
+                    original_route = (
+                        f"/meeting-workspace/rooms/{direct_mid}/transcript/original"
+                    )
+                    assert (
+                        await http.get(original_route, headers=browser(seed.owner))
+                    ).content == source_data["content"].encode()
+                    assert (
+                        await http.get(original_route, headers=browser(participant))
+                    ).status_code == 404
                 project_source = f"/meeting-workspace/rooms/{mid}/transcript/original"
                 assert (
                     await http.get(project_source, headers=browser(seed.owner))

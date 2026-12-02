@@ -55,6 +55,32 @@ async function findPerson(page: Page, row: Locator) {
   await expect(row).toBeVisible()
 }
 
+test("project manager shares a single-use invitation without knowing an email", async ({ page, request }) => {
+  await locale(page)
+  await login(page, ownerEmail, ownerPassword)
+  const owner = await post(request, "/signin_by_email", { email: ownerEmail, password: ownerPassword })
+  const { lab } = await (await request.get("/api/instance")).json()
+  const uid = `guest_link_${randomUUID().slice(0, 8)}`
+  await post(request, "/projects", { lab_id: lab.id, uid, name: uid }, owner.token)
+  await page.goto(`/projects/${uid}/members`)
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.getByRole("button", { name: zh.page.guests.invite }).click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog.getByLabel(zh.page.guests.email)).toHaveValue("")
+    await dialog.getByLabel(zh.common.labAliasLabel).fill(`Invited partner ${width}`)
+    const issuing = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/invitations"))
+    await dialog.getByRole("button", { name: zh.page.guests.create }).click()
+    const issued = await issuing
+    expect(issued.ok()).toBeTruthy()
+    const { url, delivery } = await issued.json()
+    expect(delivery).toBe("link")
+    await expect(dialog.getByText(zh.page.guests.shareLink)).toBeVisible()
+    await expect(dialog.locator("input[readonly]")).toHaveValue(url)
+    await page.keyboard.press("Escape")
+  }
+})
+
 for (const width of [1440, 759, 390]) {
   test(`project invite, account reuse, membership conversion and isolation at ${width}px`, async ({ page, browser, request }) => {
     test.setTimeout(180000)

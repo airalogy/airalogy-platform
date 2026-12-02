@@ -20,6 +20,12 @@ from app.services.meeting_transcript import import_original
 from app.services.meeting_workspace import add_minutes_edition, sources
 
 SCOPE = "meetings:upload"
+DIRECT_SCOPE = "meetings:upload:direct"
+
+
+class SaveValidatedMeetingUpload(Strict):
+    operation_id: UUID
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class MeetingUpload(Strict):
@@ -56,15 +62,32 @@ class MeetingUpload(Strict):
         return value
 
 
+class DirectMeetingUpload(MeetingUpload):
+    expected_revision: int | None = Field(default=None, ge=1)
+
+
 TOOLS = {
+    "upload_meeting_material": (
+        "Validate and save one file atomically in the explicitly authorized project. "
+        "Use a stable request_key. To replace existing minutes, supply the meeting's expected_revision. "
+        "A different original transcript cannot be overwritten.",
+        DirectMeetingUpload,
+        False,
+    ),
     "preview_meeting_upload": (
         "Preview one UTF-8 file for an existing meeting ID from its Platform link. "
         "SRT/VTT/TXT imports an original transcript; MD/AIMD saves a new minutes revision. "
         "Supply the actual file text and a stable request_key. Never send a URL or change the audience. "
-        "Ask the user to review the confirmation_url, then call execute_operation.",
+        "Follow the authorization instructions in the returned preview.",
         MeetingUpload,
         False,
-    )
+    ),
+    "save_validated_meeting_upload": (
+        "Save the exact validated meeting file under an explicit direct-upload grant for this project. "
+        "Use the id and digest from preview_meeting_upload. Repeat the same call safely.",
+        SaveValidatedMeetingUpload,
+        False,
+    ),
 }
 
 
@@ -73,7 +96,14 @@ def available_tools(access):
         access.grant.project_coverage and not access.project
     ):
         return []
-    return [*TOOLS, "operation_status", "execute_operation"]
+    names = ["preview_meeting_upload", "operation_status", "execute_operation"]
+    if (
+        DIRECT_SCOPE in access.grant.scopes
+        and access.grant.project_id
+        and access.project
+    ):
+        names.extend(["upload_meeting_material", "save_validated_meeting_upload"])
+    return names
 
 
 async def target(db, access, identity, transcript, *, initialize=False):
@@ -117,13 +147,12 @@ async def prepare_original(db, identity, filename, content, *, save):
             db, identity, filename, content.encode("utf-8"), save=save
         )
     except HTTPException as error:
-        if error.status_code in (409, 422):
-            boundary.fail(
-                "original_transcript_exists"
-                if error.status_code == 409
-                else "invalid_transcript",
-                error.status_code,
-            )
+        if error.status_code == 422:
+            raise HTTPException(
+                422, {"code": "invalid_transcript", "reason": error.detail}
+            ) from None
+        if error.status_code == 409:
+            boundary.fail("original_transcript_exists", 409)
         raise
 
 
@@ -133,10 +162,12 @@ async def preview(db, access, args):
     suffix = PurePath(args.filename).suffix.lower()
     transcript = suffix not in (".md", ".aimd")
     entry, meeting = await target(db, access, args.meeting_id, transcript)
+    metadata = {}
     if transcript:
-        await prepare_original(
+        metadata = await prepare_original(
             db, args.meeting_id, args.filename, args.content, save=False
         )
+        metadata.pop("revision")
     elif len(args.content) > 200000:
         boundary.fail("minutes_too_long", 422)
     if access.project:
@@ -147,7 +178,7 @@ async def preview(db, access, args):
         )
     else:
         url = f"/my-work?room={args.meeting_id}"
-    return await new_operation(
+    view = await new_operation(
         db,
         access,
         key=args.request_key,
@@ -163,7 +194,45 @@ async def preview(db, access, args):
             if transcript or not meeting
             else meeting.visibility,
             expected_version=entry.revision,
+            replaces_minutes=bool(not transcript and entry.body and entry.body.strip()),
+            **metadata,
         ),
+    )
+
+    if (
+        view["state"] == "pending"
+        and DIRECT_SCOPE in access.grant.scopes
+        and access.grant.project_id
+    ):
+        view["instruction"] = (
+            "This project connection permits direct saving. Call save_validated_meeting_upload with this id and digest."
+        )
+    return view
+
+
+async def upload_direct(db, access, args):
+    boundary.scope(access, DIRECT_SCOPE)
+    if not access.project or access.grant.project_id != access.project.id:
+        boundary.fail("single_project_required", 403)
+    material = MeetingUpload.model_validate(
+        args.model_dump(exclude={"expected_revision"})
+    )
+    view = await preview(db, access, material)
+    version = view["summary"]["expected_version"]
+    if args.expected_revision is not None and args.expected_revision != version:
+        boundary.fail("meeting_changed_preview_again", 409)
+    if (
+        view["state"] != "succeeded"
+        and args.expected_revision is None
+        and view["summary"]["material"] == "minutes"
+        and view["summary"].get("replaces_minutes", True)
+    ):
+        raise HTTPException(
+            409,
+            {"code": "existing_minutes_require_revision", "current_revision": version},
+        )
+    return await boundary.operation_request(
+        db, access, UUID(view["id"]), execute=True, direct_digest=view["digest"]
     )
 
 
@@ -177,14 +246,24 @@ async def authorized_target(db, access, op, *, initialize=False):
     )
 
 
-async def execute(db, access, op):
+async def execute(db, access, op, *, direct_digest=None):
+    direct = direct_digest is not None
+    if direct:
+        boundary.scope(access, DIRECT_SCOPE)
+        if not access.project or access.grant.project_id != access.project.id:
+            boundary.fail("single_project_required", 403)
+        if direct_digest != op.digest:
+            boundary.fail("operation_digest_mismatch", 409)
+    allowed_states = {"pending", "approved"} if direct else {"approved"}
+    if op.state != "succeeded" and (
+        op.state not in allowed_states or op.expires_at <= boundary.now()
+    ):
+        boundary.fail("operation_not_approved_or_expired", 409)
     entry, meeting = await authorized_target(
-        db, access, op, initialize=op.state == "approved"
+        db, access, op, initialize=op.state != "succeeded"
     )
     if op.state == "succeeded":
         return boundary.operation_view(op)
-    if op.state != "approved" or op.expires_at <= boundary.now():
-        boundary.fail("operation_not_approved_or_expired", 409)
     if entry.revision != op.summary["expected_version"]:
         boundary.fail("meeting_changed_preview_again", 409)
     args = MeetingUpload.model_validate(op.payload)
@@ -222,5 +301,6 @@ async def execute(db, access, op):
         access.grant.id,
         operation_id=str(op.id),
         kind=op.kind,
+        authorization="project_direct_grant" if direct else "user_confirmation",
     )
     return boundary.operation_view(op)

@@ -46,6 +46,7 @@ SCOPES = {
     "contracts:create",
     "cash:link",
     "meetings:upload",
+    "meetings:upload:direct",
     "collaboration:read",
     "collaboration:write",
     "protocols:read",
@@ -250,6 +251,10 @@ async def create_grant(db, user, params):
     )
 
     scopes = set(params.scopes)
+    if "meetings:upload:direct" in scopes and (
+        not params.project_id or "meetings:upload" not in scopes
+    ):
+        fail("direct_upload_requires_single_project_and_upload_scope", 422)
     if bool(params.organization_id) == bool(params.project_id):
         fail("choose_one_grant_target", 422)
     multi = params.project_coverage is not None
@@ -996,7 +1001,7 @@ async def execute_operation(db, access, op):
     return operation_view(op)
 
 
-async def operation_request(db, access, operation_id, *, execute):
+async def operation_request(db, access, operation_id, *, execute, direct_digest=None):
     await expire_operations(db, access.grant.id)
     op = await db.scalar(
         select(ExternalOperation)
@@ -1009,6 +1014,8 @@ async def operation_request(db, access, operation_id, *, execute):
     project_id = access.project.id if access.project else None
     if not op or (op.project_id or access.grant.project_id) != project_id:
         fail("operation_not_found", 404)
+    if direct_digest is not None and op.kind != "meeting_upload":
+        fail("operation_not_found", 404)
     if op.kind != "meeting_upload":
         scope(access, "protocols:read")
         if not access.project:
@@ -1017,6 +1024,10 @@ async def operation_request(db, access, operation_id, *, execute):
         from app.services.external_research import authorize_operation
 
         await authorize_operation(db, access, op)
+        if direct_digest is not None:
+            from app.services.external_meeting_uploads import execute as save_upload
+
+            return await save_upload(db, access, op, direct_digest=direct_digest)
         return (
             await execute_operation(db, access, op)
             if execute
@@ -1069,6 +1080,13 @@ async def tool_call(db, access, name, args):
                 }.get(error.status_code, "project_request_failed"),
                 error.status_code,
             )
+    if name == "upload_meeting_material":
+        return await meeting_uploads.upload_direct(db, access, args)
+    if name == "save_validated_meeting_upload":
+        scope(access, meeting_uploads.DIRECT_SCOPE)
+        return await operation_request(
+            db, access, args.operation_id, execute=True, direct_digest=args.digest
+        )
     if name == "preview_meeting_upload":
         return await meeting_uploads.preview(db, access, args)
     if name in ("operation_status", "execute_operation"):

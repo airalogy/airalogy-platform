@@ -10,7 +10,7 @@ export interface GuestTeam {
   pending: { id: string, name: string | null, email: string, role: GuestRole }[]
 }
 export const guestTeam = (id: string) => request<GuestTeam>({ url: `${root}/projects/${id}/team` })
-export function inviteGuest(id: string, data: { email: string, display_name?: string, role: GuestRole, access_until: string | null, locale: string }) {
+export function inviteGuest(id: string, data: { email?: string, display_name?: string, role: GuestRole, access_until: string | null, locale: string }) {
   return request<{ url: string, delivery: "sent" | "link" | "failed" }>({ url: `${root}/projects/${id}/invitations`, method: "POST", data })
 }
 export function removeGuest(id: string, kind: "people" | "invitations", target: string) {

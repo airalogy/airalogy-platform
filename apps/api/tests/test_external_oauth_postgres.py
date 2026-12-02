@@ -107,6 +107,10 @@ def test_pkce_consent_code_replay_and_resource_binding(coverage):
                 },
             )
             assert excess.status_code == 400
+            if coverage == "single":
+                # Older clients can accept the requested set implicitly. Direct upload
+                # must still be explicitly included in the user's approved_scopes.
+                request["scope"] += " meetings:upload:direct"
             consent = await http.post(
                 "/external-access/oauth/consent",
                 headers=browser(scope.owner),
@@ -140,6 +144,7 @@ def test_pkce_consent_code_replay_and_resource_binding(coverage):
             )
             assert sorted([first.status_code, second.status_code]) == [200, 400]
             credentials = first.json() if first.status_code == 200 else second.json()
+            assert "meetings:upload:direct" not in credentials["scope"].split()
 
             async def originals(user):
                 response = await http.post(

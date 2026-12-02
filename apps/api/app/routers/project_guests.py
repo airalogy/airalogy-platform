@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import AwareDatetime, BaseModel, EmailStr, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, EmailStr, Field, StringConstraints, field_validator
 from sqlalchemy import delete, func, or_, select, update
 
 from app.config import config
@@ -58,10 +58,18 @@ class Recipient(BaseModel):
 
 
 class Invite(Recipient):
+    email: EmailStr | None = None
     display_name: DisplayName | None = None
     role: Literal["reader", "recorder"] = "reader"
     access_until: AwareDatetime | None = None
     locale: Literal["zh-CN", "en-US"] = "zh-CN"
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def empty_email_is_unbound(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 def role_name(role):
@@ -90,8 +98,8 @@ async def invite(
     project_id: UUID, params: Invite, current_user: CurrentUser, db: DBSession
 ):
     project = await project_manager(db, project_id, current_user.id, lock=True)
-    email = normalize_email(str(params.email))
-    user = await account_for_email(db, email)
+    email = normalize_email(str(params.email)) if params.email else ""
+    user = await account_for_email(db, email) if email else None
     if user and await LabUser.exists(db, [LabUser.user_id == user.id]):
         raise HTTPException(409, "Use the organization member picker for this account")
     name = await guest_name(db, project, user) or params.display_name
@@ -124,7 +132,7 @@ async def invite(
     url = invitation_url(raw)
     await db.commit()
     delivery = "link"
-    if not config.research_email_missing_fields and (
+    if email and not config.research_email_missing_fields and (
         config.SMTP_SECURITY != "none" or config.APP_ENV != "production"
     ):
         subject = (
