@@ -6134,6 +6134,15 @@
       "deadlineNote": "Timing note (for example, before the next meeting)"
     },
     "meetings": {
+      "writeComment": "Write a comment",
+      "workOptionsError": "Could not load project work.",
+      "noAvailableWork": "There are no project items to link yet.",
+      "downloadMinutes": "Download minutes",
+      "noMinutes": "No minutes recorded yet.",
+      "documentInfo": "Document details",
+      "noLinkedWork": "No project work linked yet.",
+      "linkExisting": "Link existing work",
+      "linkedWorkShort": "Linked work",
       "reviewPrevious": "Follow up on a previous meeting",
       "previousMeeting": "Previous meeting",
       "choosePrevious": "Choose a held meeting",

@@ -1,4 +1,5 @@
 import type { APIRequestContext } from "@playwright/test"
+import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 import { localDate } from "./meetings-test-date"
 
@@ -20,39 +21,79 @@ async function meetingProject(api: APIRequestContext) {
   return (await createMeetingProject(api)).path
 }
 
-test("meeting follow-ups omit an empty project filter and persist a personal task", async ({ page }) => {
+test("meeting follow-ups omit an empty project filter and persist a personal task", async ({ page }, testInfo) => {
   const { path, projectId, headers } = await createMeetingProject(page.request)
   const meetingId = crypto.randomUUID()
+  const title = "产品协作周会"
+  const body = [
+    "# 产品协作周会会议纪要",
+    "",
+    "## 本周进展",
+    "团队完成了第一轮体验测试，整理了客户对移动端的反馈。",
+    "",
+    "## 会后安排",
+    "下次例会前汇总试用意见，并与设计同事核对修改后的交互。",
+  ].join("\n")
   const meeting = await page.request.post("/api/meetings", { headers, data: {
     id: meetingId,
     project_id: projectId,
-    title: "Synthetic task check",
-    body: "",
-    status: "planned",
+    title,
+    body,
+    body_format: "md",
+    occurred_at: "2026-12-02T02:00:00Z",
+    status: "held",
     time_precision: "date",
     time_zone: "Asia/Shanghai",
     visibility: "project",
-    participants: [],
+    participants: [{ name: "示例同事", organization: "", attendance: "attended" }],
     access: [],
   } })
   expect(meeting.ok(), await meeting.text()).toBeTruthy()
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  await page.route(`**/meeting-workspace/rooms/${meetingId}/actions`, route =>
+    route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "Synthetic list error" }) }), { times: 1 })
   await page.goto(`${path}/meetings?meeting=${meetingId}`)
   const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "会议待办", exact: true }) }).last()
+  const reader = page.getByTestId("meeting-reading")
+  await expect(reader.getByRole("heading", { name: title, exact: true })).toBeVisible()
+  await expect(reader.getByRole("heading", { name: `${title}会议纪要`, exact: true })).toHaveCount(0)
+  await expect(reader.getByRole("heading", { name: "本周进展" })).toBeVisible()
+  await expect(section.getByRole("alert")).toContainText("暂时无法加载会议待办")
+  await expect(section.getByText("暂无会议待办。", { exact: true })).toBeHidden()
+  await section.getByRole("button", { name: "重试" }).click()
   await expect(section.getByText("暂无会议待办。", { exact: true })).toBeVisible()
-  for (const width of [390, 1440]) {
+  await reader.getByRole("button", { name: "录音与逐字稿" }).click()
+  await expect(reader.getByRole("button", { name: "录音与逐字稿" })).toHaveAttribute("aria-pressed", "true")
+  await expect(reader.getByRole("heading", { name: "本周进展" })).toBeHidden()
+  await reader.getByRole("button", { name: "会议纪要" }).click()
+  const downloadEvent = page.waitForEvent("download")
+  await reader.getByRole("button", { name: "下载纪要" }).click()
+  const download = await downloadEvent
+  expect(download.suggestedFilename()).toBe(`${title}.md`)
+  expect(await readFile((await download.path())!, "utf8")).toBe(body)
+  await testInfo.attach("local-meeting-url", { body: page.url(), contentType: "text/plain" })
+  const work = page.getByTestId("meeting-work")
+  const toggleLink = work.locator("summary").filter({ hasText: "关联已有事项" })
+  await toggleLink.click()
+  await expect(work.getByText("项目中暂无可关联的事项。")).toBeVisible()
+  await toggleLink.click()
+  for (const width of [390, 848, 1440]) {
     await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByTestId("meeting-add-action-row")).toBeHidden()
+    await expect(reader.getByRole("button", { name: "下载纪要" })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
+    await page.screenshot({ path: testInfo.outputPath(`project-meeting-${width}.png`), fullPage: true })
     const options = page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/options") && r.url().includes("/meeting-workspace/organizations/"))
     await section.getByRole("button", { name: "创建待办", exact: true }).click()
     const response = await options
     expect(response.ok(), await response.text()).toBeTruthy()
     expect(new URL(response.url()).searchParams.has("project_id")).toBe(false)
-    const title = `Synthetic personal task ${width}`
-    await section.getByLabel("待办标题").fill(title)
+    const taskTitle = `核对试用反馈（${width}）`
+    await section.getByLabel("待办标题").fill(taskTitle)
     await section.getByRole("button", { name: "创建待办", exact: true }).click()
-    await expect(section.getByRole("link", { name: title })).toBeVisible()
+    await expect(section.getByRole("link", { name: taskTitle })).toBeVisible()
     await page.reload()
-    await expect(section.getByRole("link", { name: title })).toBeVisible()
+    await expect(section.getByRole("link", { name: taskTitle })).toBeVisible()
     await expect(section.getByRole("alert")).toHaveCount(0)
   }
 })
@@ -94,6 +135,7 @@ test("project meeting, participants, comments, shared action and activity day su
   await page.reload()
   await expect(page.getByTestId("meeting-reading")).toContainText(title)
   await expect(page.getByTestId("meeting-reading")).toContainText("Decision remains pending")
+  await page.getByRole("button", { name: "写意见" }).click()
   await page
     .getByTestId("meeting-comment")
     .locator("textarea")
@@ -102,6 +144,7 @@ test("project meeting, participants, comments, shared action and activity day su
   await expect(page.getByTestId("meeting-comments")).toContainText(
     "Synthetic participant follow-up",
   )
+  await page.getByTestId("meeting-work").locator("summary").filter({ hasText: "添加行动项" }).click()
   await page.getByTestId("meeting-add-action-row").click()
   await page
     .getByTestId("meeting-action-title")

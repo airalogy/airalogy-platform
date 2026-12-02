@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Project meeting details bring minutes and transcripts to the top, group document actions, and keep project follow-up forms collapsed until needed.
+
 ## [0.5.0] - 2026-12-02
 
 - Project Aira can answer questions about visible work and Records. Citations open the source, and replay checks the viewer’s current access.

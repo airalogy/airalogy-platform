@@ -112,25 +112,25 @@ defineExpose({ fromSelection })
 </script>
 
 <template>
-  <section class="space-y-3">
-    <h3>{{ tr("actions") }}</h3>
-    <div v-if="listError" role="alert">
+  <section class="follow-ups space-y-3">
+    <header class="tasks-head">
+      <h2 class="aira-type-section-title">{{ tr("actions") }}</h2>
+      <n-button v-if="manage && !expanded" size="small" @click="expanded = true">{{ tr("addTask") }}</n-button>
+    </header>
+    <div v-if="listError" class="task-error" role="alert">
       {{ tr("taskListFailed") }}
       <n-button text @click="load">{{ t("common.retry") }}</n-button>
     </div>
     <p v-else-if="loaded && !tasks.length" class="aira-type-meta">{{ tr("noMeetingTasks") }}</p>
-    <ul v-if="tasks.length" class="pl-4">
+    <ul v-if="tasks.length" class="task-list">
       <li v-for="item in tasks" :key="item.id">
         <router-link :to="item.href || { name: 'my-work', query: { task: item.id } }">
           {{
             item.title
           }}
         </router-link>
-        ·
-        {{
-          item.audience === "project" ? t(`page.projectWork.states.${item.state}`) : tr(item.state)
-        }}
-        <time>{{ item.due }}</time>
+        <span class="task-state">{{ item.audience === "project" ? t(`page.projectWork.states.${item.state}`) : tr(item.state) }}</span>
+        <time v-if="item.due" :datetime="item.due">{{ item.due }}</time>
       </li>
     </ul>
     <div v-if="manage && suggestions?.length" class="flex flex-wrap items-center gap-2">
@@ -144,10 +144,7 @@ defineExpose({ fromSelection })
         {{ suggestion }}
       </n-button>
     </div>
-    <n-button v-if="manage && !expanded" @click="expanded = true">
-      {{ tr("addTask") }}
-    </n-button>
-    <form v-if="expanded && manage" class="grid gap-2" @submit.prevent="save">
+    <form v-if="expanded && manage" class="task-form grid gap-3" @submit.prevent="save">
       <div v-if="optionsError" role="alert">
         {{ tr("taskOptionsFailed") }}
         <n-button text @click="optionsAttempt++">{{ t("common.retry") }}</n-button>
@@ -194,7 +191,21 @@ defineExpose({ fromSelection })
         >
           {{ tr("addTask") }}
         </n-button>
+        <n-button text :disabled="busy" @click="expanded = false">{{ t("common.cancel") }}</n-button>
       </div>
     </form>
   </section>
 </template>
+
+<style scoped>
+.tasks-head, .task-error, .task-form > div:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; }
+.tasks-head { justify-content: space-between; }
+.task-error { color: var(--aira-text-secondary); }
+.task-list { padding: 0; margin: 0; list-style: none; }
+.task-list li { display: flex; align-items: baseline; gap: .4rem .8rem; flex-wrap: wrap; padding-block: .55rem; border-top: 1px solid var(--n-border-color, #dce3ec); }
+.task-list a { flex: 1 1 12rem; overflow-wrap: anywhere; color: #2163af; }
+.task-state, .task-list time { font-size: .82rem; color: var(--aira-text-secondary); }
+.task-form { padding-top: .8rem; border-top: 1px solid var(--n-border-color, #dce3ec); }
+.task-form label { display: grid; gap: .25rem; }
+.task-form select, .task-form input[type=date] { width: 100%; min-height: 2.15rem; padding: .25rem .55rem; border: 1px solid var(--n-border-color, #ccd5df); border-radius: .3rem; }
+</style>
