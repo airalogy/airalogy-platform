@@ -6,7 +6,7 @@ import { consentExternalOAuth, getExternalDashboard, readExternalOAuthRequest } 
 import { useAuthStore } from "@/store/modules/auth"
 import ExternalGuideLink from "@/views/external-access/components/external-guide-link.vue"
 import GrantDuration from "@/views/external-access/components/grant-duration.vue"
-import { canRegisterAndLink, contractReceiptScopes, coveredProjects, eligibleScope, projectTarget, scopeForTarget, scopeLabel } from "@/views/external-access/components/project-coverage"
+import { canRegisterAndLink, contractReceiptScopes, coveredProjects, eligibleScope, projectMeetingScopes, projectTarget, scopeForTarget, scopeLabel } from "@/views/external-access/components/project-coverage"
 import ProjectCoveragePicker from "@/views/external-access/components/project-coverage-picker.vue"
 import { $t } from "@airalogy/shared/locales"
 
@@ -32,8 +32,10 @@ function eligible(scope: string) {
   return eligibleScope(scope, destinations.value, target.value.mode === "accessible")
 }
 const showContractPreset = computed(() => !organizationMode.value && requestedScopes.value.some(s => contractReceiptScopes.includes(s)))
+const showMeetingPreset = computed(() => !organizationMode.value && requestedScopes.value.some(s => s.startsWith("collaboration:")))
+const missingMeetingScopes = computed(() => projectMeetingScopes.filter(s => !requestedScopes.value.includes(s)))
 const sameTargetGrants = computed(() => {
-  if (!hasTarget.value || !showContractPreset.value)
+  if (!hasTarget.value || organizationMode.value)
     return []
   const selected = projectTarget(target.value, projectId.value)
   return (info.value?.prior_grants || []).filter((grant) => {
@@ -56,6 +58,11 @@ watch(sameTargetGrants, (grants) => {
   sourceId.value = grants.length === 1 ? grants[0].id : grants.length ? null : newGrant
 }, { immediate: true })
 const baseline = computed(() => original.value?.scopes || [])
+const missingBaselineScopes = computed(() => baseline.value.filter(s => !requestedScopes.value.includes(s)))
+const unavailableBaselineScopes = computed(() => baseline.value.filter(s => !eligible(s)))
+const canSelectMeetingPreset = computed(() => hasTarget.value && sourceId.value !== null
+  && !missingMeetingScopes.value.length && projectMeetingScopes.every(eligible)
+  && !missingBaselineScopes.value.length && !unavailableBaselineScopes.value.length)
 const additions = computed(() => contractReceiptScopes.filter(s => !baseline.value.includes(s)))
 const presetScopes = computed(() => [...new Set([...baseline.value, ...contractReceiptScopes])])
 const missingClientScopes = computed(() => presetScopes.value.filter(s => !requestedScopes.value.includes(s)))
@@ -64,7 +71,7 @@ const canSelectContractPreset = computed(() => hasTarget.value && sourceId.value
 watch(projects, (items) => {
   projectId.value = items.length === 1 ? items[0].value : null
 })
-const sourceReady = computed(() => !showContractPreset.value || (sourceId.value !== null && baseline.value.every(s => approvedScopes.value.includes(s))))
+const sourceReady = computed(() => !sameTargetGrants.value.length || (sourceId.value !== null && baseline.value.every(s => approvedScopes.value.includes(s))))
 function setScopes(scopes: string[]) {
   approvedScopes.value = [...new Set([...baseline.value.filter(s => requestedScopes.value.includes(s) && eligible(s)), ...scopes])]
 }
@@ -169,16 +176,32 @@ onMounted(load)
             {{ $t("accountSettings.clear") }}
           </n-button>
         </div>
-        <div v-if="showContractPreset" class="space-y-1">
-          <n-form-item v-if="sameTargetGrants.length" :label="$t('externalAccess.originalConnection')">
+        <div v-if="sameTargetGrants.length" class="space-y-1">
+          <n-form-item :label="$t('externalAccess.originalConnection')">
             <n-select v-model:value="sourceId" data-testid="oauth-source" :options="sourceOptions" :placeholder="$t('externalAccess.chooseConnection')" />
           </n-form-item>
           <template v-if="original">
             <p>{{ $t("externalAccess.keepScopes", { scopes: baseline.map(scopeLabel).join(" · ") }) }}</p>
-            <p v-if="additions.length">
-              {{ $t("externalAccess.addScopes", { scopes: additions.map(scopeLabel).join(" · ") }) }}
+            <p v-if="!showContractPreset && missingBaselineScopes.length" role="status">
+              {{ $t("externalAccess.clientMissingScopes", { scopes: missingBaselineScopes.map(scopeLabel).join(" · ") }) }}
+            </p>
+            <p v-else-if="!showContractPreset && unavailableBaselineScopes.length" role="status">
+              {{ $t("externalAccess.accountMissingScopes", { scopes: unavailableBaselineScopes.map(scopeLabel).join(" · ") }) }}
             </p>
           </template>
+        </div>
+        <div v-if="showMeetingPreset" class="space-y-1">
+          <n-button data-testid="oauth-project-meetings" :disabled="!canSelectMeetingPreset" @click="setScopes(projectMeetingScopes)">
+            {{ $t("externalAccess.projectMeetingsPreset") }}
+          </n-button>
+          <p v-if="missingMeetingScopes.length" class="text-sm" role="status">
+            {{ $t("externalAccess.clientMissingScopes", { scopes: missingMeetingScopes.map(scopeLabel).join(" · ") }) }}
+          </p>
+        </div>
+        <div v-if="showContractPreset" class="space-y-1">
+          <p v-if="original && additions.length">
+            {{ $t("externalAccess.addScopes", { scopes: additions.map(scopeLabel).join(" · ") }) }}
+          </p>
           <n-button data-testid="oauth-contract-receipt" :disabled="!canSelectContractPreset" @click="applyPreset">
             {{ $t("externalAccess.contractReceiptPreset") }}
           </n-button>

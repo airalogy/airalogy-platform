@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Project meeting setup and material uploads can share one MCP authorization. Clients can check the permissions needed for the whole meeting task before sending files.
+
 - Meeting archives preserve SRT point timestamps and identify invalid cues. My Work separates attendance from shared minutes, and meeting minutes and document previews use the shared AIMD Renderer. Ordinary Markdown keeps field examples literal. On small screens, long code lines scroll within the minutes.
 
 - External tools can submit transcripts and minutes to existing meetings for user confirmation. Saved materials retain the meeting and original-source access rules.

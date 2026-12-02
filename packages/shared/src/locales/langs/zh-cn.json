@@ -179,6 +179,8 @@
     "saved": "策略已保存",
     "readCollaboration": "读取会议、事项和项目人员",
     "meetingUpload": "上传会议材料",
+    "projectMeetingsPreset": "管理项目会议、事项和会议材料",
+    "firstProjectMeeting": "在选定项目查找或创建会议，为逐字稿和纪要生成待确认的上传预览。",
     "firstMeetingUpload": "根据我提供的会议链接和文件生成上传预览，交给我确认。",
     "meetingParticipants": "会议创建者和有权查看的参会人可见。",
     "meetingSelected": "纪要沿用该会议已指定的可见人员。",

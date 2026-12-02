@@ -211,6 +211,10 @@ pnpm agent:codex:test
 
 ## 通过 MCP 上传会议材料
 
+ChatGPT 插件和独立 MCP 客户端都使用同一实例的 `/api/mcp`。已有会议链接时，选择「上传会议材料」。需要查找或新建项目会议时，选择「管理项目会议、事项和会议材料」，一次授权合并 `collaboration:read collaboration:write meetings:upload`。其中协作权限也允许读写项目事项和人员姓名。上传原稿仍需要本人确认预览。
+
+客户端可先调用 `access_context`，传入 `{"task":"project_meetings"}`，仅上传已有会议的材料时传 `{"task":"meeting_materials"}`。多项目连接同时传入目标的 `project_id`。缺少授权时，使用 2025-11-25 协议的 OAuth 客户端会收到 HTTP 403 和 `WWW-Authenticate`，工具结果也带有 `mcp/www_authenticate`。可在原客户端一次重新申请所需权限。若插件设置固定申请收支权限，插件维护者须在 OAuth 请求中包含所需权限，更新插件工具列表，并由用户重新确认。
+
 在个人设置的「外部 AI 工具」为连接勾选「上传会议材料」（`meetings:upload`）。项目会议选择其所在项目，组织会议选择其所在组织。未关联项目的组织会议也可以上传。已有连接需明确补授权。仅授予这一项就能完成上传，普通成员也可以为自己创建的组织会议授权。
 
 1. 把目标会议的链接和文件交给外部 AI。让它按链接中的会议 ID 调用 `preview_meeting_upload`，传入 `meeting_id`、`filename`、UTF-8 原文 `content` 和稳定的 `request_key`。多项目连接还需传入授权的 `project_id`。每份文件使用独立的请求标识，重试沿用原标识。
