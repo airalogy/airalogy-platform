@@ -32,6 +32,8 @@ After saving, link existing work or create an action with optional assignee and 
 
 Project Overview displays a recent 90-day heatmap and activity list. Select a day for its detail, or clear it to return to recent activity. Meeting/document/Record/research/Protocol/Knowledge filters apply to both counts and detail. The full activity view provides year selection and pagination.
 
+My Log includes your own visible activity across projects and organizations. Project and organization logs include shared activity within their scope. A private personal note appears only in its owner's log. Select an organization or project to narrow My Log. The experimental Record calendar shows Record submissions. New Protocol versions identify their publisher. Historical versions with an unknown publisher are visible in shared history without a personal attribution.
+
 A meeting is counted once on its actual occurrence date. Editing minutes or attendance does not add activity. Date boundaries and counts share the browser timezone, available from the information button beside the date range; unreadable activity is excluded before aggregation. Counts support recall, not productivity scoring. Existing documents, work, Protocols and Records retain their own save/submission events; ordinary comments and title edits are not work progress.
 
 Recurring schedules, reminders, real-time text collaboration, and transcription remain future work. Ordinary meetings require no Protocol; structured reviews/tests may link existing Protocols and Records.

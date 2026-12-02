@@ -10,6 +10,12 @@ export interface ResearchLogScopeParams {
   project_id?: string
 }
 
+export interface ResearchActivityFilters {
+  actor_user_id?: string
+  filter_lab_uid?: string
+  filter_project_uid?: string
+}
+
 export interface ResearchLogUser {
   id: string
   username: string
@@ -103,11 +109,10 @@ async function getData<T>(options: Parameters<typeof request<T>>[0]): Promise<T>
   return data
 }
 
-export function fetchResearchLogTimeline(params: ResearchLogScopeParams & {
+export function fetchResearchLogTimeline(params: ResearchLogScopeParams & ResearchActivityFilters & {
   organization_overview?: boolean
   group_meeting_actions?: boolean
   source?: ResearchLogSource
-  actor_user_id?: string
   date_from?: string
   date_to?: string
   page?: number
@@ -160,6 +165,6 @@ export function fetchResearchLogRevisions(entryId: string) {
   })
 }
 
-export function fetchResearchActivitySummary(params: ResearchLogScopeParams & { organization_overview?: boolean, group_meeting_actions?: boolean, source?: ResearchLogSource, date_from?: string, date_to?: string, time_zone: string, actor_user_id?: string }) {
+export function fetchResearchActivitySummary(params: ResearchLogScopeParams & ResearchActivityFilters & { organization_overview?: boolean, group_meeting_actions?: boolean, source?: ResearchLogSource, date_from?: string, date_to?: string, time_zone: string }) {
   return getData<{ summary: { date: string, count: number }[], total_count: number, time_zone: string }>({ url: "/research-log/summary", params, metadata: { showError: false } })
 }

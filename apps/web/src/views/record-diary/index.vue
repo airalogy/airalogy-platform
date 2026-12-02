@@ -1,17 +1,70 @@
 <template>
-  <research-activity v-if="isProjectScope && logScope" :scope="logScope" :title="logPageTitle">
-    <template v-if="canBulkExport && exportLabId && exportProjectId" #actions="{ day }">
+  <div v-if="!isProjectScope" class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-2">
+      <n-select
+        v-if="showLabFilter"
+        v-model:value="selectedLabUid"
+        :options="labFilterOptions"
+        :loading="labLoading"
+        :placeholder="$t('page.recordDiary.labFilterPlaceholder')"
+        size="small"
+        class="record-diary-lab-filter"
+      />
+      <n-select
+        v-if="showProjectFilter"
+        :value="selectedProjectUid"
+        :options="projectFilterOptions"
+        :loading="projectLoading"
+        :placeholder="$t('page.recordDiary.projectFilterPlaceholder')"
+        size="small"
+        class="record-diary-project-filter"
+        @update:value="chooseProject"
+      />
+      <n-radio-group
+        v-if="showSubmitterFilter"
+        v-model:value="submitterFilter"
+        size="small"
+      >
+        <n-radio-button
+          v-for="option in submitterOptions"
+          :key="option.value"
+          :value="option.value"
+        >
+          {{ option.label }}
+        </n-radio-button>
+      </n-radio-group>
+    </div>
+    <div class="record-diary-time-toolbar">
+      <n-radio-group v-model:value="viewMode" size="small">
+        <n-radio-button value="heatmap">
+          {{ $t(showUnifiedLog ? "page.researchActivity.title" : "page.recordDiary.heatmapTitle") }}
+        </n-radio-button>
+        <n-radio-button value="calendar">
+          {{ $t("page.recordDiary.calendarTitle") }}
+        </n-radio-button>
+      </n-radio-group>
+    </div>
+  </div>
+  <research-activity
+    v-if="showUnifiedLog && logScope && (isProjectScope || viewMode === 'heatmap')"
+    :scope="logScope"
+    :heading="logPageTitle"
+    :scope-label="logScopeLabel"
+    :filters="activityFilters"
+  >
+    <template v-if="canBulkExport && exportLabId" #actions="{ day }">
       <record-export-modal
-        scope-type="project"
+        :scope-type="exportScopeType"
         :lab-id="exportLabId"
         :project-id="exportProjectId"
         :date-from="day"
         :date-to="day"
+        :submitter-user-id="activityFilters.actor_user_id"
       />
     </template>
   </research-activity>
   <loading-list-wrapper
-    v-else
+    v-else-if="!showUnifiedLog || (viewMode === 'calendar' && !isProjectScope)"
     :key="requestKey"
     :fetcher="fetcher"
     :immediate="canFetch"
@@ -22,36 +75,6 @@
   >
     <template #header>
       <div class="mb-4 flex flex-col gap-3">
-        <div v-if="showUnifiedLog" class="research-log-heading">
-          <div>
-            <div v-if="logScope && logScope.scope_type !== 'personal'" class="aira-type-eyebrow">
-              {{ logScopeLabel }}
-            </div>
-            <h1 class="aira-type-page-title mb-0 mt-1">
-              {{ logPageTitle }}
-            </h1>
-            <p class="aira-type-body aira-text-secondary mb-0 mt-1">
-              {{ $t("page.recordDiary.description") }}
-            </p>
-          </div>
-          <research-log-entry-modal
-            v-if="logScope && canWriteLog"
-            ref="logEntryModal"
-            :scope="logScope"
-            :scope-label="logScopeLabel"
-            @saved="refreshTimeline"
-          />
-        </div>
-        <div class="record-diary-time-toolbar">
-          <n-radio-group v-model:value="viewMode" size="small">
-            <n-radio-button value="heatmap">
-              {{ $t("page.recordDiary.heatmapTitle") }}
-            </n-radio-button>
-            <n-radio-button value="calendar">
-              {{ $t("page.recordDiary.calendarTitle") }}
-            </n-radio-button>
-          </n-radio-group>
-        </div>
         <record-diary-calendar
           v-if="viewMode === 'calendar'"
           :target-user-id="targetUserId"
@@ -78,13 +101,6 @@
           </n-tag>
           <span v-else />
           <div class="flex flex-wrap items-center gap-3">
-            <n-select
-              v-if="showUnifiedLog"
-              v-model:value="sourceFilter"
-              :options="sourceOptions"
-              size="small"
-              class="record-diary-source-filter"
-            />
             <record-export-modal
               v-if="canBulkExport && exportLabId"
               :scope-type="exportScopeType"
@@ -94,49 +110,13 @@
               :date-to="selectedDate"
               :submitter-user-id="submitterFilter === 'me' ? authStore.userInfo.id : undefined"
             />
-            <n-select
-              v-if="showLabFilter"
-              v-model:value="selectedLabUid"
-              :options="labFilterOptions"
-              :loading="labLoading"
-              :placeholder="$t('page.recordDiary.labFilterPlaceholder')"
-              size="small"
-              class="record-diary-lab-filter"
-            />
-            <n-select
-              v-if="showProjectFilter"
-              v-model:value="selectedProjectUid"
-              :options="projectFilterOptions"
-              :loading="projectLoading"
-              :placeholder="$t('page.recordDiary.projectFilterPlaceholder')"
-              size="small"
-              class="record-diary-project-filter"
-            />
-            <n-radio-group
-              v-if="showSubmitterFilter"
-              v-model:value="submitterFilter"
-              size="small"
-            >
-              <n-radio-button
-                v-for="option in submitterOptions"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{ option.label }}
-              </n-radio-button>
-            </n-radio-group>
           </div>
         </div>
       </div>
     </template>
 
     <template #default="{ data }">
-      <research-log-list
-        v-if="showUnifiedLog"
-        :items="data"
-        @edit="editLogEntry"
-      />
-      <n-timeline v-else size="large" class="record-diary-timeline">
+      <n-timeline size="large" class="record-diary-timeline">
         <n-timeline-item
           v-for="(item, index) in data"
           :key="item.airalogy_record_id"
@@ -257,7 +237,7 @@
 
     <template #empty>
       <custom-empty
-        :description="$t(showUnifiedLog ? 'page.recordDiary.logEmpty' : 'page.recordDiary.empty')"
+        :description="$t('page.recordDiary.empty')"
         class="py-20"
       />
     </template>
@@ -266,7 +246,7 @@
   <teleport to="body">
     <transition name="record-diary-floating-collapse">
       <n-button
-        v-if="!showUnifiedLog && hasExpandedRecord"
+        v-if="hasExpandedRecord"
         class="record-diary-floating-collapse"
         type="primary"
         size="large"
@@ -280,11 +260,7 @@
 
 <script setup lang="ts">
 import type { FetchData, FetchPayload } from "@/components/common/loading-list-wrapper.vue"
-import type {
-  ResearchLogManualEntry,
-  ResearchLogScopeParams,
-  ResearchLogSource,
-} from "@/service/api/research-log"
+import type { ResearchLogScopeParams } from "@/service/api/research-log"
 import type { RecordDiaryEventItem, RecordDiaryItem, RecordDiarySubmitter } from "@/service/api/users"
 import type { ITimelineItem } from "@/views/project-protocols/types"
 import type { SelectOption } from "naive-ui"
@@ -296,10 +272,8 @@ import { useOrganizationTranslation } from "@/composables/useOrganizationTransla
 import { useRouterPush } from "@/composables/useRouterPush"
 import { LabRole, ProjectRole } from "@/enum"
 import { fetchProjectList } from "@/service/api/projects"
-import { fetchResearchLogTimeline } from "@/service/api/research-log"
 import { fetchAccessibleRecordDiary, fetchUserLabs, fetchUserProjects, fetchUserRecordDiary } from "@/service/api/users"
 import { useAuthStore } from "@/store/modules/auth"
-import { documentTimeZone } from "@/utils/documentBrowse"
 import { useOrProvideLabInfoStore } from "@/views/labs/hooks/useLabsInfoStore"
 import { useProfileStore } from "@/views/profile/hooks/useProfileStore"
 import { useOrProvideProjectInfoStore } from "@/views/project-protocols/hooks/useProjectInfoStore"
@@ -308,8 +282,6 @@ import ResearchActivity from "@/views/research-activity/index.vue"
 import { formatDate } from "@airalogy/shared/utils"
 import RecordDiaryCalendar from "./modules/record-diary-calendar.vue"
 import RecordDiaryHeatmap from "./modules/record-diary-heatmap.vue"
-import ResearchLogEntryModal from "./modules/research-log-entry-modal.vue"
-import ResearchLogList from "./modules/research-log-list.vue"
 
 defineOptions({ name: "RecordDiary" })
 
@@ -338,10 +310,6 @@ const submitterFilter = ref<RecordDiarySubmitter>("all")
 const selectedDate = ref<string>()
 const selectedLabUid = ref("")
 const selectedProjectUid = ref("")
-const sourceFilter = ref<ResearchLogSource>("all")
-const refreshSerial = ref(0)
-const canWriteLog = ref(false)
-const logEntryModal = ref<InstanceType<typeof ResearchLogEntryModal>>()
 const labLoading = ref(false)
 const projectLoading = ref(false)
 const labOptions = ref<SelectOption[]>([])
@@ -458,17 +426,11 @@ const logScopeLabel = computed(() => {
     return labInfo.value?.name || $t("page.recordDiary.scope.lab")
   return $t("page.recordDiary.scope.personal")
 })
-const sourceOptions = computed(() => ([
-  "all",
-  "manual",
-  "record",
-  "protocol",
-  "knowledge",
-  "research",
-] as ResearchLogSource[]).map(value => ({
-  value,
-  label: $t(`page.recordDiary.source.${value}` as I18n.I18nKey),
-})))
+const activityFilters = computed(() => ({
+  filter_lab_uid: isOwnProfile.value ? effectiveLabUid.value : undefined,
+  filter_project_uid: isOwnProfile.value ? effectiveProjectUid.value : undefined,
+  actor_user_id: showSubmitterFilter.value && submitterFilter.value === "me" ? authStore.userInfo.id : undefined,
+}))
 
 const exportProjectId = computed(() => {
   if (isProjectScope.value)
@@ -514,8 +476,7 @@ const requestKey = computed(() => [
   effectiveProjectUid.value || "all-projects",
   showSubmitterFilter.value ? submitterFilter.value : "profile",
   selectedDate.value || "all-dates",
-  showUnifiedLog.value ? sourceFilter.value : "records-only",
-  refreshSerial.value,
+  viewMode.value,
 ].join(":"))
 
 async function loadLabOptions() {
@@ -585,10 +546,16 @@ async function loadProjectOptions() {
     projectIdByUid.value = Object.fromEntries(
       (data?.projects || []).map(project => [project.uid, project.id]),
     )
-    projectOptions.value = (data?.projects || []).map(project => ({
-      label: project.name || project.uid,
-      value: project.uid,
-    }))
+    const projects = data?.projects || []
+    projectOptions.value = projects.map((project) => {
+      if (isProfileScope.value && !effectiveLabUid.value && project.lab_uid) {
+        return {
+          label: `${project.name || project.uid} · ${project.lab_name || project.lab_uid}`,
+          value: `${project.lab_uid}/${project.uid}`,
+        }
+      }
+      return { label: project.name || project.uid, value: project.uid }
+    })
   }
   finally {
     if (serial === projectOptionsRequestSerial) {
@@ -597,26 +564,18 @@ async function loadProjectOptions() {
   }
 }
 
+function chooseProject(value: string) {
+  const [lab, project] = value.split("/")
+  if (lab && project) {
+    void router.replace({ path: route.path, query: { ...route.query, lab, project } })
+    return
+  }
+  selectedProjectUid.value = value
+}
+
 async function fetcher(payload: FetchPayload): Promise<FetchData> {
   if (!canFetch.value || isProjectScope.value) {
     return null
-  }
-
-  if (showUnifiedLog.value && logScope.value) {
-    const data = await fetchResearchLogTimeline({
-      ...logScope.value,
-      source: sourceFilter.value,
-      actor_user_id: showSubmitterFilter.value && submitterFilter.value === "me"
-        ? authStore.userInfo.id
-        : undefined,
-      date_from: selectedDate.value,
-      date_to: selectedDate.value,
-      time_zone: documentTimeZone(),
-      page: payload.currentPage,
-      page_size: payload.currentPageSize,
-    })
-    canWriteLog.value = data.can_write
-    return { list: data.items, total: data.total_count }
   }
 
   const queryPayload = {
@@ -640,14 +599,6 @@ async function fetcher(payload: FetchPayload): Promise<FetchData> {
     list: data.records,
     total: data.total_count,
   }
-}
-
-function refreshTimeline() {
-  refreshSerial.value += 1
-}
-
-function editLogEntry(item: ResearchLogManualEntry) {
-  logEntryModal.value?.open(item)
 }
 
 function clearSelectedDate() {
@@ -873,16 +824,9 @@ watch([showProjectFilter, isProfileScope, targetUserId, effectiveLabUid], () => 
   justify-content: flex-end
 
 .record-diary-lab-filter,
-.record-diary-project-filter,
-.record-diary-source-filter
-  width: 220px
+.record-diary-project-filter
+  width: 160px
   max-width: calc(100vw - 48px)
-
-.research-log-heading
-  display: flex
-  align-items: flex-start
-  justify-content: space-between
-  gap: 24px
 
 .record-diary-card
   min-width: 0
@@ -971,9 +915,6 @@ watch([showProjectFilter, isProfileScope, targetUserId, effectiveLabUid], () => 
   transform: translateY(8px)
 
 @media (max-width: 640px)
-  .research-log-heading
-    flex-direction: column
-
   .record-diary-floating-collapse
     right: 16px
     bottom: 16px

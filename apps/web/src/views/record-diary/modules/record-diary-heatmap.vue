@@ -15,14 +15,12 @@
         data-testid="record-diary-heatmap-loading"
       />
     </div>
-    <div class="record-diary-heatmap__scroll">
-      <div
-        :id="heatmapId"
-        ref="heatmapRef"
-        class="record-diary-heatmap__chart"
-        data-testid="record-diary-heatmap-chart"
-      />
-    </div>
+    <span class="text-sm">{{ heatmapStart.getFullYear() }}</span>
+    <n-alert v-if="failed" type="error" role="alert">
+      {{ $t("page.researchActivity.failed") }}
+      <n-button size="small" @click="loadSummary">{{ $t("page.researchActivity.retry") }}</n-button>
+    </n-alert>
+    <activity-heatmap v-else :start="heatmapStart" :end="heatmapEnd" :days="summary" :selected="selectedDate" :busy="loading" @select="emit('update:selectedDate', $event)" />
   </section>
 </template>
 
@@ -32,9 +30,9 @@ import {
   fetchAccessibleRecordDiarySummary,
   fetchUserRecordDiarySummary,
 } from "@/service/api/users"
+import { localDocumentDate } from "@/utils/documentBrowse"
+import ActivityHeatmap from "@/views/research-activity/activity-heatmap.vue"
 import { $t } from "@airalogy/shared/locales"
-import CalHeatmap from "cal-heatmap"
-import "cal-heatmap/cal-heatmap.css"
 
 interface Props {
   targetUserId?: string | number
@@ -60,11 +58,9 @@ const emit = defineEmits<{
   "update:selectedDate": [value?: string]
 }>()
 
-const heatmapRef = ref<HTMLElement | null>(null)
 const loading = ref(false)
+const failed = ref(false)
 const summary = shallowRef<RecordDiarySummaryItem[]>([])
-let calendar: CalHeatmap | null = null
-const heatmapId = `record-diary-heatmap-${Math.random().toString(36).slice(2)}`
 let requestSerial = 0
 
 const today = computed(() => new Date())
@@ -79,108 +75,22 @@ const queryKey = computed(() => [
   props.submitter,
 ].join(":"))
 
-function toDateKey(date: Date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-  return `${year}-${month}-${day}`
-}
-
-function parseDateKey(value?: string) {
-  if (!value) {
-    return undefined
-  }
-  const [year, month, day] = value.split("-").map(Number)
-  if (!year || !month || !day) {
-    return undefined
-  }
-  return new Date(year, month - 1, day)
-}
-
-async function destroyCalendar() {
-  if (!calendar) {
-    return
-  }
-
-  await calendar.destroy()
-  calendar = null
-}
-
-async function paintHeatmap() {
-  if (!heatmapRef.value) {
-    return
-  }
-
-  await destroyCalendar()
-  heatmapRef.value.innerHTML = ""
-
-  const nextCalendar = new CalHeatmap()
-  nextCalendar.on("click", (...args: unknown[]) => {
-    const timestamp = args[1]
-    if (typeof timestamp === "number") {
-      emit("update:selectedDate", toDateKey(new Date(timestamp)))
-    }
-  })
-  calendar = nextCalendar
-
-  await nextCalendar.paint({
-    itemSelector: `#${heatmapId}`,
-    range: 1,
-    date: {
-      start: heatmapStart.value,
-      min: heatmapStart.value,
-      max: heatmapEnd.value,
-      highlight: props.selectedDate ? [parseDateKey(props.selectedDate)].filter(Boolean) as Date[] : [],
-    },
-    domain: {
-      type: "year",
-      gutter: 0,
-      label: {
-        text: "YYYY",
-        textAlign: "start",
-        position: "top",
-      },
-    },
-    subDomain: {
-      type: "day",
-      width: 11,
-      height: 11,
-      gutter: 2,
-      radius: 2,
-    },
-    data: {
-      source: summary.value,
-      x: "date",
-      y: "count",
-      groupY: "sum",
-      defaultValue: 0,
-    },
-    scale: {
-      color: {
-        type: "threshold",
-        range: ["#EBEDF0", "#C6E48B", "#7BC96F", "#239A3B", "#196127"],
-        domain: [1, 3, 6, 10],
-      },
-    },
-    animationDuration: 0,
-  })
-}
-
 async function loadSummary() {
+  const serial = ++requestSerial
+  failed.value = false
+  summary.value = []
   if (props.profileScope && !props.targetUserId) {
-    summary.value = []
-    await paintHeatmap()
+    loading.value = false
     return
   }
 
-  const serial = ++requestSerial
   loading.value = true
   try {
     const payload = {
       labUid: props.labUid,
       projectUid: props.projectUid,
-      dateFrom: toDateKey(heatmapStart.value),
-      dateTo: toDateKey(heatmapEnd.value),
+      dateFrom: localDocumentDate(heatmapStart.value),
+      dateTo: localDocumentDate(heatmapEnd.value),
       submitter: props.submitter,
     }
     const data = props.profileScope
@@ -191,18 +101,16 @@ async function loadSummary() {
       return
     }
 
+    failed.value = !data
     summary.value = data?.summary || []
   }
   catch {
-    if (serial === requestSerial) {
-      summary.value = []
-    }
+    if (serial === requestSerial)
+      failed.value = true
   }
   finally {
     if (serial === requestSerial) {
       loading.value = false
-      await nextTick()
-      await paintHeatmap()
     }
   }
 }
@@ -211,13 +119,7 @@ watch(queryKey, () => {
   void loadSummary()
 }, { immediate: true })
 
-watch(() => props.selectedDate, () => {
-  void paintHeatmap()
-})
-
-onBeforeUnmount(() => {
-  void destroyCalendar()
-})
+onBeforeUnmount(() => requestSerial++)
 </script>
 
 <style scoped lang="sass">
@@ -228,19 +130,4 @@ onBeforeUnmount(() => {
   border-radius: 8px
   background: #FFFFFF
   padding: 16px
-
-  &__scroll
-    max-width: 100%
-    overflow-x: auto
-    padding-bottom: 4px
-
-  &__chart
-    min-width: 900px
-
-  :deep(.ch-subdomain-bg)
-    cursor: pointer
-
-  :deep(.ch-subdomain-bg.highlight)
-    stroke: #0F172A
-    stroke-width: 2px
 </style>

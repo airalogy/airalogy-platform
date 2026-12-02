@@ -420,6 +420,7 @@ async def ensure_protocols(
         }
         if protocol_version is None:
             protocol_version = ProtocolVersion(
+                created_by_user_id=owner.id,
                 protocol_id=protocol.id,
                 version=version,
                 **version_payload,
@@ -531,6 +532,7 @@ async def ensure_schema_governance_fixture(
         if protocol_version is None:
             db_session.add(
                 ProtocolVersion(
+                    created_by_user_id=owner.id,
                     protocol_id=protocol.id,
                     version=version,
                     **values,
@@ -612,6 +614,7 @@ async def ensure_analysis_fixture(
     await db_session.flush()
     db_session.add(
         ProtocolVersion(
+            created_by_user_id=owner.id,
             protocol_id=protocol.id,
             version="1.0.0",
             meta_data={"id": uid, "version": "1.0.0", "name": protocol.name},
@@ -679,6 +682,7 @@ async def ensure_project_analysis_fixture(db, project, owner):
             db.add(protocol)
             await db.flush()
             db.add(ProtocolVersion(
+                created_by_user_id=owner.id,
                 protocol_id=protocol.id, version="1.0.0",
                 meta_data={"id": uid, "version": "1.0.0", "name": protocol.name},
                 json_schema={"vars": {"type": "object", "properties": {
@@ -1015,6 +1019,7 @@ async def ensure_workflow_asset_fixture(db, project, owner):
         await db.flush()
         db.add(
             ProtocolVersion(
+                created_by_user_id=owner.id,
                 protocol_id=protocol.id,
                 version="1.0.0",
                 meta_data={"id": uid, "version": "1.0.0", "name": protocol.name},
@@ -1208,6 +1213,7 @@ async def ensure_workflow_file_fixture(db, project, owner):
         await db.flush()
         db.add(
             ProtocolVersion(
+                created_by_user_id=owner.id,
                 protocol_id=protocol.id,
                 version="1.0.0",
                 meta_data={"id": uid, "version": "1.0.0", "name": protocol.name},

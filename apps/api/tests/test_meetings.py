@@ -601,6 +601,61 @@ def test_activity_groups_only_same_transaction_for_meeting_readers():
                 ]
                 assert [row["payload"]["count"] for row in groups] == [2, 4]
                 assert all(row["asset"]["id"] == meeting_id for row in groups)
+                for scope in [
+                    {"scope_type": "personal"},
+                    {"scope_type": "lab", "lab_id": str(seed.lab.id)},
+                    {
+                        "scope_type": "lab",
+                        "lab_id": str(seed.lab.id),
+                        "organization_overview": True,
+                    },
+                ]:
+                    query = {
+                        **scope,
+                        "source": "research",
+                        "group_meeting_actions": True,
+                        "filter_project_uid": seed.project.uid,
+                        "time_zone": "Asia/Shanghai",
+                    }
+                    calendar = await http.get(
+                        "/research-log/summary", headers=owner, params=query
+                    )
+                    assert calendar.status_code == 200, calendar.text
+                    assert calendar.json()["total_count"] == 2
+                    for day in calendar.json()["summary"]:
+                        detail = await http.get(
+                            "/research-log/timeline",
+                            headers=owner,
+                            params={
+                                **query,
+                                "date_from": day["date"],
+                                "date_to": day["date"],
+                            },
+                        )
+                        assert detail.status_code == 200, detail.text
+                        result = detail.json()
+                        assert (
+                            day["count"]
+                            == result["total_count"]
+                            == len(result["items"])
+                        )
+                        assert all(
+                            row["asset"]["id"] == meeting_id for row in result["items"]
+                        )
+                    if scope["scope_type"] == "personal":
+                        other = await http.get(
+                            "/research-log/summary", headers=viewer, params=query
+                        )
+                        assert other.json()["total_count"] == 0
+                        different_project = await http.get(
+                            "/research-log/summary",
+                            headers=owner,
+                            params={
+                                **query,
+                                "filter_project_uid": "another_project",
+                            },
+                        )
+                        assert different_project.json()["total_count"] == 0
                 individual = await timeline(
                     owner, group_meeting_actions=False, page_size=100
                 )

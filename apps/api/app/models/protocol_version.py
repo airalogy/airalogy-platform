@@ -62,6 +62,9 @@ class ProtocolVersion(ActivityCreationTime, Base):
     protocol_id: Mapped[UUID] = mapped_column(
         ForeignKey("protocols.id"), nullable=False, index=True
     )
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
     meta_data: Mapped[dict] = mapped_column(JSON, nullable=True, default={})
     json_schema: Mapped[dict] = mapped_column(JSON)
     assigners: Mapped[dict] = mapped_column(JSON)

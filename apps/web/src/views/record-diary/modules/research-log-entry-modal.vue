@@ -20,7 +20,7 @@
       <n-form label-placement="top">
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <n-form-item :label="$t('page.recordDiary.logScope')">
-            <n-input :value="scopeLabel" disabled />
+            <n-input :value="destinationLabel" disabled />
           </n-form-item>
           <n-form-item :label="$t('page.recordDiary.logKind')" required>
             <n-select v-model:value="form.kind" :options="kindOptions" />
@@ -74,7 +74,7 @@
     <template v-else>
       <n-alert type="info" class="mb-4">{{ $t("page.recordDiary.logPreviewHint") }}</n-alert>
       <section class="research-log-preview">
-        <div class="aira-type-eyebrow">{{ scopeLabel }} · {{ kindLabel(form.kind) }}</div>
+        <div class="aira-type-eyebrow">{{ destinationLabel }} · {{ kindLabel(form.kind) }}</div>
         <h3 class="aira-type-card-title mb-0 mt-2">{{ form.title }}</h3>
         <p v-if="form.body" class="aira-type-body aira-text-secondary mb-0 mt-3 whitespace-pre-wrap">
           {{ form.body }}
@@ -127,6 +127,7 @@ const previewing = ref(false)
 const saving = ref(false)
 const saveError = ref(false)
 const editing = ref<ResearchLogManualEntry | null>(null)
+const destinationLabel = computed(() => editing.value?.project?.name || editing.value?.lab?.name || props.scopeLabel)
 const completedText = ref("")
 const evidenceText = ref("")
 const risksText = ref("")

@@ -16,6 +16,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [0.5.0] - 2026-12-02
 
+- Personal, project and organization activity share a calendar with daily source links. New Protocol versions record their publisher.
+
 - Restoring a Protocol editor draft preserves its source and metadata when publishing. Narrow screens keep the workspace navigation and Record actions within view.
 
 - Customer installation bundles now pull Redis and all bundled services from GHCR by digest. Generating local settings retains the exact release identity.

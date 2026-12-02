@@ -707,6 +707,7 @@ async def reuse_protocol(
     protocol.project_uid = project.uid
 
     protocol_version = ProtocolVersion(
+        created_by_user_id=current_user.id,
         protocol_id=protocol.id,
         json_schema=parent_protocol_version.json_schema,
         fields=parent_protocol_version.fields,

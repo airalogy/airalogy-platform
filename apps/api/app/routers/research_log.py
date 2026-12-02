@@ -9,8 +9,21 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import Date, Integer, String, case, cast, func, literal, or_, select, union_all
+from sqlalchemy import (
+    Date,
+    Integer,
+    String,
+    Uuid,
+    case,
+    cast,
+    func,
+    literal,
+    or_,
+    select,
+    union_all,
+)
 
+from app.config import config
 from app.database import DBSession
 from app.models.knowledge import KnowledgeItem, KnowledgeState
 from app.models.lab import Lab, LabRole, LabUser
@@ -407,6 +420,14 @@ async def list_research_log_revisions(
     return {"revisions": [item.as_dict() for item in revisions]}
 
 
+def _activity_scope(scope, lab, project, actor):
+    if scope.scope_type == ResearchLogScope.PERSONAL:
+        return actor == scope.owner_user_id
+    if scope.scope_type == ResearchLogScope.PROJECT:
+        return project == scope.project_id
+    return lab == scope.lab_id
+
+
 def _meeting_action_groups(scope, user_id):
     """A meeting batch is committed in one transaction. PostgreSQL now() on
     each created link is its transaction timestamp, including for older batches.
@@ -427,8 +448,12 @@ def _meeting_action_groups(scope, user_id):
         .join(ResearchLogEntry, ResearchLogEntry.id == link.meeting_id)
         .where(
             link.relation == "created",
-            (ResearchLogEntry.project_id == scope.project_id if scope.project_id else
-             ResearchLogEntry.lab_id == scope.lab_id),
+            _activity_scope(
+                scope,
+                ResearchLogEntry.lab_id,
+                ResearchLogEntry.project_id,
+                link.created_by_user_id,
+            ),
             ResearchLogEntry.archived_at.is_(None),
             meeting_read_condition(user_id),
         )
@@ -436,7 +461,12 @@ def _meeting_action_groups(scope, user_id):
     )
 
 
-def _event_selects(scope: LogScopeContext, user_id=None, group_meeting_actions=False, organization_overview=False):
+def _event_selects(
+    scope: LogScopeContext,
+    user_id=None,
+    group_meeting_actions=False,
+    organization_overview=False,
+):
     columns = (
         "source_id",
         "source_type",
@@ -448,12 +478,30 @@ def _event_selects(scope: LogScopeContext, user_id=None, group_meeting_actions=F
         "project_id",
     )
 
-    manual_scope = _scope_conditions(ResearchLogEntry, scope)
-    if organization_overview:
-        manual_scope = [
-            ResearchLogEntry.scope_type == ResearchLogScope.PROJECT.value,
-            ResearchLogEntry.lab_id == scope.lab_id,
-        ]
+    manual_scope = [
+        _activity_scope(
+            scope,
+            ResearchLogEntry.lab_id,
+            ResearchLogEntry.project_id,
+            ResearchLogEntry.created_by_user_id,
+        )
+    ]
+    if scope.scope_type == ResearchLogScope.PERSONAL:
+        member_labs = select(LabUser.lab_id).where(
+            LabUser.user_id == scope.owner_user_id
+        )
+        manual_scope.append(
+            or_(
+                (ResearchLogEntry.scope_type == "personal")
+                & (ResearchLogEntry.owner_user_id == scope.owner_user_id),
+                ResearchLogEntry.scope_type.in_(["lab", "project"])
+                & ResearchLogEntry.lab_id.in_(member_labs),
+            )
+        )
+    elif organization_overview or scope.project_id:
+        manual_scope.append(ResearchLogEntry.scope_type == "project")
+    else:
+        manual_scope.append(ResearchLogEntry.scope_type.in_(["lab", "project"]))
     manual = select(
         cast(ResearchLogEntry.id, String).label(columns[0]),
         literal("manual").label(columns[1]),
@@ -500,22 +548,16 @@ def _event_selects(scope: LogScopeContext, user_id=None, group_meeting_actions=F
             build_record_readable_condition(user_id, Record),
         )
 
-    if scope.scope_type == ResearchLogScope.PERSONAL:
-        return [manual, record.where(Record.user_id == scope.owner_user_id)]
-
-    scope_condition = (
-        Project.id == scope.project_id
-        if scope.scope_type == ResearchLogScope.PROJECT
-        else Project.lab_id == scope.lab_id
+    record = record.where(
+        _activity_scope(scope, Project.lab_id, Project.id, Record.user_id)
     )
-    record = record.where(scope_condition)
     protocol = (
         select(
             cast(ProtocolVersion.id, String),
             literal("protocol"),
             literal("protocol.version_created"),
             activity_instant(ProtocolVersion),
-            Protocol.user_id,
+            ProtocolVersion.created_by_user_id,
             ProtocolVersion.version,
             Project.lab_id,
             Project.id,
@@ -525,13 +567,10 @@ def _event_selects(scope: LogScopeContext, user_id=None, group_meeting_actions=F
         .where(
             Protocol.deleted_at.is_(None),
             Project.deleted_at.is_(None),
-            scope_condition,
+            _activity_scope(
+                scope, Project.lab_id, Project.id, ProtocolVersion.created_by_user_id
+            ),
         )
-    )
-    knowledge_scope_condition = (
-        KnowledgeItem.project_id == scope.project_id
-        if scope.scope_type == ResearchLogScope.PROJECT
-        else KnowledgeItem.lab_id == scope.lab_id
     )
     knowledge_created = select(
         cast(KnowledgeItem.id, String),
@@ -542,7 +581,14 @@ def _event_selects(scope: LogScopeContext, user_id=None, group_meeting_actions=F
         cast(KnowledgeItem.revision, String),
         KnowledgeItem.lab_id,
         KnowledgeItem.project_id,
-    ).where(knowledge_scope_condition)
+    ).where(
+        _activity_scope(
+            scope,
+            KnowledgeItem.lab_id,
+            KnowledgeItem.project_id,
+            KnowledgeItem.created_by_user_id,
+        )
+    )
     knowledge_reviewed = select(
         cast(KnowledgeItem.id, String),
         literal("knowledge"),
@@ -552,23 +598,30 @@ def _event_selects(scope: LogScopeContext, user_id=None, group_meeting_actions=F
         cast(KnowledgeItem.revision, String),
         KnowledgeItem.lab_id,
         KnowledgeItem.project_id,
-    ).where(knowledge_scope_condition, KnowledgeItem.reviewed_at.is_not(None))
-    research_scope_condition = (
-        ResearchTask.project_id == scope.project_id
-        if scope.scope_type == ResearchLogScope.PROJECT
-        else ResearchTask.lab_id == scope.lab_id
+    ).where(
+        _activity_scope(
+            scope,
+            KnowledgeItem.lab_id,
+            KnowledgeItem.project_id,
+            KnowledgeItem.reviewed_by_user_id,
+        ),
+        KnowledgeItem.reviewed_at.is_not(None),
     )
+    if scope.scope_type == ResearchLogScope.PERSONAL:
+        own_or_shared = or_(
+            KnowledgeItem.scope_type != "personal",
+            KnowledgeItem.owner_user_id == scope.owner_user_id,
+        )
+        knowledge_created = knowledge_created.where(own_or_shared)
+        knowledge_reviewed = knowledge_reviewed.where(own_or_shared)
+
     groups = None
     event_type, event_time, event_version = (
         ResearchEvent.kind,
         ResearchEvent.created_at,
         literal(""),
     )
-    if (
-        group_meeting_actions
-        and user_id
-        and (scope.scope_type == ResearchLogScope.PROJECT or organization_overview)
-    ):
+    if group_meeting_actions and user_id:
         groups = _meeting_action_groups(scope, user_id)
         multiple = groups.c.size > 1
         event_type = case((multiple, "work.meeting_batch"), else_=ResearchEvent.kind)
@@ -589,7 +642,12 @@ def _event_selects(scope: LogScopeContext, user_id=None, group_meeting_actions=F
         )
         .join(ResearchTask, ResearchTask.id == ResearchEvent.task_id)
         .where(
-            research_scope_condition,
+            _activity_scope(
+                scope,
+                ResearchTask.lab_id,
+                ResearchTask.project_id,
+                ResearchEvent.actor_user_id,
+            ),
             or_(
                 ~ResearchEvent.kind.like("work.%"),
                 ResearchEvent.kind.in_(
@@ -824,6 +882,8 @@ async def activity_query(
     time_zone="UTC",
     group_meeting_actions=False,
     organization_overview=False,
+    filter_lab_uid=None,
+    filter_project_uid=None,
 ):
     """One authorization/date predicate for calendar counts and paginated detail."""
     from app.routers.permission import check_user_permission
@@ -835,101 +895,11 @@ async def activity_query(
             raise HTTPException(422, "Organization overview requires an organization")
         await require_overview_access(db_session, current_user, scope.lab_id)
     events = union_all(
-        *_event_selects(scope, current_user.id, group_meeting_actions, organization_overview)
+        *_event_selects(
+            scope, current_user.id, group_meeting_actions, organization_overview
+        )
     ).subquery("research_log_events")
     conditions = []
-    if scope.scope_type != ResearchLogScope.PERSONAL:
-        projects = (
-            await db_session.scalars(
-                select(Project).where(
-                    Project.id == scope.project_id
-                    if scope.project_id
-                    else Project.lab_id == scope.lab_id,
-                    Project.deleted_at.is_(None),
-                )
-            )
-        ).all()
-        readable = [
-            project.id
-            for project in projects
-            if await has_research_capability(
-                db_session,
-                user=current_user,
-                project=project,
-                capability="research.read",
-            )
-        ]
-        conditions.append(
-            or_(events.c.source_type != "research", events.c.project_id.in_(readable))
-        )
-        if organization_overview:
-            conditions.append(events.c.project_id.in_(readable))
-        # Protocol-specific restrictions must apply before counts/pagination.
-        protocols = (
-            await db_session.scalars(
-                select(Protocol).where(
-                    Protocol.project_id.in_([p.id for p in projects]),
-                    Protocol.deleted_at.is_(None),
-                )
-            )
-        ).all()
-        project_map = {p.id: p for p in projects}
-        hidden_versions = []
-        for protocol in protocols:
-            try:
-                await check_user_permission(
-                    db_session,
-                    project_map[protocol.project_id],
-                    current_user,
-                    "read_protocol",
-                    protocol=protocol,
-                )
-            except HTTPException as error:
-                if error.status_code not in {403, 404} and not (
-                    error.status_code == 400 and error.detail == "Permission denied"
-                ):
-                    raise
-                hidden_versions.extend(
-                    str(x)
-                    for x in (
-                        await db_session.scalars(
-                            select(ProtocolVersion.id).where(
-                                ProtocolVersion.protocol_id == protocol.id
-                            )
-                        )
-                    ).all()
-                )
-        if hidden_versions:
-            conditions.append(
-                or_(
-                    events.c.source_type != "protocol",
-                    events.c.source_id.not_in(hidden_versions),
-                )
-            )
-        hidden_knowledge = []
-        knowledge = (
-            await db_session.scalars(
-                select(KnowledgeItem).where(
-                    KnowledgeItem.project_id == scope.project_id
-                    if scope.project_id
-                    else KnowledgeItem.lab_id == scope.lab_id
-                )
-            )
-        ).all()
-        for item in knowledge:
-            try:
-                await authorize_knowledge_item(db_session, current_user, item)
-            except HTTPException as error:
-                if error.status_code not in {403, 404, 410}:
-                    raise
-                hidden_knowledge.append(str(item.id))
-        if hidden_knowledge:
-            conditions.append(
-                or_(
-                    events.c.source_type != "knowledge",
-                    events.c.source_id.not_in(hidden_knowledge),
-                )
-            )
     if source == "meeting":
         conditions.extend(
             [events.c.source_type == "manual", events.c.event_type == "meeting"]
@@ -947,6 +917,149 @@ async def activity_query(
         conditions.append(events.c.occurred_at >= start)
     if end:
         conditions.append(events.c.occurred_at < end)
+    if scope.scope_type == ResearchLogScope.PERSONAL and config.is_single_organization:
+        conditions.append(
+            or_(
+                events.c.lab_id.is_(None),
+                events.c.lab_id.in_(
+                    select(Lab.id).where(Lab.uid == config.SINGLE_LAB_UID)
+                ),
+            )
+        )
+    if filter_lab_uid:
+        conditions.append(
+            events.c.lab_id.in_(select(Lab.id).where(Lab.uid == filter_lab_uid))
+        )
+    if filter_project_uid:
+        conditions.append(
+            events.c.project_id.in_(
+                select(Project.id).where(Project.uid == filter_project_uid)
+            )
+        )
+
+    # Count and page only rows whose authoritative source the viewer can open.
+    candidates = select(events).where(*conditions).subquery("activity_candidates")
+    if (
+        source in {"all", "research", "manual", "meeting", "document"}
+        or organization_overview
+    ):
+        projects = (
+            await db_session.scalars(
+                select(Project).where(
+                    Project.deleted_at.is_(None),
+                    Project.id.in_(select(candidates.c.project_id)),
+                )
+            )
+        ).all()
+        if source in {"all", "research"} or organization_overview:
+            readable = [
+                project.id
+                for project in projects
+                if await has_research_capability(
+                    db_session,
+                    user=current_user,
+                    project=project,
+                    capability="research.read",
+                )
+            ]
+            if organization_overview:
+                conditions.append(events.c.project_id.in_(readable))
+            else:
+                conditions.append(
+                    or_(
+                        events.c.source_type != "research",
+                        events.c.project_id.in_(readable),
+                    )
+                )
+        if not scope.project_id and source in {"all", "manual", "meeting", "document"}:
+            readable_logs = [
+                project.id
+                for project in projects
+                if await has_research_capability(
+                    db_session,
+                    user=current_user,
+                    project=project,
+                    capability="log.read",
+                )
+            ]
+            conditions.append(
+                or_(
+                    events.c.source_type != "manual",
+                    events.c.project_id.is_(None),
+                    events.c.project_id.in_(readable_logs),
+                )
+            )
+    if source in {"all", "protocol"}:
+        # Protocol-specific restrictions must apply before counts/pagination.
+        candidate_versions = select(cast(candidates.c.source_id, Uuid)).where(
+            candidates.c.source_type == "protocol"
+        )
+        protocol_projects = (
+            await db_session.execute(
+                select(Protocol, Project)
+                .join(Project, Protocol.project_id == Project.id)
+                .where(
+                    Protocol.id.in_(
+                        select(ProtocolVersion.protocol_id).where(
+                            ProtocolVersion.id.in_(candidate_versions)
+                        )
+                    )
+                )
+            )
+        ).all()
+        hidden_protocols = []
+        for protocol, project in protocol_projects:
+            try:
+                await check_user_permission(
+                    db_session,
+                    project,
+                    current_user,
+                    "read_protocol",
+                    protocol=protocol,
+                )
+            except HTTPException as error:
+                if error.status_code not in {403, 404} and not (
+                    error.status_code == 400 and error.detail == "Permission denied"
+                ):
+                    raise
+                hidden_protocols.append(protocol.id)
+        if hidden_protocols:
+            hidden_versions = select(cast(ProtocolVersion.id, String)).where(
+                ProtocolVersion.protocol_id.in_(hidden_protocols)
+            )
+            conditions.append(
+                or_(
+                    events.c.source_type != "protocol",
+                    events.c.source_id.not_in(hidden_versions),
+                )
+            )
+    if source in {"all", "knowledge"}:
+        hidden_knowledge = []
+        knowledge = (
+            await db_session.scalars(
+                select(KnowledgeItem).where(
+                    KnowledgeItem.id.in_(
+                        select(cast(candidates.c.source_id, Uuid)).where(
+                            candidates.c.source_type == "knowledge"
+                        )
+                    )
+                )
+            )
+        ).all()
+        for item in knowledge:
+            try:
+                await authorize_knowledge_item(db_session, current_user, item)
+            except HTTPException as error:
+                if error.status_code not in {403, 404, 410}:
+                    raise
+                hidden_knowledge.append(str(item.id))
+        if hidden_knowledge:
+            conditions.append(
+                or_(
+                    events.c.source_type != "knowledge",
+                    events.c.source_id.not_in(hidden_knowledge),
+                )
+            )
     return events, conditions
 
 
@@ -973,6 +1086,8 @@ async def research_activity_summary(
     time_zone: str = "UTC",
     group_meeting_actions: bool = False,
     organization_overview: bool = False,
+    filter_lab_uid: str | None = None,
+    filter_project_uid: str | None = None,
 ):
     scope = await _scope_context(
         db_session,
@@ -993,6 +1108,8 @@ async def research_activity_summary(
         time_zone,
         group_meeting_actions,
         organization_overview,
+        filter_lab_uid,
+        filter_project_uid,
     )
     day = cast(func.timezone(time_zone, events.c.occurred_at), Date)
     rows = (
@@ -1036,6 +1153,8 @@ async def get_research_log_timeline(
     time_zone: str = "UTC",
     group_meeting_actions: bool = False,
     organization_overview: bool = False,
+    filter_lab_uid: str | None = None,
+    filter_project_uid: str | None = None,
 ):
     scope = await _scope_context(
         db_session,
@@ -1056,6 +1175,8 @@ async def get_research_log_timeline(
         time_zone,
         group_meeting_actions,
         organization_overview,
+        filter_lab_uid,
+        filter_project_uid,
     )
     total_count = await db_session.scalar(
         select(func.count()).select_from(event_union).where(*conditions)
@@ -1075,6 +1196,7 @@ async def get_research_log_timeline(
                             cast(event_union.c.source_version, Integer),
                         )
                     ).desc(),
+                    event_union.c.event_type,
                 )
                 .offset((page - 1) * page_size)
                 .limit(page_size)

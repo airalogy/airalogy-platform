@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  ResearchActivityFilters,
   ResearchLogScopeParams,
   ResearchLogSource,
   ResearchLogTimelineItem,
@@ -9,11 +10,12 @@ import { documentTimeZone, localDocumentDate } from "@/utils/documentBrowse"
 import ResearchLogEntryModal from "@/views/record-diary/modules/research-log-entry-modal.vue"
 import ResearchLogList from "@/views/record-diary/modules/research-log-list.vue"
 import { useI18n } from "vue-i18n"
+import ActivityHeatmap from "./activity-heatmap.vue"
 
-const props = withDefaults(defineProps<{ scope: ResearchLogScopeParams, compact?: boolean, organizationOverview?: boolean, title?: string }>(), {
+const props = withDefaults(defineProps<{ scope: ResearchLogScopeParams, filters?: ResearchActivityFilters, heading?: string, title?: string, scopeLabel?: string, compact?: boolean, organizationOverview?: boolean }>(), {
   compact: false,
 })
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const route = useRoute()
 const year = ref(new Date().getFullYear())
 const source = ref<ResearchLogSource>("all")
@@ -44,60 +46,22 @@ const bounds = computed(() => {
         : new Date(year.value || today.getFullYear(), 11, 31),
   }
 })
-const cells = computed(() => {
-  const counts = new Map(days.value.map(d => [d.date, d.count]))
-  const start = new Date(bounds.value.start)
-  start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
-  const result: { date: string, count: number, disabled: boolean }[] = []
-  for (const day = new Date(start); day <= bounds.value.end; day.setDate(day.getDate() + 1)) {
-    const key = localDocumentDate(day)
-    result.push({ date: key, count: counts.get(key) || 0, disabled: day < bounds.value.start })
-  }
-  return result
-})
 const options = computed(() =>
   ["all", "meeting", "document", "record", "research", "protocol", "knowledge"].map(value => ({
     value,
     label: t(`page.researchActivity.types.${value}`),
   })),
 )
-const monthLabels = computed(() => {
-  let previous = ""
-  return cells.value.flatMap((cell, index) => {
-    if (cell.disabled)
-      return []
-    const month = cell.date.slice(0, 7)
-    if (month === previous)
-      return []
-    previous = month
-    return [{ column: Math.floor(index / 7) + 1, label: new Intl.DateTimeFormat(locale.value, { month: "short" }).format(new Date(`${cell.date}T12:00:00`)) }]
-  })
-})
-const weekdays = computed(() => [0, 2, 4].map(day => ({
-  row: day + 1,
-  label: new Intl.DateTimeFormat(locale.value, { weekday: "short" }).format(new Date(2026, 0, 5 + day)),
-})))
 const rangeLabel = computed(
   () => `${localDocumentDate(bounds.value.start)} — ${localDocumentDate(bounds.value.end)}`,
 )
-function color(count: number) {
-  return count === 0
-    ? "#edf0f3"
-    : count < 3
-      ? "#9be9a8"
-      : count < 6
-        ? "#40c463"
-        : count < 10
-          ? "#30a14e"
-          : "#216e39"
-}
 async function load() {
   const id = ++requestId
   busy.value = true
   error.value = ""
   items.value = []
   total.value = 0
-  const params = { ...props.scope, organization_overview: props.organizationOverview || undefined, group_meeting_actions: props.scope.scope_type === "project" || props.organizationOverview, source: source.value, time_zone: documentTimeZone() }
+  const params = { ...props.scope, ...props.filters, organization_overview: props.organizationOverview || undefined, group_meeting_actions: true, source: source.value, time_zone: documentTimeZone() }
   try {
     const [summary, timeline] = await Promise.all([
       fetchResearchActivitySummary({
@@ -152,7 +116,10 @@ watch(
   },
   { immediate: true },
 )
-watch([() => JSON.stringify(props.scope), selected, source, year, page], load, { immediate: true })
+watch(() => props.filters, () => {
+  page.value = 1
+})
+watch([() => JSON.stringify(props.scope), () => props.filters, selected, source, year, page], load, { immediate: true })
 onBeforeUnmount(() => requestId++)
 </script>
 
@@ -164,7 +131,7 @@ onBeforeUnmount(() => requestId++)
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 class="m-0 text-xl font-semibold">
-          {{ title || t("page.researchActivity.title") }}
+          {{ heading || title || t("page.researchActivity.title") }}
         </h2><p v-if="!compact" class="mb-0 mt-1 text-sm text-gray-500">
           {{ t("page.researchActivity.hint") }}
         </p>
@@ -182,7 +149,7 @@ onBeforeUnmount(() => requestId++)
           v-if="canWrite"
           ref="logModal"
           :scope="scope"
-          :scope-label="title || t('page.researchActivity.title')"
+          :scope-label="scopeLabel || heading || title || t('page.researchActivity.title')"
           @saved="load"
         />
       </div>
@@ -230,46 +197,7 @@ onBeforeUnmount(() => requestId++)
     </n-alert>
     <n-spin :show="busy">
       <div :class="{ 'overview-activity-grid': compact }">
-        <div class="activity-calendar-frame">
-          <div class="activity-calendar-scroll" :aria-label="t('page.researchActivity.calendar')">
-            <div class="activity-months" :style="{ gridTemplateColumns: `repeat(${Math.ceil(cells.length / 7)}, 13px)` }" aria-hidden="true">
-              <span v-for="month in monthLabels" :key="month.column" :style="{ gridColumn: month.column }">{{ month.label }}</span>
-            </div>
-            <div class="flex gap-2">
-              <div class="activity-weekdays" aria-hidden="true">
-                <span v-for="day in weekdays" :key="day.row" :style="{ gridRow: day.row }">{{ day.label }}</span>
-              </div>
-              <div class="activity-calendar" data-testid="activity-heatmap">
-                <button
-                  v-for="cell in cells"
-                  :key="cell.date"
-                  type="button"
-                  class="activity-day"
-                  :class="{ selected: selected === cell.date }"
-                  :style="{
-                    background: color(cell.count),
-                    visibility: cell.disabled ? 'hidden' : 'visible',
-                  }"
-                  :disabled="cell.disabled || busy"
-                  :title="`${cell.date} · ${cell.count} ${t('page.researchActivity.events')}`"
-                  :aria-label="`${cell.date}: ${cell.count} ${t('page.researchActivity.events')}`"
-                  :aria-pressed="selected === cell.date"
-                  :data-date="cell.date"
-                  :data-count="cell.count"
-                  @click="selectDay(cell.date)"
-                />
-              </div>
-            </div>
-          </div>
-          <div class="mt-2 flex items-center justify-end gap-1 text-xs text-gray-500">
-            <span>{{ t("page.researchActivity.less") }}</span><i
-              v-for="count in [0, 1, 3, 6, 10]"
-              :key="count"
-              class="h-3 w-3 rounded-sm"
-              :style="{ background: color(count) }"
-            /><span>{{ t("page.researchActivity.more") }}</span>
-          </div>
-        </div>
+        <activity-heatmap :start="bounds.start" :end="bounds.end" :days="days" :selected="selected" :busy="busy" @select="selectDay" />
         <div class="min-w-0">
           <div :class="compact ? 'mb-1' : 'mb-3 mt-5'" class="flex flex-wrap items-center justify-between gap-3">
             <h3 class="m-0 text-base font-medium" data-testid="activity-list-title">
@@ -315,34 +243,5 @@ onBeforeUnmount(() => requestId++)
 .overview-activity-grid { display: grid; gap: 14px 24px; align-items: start; }
 @media (min-width: 700px) {
   .overview-activity-grid { grid-template-columns: max-content minmax(0, 1fr); }
-}
-.activity-calendar-scroll {
-  overflow-x: auto;
-  padding: 5px 3px;
-}
-.activity-calendar-frame { width: max-content; max-width: 100%; }
-.activity-months { display: grid; gap: 4px; margin: 0 0 6px 38px; font-size: 11px; color: #64748b; }
-.activity-months span { white-space: nowrap; }
-.activity-weekdays { flex: 0 0 30px; white-space: nowrap; display: grid; grid-template-rows: repeat(7, 13px); gap: 4px; width: 30px; font-size: 10px; line-height: 13px; color: #64748b; }
-.activity-calendar {
-  display: grid;
-  grid-template-rows: repeat(7, 13px);
-  grid-auto-flow: column;
-  grid-auto-columns: 13px;
-  gap: 4px;
-  width: max-content;
-}
-.activity-day {
-  width: 13px;
-  height: 13px;
-  padding: 0;
-  border: 1px solid #172b4d0d;
-  border-radius: 3px;
-  cursor: pointer;
-}
-.activity-day.selected,
-.activity-day:focus-visible {
-  outline: 2px solid #1677ff;
-  outline-offset: 1px;
 }
 </style>

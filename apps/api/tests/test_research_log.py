@@ -92,17 +92,23 @@ def test_project_timeline_union_compiles_all_authoritative_sources():
     assert "research_events" in sql
 
 
-def test_personal_timeline_only_projects_own_logs_and_records():
+def test_personal_timeline_uses_the_actual_actor_for_each_source():
     user_id = uuid4()
     scope = LogScopeContext(ResearchLogScope.PERSONAL, user_id, None, None)
     selects = _event_selects(scope)
 
     sql = str(union_all(*selects).compile(dialect=postgresql.dialect()))
 
-    assert len(selects) == 2
-    assert "research_log_entries" in sql
-    assert "records" in sql
-    assert "protocol_versions" not in sql
+    assert len(selects) == 6
+    for column in (
+        "research_log_entries.created_by_user_id",
+        "records.user_id",
+        "protocol_versions.created_by_user_id",
+        "knowledge_items.created_by_user_id",
+        "knowledge_items.reviewed_by_user_id",
+        "research_events.actor_user_id",
+    ):
+        assert f"{column} =" in sql
 
 
 def test_openapi_exposes_manual_log_and_aggregate_timeline_contracts():

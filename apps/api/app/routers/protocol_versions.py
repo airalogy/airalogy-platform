@@ -702,6 +702,7 @@ async def save_protocol_package(
             detail="Protocol version already exists, please increment version number",
         )
     protocol_version: ProtocolVersion = ProtocolVersion(
+        created_by_user_id=current_user.id,
         protocol_id=protocol.id,
         json_schema=info["json_schema"],
         assigners=info["assigners"],

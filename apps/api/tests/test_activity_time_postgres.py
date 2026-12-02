@@ -13,10 +13,13 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from app.config import config
 from app.models.activity_time import activity_instant
+from app.models.knowledge import KnowledgeItem
+from app.models.project import ProjectUser
+from app.models.protocol_version import ProtocolVersion
 from app.models.record import Record
 from app.models.research_log import ResearchLogScope
 from app.routers import research_log, users
-from sqlalchemy import insert, select, text
+from sqlalchemy import delete, insert, select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from tests.test_record_analysis_postgres import database, seed_analysis
@@ -337,5 +340,129 @@ def test_existing_schema_upgrade_and_compatible_rollback():
                 await conn.rollback()
         finally:
             await engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_personal_log_uses_publisher_reviewer_author_and_current_access(monkeypatch):
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            async with sessions() as db:
+                # An earlier version has no publisher. Both remain project history.
+                db.add(
+                    ProtocolVersion(
+                        protocol_id=seed.protocol.id,
+                        version="1.1.0",
+                        created_by_user_id=seed.analyst.id,
+                        json_schema={},
+                        fields={},
+                        assigners={},
+                        assigner_graph={},
+                        meta_data={"id": seed.protocol.uid},
+                    )
+                )
+                db.add(
+                    KnowledgeItem(
+                        scope_type="project",
+                        project_id=seed.project.id,
+                        lab_id=seed.lab.id,
+                        visibility="project",
+                        kind="observation",
+                        state="reviewed",
+                        title="Synthetic reviewed result",
+                        created_by_user_id=seed.owner.id,
+                        reviewed_by_user_id=seed.analyst.id,
+                        reviewed_at=datetime.now(UTC),
+                    )
+                )
+                await db.commit()
+                personal = {"scope_type": ResearchLogScope.PERSONAL}
+                project = {
+                    "scope_type": ResearchLogScope.PROJECT,
+                    "project_id": seed.project.id,
+                }
+                lab = {"scope_type": ResearchLogScope.LAB, "lab_id": seed.lab.id}
+                for scope, title in [
+                    (personal, "Private note"),
+                    (project, "Shared note"),
+                ]:
+                    await research_log.create_research_log_entry(
+                        research_log.ResearchLogEntryDraft(
+                            **scope, kind="progress", title=title
+                        ),
+                        seed.analyst,
+                        db,
+                    )
+
+                async def rows(user, scope, **filters):
+                    params = {
+                        **scope,
+                        **filters,
+                        "time_zone": "Asia/Shanghai",
+                        "group_meeting_actions": True,
+                    }
+                    summary = await research_log.research_activity_summary(
+                        user, db, **params
+                    )
+                    result = await research_log.get_research_log_timeline(
+                        user, db, **params, page=1, page_size=100
+                    )
+                    assert (
+                        sum(day["count"] for day in summary["summary"])
+                        == result["total_count"]
+                        == len(result["items"])
+                    )
+                    return result["items"]
+
+                own = await rows(seed.analyst, personal)
+                assert {row["event_type"] for row in own} == {
+                    "knowledge.reviewed",
+                    "protocol.version_created",
+                    "log.progress",
+                }
+                assert len(own) == 4
+                assert {row["author"]["id"] for row in own} == {str(seed.analyst.id)}
+                assert not await rows(
+                    seed.analyst, personal, actor_user_id=seed.owner.id
+                )
+                assert not await rows(
+                    seed.analyst, personal, filter_lab_uid="unrelated"
+                )
+                assert (
+                    len(await rows(seed.analyst, personal, filter_lab_uid=seed.lab.uid))
+                    == 3
+                )
+                assert {
+                    row["event_type"] for row in await rows(seed.owner, personal)
+                } == {"knowledge.created"}
+                with monkeypatch.context() as patch:
+                    patch.setattr(config, "DEPLOYMENT_MODE", "single_organization")
+                    patch.setattr(config, "SINGLE_LAB_UID", "different_org")
+                    assert [
+                        row["title"] for row in await rows(seed.analyst, personal)
+                    ] == ["Private note"]
+                versions = await rows(seed.owner, project, source="protocol")
+                assert {
+                    row["asset"]["version"]: row["author"] and row["author"]["id"]
+                    for row in versions
+                } == {
+                    "1.0.0": None,
+                    "1.1.0": str(seed.analyst.id),
+                }
+                assert {
+                    row["title"]
+                    for row in await rows(seed.owner, lab, source="document")
+                } == {"Shared note"}
+                await db.execute(
+                    delete(ProjectUser).where(
+                        ProjectUser.project_id == seed.project.id,
+                        ProjectUser.user_id == seed.analyst.id,
+                    )
+                )
+                await db.commit()
+                assert [r["title"] for r in await rows(seed.analyst, personal)] == [
+                    "Private note"
+                ]
 
     asyncio.run(run())

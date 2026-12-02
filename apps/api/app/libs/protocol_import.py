@@ -214,6 +214,7 @@ async def import_protocol_directory(
             )
 
         protocol_version = ProtocolVersion(
+            created_by_user_id=user.id,
             protocol_id=protocol.id,
             json_schema=info["json_schema"],
             assigners=info["assigners"],

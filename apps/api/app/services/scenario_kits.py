@@ -432,6 +432,7 @@ async def materialize_protocol(db, user, project, component, version, uploaded):
     db.add(protocol)
     await db.flush()
     stored = ProtocolVersion(
+        created_by_user_id=user.id,
         protocol_id=protocol.id,
         version=version,
         meta_data=metadata,

@@ -136,10 +136,10 @@ test("My Log is reachable and a progress entry survives reloading", async ({ pag
   const selectLogEntries = async () => {
     const loaded = page.waitForResponse(response =>
       response.url().includes("/api/research-log/timeline")
-      && new URL(response.url()).searchParams.get("source") === "manual",
+      && new URL(response.url()).searchParams.get("source") === "document",
     )
     await page.getByText("All activity", { exact: true }).click()
-    await page.getByText("Log entries", { exact: true }).click()
+    await page.getByText("Documents and logs", { exact: true }).click()
     expect((await loaded).ok()).toBeTruthy()
   }
   await page.goto("/home")

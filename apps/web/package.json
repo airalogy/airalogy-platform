@@ -94,7 +94,6 @@
     "axios": "catalog:",
     "axios-retry": "catalog:",
     "big.js": "catalog:",
-    "cal-heatmap": "^4.2.4",
     "chart.js": "catalog:",
     "csv-parse": "catalog:",
     "dayjs": "catalog:",
