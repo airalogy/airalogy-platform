@@ -183,6 +183,8 @@ declare namespace I18n {
       saved: string
       readCollaboration: string
       meetingUpload: string
+      projectMeetingsPreset: string
+      firstProjectMeeting: string
       firstMeetingUpload: string
       meetingParticipants: string
       meetingSelected: string

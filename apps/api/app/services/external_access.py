@@ -118,7 +118,14 @@ class PolicyInput(StrictModel):
     expected_revision: int = Field(ge=0)
 
 
+MEETING_TASK_SCOPES = {
+    "meeting_materials": ("meetings:upload",),
+    "project_meetings": ("collaboration:read", "collaboration:write", "meetings:upload"),
+}
+
+
 class ToolInput(StrictModel):
+    task: Literal["meeting_materials", "project_meetings"] | None = None
     protocol_id: UUID | None = None
     record_id: UUID | None = None
     expected_version: int | None = Field(default=None, ge=1)
@@ -1037,6 +1044,16 @@ async def tool_call(db, access, name, args):
     from app.services import external_project_ledger as ledger
     from app.services.external_collaboration import COLLABORATION_TOOLS
 
+    if name == "access_context" and args.task:
+        if args.task == "project_meetings" and access.project is None:
+            fail("project_target_required", 422)
+        missing = sorted(set(MEETING_TASK_SCOPES[args.task]) - set(access.grant.scopes))
+        if missing:
+            raise HTTPException(403, {
+                "code": "insufficient_scope",
+                "missing_scopes": missing,
+                "connection_reference": str(access.grant.id),
+            })
     if name in ledger.TOOLS:
         try:
             return await ledger.call(db, access, name, args)

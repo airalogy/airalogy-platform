@@ -12,13 +12,38 @@ from app.libs.external_request_boundary import (
     MAX_EXTERNAL_BODY,
     ExternalRequestBoundary,
 )
-from app.routers.external_access import parse_args, safe_error, tool_schema
+from app.routers.external_access import delegated_schema, parse_args, safe_error, tool_schema
+from app.services import external_access
 from app.services.external_access import (
     primitive_schema,
     record_view,
     scalar_field,
     validation_errors,
 )
+
+
+def test_meeting_task_upgrade_preserves_existing_scopes_and_tool_shapes():
+    schema = delegated_schema("access_context", False)["inputSchema"]
+    validate = Draft202012Validator(schema).is_valid
+    assert validate({}) and validate({"task": "meeting_materials"})
+    assert not validate({"task": "any_other_task"})
+    access = SimpleNamespace(project=object(), grant=SimpleNamespace(
+        id="connection", scopes=["collaboration:read", "collaboration:write"],
+    ))
+    args = parse_args("access_context", {"task": "project_meetings"})
+    with pytest.raises(HTTPException) as denied:
+        asyncio.run(external_access.tool_call(None, access, "access_context", args))
+    assert denied.value.status_code == 403
+    assert denied.value.detail["missing_scopes"] == ["meetings:upload"]
+    assert access.grant.scopes == ["collaboration:read", "collaboration:write"]
+    for name, scopes in [
+        ("preview_meeting_upload", ["meetings:upload"]),
+        ("list_meetings", ["collaboration:read"]),
+        ("create_meeting", ["collaboration:read", "collaboration:write"]),
+    ]:
+        desc = delegated_schema(name, False)
+        assert desc["securitySchemes"] == desc["_meta"]["securitySchemes"]
+        assert desc["securitySchemes"] == [{"type": "oauth2", "scopes": scopes}]
 
 
 @pytest.mark.parametrize(

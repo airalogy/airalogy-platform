@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
-import { loadFixtures } from "./fixtures"
+import { loadFixtures, selectVisibleOption } from "./fixtures"
 
 for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
   test(`project external AI onboarding and connection management (${locale})`, async ({ page, request }, testInfo) => {
@@ -28,6 +28,12 @@ for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
     await expect(setup.getByTestId("external-fixed-project")).toContainText("Quickstart Protocol Testing")
     await expect(setup.getByTestId("external-grant-project")).toHaveCount(0)
     await expect(setup.getByTestId("external-selected-scopes")).not.toContainText(language.externalResearch.exportRecords)
+    await setup.getByTestId("external-preset-project-meetings").click()
+    const selectedScopes = setup.getByTestId("external-selected-scopes")
+    for (const label of [language.externalAccess.readCollaboration, language.externalAccess.writeCollaboration, language.externalAccess.meetingUpload])
+      await expect(selectedScopes).toContainText(label)
+    await expect(selectedScopes).not.toContainText(language.externalAccess.readCash)
+    await expect(selectedScopes).not.toContainText(language.externalAccess.importRecords)
     await setup.getByTestId("external-preset-analyze").click()
     await expect(setup.getByTestId("external-preset-analyze")).toHaveAttribute("aria-pressed", "true")
     await expect(setup.getByTestId("external-preset-read")).toHaveAttribute("aria-pressed", "false")
@@ -61,6 +67,52 @@ for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
     }
     finally {
       await request.delete(`${api}/external-access/grants/${grant.id}`, { headers })
+    }
+    const callback = "http://127.0.0.1:8765/callback"
+    const client = await request.post(`${api}/external-access/oauth/clients`, { headers, data: { name: "Synthetic meeting connection", redirect_uris: [callback] } })
+    expect(client.ok()).toBeTruthy()
+    const clientId = (await client.json()).client_id
+    const verifier = "v".repeat(64)
+    const resource = `${new URL(page.url()).origin}/api/mcp`
+    const query = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: callback, state: randomUUID(), code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256", resource, scope: "collaboration:read" })
+    try {
+      await page.route(`${callback}*`, route => route.fulfill({ contentType: "text/plain", body: "Callback received" }))
+      await page.goto(`/api/external-access/oauth/authorize?${query}`)
+      const meetingPreset = page.getByTestId("oauth-project-meetings")
+      await expect(meetingPreset).toBeDisabled()
+      await expect(page.getByRole("status").filter({ hasText: language.externalAccess.meetingUpload })).toContainText(language.externalAccess.writeCollaboration)
+      query.set("scope", "collaboration:read collaboration:write meetings:upload protocols:read")
+      await page.goto(`/api/external-access/oauth/authorize?${query}`)
+      const select = page.getByTestId("oauth-project")
+      if (!(await select.textContent() || "").includes("Quickstart Protocol Testing")) {
+        await select.click()
+        await selectVisibleOption(page, "Quickstart Protocol Testing")
+      }
+      await meetingPreset.click()
+      await expect(page.getByRole("checkbox", { name: language.externalAccess.readProtocols, exact: true })).not.toBeChecked()
+      await page.getByRole("checkbox", { name: language.externalAccess.authorizationReviewed, exact: true }).check()
+      await page.getByRole("button", { name: language.externalAccess.approve, exact: true }).click()
+      await expect(page).toHaveURL(/127\.0\.0\.1:8765\/callback\?code=/)
+      const code = new URL(page.url()).searchParams.get("code")!
+      const exchange = await request.post(`${api}/external-access/oauth/token`, { form: {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        redirect_uri: callback,
+        resource,
+        code,
+        code_verifier: verifier,
+      } })
+      expect(exchange.ok()).toBeTruthy()
+      const credentials = await exchange.json()
+      expect(credentials.scope.split(" ").sort()).toEqual(["collaboration:read", "collaboration:write", "meetings:upload"])
+      const context = await request.post(`${api}/mcp`, {
+        headers: { Authorization: `Bearer ${credentials.access_token}`, Accept: "application/json, text/event-stream" },
+        data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "access_context", arguments: { task: "project_meetings" } } },
+      })
+      expect((await context.json()).result.structuredContent.project.id).toBe(fixtures.project.id)
+    }
+    finally {
+      await request.delete(`${api}/external-access/oauth/clients/${clientId}`, { headers })
     }
   })
 }

@@ -268,6 +268,26 @@ def test_pkce_consent_code_replay_and_resource_binding(coverage):
                     "cash:read",
                     "cash:link",
                 }
+            meeting_args = {"task": "project_meetings"}
+            if coverage in ("selected", "accessible"):
+                meeting_args["project_id"] = str(scope.project.id)
+            meeting_check = await http.post("/mcp", headers={**headers, "MCP-Protocol-Version": "2025-11-25"}, json={
+                "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                "params": {"name": "access_context", "arguments": meeting_args},
+            })
+            result = meeting_check.json()["result"]
+            assert result["isError"]
+            if coverage == "organization":
+                assert "project_target_required" in result["content"][0]["text"]
+                assert "www-authenticate" not in meeting_check.headers
+            else:
+                assert meeting_check.status_code == 403
+                challenge = meeting_check.headers["www-authenticate"]
+                assert result["_meta"]["mcp/www_authenticate"] == [challenge]
+                assert set(challenge.split('scope="')[1].split('"')[0].split()) == {
+                    *credentials["scope"].split(),
+                    "collaboration:read", "collaboration:write", "meetings:upload",
+                }
             no_credential = await http.post("/mcp", json={})
             assert (
                 no_credential.status_code == 401

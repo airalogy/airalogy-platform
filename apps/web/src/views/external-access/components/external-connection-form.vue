@@ -7,7 +7,7 @@ import { $t } from "@airalogy/shared/locales"
 import { copyToClip } from "@airalogy/shared/utils"
 import ExternalGuideLink from "./external-guide-link.vue"
 import GrantDuration from "./grant-duration.vue"
-import { canRegisterAndLink, contractReceiptScopes, coveredProjects, eligibleScope, externalScopes, projectTarget, scopeForTarget, scopeLabel } from "./project-coverage"
+import { canRegisterAndLink, contractReceiptScopes, coveredProjects, eligibleScope, externalScopes, projectMeetingScopes, projectTarget, scopeForTarget, scopeLabel } from "./project-coverage"
 import ProjectCoveragePicker from "./project-coverage-picker.vue"
 
 const props = defineProps<{ projects: ExternalDashboard["projects"], organizations?: ExternalDashboard["organizations"], projectId?: string, failed: boolean }>()
@@ -47,6 +47,7 @@ function changeTarget(value: boolean) {
 const selectedProject = computed(() => props.projects.find(item => item.id === projectId.value))
 const projectOptions = computed(() => props.projects.map(p => ({ value: p.id, label: `${p.name}${p.enabled ? "" : ` — ${$t("externalAccess.labDisabled")}`}`, disabled: !p.enabled })))
 const presets: Record<string, string[]> = {
+  projectMeetings: projectMeetingScopes,
   meetingUpload: ["meetings:upload"],
   register: ["projects:find", "projects:create"],
   cash: ["cash:read"],
@@ -58,7 +59,7 @@ const presets: Record<string, string[]> = {
 }
 const scopeOptions = computed(() => externalScopes.filter(scope => scopeForTarget(scope, organizationMode.value))
   .map(scope => ({ label: scopeLabel(scope), value: scope })))
-const firstTask = computed(() => selectedScopes.value.includes("meetings:upload") ? $t("externalAccess.firstMeetingUpload") : organizationMode.value ? $t("externalAccess.firstOrganizationTask") : selectedScopes.value.some(s => s.startsWith("cash:")) ? $t("externalAccess.firstCashTask") : $t("externalOnboarding.firstTask"))
+const firstTask = computed(() => projectMeetingScopes.every(scope => selectedScopes.value.includes(scope)) ? $t("externalAccess.firstProjectMeeting") : selectedScopes.value.includes("meetings:upload") ? $t("externalAccess.firstMeetingUpload") : organizationMode.value ? $t("externalAccess.firstOrganizationTask") : selectedScopes.value.some(s => s.startsWith("cash:")) ? $t("externalAccess.firstCashTask") : $t("externalOnboarding.firstTask"))
 const permissionUnavailable = computed(() => (organizationMode.value ? organization.value : destinations.value.length > 0) && selectedScopes.value.some(scope => !allowed(scope)))
 const canCreate = computed(() => Boolean(name.value.trim() && selectedScopes.value.length && (organizationMode.value ? organization.value?.enabled : destinations.value.length)
   && days.value && !busy.value && !props.failed && !permissionUnavailable.value))
@@ -119,10 +120,28 @@ async function testConnection() {
   connectionFailed.value = false
   connectionStatus.value = ""
   try {
-    const response = await fetch("/api/external-access/tools/access_context", { method: "POST", headers: { "Authorization": `Bearer ${token.value}`, "Content-Type": "application/json" }, body: "{}" })
-    if (!response.ok)
-      throw new Error("Connection unavailable")
-    const context = await response.json()
+    const version = "2025-11-25"
+    const headers = { "Authorization": `Bearer ${token.value}`, "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": version }
+    async function send(method: string, params: Record<string, unknown>, id?: number) {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+      })
+      if (!response.ok)
+        throw new Error("MCP connection unavailable")
+      if (id === undefined)
+        return
+      const { result, error } = await response.json()
+      if (error || !result || result.isError)
+        throw new Error("MCP request failed")
+      return result
+    }
+    const initialized = await send("initialize", { protocolVersion: version, capabilities: {}, clientInfo: { name: "Airalogy Platform", version: "1" } }, 1)
+    headers["MCP-Protocol-Version"] = initialized.protocolVersion
+    await send("notifications/initialized", {})
+    const result = await send("tools/call", { name: "access_context", arguments: {} }, 2)
+    const context = result.structuredContent
     connectionStatus.value = `${(context.organization || context.project).name} · ${context.user.username} · ${context.scopes.map(scopeLabel).join(" · ")}`
   }
   catch { connectionFailed.value = true }
@@ -179,6 +198,9 @@ onBeforeUnmount(dismiss)
       </n-form-item>
       <n-form-item v-else :label="$t('externalOnboarding.purpose')">
         <div class="grid w-full gap-2 sm:grid-cols-2">
+          <n-button data-testid="external-preset-project-meetings" :disabled="!projectMeetingScopes.every(allowed)" :aria-pressed="preset === 'projectMeetings'" :type="preset === 'projectMeetings' ? 'primary' : 'default'" @click="applyPreset('projectMeetings')">
+            {{ $t("externalAccess.projectMeetingsPreset") }}
+          </n-button>
           <n-button :disabled="!allowed('meetings:upload')" :aria-pressed="preset === 'meetingUpload'" :type="preset === 'meetingUpload' ? 'primary' : 'default'" @click="applyPreset('meetingUpload')">
             {{ $t("externalAccess.meetingUpload") }}
           </n-button>

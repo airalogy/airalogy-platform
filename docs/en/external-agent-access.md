@@ -211,6 +211,10 @@ The platform's authorization check is not evidence that a client is connected. V
 
 ## Upload meeting materials over MCP
 
+The ChatGPT plugin and standalone MCP clients use the same instance endpoint, `/api/mcp`. Choose **Upload meeting materials** when you already have the meeting link. Choose **Manage project meetings, work items and meeting materials** to find or create a project meeting and upload its materials with one grant for `collaboration:read collaboration:write meetings:upload`. The collaboration permissions include project work items and people names. The user reviews each file before it is saved.
+
+Call `access_context` with `{"task":"project_meetings"}`, or `{"task":"meeting_materials"}` for uploads to an existing meeting. Supply the target `project_id` for multi-project connections. OAuth clients using protocol version 2025-11-25 receive HTTP 403 with a `WWW-Authenticate` header. The tool result also includes `mcp/www_authenticate`. The same client can request the required scopes together. If a plugin requests only cash permissions, its maintainer must include the meeting scopes in its OAuth request, refresh its tools, and have the user review the new grant.
+
 Enable **Upload meeting materials** (`meetings:upload`) on the external connection in personal settings. Choose the project for a project meeting or the organization for an organization meeting, including a meeting without a project. Existing connections need explicit consent. This scope alone is sufficient. Ordinary members can authorize uploads to organization meetings they own.
 
 1. Provide the meeting link and file to the external tool. Call `preview_meeting_upload` with the linked `meeting_id`, `filename`, original UTF-8 `content`, and a stable `request_key`. A multi-project connection must also supply the authorized `project_id`. Use one key per file and reuse it on retry.

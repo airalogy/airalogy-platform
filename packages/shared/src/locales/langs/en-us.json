@@ -179,6 +179,8 @@
     "saved": "Policy saved",
     "readCollaboration": "Read meetings, work and project people",
     "meetingUpload": "Upload meeting materials",
+    "projectMeetingsPreset": "Manage project meetings, work items and meeting materials",
+    "firstProjectMeeting": "Find or create the meeting in the selected project and prepare its transcript and minutes for review.",
     "firstMeetingUpload": "Use the meeting link and file I provide to prepare an upload for my review.",
     "meetingParticipants": "Visible to the meeting organizer and eligible participants.",
     "meetingSelected": "Minutes follow the meeting’s existing list of permitted readers.",

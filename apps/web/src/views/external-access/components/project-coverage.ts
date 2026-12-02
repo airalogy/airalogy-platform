@@ -51,6 +51,8 @@ export function scopeForTarget(scope: string, organization: boolean) {
   return scope === "meetings:upload" || scope.startsWith("projects:") === organization
 }
 
+export const projectMeetingScopes = ["collaboration:read", "collaboration:write", "meetings:upload"]
+
 export const contractReceiptScopes = ["contracts:read", "contracts:create", "cash:read", "cash:link"]
 
 export function canRegisterAndLink(projects: Project[], ongoing: boolean) {
