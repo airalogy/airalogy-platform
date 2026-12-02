@@ -139,7 +139,7 @@ async function verifyTranscript(page: Page, request: APIRequestContext, width: n
       json: { detail: "Transcript changed; review before saving" },
     }), { times: 1 })
     await page.getByRole("button", { name: "保存", exact: true }).click()
-    await expect(page.getByRole("alert")).toContainText("逐字稿已有更新")
+    await expect(page.getByRole("region", { name: "录音与逐字稿" }).getByRole("alert")).toContainText("逐字稿已有更新")
     await page.getByRole("button", { name: "取消", exact: true }).click()
     await expect(linked).toHaveCount(0)
     await page.getByRole("button", { name: "校对逐字稿与说话人" }).click()
@@ -252,4 +252,6 @@ async function verifyTranscript(page: Page, request: APIRequestContext, width: n
   await page.getByRole("button", { name: "保存", exact: true }).click()
   await expect(page.getByText("未关联的发言", { exact: true })).toBeVisible()
   await expect(linked).toHaveCount(0)
+  await page.getByRole("link", { name: "返回会议列表" }).click()
+  await expect(page).toHaveURL(/\/my-work\?view=meetings$/)
 }

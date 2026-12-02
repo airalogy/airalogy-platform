@@ -224,7 +224,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
 
 <template>
   <section class="room mx-auto max-w-5xl min-w-0 w-full p-4 space-y-5 sm:p-6">
-    <router-link class="room-back" to="/meetings">
+    <router-link class="room-back" :to="{ name: 'my-work', query: { view: 'meetings' } }">
       ← {{ t("page.meetings.back") }}
     </router-link>
     <p v-if="error" role="alert">

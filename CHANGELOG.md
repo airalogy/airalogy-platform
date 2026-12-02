@@ -16,7 +16,7 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [0.5.0] - 2026-12-02
 
-- Project meeting details bring minutes and transcripts to the top, group document actions, and keep project follow-up forms collapsed until needed.
+- Project meeting details bring minutes and transcripts to the top, group document actions, and keep project follow-up forms collapsed until needed. Organization meetings link back to the meeting list in My work.
 - The activity calendar supports project search. Protocol ratings explain how participating organizations contribute, and the discussion filter follows the workspace terminology.
 
 - Minutes editors can cite a transcript statement at the cursor. Readers with source access can open the statement and play its recording when available.
