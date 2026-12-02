@@ -26,8 +26,11 @@ for (const width of [390, 1440]) {
       await expect(footer).toBeVisible()
       await expect(footer).toContainText("杭州渊楠科技有限公司 版权所有")
       await expectConfiguredCompliance(footer)
-      await footer.scrollIntoViewIfNeeded()
-      await expect(footer).toBeInViewport()
+      // Home and Protocol lists can finish loading after the initial scroll.
+      await expect(async () => {
+        await footer.scrollIntoViewIfNeeded()
+        await expect(footer).toBeInViewport({ timeout: 1000 })
+      }).toPass({ timeout: 10000 })
       const box = await footer.boundingBox()
       expect(box!.width).toBeLessThanOrEqual(width)
       await page.screenshot({ path: testInfo.outputPath(`${path === "/home" ? "home" : "protocols"}-footer.png`) })

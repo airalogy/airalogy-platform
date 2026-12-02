@@ -33,7 +33,7 @@ test("explicit review and task requests route while questions about a task stay 
     assert.equal(matchChatAction(text, actions), "research-task-draft")
   for (const text of ["回顾我这周的工作", "How am I doing at work?", "我最近七天做了什么"])
     assert.equal(matchChatAction(text, actions), "activity-review")
-  for (const text of ["项目最近的进展", "How do I create a research task?", "请起草一份本周会议纪要"])
+  for (const text of ["项目最近的进展", "请问，怎样整理本周进展？", "How should I summarize my progress this week?", "How do I create a research task?", "请起草一份本周会议纪要"])
     assert.equal(matchChatAction(text, actions), undefined)
   assert.equal(needsSkillSelection("帮我梳理一下这几天手头的事"), true)
   assert.equal(needsSkillSelection("What is a Record?"), false)

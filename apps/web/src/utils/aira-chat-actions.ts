@@ -6,6 +6,7 @@ export type ChatScene = "workspace" | "project"
 function keepInConversation(text: string) {
   return /^请?(?:不要|别|记住|忘记)|^(?:please )?(?:do not|don't|remember|forget)\b/i.test(text)
     || /^(?:请(?:问|解释|介绍|告诉我)?\s*)?(?:什么是|如何(?:使用|打开|创建)|怎么(?:使用|打开|创建))|^(?:what (?:is|are)|how (?:do|can|would) (?:i|we)|explain (?:how|what))\b/i.test(text)
+    || /(?:怎样|如何|怎么)(?:才能|可以|更好地?)?\s*(?:整理|梳理|汇报|总结|撰写)|\bhow (?:should|can|do|would) (?:i|we) (?:organize|summari[sz]e|report|write up)\b/i.test(text)
     || /项目(?:整体|总体|最近|这周|本周|上周)都?(?:做了什么|完成了什么)|(?:our|the) (?:whole )?project['’]?s? (?:recent )?(?:progress|status)\b/i.test(text)
     || /项目的?(?:整体|总体)进展|项目(?:最近|本周|上周)的?进展|overall project progress|project.status report/i.test(text)
     || /(?:起草|写一份|拟一份).{0,10}(?:纪要|通知)|(?:draft|write) (?:a |the )?(?:meeting|minutes)/i.test(text)
