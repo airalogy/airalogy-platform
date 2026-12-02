@@ -1,5 +1,12 @@
 {
   "sharing": {
+    "protocolLink": "协议网址",
+    "protocolLinkAudience": "此链接打开所示版本，按协议现有权限访问。",
+    "idNamespace": "lab 是已发布 ID 中的组织标识。",
+    "copyId": "复制协议 ID",
+    "fileLoading": "正在加载附件…",
+    "fileUnavailable": "附件不存在或当前账号无权查看。",
+    "fileFailed": "附件加载失败。",
     "protocolMembers": "有此协议阅读权限的人 · 需登录",
     "share": "分享",
     "source": "查看将分享的 AIMD 原文",
@@ -6952,6 +6959,10 @@
     "projects": "项目"
   },
   "chat": {
+    "answerSources": "回答来源",
+    "currentProtocolSource": "来源 · 当前协议",
+    "additionalSources": "查看来源（{count}）",
+    "sourceExcerpt": "来源 {number}",
     "addContext": "添加上下文或附件",
     "sendMessage": "发送消息",
     "stopDictation": "停止录音",

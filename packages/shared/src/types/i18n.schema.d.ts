@@ -4,6 +4,13 @@
 declare namespace I18n {
   interface Schema {
     sharing: {
+      protocolLink: string
+      protocolLinkAudience: string
+      idNamespace: string
+      copyId: string
+      fileLoading: string
+      fileUnavailable: string
+      fileFailed: string
       protocolMembers: string
       source: string
       share: string
@@ -6947,6 +6954,10 @@ declare namespace I18n {
       projects: string
     }
     chat: {
+      answerSources: string
+      currentProtocolSource: string
+      additionalSources: string
+      sourceExcerpt: string
       addContext: string
       sendMessage: string
       stopDictation: string

@@ -6,10 +6,8 @@
     <article v-else-if="protocolInfo?.organization_reader" class="mx-auto max-w-3xl w-full px-4 py-6 space-y-4">
       <p>{{ $t('sharing.organization') }} · v{{ protocolInfo.metadata.version }}</p>
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h1 class="text-2xl">
-          {{ protocolInfo.name }}
-        </h1>
-        <workspace-share :project="protocolInfo.project_id" organization-readable />
+        <h1 class="text-2xl">{{ protocolInfo.name }}</h1>
+        <workspace-share :project="protocolInfo.project_id" :version="protocolInfo.metadata?.version || protocolInfo.latest_version" organization-readable />
       </div>
       <shared-protocol-text :body="protocolInfo.aimd" />
     </article>
@@ -307,11 +305,12 @@ function setBreadcrumbs() {
   ])
 }
 
+const linkedVersion = computed(() => route.name === "protocol-detail" && typeof route.query.version === "string" ? route.query.version : undefined)
 const { failure, loading, retry } = useResourcePage(
-  () => [route.params.labUid, route.params.projectUid, route.params.protocolUid].join("/"),
+  () => [route.params.labUid, route.params.projectUid, route.params.protocolUid, linkedVersion.value].join("/"),
   async (signal) => {
     const { labUid, projectUid, protocolUid } = route.params as Record<string, string>
-    const { data, error } = await getProtocolInfoByUid({ labUid, projectUid, protocolUid }, false, signal)
+    const { data, error } = await getProtocolInfoByUid({ labUid, projectUid, protocolUid, version: linkedVersion.value }, false, signal)
     if (!data)
       throw error
     return data

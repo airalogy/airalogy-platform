@@ -1,4 +1,3 @@
-<!-- eslint-disable vue/no-v-html -->
 <template>
   <define-action-button v-slot="{ tooltip, icon, onClick, showDivider, buttonClass, dividerClass }">
     <tooltip-button
@@ -72,36 +71,7 @@
         </template>
 
         <template #suffix>
-          <n-collapse
-            v-if="Array.isArray(searchResults) && searchResults.length > 0"
-            v-model:expanded-names="expandReference"
-            class="mt-3"
-            :theme-overrides="{ titlePadding: '12px 0 0 0', itemMargin: '0 0 0 0 ' }"
-          >
-            <n-collapse-item
-              v-for="(result, idx) in searchResults"
-              :key="idx"
-              :title="`Reference #${idx + 1}`"
-              :name="idx"
-              :class="{ 'opacity-30 hover:opacity-100': !expandReference.includes(idx) }"
-            >
-              <template #header-extra>
-                <n-button quaternary @click.stop="handleOpenReference(result)">
-                  <template #icon>
-                    <n-icon :component="OpenOutline" />
-                  </template>
-                </n-button>
-              </template>
-              <div v-if="typeof result === 'string'" class="overflow-hidden text-ellipsis whitespace-pre-wrap break-all rounded-md bg-white p-3" v-html="result" />
-              <div v-else-if="result.markdown" class="overflow-hidden text-ellipsis whitespace-pre-wrap break-all bg-white p-3">
-                <aimd-markdown-preview
-                  :content="result.markdown"
-                  :mermaid-component="MermaidBlock"
-                  body-class="markdown-body"
-                />
-              </div>
-            </n-collapse-item>
-          </n-collapse>
+          <answer-sources :content="props.message.tool?.content" :page-protocol="props.pageProtocol" />
         </template>
       </text-component>
       <!-- Error message display -->
@@ -144,26 +114,24 @@
 
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue"
-import { AimdMarkdownPreview } from "@airalogy/aimd-renderer/vue"
-import MermaidBlock from "@airalogy/components/markdown-editor/modules/mermaid/mermaid-block.vue"
+import type { PageProtocol } from "../../utils/answer-sources"
 import TooltipButton from "@airalogy/components/tooltip-button.vue"
-import { AnswerType, useClosableMessage, useLoading, useOpenNewTab, useTypewriterEffect } from "@airalogy/composables"
+import { AnswerType, useClosableMessage, useLoading, useTypewriterEffect } from "@airalogy/composables"
 import { copyToClip } from "@airalogy/shared"
 import { ChatType as ChatRole } from "@airalogy/shared/enum"
 import { $t } from "@airalogy/shared/locales"
 import { formatDate } from "@airalogy/shared/utils"
-
 import { createReusableTemplate } from "@vueuse/core"
+
+import AnswerSources from "./AnswerSources.vue"
 
 import PresetCards from "./PresetCards.vue"
 // import IconIconParkOutlineThumbsDown from "~icons/icon-park-outline/thumbs-down"
 // import IconIconParkOutlineThumbsUp from "~icons/icon-park-outline/thumbs-up"
-import OpenOutline from "~icons/ion/open-outline"
 import IconIonPencilOutline from "~icons/ion/pencil-outline"
 import IconIonRefreshOutline from "~icons/ion/refresh-outline"
 import IconCheck from "~icons/tabler/check"
 import IconCopy from "~icons/tabler/copy"
-import { NIcon } from "naive-ui"
 import { useChatInfoStore } from "../../composables/useChatInfoStore"
 import FilePreview from "../file-preview.vue"
 import AvatarComponent from "./Avatar.vue"
@@ -173,6 +141,7 @@ import TextComponent from "./Text.vue"
 
 interface Props {
   message: Chat.ChatMessage
+  pageProtocol?: PageProtocol
   chatId?: string
   resolveFile?: (id: string) => Promise<{ url: string } | null>
   userInfo?: {
@@ -264,26 +233,6 @@ function handleSwitchBranch(branchMessage: Chat.ChatMessage, branchIndex?: numbe
   emit("switchBranch", props.message, targetBranchIndex)
 }
 
-interface ToolResponse {
-  search_results: string[]
-  airalogy_protocols: { id: string, markdown: string, field_json_schema: Record<string, any> }[]
-}
-const searchResults = computed(() => {
-  if (!props.message?.tool?.content) {
-    return []
-  }
-
-  try {
-    const response = JSON.parse(props.message.tool.content) as ToolResponse
-
-    return (response.search_results || response.airalogy_protocols) as string[] | ToolResponse["airalogy_protocols"]
-  }
-  catch (e) {
-    //
-    return []
-  }
-})
-
 function handleRegenerate() {
   messageRef.value?.scrollIntoView({ behavior: "smooth", block: "nearest" })
   emit("regenerate", props.message)
@@ -313,7 +262,6 @@ async function handleCopy() {
     }, 1000)
   }
 }
-const expandReference = ref<number[]>([])
 
 const [DefineActionButton, ReuseActionButton] = createReusableTemplate<{
   tooltip: string
@@ -391,23 +339,8 @@ const done = computed(() => {
 
   return false
 })
-const { openNewTab } = useOpenNewTab()
 function handleRemoveAttachment(fileId: string) {
   emit("removeAttachment", fileId)
-}
-
-async function handleOpenReference(result: string | ToolResponse["airalogy_protocols"][number]) {
-  if (typeof result === "string" || !result) {
-    return
-  }
-
-  const { id } = result
-  // openNewTab({
-  //   name: "protocol-detail",
-  //   params: {
-  //     id,
-  //   },
-  // })
 }
 
 const { step, push, wholeContentRef } = useTypewriterEffect(

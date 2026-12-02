@@ -35,6 +35,7 @@
           v-model:role="role"
           v-model:chat-id="chatId"
           :source="source"
+          :page-protocol="props.protocolId ? { id: props.protocolId, canonicalId: protocolInfo?.airalogy_id, version: props.protocolVersion || protocolInfo?.metadata?.version } : undefined"
           :class="[fullScreen ? 'container m-auto' : 'px-2', docked || fullScreen ? 'overflow-y-auto' : 'scrollable']"
           :show-scroll-button="arrivedState.bottom"
           :resolve-file="props.resolveFile"
@@ -74,6 +75,7 @@ defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(defineProps<IProps & ActionProps & {
   inSidePanel?: boolean
+  protocolVersion?: string
   reportScope?: string
   resolveFile?: (id: string) => Promise<{ url: string } | null>
 }>(), {

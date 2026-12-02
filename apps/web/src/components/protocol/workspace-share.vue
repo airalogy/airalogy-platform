@@ -21,7 +21,7 @@ const router = useRouter()
 const workspacePath = computed(() => {
   const { labUid, projectUid, protocolUid } = route.params
   return router.resolve(protocolUid
-    ? { name: "protocol-detail", params: { labUid, projectUid, protocolUid } }
+    ? { name: "protocol-detail", params: { labUid, projectUid, protocolUid }, query: { version: props.version } }
     : { name: "project-overview", params: { labUid, projectUid } }).href
 })
 const audienceLabel = computed(() => {

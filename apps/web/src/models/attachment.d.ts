@@ -6,6 +6,7 @@ declare namespace Api {
       url: string
     }
     interface AttachmentItem {
+      content_type?: string
       id: string
       filename: string
       url: string

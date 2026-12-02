@@ -147,8 +147,11 @@ async def inject_airalogy_protocols(
 ) -> dict[str, list[dict[str, Any]]]:
     ids = [uuid.UUID(id.split(".")[-1]) for id in airalogy_record_ids]
     query = (
-        select(Protocol, ProtocolVersion)
+        select(Protocol, ProtocolVersion, Lab.uid.label("lab_uid"), Project.uid.label("project_uid"))
+        .select_from(Protocol)
         .where(Protocol.id.in_(ids))
+        .join(Project, Project.id == Protocol.project_id)
+        .join(Lab, Lab.id == Project.lab_id)
         .join(
             ProtocolVersion,
             and_(
@@ -162,9 +165,13 @@ async def inject_airalogy_protocols(
     for row in result:
         protocol = row.Protocol
         protocol_version = row.ProtocolVersion
+        protocol.lab_uid = row.lab_uid
+        protocol.project_uid = row.project_uid
         data.append(
             {
                 "id": f"airalogy.id.protocol.{protocol.id}",
+                "canonical_id": protocol.airalogy_id,
+                "title": (protocol_version.meta_data or {}).get("name") or protocol.name,
                 "markdown": protocol_version.aimd,
                 "field_json_schema": protocol_version.json_schema,
             }

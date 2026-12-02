@@ -104,7 +104,7 @@
       <context-aira-panel handles-field-selection v-if="authStore.isLogin && instanceStore.aiEnabled" :key="JSON.stringify([protocolId, recorderVersion, recorderRecordId, recordRevision, props.readonly])"
                           :title="protocol?.name" :version="recordRevision && recorderVersion ? $t('page.airaActions.version', { version: recorderVersion, revision: recordRevision }) : recorderVersion">
         <chat-component ref="assistantChat" v-model:role="role" v-model:could-change-role="couldChangeRole" hide-collapse in-side-panel
-                        class="relative min-h-0 w-full flex-1" :protocol-id="props.protocolId"
+                        class="relative min-h-0 w-full flex-1" :protocol-id="props.protocolId" :protocol-version="recorderVersion"
                         source="protocol" enable-tool-action :airalogy-id="reportScope || airalogyId" :report-scope="reportScope" :resolve-file="getCachedAttachment" />
       </context-aira-panel>
       <slot name="prefix" />
@@ -157,6 +157,7 @@
         <record-report-presentation v-else v-model="recordingFieldDisplay" for-recording />
         <aimd-markdown-preview v-if="props.readonly"
                                ref="previewRef" :content="templateRef" mode="report" :readonly-record-data="readonlyRecordData" :record-presentation="reportPresentation" :render-options="{ locale }"
+                               :readonly-record-render-options="fileOptions"
                                class="record-inline-content" :mermaid-component="MermaidBlock" :resolve-url="resolvePreviewFile"
                                body-class="markdown-body" @render:result="handlePreviewRendered"
         />
@@ -251,6 +252,7 @@ import { nanoid } from "nanoid"
 import { useI18n } from "vue-i18n"
 import { useProtocolInfoStore } from "../../hooks/useProtocolInfoStore"
 import { processFieldValue } from "../../utils"
+import { recordReportFileOptions } from "../record-report-files"
 import RecordReportPresentation from "../record-report-presentation.vue"
 import { useRecordingFieldDisplay, useRecordReportPresentation } from "../useRecordReportPresentation"
 import AssignerProgressModal from "./components/AssignerProgressModal.vue"
@@ -319,6 +321,7 @@ interface Emits {
 const isCollapsed = useVModel(props, "collapsed")
 const message = useClosableMessage()
 const { locale } = useI18n()
+const fileOptions = computed(() => recordReportFileOptions(locale.value))
 const reportPresentation = useRecordReportPresentation()
 const recordingFieldDisplay = useRecordingFieldDisplay()
 

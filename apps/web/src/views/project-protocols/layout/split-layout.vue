@@ -55,7 +55,7 @@
                 </n-icon>
               </template>
             </apply-protocol-modal>
-            <protocol-download :protocol-id="protocolInfo?.id" :version="protocolInfo?.latest_version" />
+            <protocol-download :protocol-id="protocolInfo?.id" :version="displayedVersion" />
             <template v-if="hasPermission">
               <!-- <n-button @click="handleEdit">
                 Edit
@@ -75,7 +75,7 @@
             :stars="protocolInfo?.stars_count"
             :records="protocolInfo?.records_count"
             :reuse-count="protocolInfo?.forks_count"
-            :version="protocolInfo?.latest_version"
+            :version="displayedVersion"
             :last-updated="protocolInfo?.created_at"
             :license="protocolInfo?.metadata?.license"
             :created-at="protocolInfo?.created_at"
@@ -93,7 +93,7 @@
       </n-tab-pane>
     </template>
     <template #content>
-      <context-aira-panel v-if="showAssistant && protocolInfo" :key="protocolInfo.id" :title="protocolInfo.name" :version="protocolInfo.latest_version">
+      <context-aira-panel v-if="showAssistant && protocolInfo" :key="protocolInfo.id" :title="protocolInfo.name" :version="displayedVersion">
         <chat-component hide-collapse in-side-panel class="relative min-h-0 w-full flex-1"
                         :protocol-id="protocolInfo.id" source="protocol" enable-tool-action :airalogy-id="protocolInfo.airalogy_id"
                         :resolve-file="getCachedAttachment" v-model:role="role" v-model:could-change-role="couldChangeRole" v-bind="chatProps" />
@@ -155,6 +155,7 @@ const instanceStore = useInstanceStore()
 const showAssistant = computed(() => authStore.isLogin && instanceStore.aiEnabled)
 const selectedTab = ref<"protocol-detail" | undefined>("protocol-detail")
 const { protocolInfo } = useProtocolInfoStore() || { protocolInfo: ref(props.protocol || null) }
+const displayedVersion = computed(() => protocolInfo.value?.metadata?.version || protocolInfo.value?.latest_version || "")
 const starredStateOverride = ref<boolean | null>(null)
 const starredStateFromServer = ref<boolean | null>(null)
 const starredStateRequestSeq = ref(0)
@@ -315,7 +316,7 @@ function handleEdit() {
     return
   }
 
-  const { lab, project, uid, latest_version } = protocolVal
+  const { lab, project, uid } = protocolVal
   if (!uid) {
     return
   }
@@ -326,7 +327,7 @@ function handleEdit() {
       labUid: lab.uid,
       projectUid: project.uid,
       protocolUid: uid,
-      protocolVersion: protocolVal.metadata?.version || latest_version,
+      protocolVersion: protocolVal.metadata?.version || protocolVal.latest_version,
     },
   })
 }

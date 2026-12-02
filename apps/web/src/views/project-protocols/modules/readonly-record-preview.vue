@@ -6,6 +6,7 @@
     :mermaid-component="MermaidBlock"
     :record="props.record"
     :render-options="{ locale }"
+    :readonly-record-render-options="fileOptions"
     :resolve-url="resolveRecordFile"
     body-class="markdown-body"
   />
@@ -18,6 +19,7 @@ import { AimdRecordReport } from "@airalogy/aimd-renderer/vue"
 import MermaidBlock from "@airalogy/components/markdown-editor/modules/mermaid/mermaid-block.vue"
 import { useI18n } from "vue-i18n"
 
+import { recordReportFileOptions } from "./record-report-files"
 import RecordReportPresentation from "./record-report-presentation.vue"
 import { useRecordReportPresentation } from "./useRecordReportPresentation"
 
@@ -31,6 +33,7 @@ interface Props {
 const props = defineProps<Props>()
 const presentation = useRecordReportPresentation()
 const { locale } = useI18n()
+const fileOptions = computed(() => recordReportFileOptions(locale.value))
 
 async function resolveRecordFile(src: string) {
   const record = props.record as Partial<ProtocolModels.RecordInfo>

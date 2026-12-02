@@ -1,5 +1,12 @@
 {
   "sharing": {
+    "protocolLink": "Protocol URL",
+    "protocolLinkAudience": "Opens this version with the protocol’s existing access permissions.",
+    "idNamespace": "The lab segment identifies the organization in published IDs.",
+    "copyId": "Copy protocol ID",
+    "fileLoading": "Loading attachment…",
+    "fileUnavailable": "Attachment unavailable or access denied.",
+    "fileFailed": "Couldn’t load the attachment.",
     "protocolMembers": "People with access to this Protocol · sign-in required",
     "source": "View the AIMD source included in this link",
     "share": "Share",
@@ -6952,6 +6959,10 @@
     "projects": "Projects"
   },
   "chat": {
+    "answerSources": "Answer sources",
+    "currentProtocolSource": "Source · Current protocol",
+    "additionalSources": "View sources ({count})",
+    "sourceExcerpt": "Source {number}",
     "addContext": "Add context or files",
     "sendMessage": "Send message",
     "stopDictation": "Stop recording",

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.params import Body
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy.exc import NoResultFound
 
 from app.database import DBSession
 from app.models.airalogy_file import AiralogyFile
@@ -66,9 +67,12 @@ async def _get_authorized_file(
     db_session: DBSession,
     current_user: CurrentUser,
 ):
-    file = await AiralogyFile.find(db_session, id=_normalize_airalogy_file_id(id))
-    protocol = await Protocol.find(db_session, id=file.protocol_id)
-    project = await Project.find(db_session, id=protocol.project_id)
+    try:
+        file = await AiralogyFile.find(db_session, id=_normalize_airalogy_file_id(id))
+        protocol = await Protocol.find(db_session, id=file.protocol_id)
+        project = await Project.find(db_session, id=protocol.project_id)
+    except NoResultFound as exc:
+        raise HTTPException(status_code=404, detail="Attachment unavailable") from exc
     await check_user_permission(
         db_session,
         project=project,

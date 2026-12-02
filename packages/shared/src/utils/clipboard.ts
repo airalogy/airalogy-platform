@@ -15,8 +15,13 @@ export async function copyToClip(text: string): Promise<string> {
     document.body.appendChild(textArea)
     textArea.focus()
     textArea.select()
-    document.execCommand("copy")
-    document.body.removeChild(textArea)
+    try {
+      if (!document.execCommand("copy"))
+        throw new Error("Clipboard unavailable")
+    }
+    finally {
+      textArea.remove()
+    }
   }
 
   return text

@@ -26,6 +26,7 @@
           v-for="branchMessage of activeMessages "
           :key="`${chatId}-${branchMessage.originalIndex}`"
           :message="branchMessage"
+          :page-protocol="props.pageProtocol"
           :chat-id="chatId || ''"
           :user-info="userInfo"
           :resolve-file="props.resolveFile"
@@ -71,6 +72,7 @@
 </template>
 
 <script setup lang="ts">
+import type { PageProtocol } from "./utils/answer-sources"
 import { $t } from "@airalogy/shared/locales"
 import { documentationPageUrl } from "@airalogy/shared/utils"
 import { useId } from "vue"
@@ -88,6 +90,7 @@ defineOptions({
 
 const props = withDefaults(defineProps<IProps & {
   memoryHeaderTarget?: string
+  pageProtocol?: PageProtocol
   contentClass?: any
   showScrollButton?: boolean
   resolveFile?: (id: string) => Promise<{ url: string } | null>

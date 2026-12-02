@@ -243,9 +243,9 @@ export function getNextRecommendedVersion(version: string, type: "major" | "mino
 
 export function getRealAiralogyId(protocol: ProtocolModels.ProjectProtocolInfo) {
   const { latest_version, metadata: { version } = {}, airalogy_id } = protocol
-  if (!version || (version === latest_version && airalogy_id.endsWith(latest_version))) {
+  if (!version || !latest_version || version === latest_version || !airalogy_id?.endsWith(`.v.${latest_version}`)) {
     return airalogy_id
   }
 
-  return airalogy_id.replace(new RegExp(`${latest_version}$`), version)
+  return airalogy_id.slice(0, -latest_version.length) + version
 }

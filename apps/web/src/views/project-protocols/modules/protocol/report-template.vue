@@ -161,6 +161,7 @@ const renderDropdownOption: RenderOption = ({ option, node }) => {
 }
 
 const { loadingState, startTargetLoading, endTargetLoading } = useLoading(false, ["edit"])
+const displayedVersion = computed(() => props.item.metadata?.version || props.item.latest_version)
 const actionList = computed<DropdownOption[] >(() => [
   {
     label: $t("common.edit"),
@@ -171,7 +172,7 @@ const actionList = computed<DropdownOption[] >(() => [
     props: {
       onClick: async () => {
         startTargetLoading("edit")
-        const { lab, project, uid, latest_version } = props.item
+        const { lab, project, uid } = props.item
         if (!uid) {
           return
         }
@@ -182,7 +183,7 @@ const actionList = computed<DropdownOption[] >(() => [
             labUid: lab.uid,
             projectUid: project.uid,
             protocolUid: uid,
-            protocolVersion: props.item.metadata?.version || latest_version,
+            protocolVersion: displayedVersion.value,
           },
         })
         endTargetLoading("edit")
@@ -194,8 +195,8 @@ const actionList = computed<DropdownOption[] >(() => [
     key: "download",
     icon: () => h(NIcon, null, { default: () => h(DownloadIcon) }),
     children: [
-      { label: $t("page.protocol.exportAira"), key: "download-aira", props: { onClick: () => handleDownload(props.item.latest_version, "aira") } },
-      { label: $t("page.protocol.exportZip"), key: "download-zip", props: { onClick: () => handleDownload(props.item.latest_version, "zip") } },
+      { label: $t("page.protocol.exportAira"), key: "download-aira", props: { onClick: () => handleDownload(displayedVersion.value, "aira") } },
+      { label: $t("page.protocol.exportZip"), key: "download-zip", props: { onClick: () => handleDownload(displayedVersion.value, "zip") } },
     ],
   },
   {

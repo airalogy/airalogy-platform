@@ -18,21 +18,29 @@
 
       <n-grid-item :span="1">
         <div class="text-gray-600">
-          {{ $t("page.protocol.protocolId") }}
+          {{ $t("sharing.protocolLink") }}
         </div>
       </n-grid-item>
       <n-grid-item :span="3">
-        <div class="flex items-center justify-end text-right">
-          <span class="mr-2 font-mono">{{ airalogyId }}</span>
-          <n-button v-if="airalogyId" text size="tiny" @click.stop="copyProtocolId">
-            <template #icon>
-              <n-icon>
-                <icon-tabler-check v-if="copied" />
-                <icon-ion-copy-outline v-else />
-              </n-icon>
-            </template>
+        <div v-if="protocolUrl" class="identifier-row">
+          <a :href="protocolUrl" class="text-primary">{{ protocolUrl }}</a>
+          <n-button text :aria-label="$t('sharing.copy')" :title="$t('sharing.copy')" @click.stop="copyValue(protocolUrl, 'link')">
+            <n-icon :component="copied === 'link' ? IconTablerCheck : IconIonCopyOutline" />
           </n-button>
         </div>
+        <p class="text-right text-xs text-gray-500">{{ $t("sharing.protocolLinkAudience") }}</p>
+      </n-grid-item>
+      <n-grid-item :span="1">
+        <div class="text-gray-600">Airalogy ID</div>
+      </n-grid-item>
+      <n-grid-item :span="3">
+        <div v-if="airalogyId" class="identifier-row">
+          <span class="font-mono">{{ airalogyId }}</span>
+          <n-button text :aria-label="$t('sharing.copyId')" :title="$t('sharing.copyId')" @click.stop="copyValue(airalogyId, 'id')">
+            <n-icon :component="copied === 'id' ? IconTablerCheck : IconIonCopyOutline" />
+          </n-button>
+        </div>
+        <p v-if="airalogyId?.startsWith('airalogy.id.lab.')" class="text-right text-xs text-gray-500">{{ $t("sharing.idNamespace") }}</p>
       </n-grid-item>
 
       <n-grid-item v-if="protocolInfo.metadata.version" :span="1">
@@ -42,7 +50,7 @@
       </n-grid-item>
       <n-grid-item v-if="protocolInfo.metadata.version" :span="3">
         <div class="text-right">
-          v{{ protocolInfo.latest_version }}
+          v{{ version }}
         </div>
       </n-grid-item>
 
@@ -87,7 +95,7 @@
 
 <script setup lang="ts">
 import type { ProtocolModels } from "@airalogy/shared/types"
-import { useBoolean, useClosableMessage } from "@airalogy/composables"
+import { useClosableMessage } from "@airalogy/composables"
 import { copyToClip, getRealAiralogyId } from "@airalogy/shared"
 import { $t } from "@airalogy/shared/locales"
 import { formatDate as formatDateBase } from "@airalogy/shared/utils"
@@ -107,17 +115,33 @@ const props = withDefaults(defineProps<Props>(), {
 
 const message = useClosableMessage()
 
-const { bool: copied, setTrue: setCopied, setFalse: setNotCopied } = useBoolean(false)
-function copyProtocolId(e: MouseEvent) {
-  e.stopPropagation()
-  if (!props.protocolInfo.airalogy_id)
-    return
-  copyToClip(props.protocolInfo.airalogy_id)
-  message.success($t("page.protocol.protocolIdCopied"))
-  setCopied()
-  setTimeout(() => {
-    setNotCopied()
-  }, 2000)
+const router = useRouter()
+const version = computed(() => props.protocolInfo.metadata?.version || props.protocolInfo.latest_version)
+const protocolUrl = computed(() => {
+  const { uid: protocolUid, lab, project, lab_uid, project_uid } = props.protocolInfo
+  const labUid = lab?.uid || lab_uid
+  const projectUid = project?.uid || project_uid
+  if (!protocolUid || !labUid || !projectUid)
+    return ""
+  const { href } = router.resolve({ name: "protocol-detail", params: { labUid, projectUid, protocolUid }, query: { version: version.value } })
+  return new URL(href, window.location.origin).href
+})
+const copied = ref<"id" | "link">()
+let timeout: ReturnType<typeof setTimeout>
+onScopeDispose(() => clearTimeout(timeout))
+async function copyValue(value: string, kind: "id" | "link") {
+  try {
+    await copyToClip(value)
+    message.success($t(kind === "id" ? "page.protocol.protocolIdCopied" : "sharing.copied"))
+    copied.value = kind
+    clearTimeout(timeout)
+    timeout = setTimeout(() => {
+      copied.value = undefined
+    }, 2000)
+  }
+  catch {
+    message.error($t("chat.copyFailed"))
+  }
 }
 
 function formatDate(date: string) {
@@ -125,10 +149,16 @@ function formatDate(date: string) {
 }
 
 const airalogyId = computed(() => {
-  if (!props.protocolInfo) {
+  if (!props.protocolInfo.airalogy_id) {
     return
   }
 
   return getRealAiralogyId(props.protocolInfo)
 })
 </script>
+
+<style scoped>
+.identifier-row { display: flex; align-items: center; justify-content: flex-end; gap: .45rem; text-align: end; }
+.identifier-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.identifier-row button { flex: none; min-width: 2rem; min-height: 2rem; }
+</style>
