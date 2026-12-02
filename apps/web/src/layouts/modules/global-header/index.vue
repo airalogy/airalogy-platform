@@ -257,7 +257,7 @@ async function handleSelect(key: string | number) {
 .platform-header :deep(:focus-visible) { outline: 2px solid #165bb7; outline-offset: 2px; }
 .platform-header :deep(.n-button[aria-current="page"]) { color: #165bb7; box-shadow: inset 0 -2px #165bb7; border-radius: 0; font-weight: 600; }
 @media (max-width: 1279px) {
-  .platform-header :deep(.workspace-nav) { flex: 0 0 auto; max-width: 40vw; }
+  .platform-header :deep(.workspace-nav) { flex: 0 1 auto; max-width: 40vw; }
   .platform-header :deep(.workspace-nav__trigger) { width: auto; }
 }
 @media (min-width: 640px) and (max-width: 1023px) {

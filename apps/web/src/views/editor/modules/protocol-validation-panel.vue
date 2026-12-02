@@ -65,14 +65,14 @@ async function check(): Promise<boolean> {
   }
 }
 
-watch(() => props.files, () => {
+watch(() => JSON.stringify(props.files), () => {
   revision++
   report.value = null
   checking.value = false
   unavailable.value = false
   clearTimeout(timer)
   timer = setTimeout(check, 900)
-}, { deep: true, immediate: true })
+}, { immediate: true })
 onBeforeUnmount(() => {
   clearTimeout(timer)
   revision++

@@ -4,7 +4,7 @@
     :style="{ '--aira-rail-width': `${panelWidth}px`, '--aira-header-height': '0px', 'width': aira.expanded.value && !panelDrawer ? 'calc(100% - var(--aira-rail-width))' : '100%' }"
     v-model:is-preview-mode="isPreviewMode"
     v-model:is-full-screen="isFullScreen"
-    :save-disabled="editBlocked" :loading="loading" :protocol-info="protocolInfo" :side-menus="sideMenus" :emit-zip="false" :package-id="packageId" :reload-flag="reloadFlag" :is-read-only="isReadOnly" @save:dry="handleSaveProtocol" @new-file="handleNewProtocol"
+    :save-disabled="editBlocked || loading || (!isReadOnly && !validationPanel)" :loading="loading" :protocol-info="protocolInfo" :side-menus="sideMenus" :emit-zip="false" :package-id="packageId" :reload-flag="reloadFlag" :is-read-only="isReadOnly" @save:dry="handleSaveProtocol" @new-file="handleNewProtocol"
   >
     <template #header-actions>
       <aira-action-button v-if="instanceStore.aiEnabled" class="mr-2" :aria-expanded="aira.expanded.value" data-testid="editor-open-aira" @click="editorAssistantMode = 'chat'; aira.open($event.currentTarget)">

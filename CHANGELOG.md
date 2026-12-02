@@ -16,6 +16,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [0.5.0] - 2026-12-02
 
+- Restoring a Protocol editor draft preserves its source and metadata when publishing. Narrow screens keep the workspace navigation and Record actions within view.
+
 - Customer installation bundles now pull Redis and all bundled services from GHCR by digest. Generating local settings retains the exact release identity.
 
 - The online handbook follows a drug-discovery case from project setup to evidence review and includes a guide to reviewing a week of work with Aira.

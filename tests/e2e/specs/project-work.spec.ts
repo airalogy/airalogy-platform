@@ -31,6 +31,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   const title = `Synthetic prototype ${Date.now()}`
   const editor = page.getByTestId("work-editor")
   await editor.getByTestId("work-title").locator("input").fill(title)
+  await editor.getByText(messages.page.workPlanning.more, { exact: true }).click()
   await editor.getByTestId("work-acceptance").locator("textarea").fill("Link the measured comparison and review the design")
   await editor.getByTestId("work-assignee").locator(".n-select").click()
   await page.locator(".n-base-select-option").filter({ hasText: "dev_owner" }).click()
@@ -101,7 +102,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   await expect(editor).toHaveCount(0)
 
   for (const mode of ["list", "board", "plan"]) {
-    await page.locator(".n-radio-group").getByText(labels.views[mode], { exact: true }).click()
+    await page.locator(".n-radio-group").getByText(mode === "plan" ? messages.page.workPlanning.schedule : labels.views[mode], { exact: true }).click()
     await expect(page.getByTestId("project-work")).toContainText(`${title} unfinished`)
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 980 })
@@ -212,7 +213,10 @@ test("move a board card by dragging on desktop and choosing a state on a narrow 
   await page.screenshot({ path: testInfo.outputPath("mobile-board.png") })
   const latest = await (await page.request.get(`/api/project-work/${id}`, { headers })).json()
   const external = await page.request.patch(`/api/project-work/${id}/state`, { headers, data: {
-    state: "pending", expected_revision: latest.revision, request_id: crypto.randomUUID(), change_reason: "Synthetic concurrent update",
+    state: "pending",
+    expected_revision: latest.revision,
+    request_id: crypto.randomUUID(),
+    change_reason: "Synthetic concurrent update",
   } })
   expect(external.ok(), await external.text()).toBeTruthy()
   const conflict = changed()

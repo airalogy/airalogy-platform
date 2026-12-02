@@ -60,7 +60,7 @@ test("core navigation is discoverable, keyboard operable and bounded at every br
       await header.getByTestId("workspace-more").press("Enter")
       await expect(page.locator(".n-dropdown-menu:visible").getByText("Log", { exact: true })).toBeVisible()
       await page.keyboard.press("ArrowDown")
-      await page.keyboard.press("ArrowDown")
+      await expect(page.locator(".n-dropdown-option-body--pending")).toHaveText("Log")
       await page.keyboard.press("Enter")
     }
     await expect(page).toHaveURL(/\/users\/[^/]+\/records/)

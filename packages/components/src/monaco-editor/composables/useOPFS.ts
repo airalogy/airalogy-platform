@@ -1,5 +1,7 @@
 import type { DirectoryInterface, FileInterface, FileSystemItem } from "../types"
-import { arrayBufferToString, FILE_TYPES, getFileType } from "@airalogy/shared"
+import { arrayBufferToString, DEFAULT_FILE_ID_NAME_MAP, FILE_TYPES, getFileType } from "@airalogy/shared"
+
+const rootFileIds = new Map<string, string>(Object.entries(DEFAULT_FILE_ID_NAME_MAP).map(([id, name]) => [name, id]))
 
 async function saveFile(dirHandle: FileSystemDirectoryHandle, file: FileInterface) {
   const fileHandle = await dirHandle.getFileHandle(file.name, { create: true })
@@ -20,14 +22,14 @@ async function saveDirectory(dirHandle: FileSystemDirectoryHandle, directory: Di
   }
 }
 
-async function loadFile(fileHandle: FileSystemFileHandle): Promise<FileInterface> {
+async function loadFile(fileHandle: FileSystemFileHandle, id = fileHandle.name): Promise<FileInterface> {
   const file = await fileHandle.getFile()
   const buffer = await file.arrayBuffer()
   const content = new Uint8Array(buffer)
   const isTextFile = FILE_TYPES.text.some(ext => file.name.toLowerCase().endsWith(ext))
 
   return {
-    id: file.name,
+    id,
     name: file.name,
     kind: "file",
     path: fileHandle.name,
@@ -86,7 +88,7 @@ export function useOPFS() {
       const items: FileSystemItem[] = []
       for await (const entry of projectDirHandle.values()) {
         if (entry.kind === "file") {
-          items.push(await loadFile(entry as FileSystemFileHandle))
+          items.push(await loadFile(entry as FileSystemFileHandle, rootFileIds.get(entry.name)))
         }
         else if (entry.kind === "directory") {
           items.push(await loadDirectory(entry as FileSystemDirectoryHandle))

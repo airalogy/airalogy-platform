@@ -418,7 +418,7 @@ export function useFileUpload() {
       const zipData: Record<string, Uint8Array> = {}
 
       // Determine the top-level directory name
-      const topDirName = rootPath || "files"
+      const topDirName = rootPath?.replace(/\/+$/, "") || "files"
       const root = topDirName.endsWith("/") ? topDirName : `${topDirName}/`
 
       // console.log("[compressFiles] Using top directory name:", topDirName)
@@ -486,7 +486,7 @@ function flattenStructure(payload: { items: FileSystemItem[], basePath: string, 
       continue
 
     if (isFile(item)) {
-      if (item.content) {
+      if (item.content != null) {
         // Handle file content based on type
         let content: Uint8Array
 
@@ -537,20 +537,21 @@ export function convertFilesToZipItems(data: FileSystemItem[], zipData: Record<s
   }]
 
   data.forEach((item) => {
-    const { name, path, fileSize } = item
+    const { name } = item
+    const path = `${root}/${name}`
     const isDir = isDirectory(item)
-    if (isDir) {
+    if (isDir && `${path}/` in zipData) {
       items.push(...convertFilesToZipItems(item.children, zipData, path))
     }
-    else {
+    else if (!isDir && path in zipData) {
       items.push({
         isDirectory: false,
         compression: 0,
         name,
         path,
-        originalSize: fileSize || 0,
+        originalSize: zipData[path].byteLength,
         content: zipData[path],
-        size: fileSize || 0,
+        size: zipData[path].byteLength,
       })
     }
   })

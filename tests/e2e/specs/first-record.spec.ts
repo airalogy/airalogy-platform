@@ -15,6 +15,7 @@ test("an author publishes a template and a Lab member submits and revises a real
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await page.getByRole("button", { name: "Save", exact: true }).click()
   await expect(page.getByRole("dialog")).toContainText("Quickstart Protocol Testing")
+  await expect(page.getByRole("dialog").getByPlaceholder("Enter protocol name")).toHaveValue('Practice "first Record"')
   const publishedResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/protocols" && response.request().method() === "POST")
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click()
   const published = await publishedResponse

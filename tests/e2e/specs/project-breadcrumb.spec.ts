@@ -34,7 +34,7 @@ test("project menu translates immediately and keeps custom names and project con
   await page.keyboard.press("Enter")
   const menu = page.locator(".n-dropdown-menu:visible").last()
   await expect(menu).toContainText(zh.page.project.protocols)
-  await expect(menu).toContainText(zh.page.research.title)
+  await expect(menu).toContainText(zh.page.research.projectTitle)
   await expect(menu).toContainText(zh.page.workflowDefinitions.title)
   await expect(menu).toContainText(zh.page.analysis.title)
   await expect(menu).toContainText(zh.page.recordDiary.tab)
@@ -59,7 +59,7 @@ test("every project menu destination keeps the same project and remains usable o
   await page.goto(`${projectPath}/overview`)
   const destinations = [
     [zh.page.workflowDefinitions.title, "workflows"],
-    [zh.page.research.title, "research"],
+    [zh.page.research.projectTitle, "research"],
     [zh.page.recordDiary.tab, "records"],
     [zh.page.project.members, "members"],
     [zh.page.project.protocols, "protocols"],
