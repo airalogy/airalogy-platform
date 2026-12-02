@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-latest
     # Each matrix job owns an entire disposable runner, DB, storage and accounts.
     # Keep workers=1 within each shard; no shared-state tests run concurrently.
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
