@@ -1,0 +1,13 @@
+# A549 成像计数复核
+
+C-17 初筛教学案例。每条记录对应一个成像孔；各孔采用相同取景面积和计数口径。采集终点为 24 h，C-17 组为 1 µM，对照为同板溶剂对照。文件内数字均为模拟计数。
+
+成像板：{{var|plate_id: str, min_length=1, title="成像板"}}
+
+孔位：{{var|well: str, min_length=1, title="孔位"}}
+
+分组：{{var|condition: str, min_length=1, title="分组", description="vehicle 或 C-17"}}
+
+细胞核数：{{var|nuclei_count: int, ge=0, title="细胞核数"}}
+
+计数文件：{{var|source_file: str, min_length=1, title="计数文件"}}

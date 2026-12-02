@@ -1,0 +1,33 @@
+.aira-handbook {
+  --vp-c-brand-1: #194eaa;
+  --vp-c-brand-2: #143e8b;
+  --handbook-heading: #142f54;
+  --handbook-rule: #c8d9ef;
+  --handbook-tint: #eaf2ff;
+}
+.dark .aira-handbook {
+  --vp-c-brand-1: #a9cfff;
+  --vp-c-brand-2: #d2e5ff;
+  --handbook-heading: #e4efff;
+  --handbook-rule: #375476;
+  --handbook-tint: #1b304c;
+}
+.aira-handbook .vp-doc h1 {
+  color: var(--handbook-heading);
+}
+.aira-handbook .vp-doc h2,
+.aira-handbook .vp-doc h3 {
+  color: var(--vp-c-brand-1);
+  border-color: var(--handbook-rule);
+}
+.aira-handbook .vp-doc blockquote {
+  border-left-color: var(--vp-c-brand-1);
+}
+.aira-handbook .vp-doc th {
+  background: var(--handbook-tint);
+  color: var(--handbook-heading);
+}
+.aira-handbook .vp-doc img {
+  outline: 1px solid var(--handbook-rule);
+  outline-offset: -1px;
+}

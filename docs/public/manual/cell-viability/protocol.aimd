@@ -1,0 +1,13 @@
+# A549 细胞活力读板记录
+
+虚构练习。每条记录对应一个孔。C-17 组为 1 µM、24 h。记录扣除空白后相对于同板溶剂对照的发光信号。
+
+实验板：{{var|plate_id: str, min_length=1, title="实验板"}}
+
+孔位：{{var|well: str, min_length=1, title="孔位"}}
+
+原始读数（RLU）：{{var|raw_rlu: int, ge=0, title="原始读数（RLU）"}}
+
+相对活力（%）：{{var|relative_signal: float, ge=0, title="相对活力（%）", description="扣空白后的样品信号除以扣空白后的同板溶剂对照均值，再乘以 100。"}}
+
+读板文件：{{var|source_file: str, min_length=1, title="读板文件"}}

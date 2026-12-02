@@ -7,15 +7,15 @@ hero:
   tagline: 面向研究人员、实验室管理员、私有化运维人员和 Platform 开发者的统一文档。
   actions:
     - theme: brand
-      text: 开始使用
-      link: /zh/user-guide/
+      text: 第一次使用
+      link: /zh/learn/
     - theme: alt
       text: 自托管运维
       link: /zh/self-hosting/
 
 features:
   - title: 使用手册
-    details: 创建和使用 Protocol、填写 Record、开展协作、搜索以及导入导出数据。
+    details: 跟着林同学做一次药物初筛，试试怎样用 Aira 记实验、查原始读数，准备下一次组会。
     link: /zh/user-guide/
   - title: 实验室管理
     details: 管理成员、角色、数据归属、组织结构和实验室设置。

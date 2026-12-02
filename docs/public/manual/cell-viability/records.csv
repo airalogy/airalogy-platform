@@ -1,0 +1,3 @@
+var.plate_id,var.well,var.raw_rlu,var.relative_signal,var.source_file
+B01,D05,8100,71,B01-reader.csv
+B01,E05,7500,65,B01-reader.csv

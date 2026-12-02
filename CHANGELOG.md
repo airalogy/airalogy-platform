@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- The online handbook follows a drug-discovery case from project setup to evidence review and includes a guide to reviewing a week of work with Aira.
+
 - Project managers can invite external collaborators by email or privately share a single-use link. Opening meeting tasks with no project selected now loads correctly.
 - Single-project MCP connections can explicitly opt in to validating and saving meeting materials in one call.
 

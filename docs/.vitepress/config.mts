@@ -74,6 +74,8 @@ const chineseSidebar = [
     text: "使用手册",
     items: [
       { text: "入门与演示", link: "/zh/learn/" },
+      { text: "和 Aira 做一次药物发现研究", link: "/zh/learn/drug-discovery" },
+      { text: "用 Aira 回顾我的一周", link: "/zh/learn/weekly-review" },
       { text: "快速开始", link: "/zh/user-guide/" },
       { text: "场景套件", link: "/zh/scenario-kits" },
       { text: "Protocol", link: "/zh/user-guide/protocols" },

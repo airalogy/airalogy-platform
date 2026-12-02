@@ -1,0 +1,4 @@
+[airalogy_protocol]
+id = "cell_viability"
+name = "细胞活力读板记录"
+version = "0.1.0"

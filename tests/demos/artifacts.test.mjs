@@ -1,5 +1,6 @@
 /* eslint-disable test/no-import-node-test */
 import assert from "node:assert/strict"
+import { Buffer } from "node:buffer"
 import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
@@ -206,4 +207,67 @@ test("analysis example has six synthetic Records matching its Protocol and demo 
     assert.equal(samples.reduce((sum, row) => sum + Number(row[2]), 0) / samples.length, mean)
     assert.ok(samples.every(row => row[0].startsWith("DEMO-")))
   }
+})
+
+test("cell viability exercise matches its published Protocol and blank-corrected reader values", async () => {
+  const base = "docs/public/manual/cell-viability/"
+  const archive = unzipSync(await read(`${base}cell-viability.zip`))
+  for (const name of ["protocol.aimd", "protocol.toml"])
+    assert.equal(strFromU8(archive[name]), String(await read(base + name)))
+  const parse = data => String(data).trim().split(/\r?\n/).map(row => row.split(","))
+  const [, ...raw] = parse(await read(`${base}B01-reader.csv`))
+  const [header, ...imported] = parse(await read(`${base}records.csv`))
+  const fields = [...strFromU8(archive["protocol.aimd"]).matchAll(/\{\{var\|([a-z_]+)/g)].map(match => `var.${match[1]}`)
+  assert.deepEqual(header, fields)
+  const mean = (condition) => {
+    const values = raw.filter(row => row[2] === condition).map(row => Number(row[3]))
+    return values.reduce((sum, value) => sum + value, 0) / values.length
+  }
+  const blank = mean("blank")
+  const control = mean("vehicle")
+  const expected = raw.filter(row => row[2] === "C-17").map(([plate, well, , signal]) =>
+    [plate, well, signal, String(Math.round(100 * (Number(signal) - blank) / (control - blank))), "B01-reader.csv"])
+  assert.deepEqual(expected, [["B01", "C05", "7800", "68", "B01-reader.csv"], ...imported])
+  assert.deepEqual(imported.map(row => row[3]), ["71", "65"])
+})
+
+test("the C-17 handoff reproduces both protocol inputs and the reported comparisons", async () => {
+  const base = "docs/public/manual/cell-viability/"
+  const pack = unzipSync(await read(`${base}c17-discovery.zip`))
+  for (const file of ["cell-viability.zip", "B01-reader.csv", "B02-reader.csv", "imaging-N01.csv", "课题交接.md"])
+    assert.deepEqual(Buffer.from(pack[file]), await read(base + file))
+  const parse = file => strFromU8(pack[file]).trim().split(/\r?\n/).map(row => row.split(","))
+  const mean = values => values.reduce((sum, value) => sum + Number(value), 0) / values.length
+  const inputs = []
+  for (const [protocol, records, folder] of [["cell-viability.zip", "atp-records.csv", ""], ["nuclei.zip", "nuclei-records.csv", "nuclei/"]]) {
+    const archive = unzipSync(pack[protocol])
+    for (const file of ["protocol.aimd", "protocol.toml"])
+      assert.deepEqual(Buffer.from(archive[file]), await read(base + folder + file))
+    const fields = [...strFromU8(archive["protocol.aimd"]).matchAll(/\{\{var\|([a-z_]+)/g)].map(match => `var.${match[1]}`)
+    const [header, ...rows] = parse(records)
+    assert.deepEqual(header, fields)
+    assert.equal(rows.length, 6)
+    assert.equal(new Set(rows.map(([plate, well]) => `${plate}/${well}`)).size, 6)
+    inputs.push(rows)
+  }
+  const [atp, counts] = inputs
+  for (const [plate, expected] of [["B01", 68], ["B02", 71]]) {
+    const filename = `${plate}-reader.csv`
+    const raw = parse(filename).slice(1)
+    const readGroup = group => raw.filter(row => row[2] === group)
+    const blank = mean(readGroup("blank").map(row => row[3]))
+    const control = mean(readGroup("vehicle").map(row => row[3]))
+    const corrected = readGroup("C-17").map(([plateId, well, , signal]) => [plateId, well, signal, String(100 * (Number(signal) - blank) / (control - blank)), filename])
+    assert.deepEqual(atp.filter(row => row[0] === plate), corrected)
+    assert.equal(corrected.length, 3)
+    assert.equal(mean(corrected.map(row => row[3])), expected)
+  }
+  assert.deepEqual(counts, parse("imaging-N01.csv").slice(1).map(row => [...row, "imaging-N01.csv"]))
+  const means = ["C-17", "vehicle"].map((condition) => {
+    const group = counts.filter(row => row[2] === condition)
+    assert.equal(group.length, 3)
+    return mean(group.map(row => row[3]))
+  })
+  assert.deepEqual(means, [480, 500])
+  assert.equal(100 * means[0] / means[1], 96)
 })

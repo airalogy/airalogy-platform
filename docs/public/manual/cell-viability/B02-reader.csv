@@ -1,0 +1,8 @@
+plate_id,well,condition,raw_rlu
+B02,A01,blank,850
+B02,A02,blank,950
+B02,B01,vehicle,10800
+B02,B02,vehicle,11000
+B02,C05,C-17,7900
+B02,D05,C-17,8000
+B02,E05,C-17,8100

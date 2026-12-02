@@ -1,0 +1,7 @@
+plate_id,well,condition,nuclei_count
+N01,B01,vehicle,490
+N01,B02,vehicle,500
+N01,B03,vehicle,510
+N01,C05,C-17,475
+N01,D05,C-17,480
+N01,E05,C-17,485
