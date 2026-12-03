@@ -5,6 +5,13 @@ import { $t } from "@airalogy/shared/locales"
 
 export const directMeetingScope = "meetings:upload:direct"
 
+export const directProtocolScope = "protocols:create:direct"
+export const protocolAuthorScopes = ["protocols:read", "protocols:source", "protocols:candidate", "protocols:publish"]
+
+export function isDirectScope(scope: string) {
+  return scope === directMeetingScope || scope === directProtocolScope
+}
+
 export type Coverage = "single" | "selected" | "accessible"
 export interface ProjectTarget {
   mode: Coverage
@@ -42,6 +49,8 @@ export function eligibleScope(scope: string, projects: Project[], ongoing: boole
       return Boolean(p.cash_role)
     if (["records:export", "analysis:read", "analysis:write"].includes(scope))
       return p.can_export
+    if (scope === directProtocolScope)
+      return p.can_create_protocol === true
     if (["protocols:candidate", "protocols:publish"].includes(scope))
       return p.can_author
     return true
@@ -63,6 +72,7 @@ export function canRegisterAndLink(projects: Project[], ongoing: boolean) {
 }
 
 const scopeLabels = {
+  [directProtocolScope]: "externalResearch.directNew",
   [directMeetingScope]: "externalAccess.directMeetingUpload",
   "meetings:upload": "externalAccess.meetingUpload",
   "projects:find": "externalAccess.findProject",

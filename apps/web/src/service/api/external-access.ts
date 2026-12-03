@@ -52,7 +52,7 @@ export interface ExternalOperation {
 }
 export interface ExternalDashboard {
   organizations?: Array<{ id: string, name: string, enabled: boolean, can_register?: boolean }>
-  projects: Array<{ cash_role?: string | null, id: string, name: string, lab_id: string, enabled: boolean, can_export: boolean, can_author: boolean, can_record?: boolean, can_collaborate?: boolean, can_write_collaboration?: boolean }>
+  projects: Array<{ cash_role?: string | null, id: string, name: string, lab_id: string, enabled: boolean, can_export: boolean, can_author: boolean, can_create_protocol?: boolean, can_record?: boolean, can_collaborate?: boolean, can_write_collaboration?: boolean }>
   grants: ExternalGrant[]
   operations: ExternalOperation[]
   analysis_next_offset?: number | null

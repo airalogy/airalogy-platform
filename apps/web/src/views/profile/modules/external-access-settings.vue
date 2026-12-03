@@ -4,6 +4,7 @@ import { decideExternalOperation, deleteExternalOAuthClient, downloadExternalAna
 import ExternalConnectionForm from "@/views/external-access/components/external-connection-form.vue"
 import ExternalGuideLink from "@/views/external-access/components/external-guide-link.vue"
 import { scopeLabel } from "@/views/external-access/components/project-coverage"
+import ProtocolFileDiff from "@/views/external-access/components/protocol-file-diff.vue"
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
 import { copyToClip } from "@airalogy/shared/utils"
@@ -368,7 +369,7 @@ onMounted(async () => {
     </n-modal>
     <n-modal :show="Boolean(current)" data-testid="external-operation-dialog" preset="card" :title="$t('externalAccess.review')" class="max-h-[85vh] max-w-[calc(100vw-32px)] w-200 overflow-auto" @update:show="value => { if (!value) { current = null; clearQuery('operation_id') } }">
       <div v-if="current" class="min-w-0 space-y-4">
-        <n-alert type="warning">
+        <n-alert v-if="current.kind !== 'protocol'" type="warning">
           {{ $t("externalAccess.reviewHint") }}
         </n-alert>
         <p>{{ current.tool_name }} · {{ states[current.state] || current.state }}</p>
@@ -378,7 +379,9 @@ onMounted(async () => {
               <a :href="current.summary.meeting_url" target="_blank" rel="noopener noreferrer" class="text-primary underline">{{ current.summary.title }}</a>
               · v{{ current.summary.expected_version }} · {{ current.summary.filename }}
             </template>
-            <template v-else>{{ current.summary.project_name }} / {{ current.summary.protocol_name }}</template>
+            <template v-else>
+              {{ current.summary.project_name }} / {{ current.summary.protocol_name }}
+            </template>
           </dd>
           <template v-if="current.summary.row_count !== undefined">
             <dt>{{ $t(current.kind === 'analysis' ? 'externalResearch.exportedRows' : 'externalAccess.rowCount') }}</dt><dd>{{ current.summary.row_count }}</dd>
@@ -418,23 +421,27 @@ onMounted(async () => {
           </p>
         </div>
         <section v-if="current.kind === 'protocol'" class="space-y-3" data-testid="external-protocol-preview">
-          <n-alert type="warning">
+          <n-alert v-if="current.state === 'pending'" type="info">
             {{ $t("externalResearch.protocolHint") }}
           </n-alert>
-          <p>{{ current.summary?.base_version || '—' }} → {{ current.summary?.version }}</p>
-          <p class="break-all">
-            {{ current.summary?.source_digest }}
-          </p>
-          <h3>{{ $t("externalResearch.diff") }}</h3>
-          <div v-for="change in current.summary?.file_changes" :key="change.path">
-            <h4>{{ change.path }} · {{ change.status }}</h4>
-            <pre class="max-h-96 overflow-auto whitespace-pre-wrap break-all">{{ change.diff }}</pre>
-          </div>
+          <p><span v-if="current.summary?.base_version">v{{ current.summary.base_version }} → </span>v{{ current.summary?.version }}</p>
+          <h3 class="font-semibold">
+            {{ $t("externalResearch.diff") }}
+          </h3>
+          <protocol-file-diff v-for="(change, index) in current.summary?.file_changes" :key="current.id + change.path" :change="change" :initially-open="index === 0" />
+          <details v-if="current.summary?.source_digest">
+            <summary class="cursor-pointer">
+              {{ $t("externalResearch.sourceDigest") }}
+            </summary>
+            <code class="break-all">{{ current.summary.source_digest }}</code>
+          </details>
           <n-button v-for="(encoded, filename) in current.payload?.binary_files" :key="filename" @click="downloadPreview({ filename, content_base64: encoded })">
             {{ filename }}
           </n-button>
-          <h3>{{ $t("externalResearch.compatibility") }}</h3>
-          <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-all">{{ JSON.stringify(current.summary?.compatibility, null, 2) }}</pre>
+          <h3 v-if="current.summary?.compatibility">
+            {{ $t("externalResearch.compatibility") }}
+          </h3>
+          <pre v-if="current.summary?.compatibility" class="max-h-80 overflow-auto whitespace-pre-wrap break-all">{{ JSON.stringify(current.summary?.compatibility, null, 2) }}</pre>
         </section>
         <section v-if="current.kind === 'analysis'" class="space-y-3" data-testid="external-analysis-preview">
           <n-alert type="info">

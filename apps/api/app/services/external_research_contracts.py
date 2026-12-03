@@ -83,10 +83,8 @@ class ProtocolSource(Strict):
     format: Literal["zip", "aira"] = "aira"
 
 
-class ProtocolCandidate(Strict):
+class NewProtocolPackage(Strict):
     request_key: str = Field(min_length=8, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
-    protocol_id: UUID | None = None
-    base_version_id: UUID | None = None
     files: dict[str, str] = Field(default_factory=dict, max_length=50)
     binary_files: dict[str, str] = Field(default_factory=dict, max_length=50)
     archive_base64: str | None = Field(default=None, max_length=1_400_000)
@@ -132,8 +130,6 @@ class ProtocolCandidate(Strict):
             material_content_type(data, PurePosixPath(name).name)
         if size > 1_000_000:
             raise ValueError("Candidate source exceeds 1 MB")
-        if bool(self.protocol_id) != bool(self.base_version_id):
-            raise ValueError("An existing Protocol requires its exact base version ID")
         if not {"protocol.aimd", "protocol.toml"} <= self.files.keys():
             raise ValueError("protocol.aimd and protocol.toml are required")
         if sum(len(value.encode()) for value in self.files.values()) > 1_000_000:
@@ -171,6 +167,17 @@ class ProtocolCandidate(Strict):
                 raise ValueError(
                     "Only relative, non-hidden Protocol text source paths are supported"
                 )
+        return self
+
+
+class ProtocolCandidate(NewProtocolPackage):
+    protocol_id: UUID | None = None
+    base_version_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def target_version(self):
+        if bool(self.protocol_id) != bool(self.base_version_id):
+            raise ValueError("An existing Protocol requires its exact base version ID")
         return self
 
 
@@ -230,6 +237,11 @@ RESEARCH_TOOLS = {
         "Download an exact immutable Protocol version as .aira or ZIP; requires separate source-read authorization. No deployment environment variables are included.",
         ProtocolSource,
         True,
+    ),
+    "publish_new_protocol": (
+        "Validate and publish a new Protocol in this project under explicit direct-create authorization. Supply the full package and a stable request_key. Existing Protocols cannot be revised with this tool.",
+        NewProtocolPackage,
+        False,
     ),
     "preview_protocol_candidate": (
         "Validate local text sources with the official syntax checker and isolated Protocol executor, then stage a diff and compatibility report for human confirmation. Never creates Records.",

@@ -40,7 +40,7 @@ codex mcp add airalogy --url https://your-platform.example/api/mcp --bearer-toke
 
 在授权页点击「登记合同并关联已有到账」，一次选中「查看项目合同及收款汇总」「登记已签合同」「查看项目收支」和「关联已有收入到合同」。同一项目范围内，预设会保留原连接已有的权限（含已授权的「登记实际收付款」），并列出本次补充项。如果有多条候选连接，用检查结果里的 `connection_reference` 核对授权页显示的编号，选中原连接后再点预设并确认。若按钮提示客户端未请求某项权限，请从原连接重新发起包含这些权限的 OAuth 请求。授权完成后刷新工具列表，再调用检查工具。先用 `list_project_contracts` 按合同号查重。`matched_totals`（兼容字段 `totals`）汇总全部匹配的已签合同，`project_totals` 汇总当前项目全部已签合同；金额单位均为分。无匹配时前者为零，翻页不会改变两项合计。查重后再用 `register_project_contract` 填入含税金额及实际签署日期。通过 `list_project_cash` 取得已有客户收入的 ID 和版本，调用 `link_project_receipt` 后回读原流水及合同汇总。每次写入使用独立的 request_id，重试原操作时沿用该 ID。
 
-需要把当前项目的所有可用权限授予连接时，可以点「全选可用权限」，逐项核对后确认。
+点击「全选可用权限」可选中客户端申请的常规项目权限。如果还希望直接上传会议材料或直接发布新协议，确认授权前须单独选择对应模式。
 
 收支金额使用人民币整数分。例如收到 100 元，发送 `{"request_id":"11111111-1111-4111-8111-111111111111","cash":{"kind":"cash","title":"示例收款","day":"2025-01-10","direction":"in","receipt_purpose":"customer_receipt","amount":10000}}`。每笔新业务生成新的 UUID；网络重试沿用原请求与 UUID。相同请求返回原结果，修改内容后复用 UUID 会被拒绝。客户回款用途为 `customer_receipt`，押金退回等其他收入用 `other_income`，并计入现金流。支出方向用 `out`。核对返回的账本链接，或用 `list_project_cash` 检查总收款、总付款及净现金。
 
@@ -124,6 +124,7 @@ MCP 使用 JSON 响应，客户端需接受 `application/json, text/event-stream
 | `analysis:write` / `analysis:read` | 提议保存/读取本人的外部成果，仍需数据导出权限及当前来源读取权限。 |
 | `protocols:source` | 下载准确版本的源码，与字段结构读取独立。源码本身可能包含保密研究文本。 |
 | `protocols:candidate` / `protocols:publish` | 校验候选/确认后发布；须有源码权限及常规创建、修改协议权限。 |
+| `protocols:create:direct` | 允许在指定的单个项目中校验后直接发布新协议。连接须具备协议编写权限，授权人在该项目中也须有新建协议的权限。 |
 | `records:complex` | 有明确结构和深度上限的数组、对象；不隐含附件内容读取。 |
 | `knowledge:read`、`documents:read`、`materials:read` | 当前 Project 的知识、文档或资料。个人、其他项目和 Restricted 内容保持原有权限。 |
 | `files:read` | 显式选择并按校验和读取附件，还须有父对象能力与读取权限；Record 附件另需导出权限。 |
@@ -142,7 +143,9 @@ MCP 使用 JSON 响应，客户端需接受 `application/json, text/event-stream
 
 使用官方 Airalogy Python 语法/Assigner 检查及下述本地预览，然后调用 `preview_protocol_candidate`。输入新请求键、`files`（相对路径的 UTF-8 文本）和可选 `binary_files`（base64 图片/PDF），或用 `archive_base64` 提交 `.aira`/ZIP。最多 50 个文件、解压后 1 MB；拒绝隐藏路径、符号链接、重复/危险路径和伪装图片。修改已有 Protocol 必须带 `protocol_id` 和准确 `base_version_id`，新建时两者都省略。
 
-平台执行官方静态检查和隔离执行器校验，不注入委托用户的旧 API Key 或 Protocol 环境机密。网页展示源码差异、二进制附件摘要与下载、保存位置、目标版本和结构兼容报告。确认和执行再次核对来源摘要、权限和基础版本；并发发布产生冲突时须重新预览。发布生成普通 Protocol 新版本，已有 Records 保持原协议版本。外部工具无法自行确认或发布未经审阅的输入。
+平台执行官方静态检查和隔离执行器校验，不注入委托用户的旧 API Key 或 Protocol 环境机密。网页展示源码差异、二进制附件摘要与下载、保存位置、目标版本和结构兼容报告。确认和执行再次核对来源摘要、权限和基础版本；并发发布产生冲突时须重新预览。发布生成普通 Protocol 新版本，已有 Records 保持原协议版本。更新已有协议时，用户须在平台确认该次变更。
+
+在单个项目的授权页选择「编写协议」和「校验后直接发布新协议」，即可一次授权后连续新增协议。OAuth 客户端须明确申请并获准 `protocols:create:direct`，同时具备 `protocols:read`、`protocols:source`、`protocols:candidate` 和 `protocols:publish`。调用 `publish_new_protocol`，传入完整协议包和稳定的 `request_key`。平台核对当前用户的新建权限并执行源码校验，成功后返回协议 ID、版本和链接。同一请求重试可取回原回执；同键不同文件或项目内已有同名 UID 会返回冲突。
 
 ## 本地客户端与预览
 

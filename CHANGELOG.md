@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Single-project MCP connections can opt in to publish validated new Protocols in one call. Protocol review shows file changes with line numbers, additions and deletions.
+
 ## [0.5.0] - 2026-12-02
 
 - Aira keeps questions about how to summarize progress in the conversation.

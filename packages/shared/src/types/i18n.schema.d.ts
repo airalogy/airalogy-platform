@@ -7574,6 +7574,18 @@ declare namespace I18n {
       }
     }
     externalResearch: {
+      publishMode: string
+      reviewNew: string
+      directNew: string
+      directHint: string
+      directUnavailable: string
+      directTask: string
+      sourceDigest: string
+      fileAdded: string
+      fileRemoved: string
+      fileModified: string
+      rawDiff: string
+      moreLines: string
       connectProject: string
       exportRecords: string
       readAnalysis: string

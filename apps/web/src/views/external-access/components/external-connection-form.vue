@@ -8,8 +8,9 @@ import { copyToClip } from "@airalogy/shared/utils"
 import ExternalGuideLink from "./external-guide-link.vue"
 import GrantDuration from "./grant-duration.vue"
 import MeetingUploadMode from "./meeting-upload-mode.vue"
-import { canRegisterAndLink, contractReceiptScopes, coveredProjects, directMeetingScope, eligibleScope, externalScopes, projectMeetingScopes, projectTarget, scopeForTarget, scopeLabel } from "./project-coverage"
+import { canRegisterAndLink, contractReceiptScopes, coveredProjects, directMeetingScope, directProtocolScope, eligibleScope, externalScopes, isDirectScope, projectMeetingScopes, projectTarget, protocolAuthorScopes, scopeForTarget, scopeLabel } from "./project-coverage"
 import ProjectCoveragePicker from "./project-coverage-picker.vue"
+import ProtocolPublishMode from "./protocol-publish-mode.vue"
 
 const props = defineProps<{ projects: ExternalDashboard["projects"], organizations?: ExternalDashboard["organizations"], projectId?: string, failed: boolean }>()
 const emit = defineEmits<{ created: [] }>()
@@ -35,7 +36,7 @@ const organizationId = ref<string | null>(null)
 const organization = computed(() => props.organizations?.find(org => org.id === organizationId.value))
 const organizationOptions = computed(() => (props.organizations || []).map(org => ({ value: org.id, label: org.name, disabled: !org.enabled })))
 function allowed(scope: string) {
-  if (scope === directMeetingScope && (organizationMode.value || target.value.mode !== "single"))
+  if (isDirectScope(scope) && (organizationMode.value || target.value.mode !== "single"))
     return false
   if (organizationMode.value)
     return scope === "meetings:upload" || organization.value?.can_register === true
@@ -58,12 +59,14 @@ const presets: Record<string, string[]> = {
   collaborate: ["collaboration:read", "collaboration:write"],
   read: ["protocols:read", "records:read"],
   analyze: ["protocols:read", "records:read", "records:export", "analysis:read", "analysis:write"],
-  author: ["protocols:read", "protocols:source", "protocols:candidate", "protocols:publish"],
+  author: protocolAuthorScopes,
 }
-const scopeOptions = computed(() => externalScopes.filter(scope => scope !== directMeetingScope && scopeForTarget(scope, organizationMode.value))
+const scopeOptions = computed(() => externalScopes.filter(scope => !isDirectScope(scope) && scopeForTarget(scope, organizationMode.value))
   .map(scope => ({ label: scopeLabel(scope), value: scope })))
 const firstTask = computed(() => {
   const scopes = selectedScopes.value
+  if (scopes.includes(directProtocolScope))
+    return $t("externalResearch.directTask")
   if (scopes.includes(directMeetingScope))
     return $t("externalAccess.firstDirectUpload")
   if (projectMeetingScopes.every(scope => scopes.includes(scope)))
@@ -84,7 +87,15 @@ function setDirectUpload(direct: boolean) {
   if (direct && allowed(directMeetingScope))
     selectedScopes.value = [...selectedScopes.value, directMeetingScope]
 }
-watch([projectId, () => target.value.mode], () => setDirectUpload(false), { flush: "sync" })
+function setDirectProtocol(direct: boolean) {
+  const scopes = selectedScopes.value.filter(s => s !== directProtocolScope)
+  if (direct && allowed(directProtocolScope) && protocolAuthorScopes.every(s => scopes.includes(s)))
+    scopes.push(directProtocolScope)
+  selectedScopes.value = scopes
+}
+watch([projectId, () => target.value.mode], () => {
+  selectedScopes.value = selectedScopes.value.filter(s => !isDirectScope(s))
+}, { flush: "sync" })
 function allEligible() {
   preset.value = "custom"
   selectedScopes.value = scopeOptions.value.map(option => option.value).filter(allowed)
@@ -102,6 +113,8 @@ function applyPreset(value: string) {
 }
 watch(selectedScopes, (scopes) => {
   const required = new Set(scopes)
+  if (!protocolAuthorScopes.every(s => scopes.includes(s)))
+    required.delete(directProtocolScope)
   if (!scopes.includes("meetings:upload"))
     required.delete(directMeetingScope)
   if (scopes.includes("collaboration:write"))
@@ -116,7 +129,7 @@ watch(selectedScopes, (scopes) => {
     required.add("protocols:source")
     required.add("protocols:candidate")
   }
-  if (required.size !== scopes.length)
+  if (required.size !== scopes.length || scopes.some(s => !required.has(s)))
     selectedScopes.value = [...required]
 })
 async function create() {
@@ -239,6 +252,7 @@ onBeforeUnmount(dismiss)
       <p class="mb-3 text-sm color-text-secondary">
         {{ $t("externalOnboarding.scopeHint") }}
       </p>
+      <protocol-publish-mode v-if="protocolAuthorScopes.every(s => selectedScopes.includes(s))" :direct="selectedScopes.includes(directProtocolScope)" :available="allowed(directProtocolScope)" @change="setDirectProtocol" />
       <meeting-upload-mode v-if="selectedScopes.includes('meetings:upload')" :direct="selectedScopes.includes(directMeetingScope)" :available="allowed(directMeetingScope)" @change="setDirectUpload" />
       <p class="mb-3 break-words" data-testid="external-selected-scopes">
         {{ selectedScopes.map(scopeLabel).join(' · ') }}

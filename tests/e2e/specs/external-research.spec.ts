@@ -48,10 +48,24 @@ for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
     const operation = await call("preview_analysis", { snapshot_id: snapshot.snapshot_id, snapshot_digest: snapshot.digest, request_key: randomUUID(), title: `Synthetic mean ${uid}`, question: "Mean?", report: `Mean = ${mean}`, method: "Arithmetic mean", parameters: {}, environment: { javascript: "Playwright" }, execution: "computed", executor: "Synthetic browser test", limitations: "Synthetic data only", files: [{ filename: "method.py", kind: "code", content_base64: code.toString("base64"), sha256: createHash("sha256").update(code).digest("hex") }] })
     await page.addInitScript(lang => localStorage.setItem("lang", JSON.stringify({ data: lang, expire: null })), locale)
     await page.setViewportSize({ width, height: 900 })
-    async function approveInBrowser(id: string) {
+    async function approveInBrowser(id: string, verifyDiff = false) {
       await page.goto(`/labs/${fixtures.lab.uid}/projects/${fixtures.project.uid}/analysis?view=external&operation_id=${id}`)
       const dialog = page.getByTestId("external-operation-dialog")
       await expect(dialog).toBeVisible()
+      if (verifyDiff) {
+        const file = dialog.locator(".file-diff").first()
+        await expect(file.locator("summary").first()).toContainText("protocol.aimd")
+        const add = file.locator(".line.added").first()
+        const remove = file.locator(".line.removed").first()
+        await expect(add.locator(".sign")).toHaveText("+")
+        await expect(remove.locator(".sign")).toHaveText("-")
+        expect(await add.evaluate(el => getComputedStyle(el).backgroundColor)).not.toEqual(await remove.evaluate(el => getComputedStyle(el).backgroundColor))
+        expect(await file.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
+        await file.locator(".raw summary").click()
+        await expect(file.locator(".raw pre")).toContainText("@@")
+        await file.locator(".raw summary").click()
+        await file.screenshot({ path: testInfo.outputPath(`protocol-diff-${width}.png`) })
+      }
       const approve = dialog.getByRole("button", { name: strings.approve, exact: true })
       await expect(approve).toBeDisabled()
       await dialog.getByRole("checkbox", { name: strings.reviewed, exact: true }).check()
@@ -83,9 +97,9 @@ for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
 
     const source = await call("download_protocol_source", { protocol_id: protocol.id, version: "0.1.0", format: "zip" })
     files["protocol.toml"] = files["protocol.toml"].replace("version=\"0.1.0\"", "version=\"0.1.1\"")
-    files["protocol.aimd"] += "\nA synthetic clarification.\n"
+    files["protocol.aimd"] = `${files["protocol.aimd"].replace("Synthetic measurement", "Revised measurement")}\nA synthetic clarification.\n`
     const candidate = await call("preview_protocol_candidate", { protocol_id: protocol.id, base_version_id: source.protocol_version_id, files, request_key: randomUUID() })
-    await approveInBrowser(candidate.id)
+    await approveInBrowser(candidate.id, true)
     const release = await call("execute_operation", { operation_id: candidate.id })
     await page.goto(release.result.links[0])
     await expect(page).toHaveURL(new RegExp(`/protocols/${uid}`))

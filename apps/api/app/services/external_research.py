@@ -801,7 +801,7 @@ async def call(db, access, name, args):
     if name == "snapshot_changes":
         return await snapshot_changes(db, access, args)
 
-    if name in ("download_protocol_source", "preview_protocol_candidate"):
+    if name in ("download_protocol_source", "preview_protocol_candidate", "publish_new_protocol"):
         from app.services.external_protocols import call as protocol_call
 
         return await protocol_call(db, access, name, args)

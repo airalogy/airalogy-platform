@@ -776,3 +776,123 @@ def test_context_files_and_nested_values_need_explicit_scopes_and_current_access
                 ).status_code == 404
 
     asyncio.run(scenario())
+
+
+def test_direct_protocol_publication_is_explicit_new_only_and_idempotent():
+    async def scenario():
+        async with database() as sessions:
+            scope = await seed(sessions)
+            async with client(sessions) as http:
+                author = sorted(service.PROTOCOL_AUTHOR_SCOPES)
+                reviewed = (await grant(http, scope, scopes=author))["token"]
+                direct = author + [service.DIRECT_NEW_PROTOCOL]
+                for target, scopes in [
+                    (
+                        {"project_id": str(scope.project.id)},
+                        [service.DIRECT_NEW_PROTOCOL],
+                    ),
+                    (
+                        {
+                            "organization_id": str(scope.lab.id),
+                            "project_coverage": "accessible",
+                        },
+                        direct,
+                    ),
+                ]:
+                    invalid = await http.post(
+                        "/external-access/grants",
+                        headers=browser(scope.owner),
+                        json={
+                            **target,
+                            "name": "Synthetic direct",
+                            "expires_in_days": 1,
+                            "scopes": scopes,
+                        },
+                    )
+                    assert invalid.status_code == 422
+                credential = await grant(http, scope, scopes=direct)
+                token = credential["token"]
+                files = {
+                    "protocol.toml": '[airalogy_protocol]\nid = "new_measurement"\nname = "Synthetic new measurement"\nversion = "1.0.0"\n',
+                    "protocol.aimd": "# Measurement\n{{var|value: float}}",
+                }
+                args = {"files": files, "request_key": uuid4().hex}
+
+                async def publish(token, **overrides):
+                    return await call(
+                        http, token, "publish_new_protocol", **{**args, **overrides}
+                    )
+
+                assert (await publish(reviewed)).status_code == 403
+                assert (
+                    await publish(
+                        token,
+                        protocol_id=str(scope.protocol.id),
+                        base_version_id=str(scope.version.id),
+                    )
+                ).status_code == 422
+                assert (
+                    await publish(token, files={"protocol.aimd": "incomplete"})
+                ).status_code == 422
+                for auth, expected in [(reviewed, False), (token, True)]:
+                    discovery = await http.post(
+                        "/mcp",
+                        headers={
+                            **delegated(auth),
+                            "Accept": "application/json, text/event-stream",
+                        },
+                        json={
+                            "jsonrpc": "2.0",
+                            "id": 1,
+                            "method": "tools/list",
+                            "params": {},
+                        },
+                    )
+                    assert (
+                        "publish_new_protocol"
+                        in [
+                            item["name"] for item in discovery.json()["result"]["tools"]
+                        ]
+                    ) == expected
+                response = await http.post(
+                    "/mcp",
+                    headers={
+                        **delegated(token),
+                        "Accept": "application/json, text/event-stream",
+                    },
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "tools/call",
+                        "params": {"name": "publish_new_protocol", "arguments": args},
+                    },
+                )
+                result = response.json()["result"]
+                assert not result["isError"], result
+                receipt = result["structuredContent"]
+                assert receipt["state"] == "succeeded"
+                assert receipt["summary"]["publication_mode"] == "direct_create"
+                assert receipt["summary"]["records_changed"] == 0
+                assert (await publish(token)).json()["result"] == receipt["result"]
+                assert (
+                    await publish(
+                        token, files={**files, "protocol.aimd": "# Different"}
+                    )
+                ).status_code == 409
+                assert (
+                    await publish(token, request_key=uuid4().hex)
+                ).status_code == 409
+                readback = await call(
+                    http,
+                    token,
+                    "get_protocol",
+                    protocol_id=receipt["result"]["protocol_id"],
+                )
+                assert readback.json()["name"] == "Synthetic new measurement"
+                await http.delete(
+                    f"/external-access/grants/{credential['grant']['id']}",
+                    headers=browser(scope.owner),
+                )
+                assert (await publish(token)).status_code == 401
+
+    asyncio.run(scenario())

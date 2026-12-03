@@ -7,8 +7,9 @@ import { useAuthStore } from "@/store/modules/auth"
 import ExternalGuideLink from "@/views/external-access/components/external-guide-link.vue"
 import GrantDuration from "@/views/external-access/components/grant-duration.vue"
 import MeetingUploadMode from "@/views/external-access/components/meeting-upload-mode.vue"
-import { canRegisterAndLink, contractReceiptScopes, coveredProjects, directMeetingScope, eligibleScope, projectMeetingScopes, projectTarget, scopeForTarget, scopeLabel } from "@/views/external-access/components/project-coverage"
+import { canRegisterAndLink, contractReceiptScopes, coveredProjects, directMeetingScope, directProtocolScope, eligibleScope, isDirectScope, projectMeetingScopes, projectTarget, protocolAuthorScopes, scopeForTarget, scopeLabel } from "@/views/external-access/components/project-coverage"
 import ProjectCoveragePicker from "@/views/external-access/components/project-coverage-picker.vue"
+import ProtocolPublishMode from "@/views/external-access/components/protocol-publish-mode.vue"
 import { $t } from "@airalogy/shared/locales"
 
 const route = useRoute()
@@ -28,6 +29,8 @@ const requestedScopes = computed(() => info.value?.scopes.filter(s => scopeForTa
 const approvedScopes = ref<string[]>([])
 const reviewed = ref(false)
 function eligible(scope: string) {
+  if (scope === directProtocolScope && (organizationMode.value || target.value.mode !== "single" || !protocolAuthorScopes.every(s => requestedScopes.value.includes(s))))
+    return false
   if (scope === directMeetingScope && (organizationMode.value || target.value.mode !== "single" || !requestedScopes.value.includes("meetings:upload")))
     return false
   if (organizationMode.value)
@@ -76,6 +79,8 @@ watch(projects, (items) => {
 })
 const sourceReady = computed(() => !sameTargetGrants.value.length || (sourceId.value !== null && baseline.value.every(s => approvedScopes.value.includes(s))))
 function setScopes(scopes: string[]) {
+  if (!protocolAuthorScopes.every(s => scopes.includes(s)))
+    scopes = scopes.filter(s => s !== directProtocolScope)
   if (!scopes.includes("meetings:upload"))
     scopes = scopes.filter(s => s !== directMeetingScope)
   approvedScopes.value = [...new Set([...baseline.value.filter(s => requestedScopes.value.includes(s) && eligible(s)), ...scopes])]
@@ -86,6 +91,12 @@ function setDirectUpload(direct: boolean) {
     scopes.push(directMeetingScope)
   setScopes(scopes)
 }
+function setDirectProtocol(direct: boolean) {
+  const scopes = approvedScopes.value.filter(s => s !== directProtocolScope)
+  if (direct && requestedScopes.value.includes(directProtocolScope) && eligible(directProtocolScope))
+    scopes.push(directProtocolScope)
+  setScopes(scopes)
+}
 function applyPreset() {
   if (!canSelectContractPreset.value)
     return
@@ -94,7 +105,7 @@ function applyPreset() {
 watch([requestedScopes, projectId, target, sourceId], () => {
   approvedScopes.value = sameTargetGrants.value.length && sourceId.value !== newGrant
     ? baseline.value.filter(s => requestedScopes.value.includes(s) && eligible(s))
-    : requestedScopes.value.filter(s => eligible(s) && (!["contracts:read", "contracts:create", "cash:link", "meetings:upload", directMeetingScope].includes(s) || (s === "meetings:upload" && requestedScopes.value.length === 1)))
+    : requestedScopes.value.filter(s => eligible(s) && (!["contracts:read", "contracts:create", "cash:link", "meetings:upload", directMeetingScope, directProtocolScope].includes(s) || (s === "meetings:upload" && requestedScopes.value.length === 1)))
   reviewed.value = false
 })
 watch(approvedScopes, () => {
@@ -180,7 +191,7 @@ onMounted(load)
         </n-form-item>
         <div class="flex flex-wrap items-center gap-3">
           <h3>{{ $t("externalAccess.scopes") }}</h3>
-          <n-button text type="primary" :disabled="!hasTarget" @click="setScopes(requestedScopes.filter(s => s !== directMeetingScope && eligible(s)))">
+          <n-button text type="primary" :disabled="!hasTarget" @click="setScopes(requestedScopes.filter(s => !isDirectScope(s) && eligible(s)))">
             {{ $t("accountSettings.allScopes") }}
           </n-button>
           <n-button text :disabled="!approvedScopes.some(s => !baseline.includes(s))" @click="setScopes([])">
@@ -227,10 +238,11 @@ onMounted(load)
           </p>
         </div>
         <n-checkbox-group :value="approvedScopes" class="flex flex-wrap gap-3" @update:value="values => setScopes(values.map(String))">
-          <n-checkbox v-for="scope in requestedScopes.filter(s => s !== directMeetingScope)" :key="scope" :value="scope" :disabled="!eligible(scope) || baseline.includes(scope)">
+          <n-checkbox v-for="scope in requestedScopes.filter(s => !isDirectScope(s))" :key="scope" :value="scope" :disabled="!eligible(scope) || baseline.includes(scope)">
             {{ scopeLabel(scope) }}
           </n-checkbox>
         </n-checkbox-group>
+        <protocol-publish-mode v-if="requestedScopes.includes(directProtocolScope) && protocolAuthorScopes.every(s => approvedScopes.includes(s))" :direct="approvedScopes.includes(directProtocolScope)" :available="eligible(directProtocolScope)" :locked="baseline.includes(directProtocolScope)" @change="setDirectProtocol" />
         <meeting-upload-mode v-if="approvedScopes.includes('meetings:upload')" :direct="approvedScopes.includes(directMeetingScope)" :available="requestedScopes.includes(directMeetingScope) && eligible(directMeetingScope)" :locked="baseline.includes(directMeetingScope)" @change="setDirectUpload" />
         <p v-if="approvedScopes.includes('collaboration:write')" class="text-sm text-gray-600">
           {{ $t("externalAccess.collaborationWriteHint") }}

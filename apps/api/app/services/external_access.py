@@ -37,7 +37,11 @@ from app.services.account_security import get_auth_version
 from app.services.browser_paths import project_browser_path
 from app.services.record_imports import import_fields
 
+DIRECT_NEW_PROTOCOL = "protocols:create:direct"
+PROTOCOL_AUTHOR_SCOPES = {"protocols:read", "protocols:source", "protocols:candidate", "protocols:publish"}
+
 SCOPES = {
+    DIRECT_NEW_PROTOCOL,
     "projects:find",
     "projects:create",
     "cash:read",
@@ -251,6 +255,10 @@ async def create_grant(db, user, params):
     )
 
     scopes = set(params.scopes)
+    if DIRECT_NEW_PROTOCOL in scopes and (
+        not params.project_id or params.project_coverage or not PROTOCOL_AUTHOR_SCOPES <= scopes
+    ):
+        fail("direct_protocol_requires_single_project_and_author_scopes", 422)
     if "meetings:upload:direct" in scopes and (
         not params.project_id or "meetings:upload" not in scopes
     ):
@@ -303,6 +311,8 @@ async def create_grant(db, user, params):
         if scopes & LEDGER_SCOPES and not cash_allowed:
             fail("cash_role_required")
     elif project:
+        if DIRECT_NEW_PROTOCOL in scopes:
+            await check_user_permission(db, project, user, "create_protocol")
         await check_user_permission(db, project, user, "read_project")
         if scopes & LEDGER_SCOPES:
             role = await cash_role(db, user, project)
