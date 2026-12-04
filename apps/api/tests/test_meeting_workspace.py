@@ -147,7 +147,7 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
     from app.models.project import Project, ProjectRole, ProjectType, ProjectUser
     from app.models.project_guest import ProjectGuest
     from app.models.user import User
-    from app.services.meeting_drafts import DraftReply, MeetingProposal
+    from app.services import transcript_minutes
     from app.services.single_lab import utcnow
 
     blobs = {}
@@ -158,19 +158,22 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
     async def playback(key, backend):
         yield blobs[key]
 
-    async def ai(turn, model, usage):
-        assert "明天答复" in turn.message
-        return DraftReply(
-            message="Review",
-            draft=MeetingProposal(
-                title="Draft only", body="Proposal", actions=["Send list"]
-            ),
-        )
+    async def ai(prompt, model, **kwargs):
+        assert "明天答复" in prompt
+        if prompt.startswith("Verify"):
+            return {"supported": [1]}
+        return {
+            "title": "Draft only",
+            "sections": [{
+                "kind": "actions", "heading": "待办",
+                "points": [{"text": "明天答复", "source": {"segment": 2, "quote": "明天答复。"}}],
+            }],
+        }
 
     monkeypatch.setattr(meeting_sources, "upload_file", upload)
     monkeypatch.setattr(meeting_sources, "get_file_with_stream", playback)
     monkeypatch.setattr(meeting_sources, "require_ai_enabled", lambda: None)
-    monkeypatch.setattr(meeting_sources, "draft_meeting", ai)
+    monkeypatch.setattr(transcript_minutes, "aira_structured_proposal", ai)
     monkeypatch.setattr(meeting_sources, "enabled_chat_model_types", lambda: (1,))
 
     async def run():
@@ -271,9 +274,20 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                 assert (
                     await call("GET", base + "/audio", seed.analyst)
                 ).content == recording
-                assert (await call("POST", base + "/draft")).json()["actions"] == [
-                    "Send list"
-                ]
+                proposal = (await call("POST", base + "/draft?locale=zh")).json()
+                assert proposal["actions"] == ["明天答复"]
+                assert f"[查看原话](#meeting-cue-{updated[1]['segment_id']})" in proposal["body"]
+
+                async def edit_during_draft(prompt, model, **kwargs):
+                    if prompt.startswith("Draft"):
+                        await call("PUT", base + "/transcript", json=dict(
+                            expected_revision=3, cues=[dict(reordered[0], text="Edited"), *reordered[1:]]
+                        ))
+                    return await ai(prompt, model, **kwargs)
+
+                with monkeypatch.context() as patch:
+                    patch.setattr(transcript_minutes, "aira_structured_proposal", edit_during_draft)
+                    await call("POST", base + "/draft", code=409)
                 assert (await call("GET", base)).json()["body"] == "Approved summary"
                 for path in (
                     "",
@@ -337,7 +351,7 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                 )
                 room.update(
                     expected_revision=1,
-                    body="Unshared negotiation",
+                    body=proposal["body"],
                     title="New private title",
                     project_ids=[str(seed.project.id)],
                 )
@@ -371,6 +385,12 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                 assert room_id not in await agenda_ids(
                     seed.outsider, "view=shared&period=all"
                 )
+                await call("PUT", base + "/share", json=dict(revision=2, users=[uid(seed.recorder)]))
+                shared = (await call("GET", base, seed.recorder)).json()
+                assert shared["body"] == proposal["body"] and not shared["can_read_sources"]
+                await call("GET", base + "/sources", seed.recorder, 404)
+                await call("GET", base + "/audio", seed.recorder, 404)
+                await call("POST", base + "/draft", seed.recorder, 404)
                 await call("PUT", base + "/share", json=dict(revision=2, users=[]))
                 assert room_id not in await agenda_ids(
                     seed.recorder, "view=shared&period=all"

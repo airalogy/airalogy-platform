@@ -1,6 +1,5 @@
 """Private meeting recordings, verbatim text and source-backed Aira proposals."""
 
-import asyncio
 import hashlib
 import unicodedata
 from collections import defaultdict
@@ -34,12 +33,12 @@ from app.models.project_person import ProjectPerson
 from app.models.user import User
 from app.routers.depends import CurrentUser
 from app.services.chat_models import enabled_chat_model_types, require_ai_enabled
-from app.services.meeting_drafts import DraftTurn, draft_meeting
 from app.services.meeting_transcript import Cue, export_transcript, identified_cues, import_original
 from app.services.meeting_workspace import guest, links, member, sources
 from app.services.model_usage import create_usage_context
 from app.services.organization_ai import bind_organization
 from app.services.project_people import organization_accounts
+from app.services.transcript_minutes import draft_transcript_minutes
 
 router = APIRouter(prefix="/meeting-workspace/rooms", tags=["meeting source material"])
 FORMATS = {
@@ -330,7 +329,7 @@ async def playback(identity: UUID, user: CurrentUser, db: DBSession):
 
 
 @router.post("/{identity}/draft")
-async def propose_minutes(identity: UUID, user: CurrentUser, db: DBSession):
+async def propose_minutes(identity: UUID, user: CurrentUser, db: DBSession, locale: Literal["en", "zh"] = "en"):
     space = await sources(db, user, identity, owner=True)
     transcript = await db.get(MeetingTranscript, identity, options=[defer(MeetingTranscript.original)])
     if not space or not transcript:
@@ -340,34 +339,16 @@ async def propose_minutes(identity: UUID, user: CurrentUser, db: DBSession):
     usage = create_usage_context(
         feature="meeting.draft", user_id=user.id, lab_id=space.lab_id
     )
-    parts = []
-    current = []
-    length = 0
-    for cue in transcript.cues:
-        text = f"{cue.get('account_name') or cue['speaker']} {cue['text']}".strip()
-        for start in range(0, len(text), 15000):
-            line = text[start : start + 15000]
-            if current and length + len(line) + 1 > 15500:
-                parts.append("\n".join(current))
-                current, length = [], 0
-            current.append(line)
-            length += len(line) + 1
-    if current:
-        parts.append("\n".join(current))
-    proposal = None
+    revision = transcript.revision
+    cues = identified_cues(identity, transcript.cues)
     enabled = enabled_chat_model_types()
     if not enabled:
         raise HTTPException(503, "No meeting model configured")
     model = ChatModel(model_type=enabled[0]).name
     try:
-        for part in parts:
-            async with asyncio.timeout(90):
-                reply = await draft_meeting(
-                    DraftTurn(project_id=identity, message=part, previous=proposal),
-                    model,
-                    usage,
-                )
-            proposal = reply.draft or proposal
+        proposal = await draft_transcript_minutes(
+            cues, model, usage, "查看原话" if locale == "zh" else "View source"
+        )
     except (TimeoutError, httpx.HTTPError, ValueError) as exc:
         raise HTTPException(502, "Aira could not prepare the draft") from exc
     if not proposal:
@@ -375,4 +356,9 @@ async def propose_minutes(identity: UUID, user: CurrentUser, db: DBSession):
     db.expire_all()
     await db.refresh(user)
     await sources(db, user, identity, owner=True)
+    current_revision = await db.scalar(
+        select(MeetingTranscript.revision).where(MeetingTranscript.meeting_id == identity)
+    )
+    if current_revision != revision:
+        raise HTTPException(409, "Transcript changed while drafting; generate the minutes again")
     return proposal

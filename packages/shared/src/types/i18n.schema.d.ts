@@ -6689,7 +6689,6 @@ declare namespace I18n {
         account: string
         words: string
         unknown: string
-        cite: string
         actions: string
         addTask: string
         noMeetingTasks: string
@@ -6740,7 +6739,9 @@ declare namespace I18n {
         mixedAccounts: string
         linkedAccount: string
         transcriptConflict: string
+        transcriptDraftConflict: string
         linkedSpeaker: string
+        documentTools: string
         citeSpeech: string
         searchSpeech: string
         segmentNumber: string

@@ -24,10 +24,9 @@ import TranscriptReview from "./transcript-review.vue"
 
 const props = defineProps<{ id: string, manage: boolean }>()
 const emit = defineEmits<{
-  cite: [milliseconds: number]
   draft: [body: string, actions: string[]]
 }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const tr = (key: string) => t(`page.meetingSpace.${key}`)
 const source = ref<Source>()
 const originalInfoOpen = ref(false)
@@ -73,6 +72,8 @@ async function run(action: () => Promise<void>) {
       problem.value = t("page.meetingSpace.invalidSubtitleLine", { line: malformed[1] })
     else if (detail === "Transcript changed; review before saving")
       problem.value = tr("transcriptConflict")
+    else if (action === draft && isAxiosError(e) && e.response?.status === 409)
+      problem.value = tr("transcriptDraftConflict")
     else
       problem.value = typeof detail === "string" ? detail : (e as Error).message || tr("failed")
   }
@@ -196,8 +197,10 @@ async function download(fmt: string) {
   )
 }
 async function draft() {
+  const path = airaSkillPath("meeting-transcript-draft", { identity: props.id })
+  const language = locale.value.startsWith("zh") ? "zh" : "en"
   const result = await workspaceSave<{ body: string, actions: string[] }>(
-    airaSkillPath("meeting-transcript-draft", { identity: props.id }),
+    `${path}?locale=${language}`,
     "POST",
     {},
   )
@@ -325,7 +328,6 @@ defineExpose({ locate })
               <strong v-else>{{ cue.speaker || tr("unknown") }}</strong>
             </div>
             <p class="cue-words">{{ cue.text }}</p>
-            <button v-if="manage && cue.start !== null" class="cue-citation" @click="emit('cite', cue.start)">{{ tr("cite") }}</button>
           </li>
         </ol>
         <n-pagination class="mt-4"

@@ -16,6 +16,7 @@ import { useI18n } from "vue-i18n"
 import FollowUps from "./follow-ups.vue"
 import { captureTextarea, clickedCitation } from "./meeting-citations"
 import MeetingReadingNav from "./meeting-reading-nav.vue"
+import MinutesDocumentTools from "./minutes-document-tools.vue"
 import SourcePanel from "./source-panel.vue"
 import SpeechCitationPicker from "./speech-citation-picker.vue"
 
@@ -189,12 +190,6 @@ function capture() {
       ? selected.toString().trim()
       : ""
 }
-function cite(ms: number) {
-  const secs = Math.floor(ms / 1000)
-  form.body += ` [${tr("play")} ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}](#recording-${ms})`
-  editing.value = true
-  tab.value = "minutes"
-}
 async function playback(event: MouseEvent) {
   const target = clickedCitation(event)
   if (!target)
@@ -297,10 +292,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           /></label>
           <p>{{ tr("privateHint") }}</p>
           <div class="space-y-2">
-            <div class="meeting-section-head">
-              <label for="organization-minutes-body">{{ tr("minutes") }}</label>
-              <speech-citation-picker v-if="room?.can_read_sources" :id="identity" :capture="() => captureTextarea(minutesInput?.textareaElRef)" />
-            </div>
+            <label for="organization-minutes-body">{{ tr("minutes") }}</label>
             <n-input ref="minutesInput"
                      v-model:value="form.body"
                      :input-props="{ 'id': 'organization-minutes-body', 'aria-label': tr('minutes') }"
@@ -308,11 +300,12 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
                      :autosize="{ minRows: 8, maxRows: 28 }"
             />
           </div>
-          <div class="flex flex-wrap items-center gap-3">
+          <minutes-document-tools>
             <label>{{ tr("format") }}
-              <select v-model="form.body_format"><option value="aimd">AIMD</option><option value="md">Markdown</option></select></label><label>{{ tr("importDoc") }}
-              <input type="file" accept=".md,.aimd" @change="importFile"></label>
-          </div>
+              <select v-model="form.body_format"><option value="aimd">AIMD</option><option value="md">Markdown</option></select></label>
+            <label>{{ tr("importDoc") }} <input type="file" accept=".md,.aimd" @change="importFile"></label>
+            <speech-citation-picker v-if="room?.can_read_sources" :id="identity" :capture="() => captureTextarea(minutesInput?.textareaElRef)" />
+          </minutes-document-tools>
           <div class="flex gap-2">
             <n-button
               type="primary"
@@ -389,9 +382,9 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
         v-if="room && tab === 'sources'"
         :id="identity"
         ref="sources"
+        class="meeting-surface"
         :manage="room.can_manage"
         @draft="receiveDraft"
-        @cite="cite"
       />
     </template>
   </section>

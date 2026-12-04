@@ -56,8 +56,8 @@ Create a personal reminder, assign a task to selected accounts, or publish an ac
 
 ## Transcripts and speaker attribution
 
-Upload a recording or import an SRT, WebVTT or UTF-8 text transcript under Recording and transcript. Timed formats retain millisecond precision. Select a timestamp to listen to the recording or cite it in the minutes. Text without timestamps remains untimed.
+Upload a recording or import an SRT, WebVTT or UTF-8 text transcript under Recording and transcript. Timed formats retain millisecond precision. Select a timestamp to play the recording. In the minutes editor, place the cursor where the reference belongs, open **Document tools**, choose **Cite a statement**, and select a passage. Open the saved citation to locate and highlight that passage. Text without timestamps remains untimed.
 
 After import, review speaker suggestions by display name or account handle. Attendees appear first. Accept individual accounts, select all unique matches, or skip linking. For generic labels or ambiguous names, choose the account manually. A single segment can also be reassigned. Saving confirms the links without granting access. Download the original bytes at any time, or export corrected text and timed subtitles.
 
-On deployments with Aira configured, the organizer can generate draft minutes from the transcript, review the result and then save it. Minutes accept Markdown and AIMD. Imported .md files retain plain Markdown semantics, while .aimd files use Airalogy extensions.
+On deployments with Aira configured, the organizer can generate draft minutes from the transcript, review the result and then save it. When a decision or action in the draft has a matching source excerpt, Aira adds a link to that passage. Readers with source access can open it and play the recording if available. Sharing minutes alone grants access only to the shared edition. Minutes accept Markdown and AIMD. Imported .md files retain plain Markdown semantics, while .aimd files use Airalogy extensions.

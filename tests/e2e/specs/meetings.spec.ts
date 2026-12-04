@@ -785,6 +785,8 @@ for (const mode of ["visual", "source", "md"] as const) {
       await page.keyboard.press("ArrowRight")
       await page.keyboard.press("ArrowLeft")
     }
+    await expect(section.getByRole("button", { name: "引用发言" })).toBeHidden()
+    await section.getByText("文稿工具", { exact: true }).click()
     await section.getByRole("button", { name: "引用发言" }).click()
     const dialog = page.getByRole("dialog", { name: "引用发言" })
     await dialog.getByRole("textbox").fill("number 42")

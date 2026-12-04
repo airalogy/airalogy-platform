@@ -14,6 +14,9 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Aira transcript drafts can link decisions and action items to verified transcript passages. A minutes share keeps its existing source access rules.
+- Transcript rows no longer show a citation button. In the minutes editor, Document tools groups the format, import, and citation controls.
+
 - Single-project MCP connections can opt in to publish validated new Protocols in one call. Protocol review shows file changes with line numbers, additions and deletions.
 
 ## [0.5.0] - 2026-12-02

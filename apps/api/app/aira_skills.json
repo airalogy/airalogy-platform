@@ -55,7 +55,7 @@
     "mode": "draft",
     "scope": "Meeting source manager with access to its transcript",
     "path": "/meeting-workspace/rooms/{identity}/draft",
-    "description": "Prepare meeting minutes from the authorized transcript."
+    "description": "Draft editable minutes from the authorized transcript, linking supported decisions and action items to their original statements for review."
   },
   "record-fill": {
     "scenes": ["recorder"],

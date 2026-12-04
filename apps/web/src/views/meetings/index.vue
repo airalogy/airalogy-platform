@@ -39,6 +39,7 @@ import ActionBatch from "./action-batch.vue"
 import { meetingHandoffKey, meetingNameKey, organizeMinutesKey } from "./aira-handoff"
 import FollowUps from "./follow-ups.vue"
 import { captureSourceEditor, captureTextarea, captureVisualEditor, clickedCitation } from "./meeting-citations"
+import MinutesDocumentTools from "./minutes-document-tools.vue"
 import PreviousMeetingWork from "./previous-meeting-work.vue"
 import ProjectMeetingReader from "./project-meeting-reader.vue"
 import SourcePanel from "./source-panel.vue"
@@ -846,7 +847,6 @@ watch(page, loadList)
               <source-panel
                 v-if="selected.can_read_sources && showSources" ref="sourcePlayback" :key="selected.id" :id="selected.id" :manage="selected.can_manage"
                 @draft="(body, tasks) => { if (form) { form.body = body; suggestedTasks = tasks; editing = true } }"
-                @cite="ms => { if (form) { form.body += ` [${Math.floor(ms / 1000)}s](#recording-${ms})`; editing = true } }"
               />
             </keep-alive>
           </template>
@@ -983,11 +983,6 @@ watch(page, loadList)
               {{ t("page.airaActions.organize") }}
             </aira-action-button>
           </div>
-          <div v-if="editable" class="mb-3 flex flex-wrap items-center gap-3">
-            <speech-citation-picker v-if="editable && selected?.can_read_sources" :id="selected.id" :capture="captureMinutesCursor" />
-            <label>{{ t("page.meetingSpace.format") }} <select v-model="form.body_format" @focus="flushVisual"><option value="aimd">AIMD</option><option value="md">Markdown</option></select></label>
-            <label>{{ t("page.meetingSpace.importDoc") }} <input type="file" accept=".md,.aimd" @change="importMinutes"></label>
-          </div>
           <n-input v-if="form.body_format === 'md'" ref="minutesInput" v-model:value="form.body" type="textarea" :readonly="!editable" :autosize="{ minRows: 8 }" />
           <aimd-editor v-else
                        :key="surfaceRevision"
@@ -1004,6 +999,11 @@ watch(page, loadList)
                        @update:model-value="updateBody($event, editorMode === 'wysiwyg')"
                        @update:mode="switchMode"
           />
+          <minutes-document-tools v-if="editable" class="mt-2">
+            <label>{{ t("page.meetingSpace.format") }} <select v-model="form.body_format" @focus="flushVisual"><option value="aimd">AIMD</option><option value="md">Markdown</option></select></label>
+            <label>{{ t("page.meetingSpace.importDoc") }} <input type="file" accept=".md,.aimd" @change="importMinutes"></label>
+            <speech-citation-picker v-if="selected?.can_read_sources" :id="selected.id" :capture="captureMinutesCursor" />
+          </minutes-document-tools>
         </section>
       </template>
       <action-batch ref="actionBatch" v-if="draftMeeting" :key="creationId" :meeting="draftMeeting" :members="members" :disabled="busy" draft :initial-titles="initialActionTitles" @rows="draftActions = $event" @dirty="actionDirty = $event" />
