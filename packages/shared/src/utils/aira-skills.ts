@@ -37,6 +37,6 @@ export function chatSkillEndpoint(base: string, id: "question-answer" | "record-
 export function skillDirectory(language: "en" | "zh") {
   return (Object.keys(catalog) as AiraSkillId[]).map((id) => {
     const { group, location, title, inputs, result } = catalog[id].discovery
-    return { id, group, location, title: title[language], inputs: inputs[language], result: result[language] }
+    return { id, mode: catalog[id].mode, group, location, title: title[language], inputs: inputs[language], result: result[language] }
   })
 }

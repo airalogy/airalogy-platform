@@ -1,5 +1,9 @@
 {
   "airaDirectory": {
+    "registered": "Registered skills",
+    "areas": "Work areas",
+    "byArea": "Explore by work area",
+    "mode": { "read": "Read", "draft": "Draft", "run": "Run" },
     "title": "Explore Aira",
     "intro": "Discover how Aira can help, from drafting meeting decisions to interpreting research results.",
     "stats": "{skills} registered skills across {groups} areas of work.",
