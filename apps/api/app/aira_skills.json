@@ -1,5 +1,15 @@
 {
   "survey-note-draft": {
+    "discovery": {
+      "group": "knowledge",
+      "location": "document",
+      "title": { "zh": "整理调研笔记", "en": "Draft a research note" },
+      "inputs": { "zh": "对话与选定的资料", "en": "Conversation and selected sources" },
+      "result": {
+        "zh": "可编辑的调研笔记，或带来源编号的文档补充段落",
+        "en": "An editable note or a source-numbered addition to a document"
+      }
+    },
     "project_capability": "log.write",
     "scenes": ["workspace", "project", "document"],
     "mode": "draft",
@@ -8,6 +18,16 @@
     "description": "Organize a conversation into a research note or draft a source-numbered addition to an existing document."
   },
   "question-answer": {
+    "discovery": {
+      "group": "knowledge",
+      "location": "chat",
+      "title": { "zh": "根据资料回答问题", "en": "Ask about sources" },
+      "inputs": { "zh": "问题与当前选定的资料", "en": "A question and the selected sources" },
+      "result": {
+        "zh": "围绕这些资料的对话答复",
+        "en": "An answer grounded in the selected context"
+      }
+    },
     "scenes": ["workspace", "protocol", "record"],
     "mode": "read",
     "scope": "User-visible chat context and selected sources",
@@ -15,6 +35,16 @@
     "description": "Answer a question about the selected sources and stream the conversation."
   },
   "activity-review": {
+    "discovery": {
+      "group": "team",
+      "location": "review",
+      "title": { "zh": "回顾个人工作", "en": "Review work activity" },
+      "inputs": {
+        "zh": "成员、日期范围和可见活动",
+        "en": "Member, date range and visible activities"
+      },
+      "result": { "zh": "带来源链接的工作回顾", "en": "An activity summary with links to sources" }
+    },
     "chat_entry": true,
     "chat_label": "page.activityReview.title",
     "available_without_ai": true,
@@ -25,6 +55,16 @@
     "description": "Summarize visible activity for one person over a selected period with source links."
   },
   "activity-heatmap": {
+    "discovery": {
+      "group": "team",
+      "location": "review",
+      "title": { "zh": "查看活动热图", "en": "Explore activity by day" },
+      "inputs": { "zh": "成员和日期范围", "en": "Members and date range" },
+      "result": {
+        "zh": "可按日期查看来源的活动热图",
+        "en": "A daily heatmap with underlying activity"
+      }
+    },
     "chat_entry": true,
     "chat_label": "page.activityReview.heatmap",
     "available_without_ai": true,
@@ -35,6 +75,16 @@
     "description": "Show a calendar of visible activities, filter people and inspect daily sources. Use for requests to see a heatmap or team activity distribution."
   },
   "project-question": {
+    "discovery": {
+      "group": "team",
+      "location": "project",
+      "title": { "zh": "询问项目进展", "en": "Ask about a project" },
+      "inputs": {
+        "zh": "项目问题与可查看的记录",
+        "en": "A question and accessible project records"
+      },
+      "result": { "zh": "附来源的项目答复", "en": "An answer with project sources" }
+    },
     "project_capability": "research.read",
     "scenes": ["project", "meeting"],
     "mode": "read",
@@ -43,6 +93,13 @@
     "description": "Answer project questions with sources the requester can open."
   },
   "project-conversation": {
+    "discovery": {
+      "group": "team",
+      "location": "meeting",
+      "title": { "zh": "整理会议讨论", "en": "Organize meeting notes" },
+      "inputs": { "zh": "讨论要点或已有纪要草稿", "en": "Discussion notes or an existing draft" },
+      "result": { "zh": "供编辑的纪要文字和行动建议", "en": "Proposed minutes and action items" }
+    },
     "project_capability": "log.write",
     "scenes": ["project", "meeting"],
     "mode": "draft",
@@ -51,6 +108,16 @@
     "description": "Answer a project question or propose meeting text and actions for the editor to review."
   },
   "meeting-transcript-draft": {
+    "discovery": {
+      "group": "team",
+      "location": "meeting",
+      "title": { "zh": "从逐字稿起草纪要", "en": "Draft minutes from a transcript" },
+      "inputs": { "zh": "当前会议已导入的逐字稿", "en": "An imported meeting transcript" },
+      "result": {
+        "zh": "可编辑的决定与待办草稿，点击引用可查看对应原话",
+        "en": "Editable decisions and actions with links to supporting statements"
+      }
+    },
     "scenes": ["meeting"],
     "mode": "draft",
     "scope": "Meeting source manager with access to its transcript",
@@ -58,6 +125,19 @@
     "description": "Draft editable minutes from the authorized transcript, linking supported decisions and action items to their original statements for review."
   },
   "record-fill": {
+    "discovery": {
+      "group": "protocol",
+      "location": "recorder",
+      "title": { "zh": "辅助填写记录", "en": "Fill Record fields" },
+      "inputs": {
+        "zh": "正在填写的记录、字段和用户提供的值",
+        "en": "An open Record draft, fields and supplied values"
+      },
+      "result": {
+        "zh": "可在记录表单核对的字段值",
+        "en": "Proposed values to review in the Record form"
+      }
+    },
     "scenes": ["recorder"],
     "mode": "draft",
     "scope": "Editable Record and its pinned Protocol",
@@ -65,6 +145,13 @@
     "description": "Propose field values in the current Record draft."
   },
   "protocol-draft": {
+    "discovery": {
+      "group": "protocol",
+      "location": "editor",
+      "title": { "zh": "起草协议", "en": "Draft a Protocol" },
+      "inputs": { "zh": "研究目的与协议要求", "en": "Research goal and Protocol requirements" },
+      "result": { "zh": "经过校验的协议草稿", "en": "A validated Protocol draft" }
+    },
     "chat_entry": true,
     "chat_label": "editor.aiCreate.title",
     "project_capability": "protocol.create",
@@ -75,6 +162,13 @@
     "description": "Generate and validate a Protocol draft from instructions."
   },
   "protocol-revision": {
+    "discovery": {
+      "group": "protocol",
+      "location": "editor",
+      "title": { "zh": "修订协议", "en": "Revise a Protocol" },
+      "inputs": { "zh": "协议源文件与修改要求", "en": "Protocol sources and requested changes" },
+      "result": { "zh": "可逐项核对的修改建议", "en": "Reviewable changes to Protocol sources" }
+    },
     "scenes": ["editor"],
     "mode": "draft",
     "scope": "Signed-in author's editor workspace",
@@ -82,6 +176,13 @@
     "description": "Propose reviewable changes to the selected Protocol sources."
   },
   "protocol-model-draft": {
+    "discovery": {
+      "group": "protocol",
+      "location": "editor",
+      "title": { "zh": "生成字段模型", "en": "Draft a field model" },
+      "inputs": { "zh": "协议草稿与字段定义", "en": "Protocol draft and field definitions" },
+      "result": { "zh": "描述记录结构的字段模型草稿", "en": "A draft model for Record fields" }
+    },
     "scenes": ["editor"],
     "mode": "draft",
     "scope": "Signed-in author's editor workspace",
@@ -89,6 +190,16 @@
     "description": "Generate a field model for the Protocol draft."
   },
   "protocol-assigner-draft": {
+    "discovery": {
+      "group": "protocol",
+      "location": "editor",
+      "title": { "zh": "起草自动赋值规则", "en": "Draft assignment rules" },
+      "inputs": {
+        "zh": "协议字段与计算要求",
+        "en": "Protocol fields and calculation requirements"
+      },
+      "result": { "zh": "供检查的自动赋值代码", "en": "Draft Assigner code for review" }
+    },
     "scenes": ["editor"],
     "mode": "draft",
     "scope": "Signed-in author's editor workspace",
@@ -96,6 +207,16 @@
     "description": "Generate an Assigner for the Protocol draft."
   },
   "analysis-draft": {
+    "discovery": {
+      "group": "analysis",
+      "location": "analysis",
+      "title": { "zh": "设计记录分析", "en": "Plan a Record analysis" },
+      "inputs": {
+        "zh": "选定的实验记录与分析问题",
+        "en": "Selected Records and an analysis question"
+      },
+      "result": { "zh": "可调整的分析方案", "en": "An editable analysis recipe" }
+    },
     "scenes": ["analysis"],
     "mode": "draft",
     "scope": "Authorized Protocol and Record selection",
@@ -103,6 +224,13 @@
     "description": "Suggest an analysis recipe for the selected Records."
   },
   "compute-analysis-draft": {
+    "discovery": {
+      "group": "analysis",
+      "location": "analysis",
+      "title": { "zh": "起草计算分析", "en": "Plan a compute analysis" },
+      "inputs": { "zh": "选定的输入和计算目标", "en": "Selected inputs and a computation goal" },
+      "result": { "zh": "供核对的计算分析方案", "en": "A proposed compute analysis" }
+    },
     "scenes": ["analysis"],
     "mode": "draft",
     "scope": "Authorized Protocol and Record selection",
@@ -110,6 +238,13 @@
     "description": "Propose a compute analysis for the selected inputs."
   },
   "analysis-interpretation": {
+    "discovery": {
+      "group": "analysis",
+      "location": "analysis",
+      "title": { "zh": "解读分析结果", "en": "Interpret analysis results" },
+      "inputs": { "zh": "已保存的分析结果", "en": "Results from a saved analysis" },
+      "result": { "zh": "对结果的解释", "en": "An interpretation of the results" }
+    },
     "scenes": ["analysis"],
     "mode": "read",
     "scope": "Authorized saved analysis run",
@@ -117,6 +252,16 @@
     "description": "Interpret the results of a saved analysis."
   },
   "paper-knowledge-draft": {
+    "discovery": {
+      "group": "knowledge",
+      "location": "knowledge",
+      "title": { "zh": "从论文提炼知识条目", "en": "Extract knowledge from a paper" },
+      "inputs": { "zh": "知识库中选定的论文", "en": "A selected paper in the knowledge library" },
+      "result": {
+        "zh": "依据论文整理的知识条目草稿",
+        "en": "A draft knowledge entry grounded in the paper"
+      }
+    },
     "scenes": ["knowledge"],
     "mode": "draft",
     "scope": "Authorized paper and knowledge scope",
@@ -124,6 +269,13 @@
     "description": "Propose a knowledge entry grounded in the selected paper."
   },
   "research-task-draft": {
+    "discovery": {
+      "group": "research",
+      "location": "research",
+      "title": { "zh": "起草研究任务", "en": "Draft a research task" },
+      "inputs": { "zh": "研究目标与已有条件", "en": "Research goal and available context" },
+      "result": { "zh": "可修改的问题、目标和任务说明", "en": "An editable task brief" }
+    },
     "project_capability": "research.create",
     "chat_entry": true,
     "chat_label": "page.research.draftTaskAction",
@@ -134,6 +286,13 @@
     "description": "Turn a research goal into an editable task brief."
   },
   "research-run": {
+    "discovery": {
+      "group": "research",
+      "location": "research",
+      "title": { "zh": "启动研究运行", "en": "Start a research run" },
+      "inputs": { "zh": "已经核对的任务运行预览", "en": "A reviewed run preview" },
+      "result": { "zh": "可跟踪的研究运行记录", "en": "A persistent run for tracking progress" }
+    },
     "scenes": ["research"],
     "mode": "run",
     "scope": "Authorized task and confirmed Run preview digest",
@@ -141,6 +300,13 @@
     "description": "Create a durable Run from a reviewed preview for the selected task."
   },
   "research-review": {
+    "discovery": {
+      "group": "research",
+      "location": "research",
+      "title": { "zh": "评审任务结果", "en": "Review a task outcome" },
+      "inputs": { "zh": "任务产出与相关证据", "en": "Task results and supporting evidence" },
+      "result": { "zh": "供负责人参考的评审意见", "en": "An advisory review of the task outcome" }
+    },
     "scenes": ["research"],
     "mode": "draft",
     "scope": "Authorized task and expected revision",
@@ -148,6 +314,13 @@
     "description": "Prepare an advisory review of the task outcome and evidence."
   },
   "claim-draft": {
+    "discovery": {
+      "group": "research",
+      "location": "research",
+      "title": { "zh": "从证据起草结论", "en": "Draft a claim from evidence" },
+      "inputs": { "zh": "选定的研究证据", "en": "Selected research evidence" },
+      "result": { "zh": "关联证据的结论草稿", "en": "A claim draft grounded in evidence" }
+    },
     "scenes": ["research"],
     "mode": "draft",
     "scope": "Authorized research task and selected evidence",
@@ -155,6 +328,16 @@
     "description": "Draft a claim grounded in selected evidence."
   },
   "protocol-improvement-draft": {
+    "discovery": {
+      "group": "research",
+      "location": "research",
+      "title": { "zh": "提出协议改进建议", "en": "Suggest Protocol improvements" },
+      "inputs": {
+        "zh": "任务中选定的证据与协议",
+        "en": "Task evidence and an associated Protocol"
+      },
+      "result": { "zh": "供评审的协议改进建议", "en": "Suggested changes for review" }
+    },
     "scenes": ["research"],
     "mode": "draft",
     "scope": "Authorized task, Protocol and selected evidence",
@@ -162,6 +345,19 @@
     "description": "Suggest a Protocol improvement for review."
   },
   "instrument-control-draft": {
+    "discovery": {
+      "group": "instruments",
+      "location": "research",
+      "title": { "zh": "拟定仪器控制方案", "en": "Plan an instrument session" },
+      "inputs": {
+        "zh": "研究任务中的仪器与控制要求",
+        "en": "An instrument and control requirements in a task"
+      },
+      "result": {
+        "zh": "供操作人员核对的控制会话草稿",
+        "en": "A control session draft for operator review"
+      }
+    },
     "scenes": ["research"],
     "mode": "draft",
     "scope": "Authorized task and eligible instrument binding",
@@ -169,6 +365,19 @@
     "description": "Draft a control session for operator review."
   },
   "instrument-integration-draft": {
+    "discovery": {
+      "group": "instruments",
+      "location": "instrument",
+      "title": { "zh": "起草仪器接入包", "en": "Draft an instrument integration" },
+      "inputs": {
+        "zh": "已授权的仪器信息与接入说明",
+        "en": "Authorized instrument details and integration notes"
+      },
+      "result": {
+        "zh": "可审核和演练的接入包草稿",
+        "en": "An integration package for review and rehearsal"
+      }
+    },
     "scenes": ["instrument"],
     "mode": "draft",
     "scope": "Authorized instrument workbench and model-processing consent",
@@ -176,6 +385,16 @@
     "description": "Prepare an integration package for review and rehearsal."
   },
   "dictation": {
+    "discovery": {
+      "group": "knowledge",
+      "location": "input",
+      "title": { "zh": "将语音转为文字", "en": "Transcribe an observation" },
+      "inputs": {
+        "zh": "在支持语音的输入框中录制的语音",
+        "en": "Audio recorded in a supported input"
+      },
+      "result": { "zh": "可继续编辑的文字", "en": "Editable text in the active input" }
+    },
     "scenes": ["workspace", "recorder", "protocol", "record"],
     "mode": "read",
     "scope": "Signed-in user submitting their audio",
@@ -183,6 +402,13 @@
     "description": "Transcribe an audio observation for the current input."
   },
   "protocol-debug": {
+    "discovery": {
+      "group": "protocol",
+      "location": "editor",
+      "title": { "zh": "检查协议源文件", "en": "Check Protocol sources" },
+      "inputs": { "zh": "待检查的协议源文件", "en": "Protocol sources to inspect" },
+      "result": { "zh": "发现的问题和诊断信息", "en": "Issues identified in the submitted sources" }
+    },
     "scenes": ["editor"],
     "mode": "read",
     "scope": "Signed-in author’s editor workspace",
@@ -190,6 +416,13 @@
     "description": "Identify issues in submitted Protocol sources."
   },
   "workflow-step": {
+    "discovery": {
+      "group": "research",
+      "location": "workflow",
+      "title": { "zh": "推进工作流", "en": "Advance a workflow" },
+      "inputs": { "zh": "已保存的工作流与当前步骤", "en": "A saved workflow and its current step" },
+      "result": { "zh": "推进后的步骤与执行记录", "en": "A recorded transition to the next step" }
+    },
     "scenes": ["workflow"],
     "mode": "run",
     "scope": "Owned workflow and readable project sources",
@@ -197,6 +430,13 @@
     "description": "Advance the saved workflow and record its next step."
   },
   "instrument-survey-analysis": {
+    "discovery": {
+      "group": "instruments",
+      "location": "instrument",
+      "title": { "zh": "解读仪器调研", "en": "Interpret an instrument survey" },
+      "inputs": { "zh": "已采集的仪器调研信息", "en": "A previously captured instrument survey" },
+      "result": { "zh": "对调研结果的解读", "en": "An interpretation of the survey results" }
+    },
     "scenes": ["instrument"],
     "mode": "read",
     "scope": "Authorized and reviewed interface survey",

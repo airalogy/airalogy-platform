@@ -1,4 +1,41 @@
 {
+  "airaDirectory": {
+    "title": "Aira 能力总览",
+    "intro": "从整理会议决定到解读实验记录，看看 Aira 能帮你完成哪些工作。",
+    "stats": "平台已接入 {skills} 项技能，涵盖 {groups} 类工作。",
+    "browse": "浏览全部技能",
+    "all": "全部类别",
+    "inputs": "需要的材料",
+    "result": "可以得到",
+    "location": "使用位置",
+    "access": "各功能按所在项目、资料权限和组织配置开放。",
+    "open": "前往使用",
+    "choose": "选择能力类别",
+    "count": "{count} 项技能",
+    "group": {
+      "team": "团队协作",
+      "protocol": "协议与记录",
+      "analysis": "数据分析",
+      "research": "研究任务与工作流",
+      "knowledge": "资料与知识",
+      "instruments": "仪器接入与操作"
+    },
+    "place": {
+      "chat": "Aira 对话",
+      "review": "工作回顾",
+      "project": "项目中的 Aira",
+      "meeting": "会议详情",
+      "recorder": "记录填写页",
+      "editor": "协议编辑器",
+      "analysis": "项目分析",
+      "knowledge": "知识库中的论文",
+      "research": "研究任务",
+      "instrument": "仪器接入",
+      "input": "对话或记录中的语音输入",
+      "document": "对话中的调研笔记",
+      "workflow": "已保存的工作流"
+    }
+  },
   "sharing": {
     "protocolLink": "协议网址",
     "protocolLinkAudience": "此链接打开所示版本，按协议现有权限访问。",

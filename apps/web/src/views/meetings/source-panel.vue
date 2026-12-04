@@ -2,6 +2,7 @@
 import AiraActionButton from "@/components/common/aira-action-button.vue"
 import {
   type Cue,
+  draftTranscriptMinutes,
   type Person,
   type Source,
   sourceFile,
@@ -10,7 +11,6 @@ import {
   workspaceSave,
 } from "@/service/api/meeting-workspace"
 import { downloadBlob } from "@/utils/downloadBlob"
-import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import ChevronIcon from "~icons/tabler/chevron-right"
 import DownloadIcon from "~icons/tabler/download"
 import PlayIcon from "~icons/tabler/player-play"
@@ -197,13 +197,9 @@ async function download(fmt: string) {
   )
 }
 async function draft() {
-  const path = airaSkillPath("meeting-transcript-draft", { identity: props.id })
-  const language = locale.value.startsWith("zh") ? "zh" : "en"
-  const result = await workspaceSave<{ body: string, actions: string[] }>(
-    `${path}?locale=${language}`,
-    "POST",
-    {},
-  )
+  const result = await draftTranscriptMinutes(props.id, locale.value)
+  if (disposed)
+    return
   emit("draft", result.body, result.actions)
 }
 async function locate(target: CitationTarget) {

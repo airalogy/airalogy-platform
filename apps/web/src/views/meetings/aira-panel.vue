@@ -2,14 +2,16 @@
 import type { useAiraSceneSkills } from "@/composables/useAiraSceneSkills"
 import type { MeetingConversation, MeetingProposal } from "@/service/api/meetings"
 import type { ChatAction } from "@/utils/aira-chat-actions"
-import type { MinutesDraft } from "./aira-handoff"
+import type { MinutesDraft, TranscriptEditor } from "./aira-handoff"
+import { draftTranscriptMinutes } from "@/service/api/meeting-workspace"
 import { getMeetingConversation, requestProjectTurn } from "@/service/api/meetings"
+import { documentRequest } from "@/service/api/research-documents"
 import SurveyChatEntry from "@/views/research-documents/survey-chat-entry.vue"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps<{ skills: ReturnType<typeof useAiraSceneSkills>, projectId: string, projectName: string, meetingName: string, meetingId: string | null, initialChat: string, canSend: boolean, canDraft: boolean, minutes?: MinutesDraft }>()
+const props = defineProps<{ skills: ReturnType<typeof useAiraSceneSkills>, projectId: string, projectName: string, meetingName: string, meetingId: string | null, initialChat: string, canSend: boolean, canDraft: boolean, transcriptEditor?: TranscriptEditor, minutes?: MinutesDraft }>()
 const emit = defineEmits<{ close: [], restart: [], review: [proposal: MeetingProposal] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { actions, open: openSkill, dispatch } = props.skills
 const confirmRestart = ref(false)
 const input = ref(props.minutes?.prompt || "")
@@ -120,6 +122,33 @@ async function send() {
   error.value = ""
   const { signal } = controller
   try {
+    const editor = props.transcriptEditor
+    if (editor && !props.minutes && props.canDraft && editor.id === props.meetingId
+      && (!scopeSelected || linkedMeeting.value === editor.id) && message.length <= 4000) {
+      const selection = await documentRequest<{ skill: string | null }>({
+        url: "/aira/skills/select",
+        method: "POST",
+        signal,
+        data: { scene: "meeting", meeting_id: editor.id, question: message },
+        timeout: 8000,
+        metadata: { noRetry: true, showError: false },
+      }).catch(() => null)
+      if (signal.aborted || props.transcriptEditor !== editor)
+        return
+      if (selection?.skill === "meeting-transcript-draft") {
+        const draft = await draftTranscriptMinutes(editor.id, locale.value, signal)
+        if (signal.aborted)
+          return
+        if (props.transcriptEditor === editor && editor.apply(draft)) {
+          input.value = ""
+          emit("close")
+        }
+        else {
+          error.value = t("page.airaActions.minutesChanged")
+        }
+        return
+      }
+    }
     if (canChooseSkill.value && await dispatch(message, { signal })) {
       if (!signal.aborted)
         emit("close")

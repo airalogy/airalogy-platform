@@ -1,21 +1,22 @@
 <template>
   <div class="h-full flex flex-col items-center px-4">
-    <div class="mb-4 flex items-center gap-3">
-      <n-icon :size="40" class="shrink-0 text-primary">
-        <icon-shared-airalogy-logo />
-      </n-icon>
-      <h2 class="text-left text-xl font-medium">
-        {{ $t("chat.airaIntroTitle") }}
-      </h2>
-    </div>
+    <slot name="introduction">
+      <div class="mb-4 flex items-center gap-3">
+        <n-icon :size="40" class="shrink-0 text-primary">
+          <icon-shared-airalogy-logo />
+        </n-icon>
+        <h2 class="text-left text-xl font-medium">
+          {{ $t("chat.airaIntroTitle") }}
+        </h2>
+      </div>
 
-    <div class="space-y-4">
       <div class="text-left">
         <p class="text-sm text-neutral-600">
           {{ $t("chat.airaIntroSubtitle") }}
         </p>
       </div>
-
+    </slot>
+    <div class="space-y-4">
       <div class="grid grid-cols-1 gap-1.5">
         <n-button
           v-for="(example, index) in examples"
@@ -38,8 +39,8 @@
 </template>
 
 <script setup lang="ts">
-import MessageCircleIcon from "~icons/lucide/message-circle"
 import { $t } from "@airalogy/shared/locales"
+import MessageCircleIcon from "~icons/lucide/message-circle"
 import { NButton, NIcon } from "naive-ui"
 
 defineProps<{

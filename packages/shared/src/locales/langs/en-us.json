@@ -1,4 +1,41 @@
 {
+  "airaDirectory": {
+    "title": "Explore Aira",
+    "intro": "Discover how Aira can help, from drafting meeting decisions to interpreting research results.",
+    "stats": "{skills} registered skills across {groups} areas of work.",
+    "browse": "Browse all skills",
+    "all": "All areas",
+    "inputs": "What you need",
+    "result": "What you get",
+    "location": "Where to use it",
+    "access": "Access depends on your project permissions, source access and organization settings.",
+    "open": "Open workspace",
+    "choose": "Select an area",
+    "count": "{count} skills",
+    "group": {
+      "team": "Teamwork",
+      "protocol": "Protocols & Records",
+      "analysis": "Data analysis",
+      "research": "Research & workflows",
+      "knowledge": "Sources & knowledge",
+      "instruments": "Instruments"
+    },
+    "place": {
+      "chat": "Aira chat",
+      "review": "Activity review",
+      "project": "Aira in a project",
+      "meeting": "Meeting details",
+      "recorder": "Record editor",
+      "editor": "Protocol editor",
+      "analysis": "Project analysis",
+      "knowledge": "Paper in the knowledge library",
+      "research": "Research task",
+      "instrument": "Instrument integration",
+      "input": "Voice input in chat or a Record",
+      "document": "Research notes in chat",
+      "workflow": "Saved workflow"
+    }
+  },
   "sharing": {
     "protocolLink": "Protocol URL",
     "protocolLinkAudience": "Opens this version with the protocol’s existing access permissions.",

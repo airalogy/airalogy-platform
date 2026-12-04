@@ -135,6 +135,7 @@ def test_discovery_checks_project_and_only_offers_authorized_entries():
                     "survey-note-draft",
                     "activity-review",
                     "activity-heatmap",
+                    "project-question",
                     "project-conversation",
                     "protocol-draft",
                     "research-task-draft",
@@ -205,4 +206,27 @@ def test_task_handoff_uses_the_target_projects_model(monkeypatch):
                 )
 
     monkeypatch.setattr(config, "AI_ENABLED", True)
+    asyncio.run(run())
+
+
+def test_meeting_selection_is_scoped_and_offers_only_transcript_drafting(monkeypatch):
+    async def run():
+        user, room, lab = SimpleNamespace(id=uuid4()), uuid4(), uuid4()
+        db = AsyncMock()
+        scope = AsyncMock(return_value=SimpleNamespace(lab_id=lab))
+        monkeypatch.setattr(skills, "sources", scope)
+        monkeypatch.setattr(skills, "bind_organization", AsyncMock())
+        monkeypatch.setattr(skills, "enabled_chat_model_types", lambda: (ChatModelType.BASIC,))
+        monkeypatch.setattr(skills, "check_model_usage", AsyncMock())
+        model = AsyncMock(return_value={"skill": "meeting-transcript-draft"})
+        monkeypatch.setattr(skills, "aira_structured_proposal", model)
+        req = skills.SelectRequest(scene="meeting", meeting_id=room, question="Draft minutes for this meeting")
+        assert (await skills.select_skill(req, user, db)).skill == "meeting-transcript-draft"
+        scope.assert_awaited_once_with(db, user, room, owner=True, initialize=False)
+        assert list(json.loads(model.await_args.args[0].split("\n", 1)[1])["candidates"]) == ["meeting-transcript-draft"]
+        model.return_value = {"skill": "research-run"}
+        assert (await skills.select_skill(req, user, db)).skill is None
+        with pytest.raises(HTTPException):
+            await skills.select_skill(req.model_copy(update={"meeting_id": None}), user, db)
+
     asyncio.run(run())

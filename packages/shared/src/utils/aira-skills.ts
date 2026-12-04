@@ -32,3 +32,11 @@ export function chatEntries(scene: string, aiEnabled: boolean) {
 export function chatSkillEndpoint(base: string, id: "question-answer" | "record-fill" | "dictation") {
   return base.replace(/\/$/, "") + airaSkillPath(id).slice("/chats".length)
 }
+
+/** User-facing descriptions of registered platform skills, independent of the current resource permissions. */
+export function skillDirectory(language: "en" | "zh") {
+  return (Object.keys(catalog) as AiraSkillId[]).map((id) => {
+    const { group, location, title, inputs, result } = catalog[id].discovery
+    return { id, group, location, title: title[language], inputs: inputs[language], result: result[language] }
+  })
+}

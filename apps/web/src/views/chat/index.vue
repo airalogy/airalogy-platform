@@ -18,7 +18,8 @@
         <n-button v-if="appStore.isMobile" size="small" @click="showMobileHistory = true">
           {{ $t('chat.accountHistory') }}
         </n-button>
-        <div id="page-aira-memory-actions" class="ml-auto" />
+        <skill-directory :actions="actions" compact @open="openDirectoryAction" class="ml-auto" />
+        <div id="page-aira-memory-actions" />
         <n-drawer v-model:show="showMobileHistory" placement="left" width="min(85%, 300px)">
           <n-drawer-content :title="$t('chat.accountHistory')" closable :native-scrollbar="false">
             <chat-menu mobile @opened="showMobileHistory = false" />
@@ -47,6 +48,9 @@
             :resolve-file="getCachedAttachment"
             @scroll-to-bottom="handleScrollToBottom"
           >
+            <template v-if="!embedded" #introduction>
+              <skill-directory :actions="actions" @open="openDirectoryAction" />
+            </template>
             <template v-if="embedded" #empty>
               <p class="aira-type-body aira-text-muted px-2">
                 {{ $t('page.home.workspace.airaPrompt') }}
@@ -86,6 +90,7 @@ import { NDropdown, NIcon, NTag } from "naive-ui"
 import { nanoid } from "nanoid"
 import { h, nextTick } from "vue"
 import ChatMenu from "./chat-menu.vue"
+import SkillDirectory from "./skill-directory.vue"
 
 defineOptions({
   name: "ChatRootView",
@@ -93,6 +98,11 @@ defineOptions({
 
 const { embedded = false } = defineProps<{ embedded?: boolean }>()
 const { actions, open: openSkill, dispatch } = useAiraSceneSkills("workspace")
+function openDirectoryAction(id: string) {
+  const action = actions.value.find(item => item.id === id)
+  if (action)
+    void openSkill(action.id)
+}
 const showMobileHistory = ref(false)
 const conversationViewport = ref<HTMLElement | null>(null)
 

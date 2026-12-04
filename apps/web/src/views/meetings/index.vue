@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TranscriptDraft } from "@/service/api/meeting-workspace"
 import type { Meeting, MeetingActionDraft, MeetingComment, MeetingContent, MeetingMember } from "@/service/api/meetings"
 import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork } from "@/service/api/project-work"
@@ -36,7 +37,7 @@ import { useI18n } from "vue-i18n"
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router"
 import { useProjectInfoStore } from "../project-protocols/hooks/useProjectInfoStore"
 import ActionBatch from "./action-batch.vue"
-import { meetingHandoffKey, meetingNameKey, organizeMinutesKey } from "./aira-handoff"
+import { meetingHandoffKey, meetingNameKey, organizeMinutesKey, transcriptEditorKey } from "./aira-handoff"
 import FollowUps from "./follow-ups.vue"
 import { captureSourceEditor, captureTextarea, captureVisualEditor, clickedCitation } from "./meeting-citations"
 import MinutesDocumentTools from "./minutes-document-tools.vue"
@@ -117,6 +118,31 @@ const workOptions = ref<ProjectWork[]>([])
 const workState = ref<"idle" | "loading" | "ready" | "error">("idle")
 const workId = ref<string | null>(null)
 const editing = ref(false)
+const transcriptEditor = inject(transcriptEditorKey, null)
+watchEffect((cleanup) => {
+  if (!transcriptEditor)
+    return
+  const meeting = selected.value
+  const target = form.value
+  if (!meeting?.can_manage || !meeting.can_edit || !meeting.can_read_sources || !target || editing.value)
+    return
+  const editor = {
+    id: meeting.id,
+    apply(draft: TranscriptDraft) {
+      if (selected.value !== meeting || form.value !== target || editing.value || busy.value)
+        return false
+      target.body = draft.body
+      suggestedTasks.value = draft.actions
+      editing.value = true
+      return true
+    },
+  }
+  transcriptEditor.value = editor
+  cleanup(() => {
+    if (transcriptEditor.value === editor)
+      transcriptEditor.value = undefined
+  })
+})
 const actionDirty = ref(false)
 const draftActions = ref<MeetingActionDraft[]>([])
 const discussionIds = ref<string[]>([])

@@ -40,7 +40,11 @@
         />
       </template>
       <slot v-else name="empty">
-        <chat-placeholder :examples="chatExamples" @example-click="handleStartNewChatWithExample" />
+        <chat-placeholder :examples="chatExamples" @example-click="handleStartNewChatWithExample">
+          <template v-if="$slots.introduction" #introduction>
+            <slot name="introduction" />
+          </template>
+        </chat-placeholder>
       </slot>
       <memory-controls
         v-if="baseUrl && token"

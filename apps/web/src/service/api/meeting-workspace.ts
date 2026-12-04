@@ -1,5 +1,12 @@
+import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { fetchBlobContent } from "./common"
 import { documentRequest } from "./research-documents"
+
+export interface TranscriptDraft { body: string, actions: string[] }
+
+export function draftTranscriptMinutes(identity: string, locale: string, signal?: AbortSignal) {
+  return documentRequest<TranscriptDraft>({ url: airaSkillPath("meeting-transcript-draft", { identity }), method: "POST", params: { locale: locale.startsWith("zh") ? "zh" : "en" }, signal, timeout: 0, metadata: { noRetry: true, showError: false } })
+}
 
 export interface Person {
   id: string

@@ -3,24 +3,32 @@
     <template #assistant>
       <aira-side-panel v-if="hasOpened && projectInfo && !projectInfo.organization_reader" :open="assistantOpen" :label="$t('page.projectAira.panel')" @close="closeAssistant">
         <KeepAlive :key="assistantScope" :max="2">
-          <aira-panel :key="minutes?.key || 'project'" :minutes="minutes?.draft" :skills="projectSkills" :project-id="projectInfo.id" :project-name="projectTitle" :meeting-name="meetingName" :meeting-id="currentMeetingId" :initial-chat="requestedChat" :can-send="assistantAvailable || projectSkills.canAnswerProject.value" :can-draft="assistantAvailable" @close="closeAssistant" @restart="clearRequestedChat" @review="reviewProposal" />
+          <aira-panel :key="minutes?.key || 'project'" :minutes="minutes?.draft" :skills="projectSkills" :project-id="projectInfo.id" :project-name="projectTitle" :meeting-name="meetingName" :meeting-id="currentMeetingId" :transcript-editor="transcriptEditor" :initial-chat="requestedChat" :can-send="assistantAvailable || projectSkills.canAnswerProject.value" :can-draft="assistantAvailable" @close="closeAssistant" @restart="clearRequestedChat" @review="reviewProposal" />
         </KeepAlive>
       </aira-side-panel>
     </template>
     <resource-access-state v-if="failure" :failure="failure" @retry="retry" />
     <n-spin v-else-if="loadingProject" class="mx-auto my-12" />
     <resource-access-state v-else-if="projectInfo?.organization_reader && !['project-overview', 'project-protocols'].includes(String(route.name))" failure="unavailable" />
-    <section v-else-if="projectInfo?.organization_reader" class="mx-auto w-full max-w-3xl space-y-4 px-4 py-6">
-      <p class="text-sm color-text-secondary">{{ $t('sharing.organization') }}</p>
+    <section v-else-if="projectInfo?.organization_reader" class="mx-auto max-w-3xl w-full px-4 py-6 space-y-4">
+      <p class="text-sm color-text-secondary">
+        {{ $t('sharing.organization') }}
+      </p>
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h1 class="text-2xl">{{ projectInfo.name }}</h1>
+        <h1 class="text-2xl">
+          {{ projectInfo.name }}
+        </h1>
         <workspace-share :project="projectInfo.id" organization-readable />
       </div>
       <p>{{ projectInfo.description }}</p>
       <h2>{{ $t('sharing.protocols') }}</h2>
-      <p v-if="!projectInfo.reader_protocols?.length">{{ $t('sharing.emptyCatalog') }}</p>
+      <p v-if="!projectInfo.reader_protocols?.length">
+        {{ $t('sharing.emptyCatalog') }}
+      </p>
       <p v-for="item in projectInfo.reader_protocols" :key="item.uid">
-        <router-link :to="{ name: 'protocol-detail', params: { labUid: projectInfo.lab_uid, projectUid: projectInfo.uid, protocolUid: item.uid } }" class="text-primary">{{ item.name }}</router-link>
+        <router-link :to="{ name: 'protocol-detail', params: { labUid: projectInfo.lab_uid, projectUid: projectInfo.uid, protocolUid: item.uid } }" class="text-primary">
+          {{ item.name }}
+        </router-link>
       </p>
     </section>
     <content-layout v-else-if="projectInfo" :title="projectTitle" :tabs="tabs" show-tab-icons compact-header>
@@ -28,8 +36,8 @@
         <div class="flex flex-wrap items-center justify-end gap-2">
           <workspace-usage-help topic="project" />
           <workspace-share v-if="instanceStore.isSingleLab" :key="projectInfo.id" :project="projectInfo.id" :organization-readable="projectInfo.organization_readable" :manage="projectInfo.can_publish" />
-          <aira-action-button v-if="projectAssistant && route.name === 'project-meetings' && !route.query.meeting" ref="assistantTrigger" :aria-expanded="assistantOpen" data-testid="project-aira" @click="openProjectAssistant($event.currentTarget)">
-            {{ $t("page.airaActions.draft") }}
+          <aira-action-button v-if="projectAssistant && route.name === 'project-meetings' && (!route.query.meeting || currentMeetingId)" ref="assistantTrigger" :aria-expanded="assistantOpen" data-testid="project-aira" @click="openProjectAssistant($event.currentTarget)">
+            {{ currentMeetingId ? $t("page.projectAira.panel") : $t("page.airaActions.draft") }}
           </aira-action-button>
           <n-dropdown trigger="click" :options="workspaceNavigation" :render-icon="workspaceMenuIcon" @select="navigateWorkspace">
             <n-button data-testid="project-more">
@@ -87,7 +95,7 @@
 import type { ProjectInfoNameKey } from "#/page-route"
 import type { MeetingProposal } from "@/service/api/meetings"
 import type { TabPaneProps } from "naive-ui/es/tabs"
-import type { MeetingHandoff, MinutesDraft } from "../meetings/aira-handoff"
+import type { MeetingHandoff, MinutesDraft, TranscriptEditor } from "../meetings/aira-handoff"
 import AiraActionButton from "@/components/common/aira-action-button.vue"
 import AiraSidePanel from "@/components/common/aira-side-panel.vue"
 import ResourceAccessState from "@/components/common/resource-access-state.vue"
@@ -114,7 +122,7 @@ import { $t } from "@airalogy/shared/locales"
 import { computed, onMounted } from "vue"
 
 import { LAB_OWNER_AND_MANAGER } from "../../composables/useLabPermissions"
-import { meetingHandoffKey, meetingNameKey, organizeMinutesKey } from "../meetings/aira-handoff"
+import { meetingHandoffKey, meetingNameKey, organizeMinutesKey, transcriptEditorKey } from "../meetings/aira-handoff"
 import AiraPanel from "../meetings/aira-panel.vue"
 import { useProvideProjectInfoStore } from "../project-protocols/hooks/useProjectInfoStore"
 import AddProtocolModal from "../project-protocols/modules/add-protocol-modal.vue"
@@ -186,6 +194,8 @@ const pendingProposal = ref<MeetingHandoff | null>(null)
 provide(meetingHandoffKey, pendingProposal)
 const assistantScope = computed(() => JSON.stringify([authStore.userInfo.id, route.params.labUid, route.params.projectUid]))
 const requestedChat = ref("")
+const transcriptEditor = shallowRef<TranscriptEditor>()
+provide(transcriptEditorKey, transcriptEditor)
 const currentMeetingId = computed(() => route.name === "project-meetings" && typeof route.query.meeting === "string" && route.query.meeting !== "new" ? route.query.meeting : null)
 const projectSkills = useAiraSceneSkills("project", () => {
   const project = projectInfo.value

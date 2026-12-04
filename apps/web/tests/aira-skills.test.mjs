@@ -72,3 +72,16 @@ test("domain operations bind identifiers and embedded chat preserves its provide
   assert.throws(() => airaSkillPath("research-run", { task_id: ".." }), /task_id/)
   assert.equal(chatSkillEndpoint("https://example.test/custom-chat/", "record-fill"), "https://example.test/custom-chat/field_input/message")
 })
+
+test("the directory describes every registered skill in both languages", async () => {
+  const { skillDirectory } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`)
+  for (const [lang, file] of [["en", "en-us"], ["zh", "zh-cn"]]) {
+    const labels = require(`../../../packages/shared/src/locales/langs/${file}.json`).airaDirectory
+    const cards = skillDirectory(lang)
+    assert.deepEqual(cards.map(s => s.id).sort(), Object.keys(catalog).sort())
+    for (const skill of cards) {
+      assert.ok(skill.title && skill.inputs && skill.result)
+      assert.ok(labels.group[skill.group] && labels.place[skill.location])
+    }
+  }
+})
