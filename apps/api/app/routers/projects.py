@@ -35,6 +35,7 @@ from app.routers.permission import (
 )
 from app.services.inventory_access import can_use_project
 from app.services.access_control import structured_project_ids_for_action
+from app.services.project_operations import can_open_book
 from app.services.project_people import organization_display_name
 
 DEFAULT_PROJECT_UIDS = {"public_protocols", "lab_protocols"}
@@ -479,6 +480,11 @@ async def project_response(
         user_lab_role = lab_user.role if lab_user else None
 
     return project.as_dict(
+        can_open_operations=bool(
+            user_lab_role
+            and (not config.is_single_lab or lab.uid == config.SINGLE_LAB_UID)
+            and (user_lab_role <= LabRole.MANAGER or await can_open_book(db_session, current_user, project))
+        ),
         can_read_inventory=bool(
             user_lab_role and (
                 user_lab_role <= LabRole.MANAGER

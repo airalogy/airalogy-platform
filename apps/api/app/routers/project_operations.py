@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
-from sqlalchemy import exists, or_, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.database import DBSession
@@ -48,28 +48,6 @@ class BookSettings(Switch):
     grants: dict[UUID, Role | Literal["inherit"]]
 
 
-def granted_projects(org_id, user_id):
-    explicit = select(OperationsGrant.user_id).where(
-        OperationsGrant.project_id == Project.id, OperationsGrant.user_id == user_id
-    )
-    return (
-        select(Project)
-        .join(OperationsBook, OperationsBook.project_id == Project.id)
-        .where(
-            Project.lab_id == org_id,
-            Project.deleted_at.is_(None),
-            OperationsBook.enabled.is_(True),
-            or_(
-                exists(explicit),
-                exists(
-                    ops.project_owners(Project.id).where(ProjectUser.user_id == user_id)
-                ),
-            ),
-        )
-        .order_by(Project.name, Project.id)
-    )
-
-
 @router.get("/organizations/{org_id}/access")
 async def organization_access(
     org_id: UUID, current_user: CurrentUser, db_session: DBSession
@@ -78,7 +56,7 @@ async def organization_access(
     can_overview = False
     if setting and setting.enabled:
         for project in await db_session.scalars(
-            granted_projects(org_id, current_user.id)
+            ops.granted_projects(org_id, current_user.id)
         ):
             if await has_research_capability(
                 db_session,
@@ -240,7 +218,7 @@ async def overview(
     org, _, setting = await ops.organization(db_session, current_user, org_id)
     if not setting or not setting.enabled:
         raise HTTPException(403, "Organization operations disabled")
-    query = granted_projects(org_id, current_user.id)
+    query = ops.granted_projects(org_id, current_user.id)
     rows = []
     for project in await db_session.scalars(query):
         if await has_research_capability(

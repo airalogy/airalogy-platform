@@ -14,6 +14,7 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Project details now include ledger availability so the mobile More menu can show Operations even when a separate network request would fail.
 - Project navigation supports per-project personal pins, ordering and shared defaults. More includes hidden and overflowing sections.
 - Explore registered Aira skills by area in global chat, with category icons and a live breakdown of read, draft and run skills and inspect each skill’s inputs, results and location. Meeting chat can route a transcript drafting request into its meeting editor.
 - Aira transcript drafts can link decisions and action items to verified transcript passages. A minutes share keeps its existing source access rules.

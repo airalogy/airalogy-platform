@@ -31,13 +31,13 @@
         </router-link>
       </p>
     </section>
-    <navigation-layout v-else-if="projectInfo" :key="JSON.stringify([projectInfo.id, authStore.userInfo.id])" :project="projectInfo" :title="projectTitle" :signed-in="authStore.isLogin" :can-show-settings="canShowSettings" :show-operations="showOperations">
+    <navigation-layout v-else-if="projectInfo" :key="JSON.stringify([projectInfo.id, authStore.userInfo.id])" :project="projectInfo" :title="projectTitle" :signed-in="authStore.isLogin" :can-show-settings="canShowSettings" :show-operations="Boolean(projectInfo.can_open_operations)">
       <template #actions>
         <workspace-usage-help topic="project" />
         <workspace-share v-if="instanceStore.isSingleLab" :key="projectInfo.id" :project="projectInfo.id" :organization-readable="projectInfo.organization_readable" :manage="projectInfo.can_publish" />
         <aira-action-button v-if="projectAssistant && route.name === 'project-meetings' && (!route.query.meeting || currentMeetingId)" ref="assistantTrigger" :aria-expanded="assistantOpen" data-testid="project-aira" @click="openProjectAssistant($event.currentTarget)">
-            {{ currentMeetingId ? $t("page.projectAira.panel") : $t("page.airaActions.draft") }}
-          </aira-action-button>
+          {{ currentMeetingId ? $t("page.projectAira.panel") : $t("page.airaActions.draft") }}
+        </aira-action-button>
       </template>
       <template #after>
         <add-protocol-modal
@@ -102,7 +102,6 @@ import { useRouterPush } from "@/composables/useRouterPush"
 import { useSeoMeta } from "@/composables/useSeoMeta"
 import { projectAiraKey, useAiraNarrowScreen } from "@/composables/useWorkspaceAira"
 import GlobalLayout from "@/layouts/global-layout/index.vue"
-import { readOps } from "@/service/api/project-operations"
 import { getProjectInfo } from "@/service/api/projects"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
@@ -271,25 +270,6 @@ async function reviewProposal(proposal: MeetingProposal) {
     assistantOpen.value = false
   }
 }
-
-const canManageOperations = computed(() => LAB_OWNER_AND_MANAGER.includes(projectInfo.value?.user_lab_role))
-const canViewBook = ref(false)
-const showOperations = computed(() => canViewBook.value || canManageOperations.value)
-watch(() => [projectInfo.value?.id, authStore.userInfo.id] as const, async ([id], _, cleanup) => {
-  let current = true
-  cleanup(() => {
-    current = false
-  })
-  canViewBook.value = false
-  if (!id || !authStore.isLogin)
-    return
-  try {
-    const result = await readOps<{ role: string | null }>(`/projects/${id}/access`)
-    if (current)
-      canViewBook.value = Boolean(result.role)
-  }
-  catch { /* Optional books stay hidden without access. */ }
-}, { immediate: true })
 
 const projectTitle = computed(() => {
   const { name, uid } = projectInfo.value || {}

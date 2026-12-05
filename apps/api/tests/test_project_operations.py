@@ -11,7 +11,7 @@ from app.models.knowledge import ResearchFile, ResearchFileBlob
 from app.models.lab import LabRole, LabUser
 from app.models.project import Project, ProjectRole, ProjectUser
 from app.models.project_operations import OperationsBook, OperationsGrant
-from app.routers import knowledge, project_operations, project_work, research_documents
+from app.routers import knowledge, project_operations, project_work, projects, research_documents
 from fastapi import FastAPI
 from sqlalchemy import update
 
@@ -85,7 +85,7 @@ async def instrument_case():
             db.add(file)
             await db.commit()
         app = FastAPI()
-        for module in (project_operations, knowledge, research_documents, project_work):
+        for module in (project_operations, knowledge, research_documents, project_work, projects):
             app.include_router(module.router)
 
         async def db_session():
@@ -158,6 +158,9 @@ async def instrument_case():
                 ceo,
                 {"enabled": True, "expected_revision": 0, "grants": grants},
             )
+            detail = "/projects/" + book_id
+            assert (await call("GET", detail, finance))["can_open_operations"]
+            assert not (await call("GET", detail, client))["can_open_operations"]
             people = (await call("GET", book + "/settings", ceo))["people"]
             assert next(u for u in people if u["id"] == str(seed.owner.id))["is_owner"]
             assert (await call("GET", book + "/access", ceo))["role"] == "lead_finance"
@@ -581,6 +584,7 @@ async def instrument_case():
                 )
             )["url"]
             await call("PUT", org, ceo, {"enabled": False, "expected_revision": 1})
+            assert not (await call("GET", detail, finance))["can_open_operations"]
             await call("GET", book, lead, status=403)
             await call("GET", token, ceo, status=404)
             await call("PUT", org, ceo, {"enabled": True, "expected_revision": 2})

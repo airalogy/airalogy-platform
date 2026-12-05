@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 
 from app.models.knowledge import ResearchFile
 from app.models.lab import Lab, LabRole, LabUser
@@ -49,6 +49,37 @@ async def organization(db, user, org_id, *, manage=False, write=False):
 def project_owners(pid):
     return select(ProjectUser.user_id).where(
         ProjectUser.project_id == pid, ProjectUser.role == ProjectRole.OWNER
+    )
+
+
+def granted_projects(org_id, user_id):
+    explicit = select(OperationsGrant.user_id).where(
+        OperationsGrant.project_id == Project.id, OperationsGrant.user_id == user_id
+    )
+    return (
+        select(Project)
+        .join(OperationsBook, OperationsBook.project_id == Project.id)
+        .join(OperationsOrganization, OperationsOrganization.organization_id == Project.lab_id)
+        .where(
+            OperationsOrganization.enabled.is_(True),
+            Project.lab_id == org_id,
+            Project.deleted_at.is_(None),
+            OperationsBook.enabled.is_(True),
+            or_(
+                exists(explicit),
+                exists(
+                    project_owners(Project.id).where(ProjectUser.user_id == user_id)
+                ),
+            ),
+        )
+        .order_by(Project.name, Project.id)
+    )
+
+
+async def can_open_book(db, user, project):
+    granted = granted_projects(project.lab_id, user.id).where(Project.id == project.id)
+    return bool(await db.scalar(select(granted.order_by(None).exists()))) and await has_research_capability(
+        db, user=user, project=project, capability="research.read"
     )
 
 
