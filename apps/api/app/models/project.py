@@ -3,7 +3,7 @@ from enum import IntEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, func, true
+from sqlalchemy import JSON, ForeignKey, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from .base import Base
@@ -139,3 +139,18 @@ class ProjectUser(Base):
     updated_at: Mapped[datetime] = mapped_column(
         nullable=False, default=datetime.now, onupdate=datetime.now
     )
+
+
+class ProjectNavigationDefault(Base):
+    __tablename__ = "project_navigation_defaults"
+
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    pinned: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+
+
+class ProjectNavigationPreference(Base):
+    __tablename__ = "project_navigation_preferences"
+
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    pinned: Mapped[list[str]] = mapped_column(JSON, nullable=False)

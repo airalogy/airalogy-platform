@@ -31,29 +31,24 @@
         </router-link>
       </p>
     </section>
-    <content-layout v-else-if="projectInfo" :title="projectTitle" :tabs="tabs" show-tab-icons compact-header>
-      <template v-if="authStore.isLogin" #suffix>
-        <div class="flex flex-wrap items-center justify-end gap-2">
-          <workspace-usage-help topic="project" />
-          <workspace-share v-if="instanceStore.isSingleLab" :key="projectInfo.id" :project="projectInfo.id" :organization-readable="projectInfo.organization_readable" :manage="projectInfo.can_publish" />
-          <aira-action-button v-if="projectAssistant && route.name === 'project-meetings' && (!route.query.meeting || currentMeetingId)" ref="assistantTrigger" :aria-expanded="assistantOpen" data-testid="project-aira" @click="openProjectAssistant($event.currentTarget)">
-            {{ currentMeetingId ? $t("page.projectAira.panel") : $t("page.airaActions.draft") }}
-          </aira-action-button>
-          <n-dropdown trigger="click" :options="workspaceNavigation" :render-icon="workspaceMenuIcon" @select="navigateWorkspace">
-            <n-button data-testid="project-more">
-              {{ $t('common.more') }}
-            </n-button>
-          </n-dropdown>
-          <add-protocol-modal
-            v-if="route.name === 'project-protocols' && canCreateProtocol"
-            :compact="false"
-            show-icon
-            :trigger="$t('common.newProtocol')"
-            :project="projectInfo"
-            :show-select="false"
-            @modal:new-protocol="handleAddProtocol"
-          />
-        </div>
+    <navigation-layout v-else-if="projectInfo" :key="JSON.stringify([projectInfo.id, authStore.userInfo.id])" :project="projectInfo" :title="projectTitle" :signed-in="authStore.isLogin" :can-show-settings="canShowSettings" :show-operations="Boolean(projectInfo.can_open_operations)">
+      <template #actions>
+        <workspace-usage-help topic="project" />
+        <workspace-share v-if="instanceStore.isSingleLab" :key="projectInfo.id" :project="projectInfo.id" :organization-readable="projectInfo.organization_readable" :manage="projectInfo.can_publish" />
+        <aira-action-button v-if="projectAssistant && route.name === 'project-meetings' && (!route.query.meeting || currentMeetingId)" ref="assistantTrigger" :aria-expanded="assistantOpen" data-testid="project-aira" @click="openProjectAssistant($event.currentTarget)">
+          {{ currentMeetingId ? $t("page.projectAira.panel") : $t("page.airaActions.draft") }}
+        </aira-action-button>
+      </template>
+      <template #after>
+        <add-protocol-modal
+          v-if="route.name === 'project-protocols' && canCreateProtocol"
+          :compact="false"
+          show-icon
+          :trigger="$t('common.newProtocol')"
+          :project="projectInfo"
+          :show-select="false"
+          @modal:new-protocol="handleAddProtocol"
+        />
       </template>
       <template v-if="showIcon" #title>
         <div class="mb-2 mt-2 min-w-0 flex items-start gap-3" data-testid="project-header">
@@ -87,19 +82,16 @@
           <n-skeleton v-else width="20rem" class="mx-4" />
         </div>
       </template>
-    </content-layout>
+    </navigation-layout>
   </global-layout>
 </template>
 
 <script setup lang="ts">
-import type { ProjectInfoNameKey } from "#/page-route"
 import type { MeetingProposal } from "@/service/api/meetings"
-import type { TabPaneProps } from "naive-ui/es/tabs"
 import type { MeetingHandoff, MinutesDraft, TranscriptEditor } from "../meetings/aira-handoff"
 import AiraActionButton from "@/components/common/aira-action-button.vue"
 import AiraSidePanel from "@/components/common/aira-side-panel.vue"
 import ResourceAccessState from "@/components/common/resource-access-state.vue"
-import { workspaceMenuIcon } from "@/components/common/workspace-navigation-icons"
 import WorkspaceUsageHelp from "@/components/common/workspace-usage-help.vue"
 import WorkspaceShare from "@/components/protocol/workspace-share.vue"
 import { useProjectPermissions } from "@/composables"
@@ -109,9 +101,7 @@ import { useResourcePage } from "@/composables/useResourcePage"
 import { useRouterPush } from "@/composables/useRouterPush"
 import { useSeoMeta } from "@/composables/useSeoMeta"
 import { projectAiraKey, useAiraNarrowScreen } from "@/composables/useWorkspaceAira"
-import ContentLayout from "@/layouts/content-layout/index.vue"
 import GlobalLayout from "@/layouts/global-layout/index.vue"
-import { readOps } from "@/service/api/project-operations"
 import { getProjectInfo } from "@/service/api/projects"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
@@ -126,6 +116,7 @@ import { meetingHandoffKey, meetingNameKey, organizeMinutesKey, transcriptEditor
 import AiraPanel from "../meetings/aira-panel.vue"
 import { useProvideProjectInfoStore } from "../project-protocols/hooks/useProjectInfoStore"
 import AddProtocolModal from "../project-protocols/modules/add-protocol-modal.vue"
+import NavigationLayout from "./navigation-layout.vue"
 
 defineOptions({
   name: "ProjectLayout",
@@ -175,7 +166,7 @@ const showIcon = computed(
     || route.name === "project-settings",
 )
 
-const { routerPushByKey, routerPush } = useRouterPush()
+const { routerPushByKey } = useRouterPush()
 const { projectInfo } = useProvideProjectInfoStore(null)
 
 const { canShowSettings: canShowProjectSettings, canCreateProtocol } = useProjectPermissions(projectInfo)
@@ -278,83 +269,6 @@ async function reviewProposal(proposal: MeetingProposal) {
   else if (narrow.value) {
     assistantOpen.value = false
   }
-}
-
-const canManageOperations = computed(() => LAB_OWNER_AND_MANAGER.includes(projectInfo.value?.user_lab_role))
-const canViewBook = ref(false)
-const showOperations = computed(() => canViewBook.value || canManageOperations.value)
-watch(() => [projectInfo.value?.id, authStore.userInfo.id] as const, async ([id], _, cleanup) => {
-  let current = true
-  cleanup(() => {
-    current = false
-  })
-  canViewBook.value = false
-  if (!id || !authStore.isLogin)
-    return
-  try {
-    const result = await readOps<{ role: string | null }>(`/projects/${id}/access`)
-    if (current)
-      canViewBook.value = Boolean(result.role)
-  }
-  catch { /* Optional books stay hidden without access. */ }
-}, { immediate: true })
-
-const baseTabs = computed<(TabPaneProps & { name: App.Global.TabKey })[]>(() => {
-  const tabs: (TabPaneProps & { name: App.Global.TabKey })[] = [
-    { name: "project-protocols", tab: $t("page.project.tab.protocols") },
-  ]
-
-  if (authStore.isLogin) {
-    tabs.unshift({ name: "project-overview", tab: $t("page.researchDocuments.overview") })
-    tabs.push(
-      { name: "project-work", tab: $t("page.project.tab.work") },
-      { name: "project-meetings", tab: $t("page.meetings.title") },
-      { name: "project-members", tab: $t("page.project.members") },
-      { name: "project-documents", tab: $t("page.documentUx.documents") },
-      { name: "project-materials", tab: $t("page.researchDocuments.materials") },
-      { name: "project-knowledge", tab: $t("page.knowledge.title") },
-      ...(projectInfo.value?.can_read_inventory ? [{ name: "project-inventory" as const, tab: $t("page.stock.projectUsage") }] : []),
-      { name: "project-analysis", tab: $t("page.analysis.title") },
-    )
-    if (showOperations.value || route.name === "project-operations")
-      tabs.push({ name: "project-operations", tab: $t("page.project.tab.operations") })
-    const additional = [
-      { name: "project-workflows", tab: $t("page.workflowDefinitions.title") },
-      { name: "project-scenarios", tab: $t("page.scenarioKits.workbench") },
-      { name: "project-records", tab: $t("page.recordDiary.tab") },
-      ...(canShowSettings.value ? [{ name: "project-settings", tab: $t("page.project.tab.settings") }] : []),
-    ]
-    const selected = additional.find(item => item.name === route.name)
-    if (selected)
-      tabs.push(selected as TabPaneProps & { name: App.Global.TabKey })
-  }
-
-  return tabs
-})
-
-const tabs = baseTabs
-const workspaceNavigation = computed(() => [
-  { key: "activity", type: "group", label: $t("page.researchDocuments.title"), children: [
-    ...(showOperations.value ? [{ key: "project-operations", label: $t("page.project.tab.operations") }] : []),
-    { key: "project-records", label: $t("page.recordDiary.tab") },
-    { key: "project-scenarios", label: $t("page.scenarioKits.workbench") },
-  ] },
-  { key: "automation", type: "group", label: $t("page.researchDocuments.automation"), children: [
-    { key: "project-workflows", label: $t("page.workflowDefinitions.title") },
-    { key: "external-access", label: $t("externalResearch.connectProject") },
-  ] },
-  ...(canShowSettings.value
-    ? [{ key: "management", type: "group", label: $t("page.researchDocuments.manage"), children: [
-        { key: "project-settings", label: $t("page.project.tab.settings") },
-      ] }]
-    : []),
-])
-function navigateWorkspace(name: string) {
-  if (name === "external-access") {
-    void routerPush({ name: "project-analysis", params: { labUid: route.params.labUid, projectUid: route.params.projectUid }, query: { view: "external", connect: "1" } })
-    return
-  }
-  void routerPushByKey(name as ProjectInfoNameKey, { params: { labUid: route.params.labUid as string, projectUid: route.params.projectUid as string } })
 }
 
 const projectTitle = computed(() => {

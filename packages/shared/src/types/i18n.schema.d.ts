@@ -3,6 +3,33 @@
 
 declare namespace I18n {
   interface Schema {
+    projectNav: {
+      drag: string
+      dragHint: string
+      dropHere: string
+      personal: string
+      default: string
+      personalHint: string
+      defaultHint: string
+      customize: string
+      editDefault: string
+      accountHint: string
+      chooseProject: string
+      noProjects: string
+      pinned: string
+      pin: string
+      unpin: string
+      pinName: string
+      unpinName: string
+      up: string
+      down: string
+      resetPersonal: string
+      resetDefault: string
+      loadError: string
+      saveError: string
+      conflict: string
+      saved: string
+    }
     sharing: {
       protocolLink: string
       protocolLinkAudience: string

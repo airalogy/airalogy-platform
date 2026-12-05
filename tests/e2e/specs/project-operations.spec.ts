@@ -262,9 +262,11 @@ test("the instrument project goes from its first purchase to management review a
     })
     await test.step("手机端从项目导航进入账本并登记其他收入", async () => {
       await finance.setViewportSize({ width: 390, height: 844 })
+      // A single lost discovery request used to hide the menu item until a full reload.
+      await finance.route("**/project-operations/projects/*/access", blocked => blocked.abort("connectionreset"))
       await finance.goto(book.replace(/operations$/, "overview"), { waitUntil: "domcontentloaded" })
       await finance.getByTestId("project-more").click()
-      await finance.locator(".n-dropdown-option").getByText(zh.page.project.tab.operations, { exact: true }).click()
+      await finance.getByRole("link", { name: zh.page.project.tab.operations, exact: true }).click()
       await expect(finance.getByRole("button", { name: labels.addCash })).toBeVisible()
       await create(finance, "cash", { title: "押金退回", direction: "in", receipt_purpose: "other_income", day: "2026-11-13", amount: "125" })
       await finance.reload({ waitUntil: "domcontentloaded" })
