@@ -93,6 +93,12 @@
         </template>
       </settings-card>
 
+      <settings-card v-if="defaultNavigation?.available.value" :title="$t('projectNav.default')" :description="$t('projectNav.defaultHint')" class="mt-6">
+        <n-button @click="defaultNavigation.open">
+          {{ $t('projectNav.editDefault') }}
+        </n-button>
+      </settings-card>
+
       <settings-card
         :title="$t('page.project.settingsPage.subprojectsTitle')"
         :description="$t('page.project.settingsPage.subprojectsDescription')"
@@ -359,6 +365,7 @@ import { useRouterPush } from "@/composables/useRouterPush"
 import { ProjectRole, ProjectType } from "@/enum"
 import { deleteProject, fetchProjectList, putProjectInfo } from "@/service/api/projects"
 import { useInstanceStore } from "@/store/modules/instance"
+import { defaultNavigationKey } from "@/utils/projectNavigation"
 import { useProjectInfoStore } from "@/views/project-protocols/hooks/useProjectInfoStore"
 import CreateProjectModal from "@/views/projects/modules/create-project-modal.vue"
 import { useClosableMessage } from "@airalogy/composables"
@@ -377,6 +384,7 @@ interface FormModel {
   public_access_role?: ProjectRole.RECORDER | ProjectRole.EXPLORER | ProjectRole.VIEWER
 }
 
+const defaultNavigation = inject(defaultNavigationKey)
 const { defaultRequiredRule } = useFormRules()
 const { formRef, validate } = useNaiveForm()
 

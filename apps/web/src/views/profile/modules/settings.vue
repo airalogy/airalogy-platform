@@ -2,6 +2,7 @@
   <div class="profile-settings size-full min-w-0 space-y-3">
     <edit-profile />
     <change-settings />
+    <project-navigation-settings />
     <aira-memory-settings />
     <api-key-settings />
     <external-access-settings />
@@ -15,6 +16,7 @@ import ApiKeySettings from "./api-key-settings.vue"
 import ChangeSettings from "./change-settings.vue"
 import EditProfile from "./edit-profile.vue"
 import ExternalAccessSettings from "./external-access-settings.vue"
+import ProjectNavigationSettings from "./project-navigation-settings.vue"
 import SystemInfoSettings from "./system-info-settings.vue"
 </script>
 

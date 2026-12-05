@@ -45,10 +45,12 @@ def is_protected_default_project(uid: str) -> bool:
         config.is_single_lab and uid == config.SINGLE_LAB_DEFAULT_PROJECT_UID
     )
 
+from .project_navigation import router as navigation_router
 from .depends import CurrentUser, OptionalCurrentUser
 from .utils import UidStr
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+router.include_router(navigation_router)
 
 
 def get_project_hierarchy_kwargs(

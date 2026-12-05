@@ -1,0 +1,137 @@
+import { randomUUID } from "node:crypto"
+import { expect, test } from "@playwright/test"
+import { loadFixtures } from "./fixtures"
+
+test("members configure their project navigation, managers edit defaults separately", async ({ page, browser, request }, testInfo) => {
+  const fixtures = await loadFixtures()
+  const api = process.env.E2E_API_URL || "http://127.0.0.1:4100"
+  const login = await request.post(`${api}/signin_by_email`, { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })
+  const headers = { "Auth-Token": (await login.json()).token }
+  const uid = `nav_${randomUUID().slice(0, 8)}`
+  const created = await request.post(`${api}/projects`, { headers, data: { lab_id: fixtures.lab.id, uid, name: `Navigation study ${uid}`, type: 1 } })
+  expect(created.ok()).toBeTruthy()
+  const project = await created.json()
+  const endpoint = `${api}/projects/${project.id}/navigation`
+  const path = process.env.E2E_DEPLOYMENT_MODE?.startsWith("single") ? `/projects/${uid}` : `/orgs/${fixtures.lab.uid}/projects/${uid}`
+  const state = async () => (await request.get(endpoint, { headers })).json()
+  const more = page.getByTestId("project-more")
+  const dialog = page.getByRole("dialog")
+  try {
+    await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
+    await page.goto(`${path}/overview`)
+    await more.click()
+    await page.getByRole("button", { name: "Customize navigation" }).click()
+    await expect(dialog).toHaveAccessibleName("My project navigation")
+    const pinned = dialog.locator('[data-pinned="true"]')
+    const other = dialog.locator('[data-pinned="false"]')
+    const row = (key: string) => dialog.locator(`[data-section="project-${key}"]`)
+    const grip = (key: string) => row(key).locator(".drag-handle")
+    await grip("documents").dragTo(row("overview"), { targetPosition: { x: 40, y: 2 } })
+    await expect(pinned.locator("[data-section]").first()).toHaveAttribute("data-section", "project-documents")
+    await grip("operations").dragTo(row("documents"), { targetPosition: { x: 40, y: 2 } })
+    await expect(pinned.locator("[data-section]").first()).toHaveAttribute("data-section", "project-operations")
+    await grip("operations").dragTo(other.locator("[data-section]").first())
+    await expect(other.locator('[data-section="project-operations"]')).toBeVisible()
+    await page.screenshot({ animations: "disabled", path: testInfo.outputPath("personal-navigation.png") })
+    await dialog.getByRole("button", { name: "Unpin Documents", exact: true }).click()
+    await dialog.getByRole("button", { name: "Save", exact: true }).click()
+    await expect.poll(async () => (await state()).personal).not.toContain("project-documents")
+    await page.reload()
+    await expect(more).toBeVisible()
+    await expect(page.locator('.n-tabs-tab[data-name="project-documents"]')).toHaveCount(0)
+    await more.click()
+    await page.getByRole("button", { name: "Pin Documents", exact: true }).click()
+    await expect.poll(async () => (await state()).personal?.[0]).toBe("project-documents")
+
+    await page.goto(`${path}/settings`)
+    await page.getByRole("button", { name: "Configure default navigation" }).click()
+    await expect(dialog).toHaveAccessibleName("Project default navigation")
+    await dialog.getByRole("button", { name: "Move Documents up", exact: true }).click()
+    await dialog.getByRole("button", { name: "Save", exact: true }).click()
+    await expect.poll(async () => (await state()).default?.[1]).toBe("project-documents")
+    expect((await state()).personal[0]).toBe("project-documents")
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/users/dev_owner/settings")
+    await page.getByRole("button", { name: "Choose a project" }).click()
+    await dialog.getByRole("link", { name: new RegExp(uid) }).click()
+    await expect(page).toHaveURL(new RegExp(`${uid}/overview.*navigation=personal`))
+    await dialog.getByRole("button", { name: "Use project default" }).click()
+    const failedSave = "**/api/projects/*/navigation/personal"
+    await page.route(failedSave, route => route.fulfill({ status: 503, json: { detail: "Synthetic unavailable" } }), { times: 1 })
+    await dialog.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(dialog.getByRole("alert")).toBeVisible()
+    await dialog.getByRole("button", { name: "Save", exact: true }).click()
+    await expect.poll(async () => (await state()).personal).toBeNull()
+    await expect(dialog).toHaveCount(0)
+    await more.focus()
+    await page.keyboard.press("Enter")
+    const documents = page.getByRole("link", { name: "Documents", exact: true })
+    await expect(page.getByRole("button", { name: "Customize navigation" })).toBeVisible()
+    await expect(page.locator(".more-list")).toBeVisible()
+    await page.screenshot({ animations: "disabled", path: testInfo.outputPath("more-mobile.png") })
+    await page.keyboard.press("Escape")
+    await expect(more).toBeFocused()
+    await page.goto(`${path}/scenarios`)
+    await expect(page.locator('.n-tabs-tab[data-name="project-scenarios"]')).toHaveClass(/n-tabs-tab--active/)
+    await expect(documents).toHaveCount(0)
+    await more.click()
+    await page.getByRole("link", { name: "Documents", exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`${uid}/documents$`))
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
+
+    const touch = await browser.newContext({ baseURL: new URL(page.url()).origin, storageState: await page.context().storageState(), viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+    try {
+      const phone = await touch.newPage()
+      await phone.goto(`${path}/overview?navigation=personal`)
+      const group = phone.getByRole("dialog").locator('[data-pinned="true"]')
+      const handle = group.locator('[data-section="project-overview"] .drag-handle')
+      const target = group.locator('[data-section="project-documents"]')
+      await expect(handle).toBeVisible()
+      const cdp = await touch.newCDPSession(phone)
+      const scrollArea = (await group.boundingBox())!
+      const swipeX = scrollArea.x + scrollArea.width / 2
+      const swipeY = scrollArea.y + scrollArea.height - 12
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: swipeX, y: swipeY }] })
+      for (let step = 1; step <= 8; step++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: swipeX, y: swipeY - step * 9 }] })
+        await phone.waitForTimeout(30)
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      await expect.poll(() => group.evaluate(list => list.scrollTop)).toBeGreaterThan(0)
+      await expect(group.locator("[data-section]").first()).toHaveAttribute("data-section", "project-overview")
+      await handle.scrollIntoViewIfNeeded()
+      const sourceBox = (await handle.boundingBox())!
+      const targetBox = (await target.boundingBox())!
+      const x = sourceBox.x + sourceBox.width / 2
+      const y = sourceBox.y + sourceBox.height / 2
+      const end = targetBox.y + targetBox.height - 2
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] })
+      // Hold the handle past the touch-only delay, then drag like a finger.
+      await phone.waitForTimeout(250)
+      for (let step = 1; step <= 8; step++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + (end - y) * step / 8 }] })
+        await phone.waitForTimeout(30)
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      await expect(group.locator("[data-section]").first()).toHaveAttribute("data-section", "project-documents")
+      await phone.getByRole("button", { name: "Cancel", exact: true }).click()
+      expect((await state()).personal).toBeNull()
+    }
+    finally {
+      await touch.close()
+    }
+
+    const empty = await request.put(`${endpoint}/personal`, { headers, data: { previous: null, pinned: [] } })
+    expect(empty.ok()).toBeTruthy()
+    await page.goto(`${path}/overview?navigation=personal`)
+    await expect(pinned.locator("[data-section]")).toHaveCount(0)
+    await grip("overview").dragTo(pinned)
+    await expect(pinned.locator("[data-section]").first()).toHaveAttribute("data-section", "project-overview")
+    await dialog.getByRole("button", { name: "Save", exact: true }).click()
+    await expect.poll(async () => (await state()).personal).toEqual(["project-overview"])
+  }
+  finally {
+    await request.delete(`${api}/projects/${project.id}`, { headers })
+  }
+})
