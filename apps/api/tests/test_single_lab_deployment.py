@@ -372,6 +372,9 @@ def test_initial_revision_excludes_tables_owned_by_later_revisions():
         "finance_allocations", "finance_overview_grants", "finance_bank_balances",
         "project_planned_records", "recording_drafts", "purchase_requests",
     })
+    navigation_revision = import_module("migrations.versions.0109_project_navigation")
+    assert navigation_revision.down_revision == "0108_protocol_version_author"
+    later_tables.update({"project_navigation_defaults", "project_navigation_preferences"})
     expected_initial_tables = set(Base.metadata.tables) - later_tables
 
     assert set(initial_revision.INITIAL_TABLE_NAMES) == expected_initial_tables
