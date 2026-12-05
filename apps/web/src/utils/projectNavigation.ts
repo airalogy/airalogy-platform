@@ -5,7 +5,6 @@ export const projectSections = [
   ["project-overview", "page.researchDocuments.overview"],
   ["project-protocols", "page.project.tab.protocols"],
   ["project-documents", "page.documentUx.documents"],
-  ["project-literature", "page.knowledge.literature"],
   ["project-work", "page.project.tab.work"],
   ["project-meetings", "page.meetings.title"],
   ["project-members", "page.project.members"],
