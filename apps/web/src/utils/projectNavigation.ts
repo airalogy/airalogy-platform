@@ -4,10 +4,10 @@ import type { ComputedRef, InjectionKey } from "vue"
 export const projectSections = [
   ["project-overview", "page.researchDocuments.overview"],
   ["project-protocols", "page.project.tab.protocols"],
-  ["project-documents", "page.documentUx.documents"],
   ["project-work", "page.project.tab.work"],
   ["project-meetings", "page.meetings.title"],
   ["project-members", "page.project.members"],
+  ["project-documents", "page.documentUx.documents"],
   ["project-materials", "page.researchDocuments.materials"],
   ["project-knowledge", "page.knowledge.title"],
   ["project-inventory", "page.stock.projectUsage"],

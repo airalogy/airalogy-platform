@@ -46,9 +46,12 @@ test("members configure their project navigation, managers edit defaults separat
     await page.goto(`${path}/settings`)
     await page.getByRole("button", { name: "Configure default navigation" }).click()
     await expect(dialog).toHaveAccessibleName("Project default navigation")
+    const originalOrder = await pinned.locator("[data-section]").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-section")))
+    const documentsIndex = originalOrder.indexOf("project-documents")
+    expect(documentsIndex).toBeGreaterThan(0)
     await dialog.getByRole("button", { name: "Move Documents up", exact: true }).click()
     await dialog.getByRole("button", { name: "Save", exact: true }).click()
-    await expect.poll(async () => (await state()).default?.[1]).toBe("project-documents")
+    await expect.poll(async () => (await state()).default?.indexOf("project-documents")).toBe(documentsIndex - 1)
     expect((await state()).personal[0]).toBe("project-documents")
 
     await page.setViewportSize({ width: 390, height: 844 })
@@ -86,7 +89,9 @@ test("members configure their project navigation, managers edit defaults separat
       await phone.goto(`${path}/overview?navigation=personal`)
       const group = phone.getByRole("dialog").locator('[data-pinned="true"]')
       const handle = group.locator('[data-section="project-overview"] .drag-handle')
-      const target = group.locator('[data-section="project-documents"]')
+      const target = group.locator("[data-section]").nth(1)
+      const nextSection = await target.getAttribute("data-section")
+      expect(nextSection).toBeTruthy()
       await expect(handle).toBeVisible()
       const cdp = await touch.newCDPSession(phone)
       const scrollArea = (await group.boundingBox())!
@@ -114,7 +119,7 @@ test("members configure their project navigation, managers edit defaults separat
         await phone.waitForTimeout(30)
       }
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-      await expect(group.locator("[data-section]").first()).toHaveAttribute("data-section", "project-documents")
+      await expect(group.locator("[data-section]").first()).toHaveAttribute("data-section", nextSection!)
       await phone.getByRole("button", { name: "Cancel", exact: true }).click()
       expect((await state()).personal).toBeNull()
     }
