@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
 - Single-organization owners and invited members can create an account without email and sign in with their username or linked email and password. Host operators can recover an owner account by username.
 
 - Project details now include ledger availability so the mobile More menu can show Operations even when a separate network request would fail.
