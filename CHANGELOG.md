@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Single-organization owners and invited members can create an account without email and sign in with their username or linked email and password. Host operators can recover an owner account by username.
+
 - Project details now include ledger availability so the mobile More menu can show Operations even when a separate network request would fail.
 - Project navigation supports per-project personal pins, ordering and shared defaults. More includes hidden and overflowing sections.
 - Explore registered Aira skills by area in global chat, with category icons and a live breakdown of read, draft and run skills and inspect each skill’s inputs, results and location. Meeting chat can route a transcript drafting request into its meeting editor.

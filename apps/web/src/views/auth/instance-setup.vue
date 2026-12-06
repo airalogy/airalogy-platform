@@ -112,7 +112,7 @@
             </p>
           </div>
         </n-form-item>
-        <n-form-item path="email" :label="$t('page.instance.loginEmail')">
+        <n-form-item path="email" :label="$t('page.login.common.optionalEmail')">
           <n-input v-model:value="model.email" :placeholder="$t('page.instance.email')" autocomplete="email" />
         </n-form-item>
         <n-form-item path="password" :label="$t('page.instance.loginPassword')">
@@ -198,7 +198,7 @@ const rules = {
       trigger: ["blur", "change"],
     },
   ],
-  email: user.email,
+  email: user.optionalEmail,
   password: passwordRules,
   confirmPassword: [
     ...passwordRules,
@@ -225,8 +225,8 @@ async function handleSubmit() {
       return
     }
     await instanceStore.load()
-    await authStore.login("email", {
-      email: model.email,
+    await authStore.login("password", {
+      identifier: model.username,
       password: model.password,
     })
   }

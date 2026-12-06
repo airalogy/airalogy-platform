@@ -90,14 +90,14 @@ The first build can take time because it compiles PostgreSQL extensions and the 
 
 1. Open `<SITE_URL>/setup`. Choose Chinese or English at the top of the page; switching languages keeps your form inputs.
 2. Get the initial setup code from your private deployment instructions or run `./scripts/show-setup-code.sh`. This verifies deployment administrator access and is not your sign-in password.
-3. Create the owner account.
+3. Choose a username and password for the owner. Email is optional. Sign in with the username or a linked email address and the same password.
 4. Confirm that the configured Lab and `lab_protocols` private Project are visible.
 
 The API serializes bootstrap requests and refuses setup if any user or Lab already exists. Production startup also requires the setup code from `.env`, which prevents an unauthenticated first visitor from claiming the instance.
 
 ## Members And Accounts
 
-From Members, the owner or a manager enters the recipient’s organization display name and sends them a one-time link privately. This name appears in the member directory after they join. New users choose their own username and email. Existing users sign in and confirm which account will join. Ordinary member invitations can be restricted to an email address. An email address is required for organization or default project managers.
+From Members, the owner or a manager enters the recipient’s organization display name and sends them a one-time link privately. This name appears in the member directory after they join. New users choose their username and password. Email is optional unless the invitation specifies an address. Existing users sign in and confirm which account will join. Ordinary member invitations can be restricted to an email address. An email address is required for organization or default project managers.
 
 Managers can add an optional private note. Invitation history shows the intended recipient, status, note, and the account that claimed the link. Managers can revoke pending links within their authority. Opening a link leaves it available until it is claimed, revoked, or expires. Existing links without a display name still work. Their notes remain private. Earlier closed invitations with no recorded outcome appear as historical. Only token hashes are stored.
 
@@ -109,7 +109,7 @@ The owner or a manager can also create a one-time password-reset URL for an elig
 
 The deployment does not require SMTP or SMS. Invitation and recovery URLs are copied and delivered through a channel chosen by the laboratory.
 
-In **Project → Team → Invite external collaborator**, enter an organization display name, select the project permissions and optionally set an access deadline. Enter an email to bind the invitation to that account. Returning collaborators keep their existing organization display name. The platform sends email when SMTP is enabled. Leave the email blank to share a single-use link privately, for example via WeChat. The first collaborator to accept receives the selected project access. They can sign in or register with their own email. The link lasts up to seven days and a project manager can revoke it before use.
+In **Project → Team → Invite external collaborator**, enter an organization display name, select the project permissions and optionally set an access deadline. Enter an email to bind the invitation to that account. Returning collaborators keep their existing organization display name. The platform sends email when SMTP is enabled. Leave the email blank to share a single-use link privately, for example via WeChat. The first collaborator to accept receives the selected project access. They can sign in or create an account. An email-bound invitation requires the matching address. The link lasts up to seven days and a project manager can revoke it before use.
 
 To change an accepted invitation, open **Actions → Change project permissions** in the project team. Choose reading, recording, or protocol editing and the expiry. Protocol editors can submit records and publish a new text version of shared protocols. Existing protocol fields, executable definitions and historical versions are preserved. Organization administrators can open **Projects and permissions** on either kind of person and follow a project link directly to their team row.
 
@@ -118,7 +118,7 @@ Under **Organization management → Members**, administrators can view everyone,
 If no owner or manager can sign in, a Docker host administrator can issue a reset link without exposing a recovery endpoint on the network:
 
 ```bash
-./scripts/operator-reset-link.sh owner@example.org
+./scripts/operator-reset-link.sh owner_username
 ```
 
 This command works only for a current member of the configured Lab and requires local access to the running API container and deployment `.env`. Creating a new link invalidates any previous unused reset link for that account.

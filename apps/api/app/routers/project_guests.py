@@ -326,7 +326,7 @@ async def revoke(
 ):
     await project_manager(db, project_id, current_user.id, lock=True)
     user = await db.get(User, user_id)
-    if user:
+    if user and user.email:
         await db.execute(
             update(AccountToken)
             .where(
@@ -746,16 +746,17 @@ async def promote(
         )
     await db.execute(delete(ProjectGuest).where(ProjectGuest.user_id == user.id))
     await db.delete(profile)
-    await db.execute(
-        update(AccountToken)
-        .where(
-            AccountToken.lab_id == lab.id,
-            AccountToken.token_type == AccountTokenType.PROJECT_INVITATION,
-            AccountToken.email == normalize_email(user.email),
-            AccountToken.consumed_at.is_(None),
+    if user.email:
+        await db.execute(
+            update(AccountToken)
+            .where(
+                AccountToken.lab_id == lab.id,
+                AccountToken.token_type == AccountTokenType.PROJECT_INVITATION,
+                AccountToken.email == normalize_email(user.email),
+                AccountToken.consumed_at.is_(None),
+            )
+            .values(consumed_at=utcnow(), invitation_outcome="revoked")
         )
-        .values(consumed_at=utcnow(), invitation_outcome="revoked")
-    )
     await revoke_lab_account_tokens(
         db, lab_id=lab.id, user_id=user.id, include_targeted_tokens=True
     )

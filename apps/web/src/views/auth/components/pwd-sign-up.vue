@@ -11,7 +11,7 @@
         v-model:value="model.email"
         class="form__input"
         :readonly="Boolean(invitation?.email)"
-        :placeholder="$t('page.login.common.emailPlaceholder')"
+        :placeholder="emailOptional ? $t('page.login.common.optionalEmail') : $t('page.login.common.emailPlaceholder')"
       />
     </n-form-item>
     <n-form-item path="displayName">
@@ -156,6 +156,7 @@ const instanceStore = useInstanceStore()
 const { inviteToken, invitation, invitationLoading, signIn } = useSignupInvitation((email) => {
   model.email = email
 })
+const emailOptional = computed(() => instanceStore.isSingleOrganization && !invitation.value?.email)
 const invitationRequired = computed(() => instanceStore.isSingleLab
   && instanceStore.signupMode !== "open"
   && !invitation.value)
@@ -191,7 +192,7 @@ const rules: Record<
       trigger: ["change", "blur"],
     },
   ],
-  email: userFormRules.email,
+  get email() { return emailOptional.value ? userFormRules.optionalEmail : userFormRules.email },
   password: passwordValidator,
   confirmPassword: [
     ...passwordValidator,

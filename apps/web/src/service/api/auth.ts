@@ -46,8 +46,9 @@ export function postDevQuickstartFixtures() {
  * @param password Password
  */
 export function fetchLogin(
-  type: "phone" | "email" | "code",
+  type: "phone" | "email" | "code" | "password",
   payload: Partial<{
+    identifier: string
     username: string
     phone: string
     countryCode: string
@@ -58,6 +59,13 @@ export function fetchLogin(
   }>,
 ) {
   const { password, email, phone, code, countryCode } = payload
+  if (type === "password") {
+    return request<Api.Auth.LoginInfo>({
+      url: "/signin_by_password",
+      method: "POST",
+      data: { identifier: payload.identifier, password },
+    })
+  }
   if (type === "email") {
     return request<Api.Auth.LoginInfo>({
       url: "/signin_by_email",

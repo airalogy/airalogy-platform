@@ -917,6 +917,8 @@ declare namespace I18n {
           usernamePlaceholder: string
           displayNamePlaceholder: string
           phonePlaceholder: string
+          identifierPlaceholder: string
+          optionalEmail: string
           emailPlaceholder: string
           codePlaceholder: string
           passwordPlaceholder: string
@@ -944,6 +946,7 @@ declare namespace I18n {
           verify: string
         }
         emailLogin: {
+          passwordTitle: string
           title: string
           heading: string
           helper: string

@@ -24,9 +24,7 @@ class User(Base):
     )
     project_guest: Mapped[bool] = mapped_column(default=False, server_default="false")
     username: Mapped[str] = mapped_column(nullable=False, index=True, unique=True)
-    email: Mapped[str] = mapped_column(
-        nullable=True, default="", index=True, unique=True
-    )
+    email: Mapped[str | None] = mapped_column(nullable=True, index=True, unique=True)
     country_code: Mapped[str] = mapped_column(nullable=False, default="")
     phone: Mapped[str] = mapped_column(nullable=False, default="")
     password_hash: Mapped[str]

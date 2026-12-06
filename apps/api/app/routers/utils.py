@@ -7,6 +7,9 @@ from uuid import UUID
 from fastapi import HTTPException
 from pydantic import (
     AfterValidator,
+    BeforeValidator,
+    EmailStr,
+    Field,
     StringConstraints,
 )
 
@@ -19,6 +22,15 @@ def no_double_underscore(v: str) -> str:
         raise HTTPException(status_code=400, detail="Double underscore is not allowed")
     return v
 
+
+def blank_email_as_none(value: object) -> object:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+OptionalAccountEmail = Annotated[
+    Annotated[EmailStr, Field(max_length=254)] | None,
+    BeforeValidator(blank_email_as_none),
+]
 
 # type alias
 OrganizationNameStr = Annotated[

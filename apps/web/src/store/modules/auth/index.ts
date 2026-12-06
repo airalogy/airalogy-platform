@@ -60,9 +60,10 @@ export const useAuthStore = defineStore(SetupStoreId.AUTH, () => {
    * @param password Password
    */
   async function login(
-    type: "phone" | "email" | "code",
+    type: "phone" | "email" | "code" | "password",
     payload: Partial<{
       username: string
+      identifier: string
       phone: string
       countryCode: string
       email: string

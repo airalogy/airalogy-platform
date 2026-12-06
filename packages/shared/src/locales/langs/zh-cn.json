@@ -954,6 +954,8 @@
         "usernamePlaceholder": "请输入用户id",
         "displayNamePlaceholder": "请输入用户昵称",
         "phonePlaceholder": "请输入手机号",
+        "identifierPlaceholder": "用户名或邮箱",
+        "optionalEmail": "邮箱（选填）",
         "emailPlaceholder": "请输入邮箱",
         "codePlaceholder": "请输入验证码",
         "passwordPlaceholder": "请输入密码",
@@ -981,6 +983,7 @@
         "verify": "验证"
       },
       "emailLogin": {
+        "passwordTitle": "密码登录",
         "title": "邮箱登录",
         "heading": "邮箱登录",
         "helper": "请输入账号信息以继续",
@@ -1137,7 +1140,7 @@
       "invitationAdminNote": "管理员备注：{note}",
       "invitationClaimant": "领取账号：{account}",
       "privateInvite": "一次性成员邀请",
-      "privateInviteHint": "填写对方在成员名册中使用的名字，再将一次性链接私发给对方。对方注册时自行设置用户名和邮箱。",
+      "privateInviteHint": "填写对方在成员名册中使用的名字，再将一次性链接私发给对方。对方注册时自行设置用户名和密码。未限定领取邮箱时，邮箱选填。",
       "bindInviteEmail": "限定领取邮箱",
       "privilegedInviteEmail": "邀请管理员须指定领取邮箱。",
       "inviteHistory": "邀请记录",

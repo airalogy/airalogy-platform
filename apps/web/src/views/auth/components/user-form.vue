@@ -21,7 +21,7 @@
         <n-tab-pane name="verification" :tab="$t('page.login.codeLogin.title')" display-directive="show">
           <code-login />
         </n-tab-pane>
-        <n-tab-pane name="email" :tab="$t('page.login.emailLogin.title')" display-directive="show">
+        <n-tab-pane name="email" :tab="instanceStore.isSingleOrganization ? $t('page.login.emailLogin.passwordTitle') : $t('page.login.emailLogin.title')" display-directive="show">
           <pwd-login />
         </n-tab-pane>
       </n-tabs>

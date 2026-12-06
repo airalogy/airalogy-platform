@@ -128,6 +128,7 @@ export function useFormRules() {
     phone: [phoneRequiredRule, userPatternRules.phone],
     pwd: [pwdRequiredRule, userPatternRules.pwd],
     code: [codeRequiredRule, userPatternRules.code],
+    optionalEmail: [userPatternRules.email],
     email: [
       emailRequiredRule,
       userPatternRules.email,

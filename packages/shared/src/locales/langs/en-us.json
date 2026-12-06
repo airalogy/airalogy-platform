@@ -954,6 +954,8 @@
         "usernamePlaceholder": "User ID",
         "displayNamePlaceholder": "Display name",
         "phonePlaceholder": "Phone number",
+        "identifierPlaceholder": "Username or email",
+        "optionalEmail": "Email (optional)",
         "emailPlaceholder": "Email address",
         "codePlaceholder": "Verification code",
         "passwordPlaceholder": "Password",
@@ -981,6 +983,7 @@
         "verify": "Verify"
       },
       "emailLogin": {
+        "passwordTitle": "Password sign-in",
         "title": "Email",
         "heading": "Email sign in",
         "helper": "Enter your credentials to continue",
@@ -1137,7 +1140,7 @@
       "invitationAdminNote": "Admin note: {note}",
       "invitationClaimant": "Claimed by: {account}",
       "privateInvite": "One-time member invitation",
-      "privateInviteHint": "Enter the name to show in the member directory, then send the one-time link privately. The recipient chooses their own username and email when signing up.",
+      "privateInviteHint": "Enter the name to show in the member directory, then send the one-time link privately. The recipient chooses a username and password. Email is optional unless you restrict the invitation to an address.",
       "bindInviteEmail": "Restrict to a specific email",
       "privilegedInviteEmail": "Administrator invitations require a specific email.",
       "inviteHistory": "Invitation history",

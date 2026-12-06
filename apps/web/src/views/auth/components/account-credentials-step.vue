@@ -15,7 +15,7 @@
           v-model:value="model.email"
           class="form__input"
           :readonly="props.emailReadonly"
-          :placeholder="$t('page.login.common.emailPlaceholder')"
+          :placeholder="props.emailOptional ? $t('page.login.common.optionalEmail') : $t('page.login.common.emailPlaceholder')"
         />
       </n-form-item>
 
@@ -105,6 +105,7 @@ interface FormModel {
 
 interface Props {
   modelValue: FormModel
+  emailOptional?: boolean
   emailReadonly?: boolean
   showBack?: boolean
 }
@@ -134,6 +135,18 @@ const { loadingKeys } = useLoading(false, [])
 const isValidating = ref(false)
 const passwordValidator = createPasswordValidator()
 
+const checkDuplicateEmailRule: FormItemRule = {
+  asyncValidator: async (_, value) => {
+    if (!value)
+      return
+    const { duplicated, message } = await debouncedCheckEmailDuplicate(value) || {}
+    if (duplicated)
+      throw new Error(message as string)
+  },
+  trigger: ["change", "blur"],
+  skipIfOtherErrors: true,
+}
+
 const rules: Record<
   Exclude<keyof FormModel, "password" | "confirmPassword">,
   App.Global.FormRule[]
@@ -141,16 +154,10 @@ const rules: Record<
   confirmPassword: FormItemRule[]
   password: FormItemRule[]
 } = {
-  email: [...userFormRules.email, {
-    asyncValidator: async (_, value) => {
-      const { duplicated, message } = await debouncedCheckEmailDuplicate(value) || {}
-      if (duplicated) {
-        throw new Error(message as string)
-      }
-    },
-    trigger: ["change", "blur"],
-    skipIfOtherErrors: true,
-  }],
+  get email() {
+    const emailRules = props.emailOptional ? userFormRules.optionalEmail : userFormRules.email
+    return [...emailRules, checkDuplicateEmailRule]
+  },
   password: passwordValidator,
   confirmPassword: [
     ...passwordValidator,

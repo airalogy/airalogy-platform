@@ -2,23 +2,23 @@
   <n-form ref="formRef" :model="model" :rules="rules" size="large" :show-label="false">
     <div class="mb-6 text-left">
       <h3 class="mb-2 text-lg font-semibold">
-        {{ $t("page.login.emailLogin.heading") }}
+        {{ instanceStore.isSingleOrganization ? $t("page.login.emailLogin.passwordTitle") : $t("page.login.emailLogin.heading") }}
       </h3>
       <p class="text-gray-600">
         {{ $t("page.login.emailLogin.helper") }}
       </p>
     </div>
 
-    <n-form-item path="email">
+    <n-form-item path="identifier">
       <n-input
-        v-model:value="model.email" class="form__input" required
-        :placeholder="$t('page.login.common.emailPlaceholder')" data-testid="login-email" @keyup.enter="handleSubmit"
+        v-model:value="model.identifier" autocomplete="username" class="form__input" required
+        :placeholder="instanceStore.isSingleOrganization ? $t('page.login.common.identifierPlaceholder') : $t('page.login.common.emailPlaceholder')" data-testid="login-email" @keyup.enter="handleSubmit"
       />
     </n-form-item>
     <n-form-item path="password">
       <n-input
         v-model:value="model.password" class="form__input" show-password-on="click" type="password" required
-        :maxlength="30" :placeholder="$t('page.login.common.passwordPlaceholder')" data-testid="login-password" @keyup.enter="handleSubmit"
+        :maxlength="32" autocomplete="current-password" :placeholder="$t('page.login.common.passwordPlaceholder')" data-testid="login-password" @keyup.enter="handleSubmit"
       >
         <template #password-visible-icon>
           <n-icon :size="16" :component="EyeOutline" />
@@ -92,15 +92,16 @@ defineOptions({
 const { formRef, validate } = useNaiveForm()
 const {
   formRules: { user: userFormRules },
+  defaultRequiredRule,
 } = useFormRules()
 
 interface FormModel {
-  email?: string
+  identifier: string
   password: string
 }
 
 const model: FormModel = reactive({
-  email: "",
+  identifier: "",
   password: "",
 })
 
@@ -117,17 +118,21 @@ const devAccountOptions = computed<{ key: DevQuickstartAccount["key"], label: st
   { key: "viewer", label: $t("page.login.devQuick.viewer") },
 ])
 
-const rules: Record<keyof FormModel, App.Global.FormRule[]> = {
-  email: userFormRules.email,
+const rules = computed(() => ({
+  identifier: instanceStore.isSingleOrganization ? [defaultRequiredRule] : userFormRules.email,
   password: loginPwdValidator,
-}
+}))
 
 const loginStatus = ref()
 async function handleSubmit() {
   try {
     await validate()
 
-    await authStore.login("email", model)
+    const identifier = model.identifier.trim()
+    if (instanceStore.isSingleOrganization && !identifier.includes("@"))
+      await authStore.login("password", { identifier, password: model.password })
+    else
+      await authStore.login("email", { email: identifier, password: model.password })
     await authStore.getUserAvatar()
   }
   catch (e) {
@@ -152,7 +157,7 @@ async function handleDevQuickLogin(accountKey: DevQuickstartAccount["key"]) {
       return
     }
 
-    model.email = account.email
+    model.identifier = account.email
     model.password = account.password
     if (data.warnings.length > 0) {
       window.$message?.warning($t("page.login.devQuick.protocolExamplesUnavailable"))

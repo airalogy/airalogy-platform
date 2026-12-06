@@ -44,7 +44,7 @@ from app.services.single_lab import (
 )
 
 from .depends import CurrentUser, create_access_token, guest_endpoint
-from .utils import OrganizationNameStr, UidStr
+from .utils import OptionalAccountEmail, OrganizationNameStr, UidStr
 
 router = APIRouter(prefix="/instance", tags=["instance"])
 
@@ -146,7 +146,7 @@ class BootstrapParams(BaseModel):
     ) = Field(default_factory=lambda: config.SINGLE_LAB_DEFAULT_PROJECT_NAME)
     setup_token: str = ""
     username: UidStr
-    email: EmailStr
+    email: OptionalAccountEmail = None
     name: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     password: Annotated[str, StringConstraints(min_length=8, max_length=32)]
     confirm_password: Annotated[str, StringConstraints(min_length=8, max_length=32)]
@@ -201,7 +201,7 @@ async def bootstrap_single_lab(params: BootstrapParams, db_session: DBSession):
     user = User(
         username=params.username,
         name=params.name,
-        email=normalize_email(str(params.email)),
+        email=normalize_email(params.email) if params.email else None,
         country_code="",
         phone="",
         password=params.password,
@@ -587,7 +587,11 @@ async def reset_password(
             status_code=404, detail="Password reset is invalid or expired"
         )
     user = await User.find(db_session, token.user_id, with_for_update=True)
-    await ensure_reset_target(db_session, token.lab_id, token.created_by_user_id, user)
+    if token.created_by_user_id is None:
+        if user.project_guest or await user_single_lab_role(db_session, user.id, token.lab_id) is None:
+            raise HTTPException(404, "Account unavailable")
+    else:
+        await ensure_reset_target(db_session, token.lab_id, token.created_by_user_id, user)
     user.password = params.password
     await bump_auth_version(db_session, user.id)
     token.consumed_at = utcnow()

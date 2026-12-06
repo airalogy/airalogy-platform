@@ -25,6 +25,7 @@
         v-model="stepAccountData"
         show-back
         :email-readonly="Boolean(invitation?.email)"
+        :email-optional="instanceStore.isSingleOrganization && !invitation?.email"
         @next="handleAccountCredentialsComplete"
         @back="currentStep = 1"
       />
@@ -61,6 +62,7 @@
 <script setup lang="ts">
 import type { CountryData } from "@airalogy/shared/constants/country-code"
 import { useAuthStore } from "@/store/modules/auth"
+import { useInstanceStore } from "@/store/modules/instance"
 import { useClosableMessage } from "@airalogy/composables"
 import { countryData } from "@airalogy/shared/constants/country-code"
 import { $t } from "@airalogy/shared/locales"
@@ -105,6 +107,7 @@ const emit = defineEmits<{
 }>()
 
 const authStore = useAuthStore()
+const instanceStore = useInstanceStore()
 const message = useClosableMessage()
 
 const currentStep = ref(1)

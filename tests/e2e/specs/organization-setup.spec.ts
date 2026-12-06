@@ -75,7 +75,9 @@ for (const [locale, messages] of [["zh-CN", zh], ["en-US", en]] as const) {
     await username.press("Tab")
     await expect(administrator.getByText(labels.personalUsernameDistinct, { exact: true })).toBeVisible()
     await username.fill("synthetic_owner")
-    await page.getByPlaceholder(labels.email, { exact: true }).fill("owner@example.org")
+    await expect(administrator).toContainText(messages.page.login.common.optionalEmail)
+    if (locale === "en-US")
+      await page.getByPlaceholder(labels.email, { exact: true }).fill("owner@example.org")
     await page.getByPlaceholder(labels.password, { exact: true }).fill("Synthetic123!")
     await page.getByPlaceholder(labels.confirmPassword, { exact: true }).fill("Synthetic123!")
     let submissions = 0
@@ -97,6 +99,7 @@ for (const [locale, messages] of [["zh-CN", zh], ["en-US", en]] as const) {
     const submission = page.waitForRequest(r => r.url().endsWith("/api/instance/bootstrap"))
     await page.getByRole("button", { name: labels.completeSetup, exact: true }).click()
     const request = await submission
+    expect(request.postDataJSON().email).toBe(locale === "en-US" ? "owner@example.org" : undefined)
     expect(request.postDataJSON()).toMatchObject({
       organization_uid: "synthetic_company",
       organization_name: "研",
@@ -176,4 +179,20 @@ test("blank Chinese first project uses the localized default in legacy laborator
   const payload = (await submitted).postDataJSON()
   expect(payload.project_name).toBe("通用项目")
   expect(payload.organization_name).toBeUndefined()
+})
+
+test("single-organization login submits a username without email validation", async ({ page }) => {
+  await page.route("**/api/instance", route => route.fulfill({
+    json: { ...uninitializedOrganization, initialized: true },
+  }))
+  await page.route("**/api/signin_by_password", route => route.fulfill({
+    status: 400,
+    json: { detail: "Synthetic login" },
+  }))
+  await page.goto("/login")
+  await page.getByTestId("login-email").locator("input").fill("synthetic_owner")
+  await page.getByTestId("login-password").locator("input").fill("Synthetic123!")
+  const submitted = page.waitForRequest(r => r.url().endsWith("/api/signin_by_password"))
+  await page.getByTestId("login-submit").click()
+  expect((await submitted).postDataJSON()).toEqual({ identifier: "synthetic_owner", password: "Synthetic123!" })
 })

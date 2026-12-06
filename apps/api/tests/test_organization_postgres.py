@@ -295,7 +295,7 @@ def test_company_bootstrap_private_project_and_legacy_invitation_default(
             monkeypatch.setattr(
                 config, "SINGLE_LAB_DEFAULT_PROJECT_NAME", "Team Workspace"
             )
-            async with client(sessions) as http:
+            async with client(sessions, login.router) as http:
                 status = await http.get("/instance")
                 assert status.status_code == 200, status.text
                 assert status.json()["default_organization_uid"] == "company"
@@ -334,11 +334,18 @@ def test_company_bootstrap_private_project_and_legacy_invitation_default(
                 assert (await http.get("/instance")).json()["initialized"] is False
                 if confirmed_uid is not None:
                     params["organization_uid"] = confirmed_uid
+                    del params["email"]
                 if project_name is not None:
                     params["project_name"] = project_name
                 created = await http.post("/instance/bootstrap", json=params)
                 assert created.status_code == 200, created.text
                 data = created.json()
+                signed_in = await http.post("/signin_by_password", json={
+                    "identifier": params["username"], "password": params["password"],
+                })
+                assert signed_in.status_code == 200, signed_in.text
+                assert signed_in.json()["user"]["id"] == data["user"]["id"]
+                assert signed_in.json()["user"].get("email") == params.get("email")
                 assert (
                     data["organization"]["name"] == params["organization_name"].strip()
                 )
@@ -639,7 +646,6 @@ def test_external_guest_single_use_link_or_bound_email(monkeypatch):
                         invite_token=raw,
                         username=fresh,
                         name="Test collaborator",
-                        email=fresh + "@example.org",
                         password="MeetingsTest42!",
                         confirm_password="MeetingsTest42!",
                     ),
@@ -647,10 +653,103 @@ def test_external_guest_single_use_link_or_bound_email(monkeypatch):
                 assert signup.status_code == 200, signup.text
                 async with sessions() as db:
                     user = await db.scalar(select(User).where(User.username == fresh))
-                    assert user.project_guest
+                    assert user.project_guest and user.email is None
                     assert await db.get(ProjectGuest, (user.id, seed.project.id))
                     assert not await db.scalar(
                         select(LabUser.user_id).where(LabUser.user_id == user.id)
                     )
+
+                _, pending = await issue()
+                revoked = await http.delete(
+                    f"/project-guests/projects/{seed.project.id}/people/{user.id}", headers=owner
+                )
+                assert revoked.status_code == 200, revoked.text
+                assert (await http.get(f"/instance/invitations/{pending}")).status_code == 200
+
+    asyncio.run(run())
+
+
+def test_single_organization_password_accounts_and_recovery(monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+
+    from app.cli.create_password_reset import create_operator_reset_link
+
+    def raw_token(url):
+        return parse_qs(urlsplit(url).query)["token"][0]
+
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            monkeypatch.setattr(config, "DEPLOYMENT_MODE", "single_organization")
+            monkeypatch.setattr(config, "SINGLE_LAB_UID", seed.lab.uid)
+            monkeypatch.setattr(config, "SINGLE_LAB_DEFAULT_PROJECT_UID", seed.project.uid)
+            owner = {"Auth-Token": create_access_token(seed.owner)}
+            password = "Synthetic123!"
+            new_password = "Synthetic456!"
+            async with client(sessions, login.router) as http:
+                async def sign_in(identifier, secret=password):
+                    return await http.post("/signin_by_password", json={
+                        "identifier": identifier, "password": secret,
+                    })
+
+                async def register(invited_email=None, **fields):
+                    invitation = await http.post("/instance/invitations", headers=owner, json={
+                        "display_name": "Test member", "email": invited_email,
+                    })
+                    assert invitation.status_code == 200, invitation.text
+                    payload = {
+                        "username": "member_" + uuid4().hex[:12],
+                        "name": "Test member", "password": password, "confirm_password": password,
+                        "invite_token": raw_token(invitation.json()["url"]),
+                    }
+                    if invited_email:
+                        for email_fields in ({}, {"email": "different@example.org"}):
+                            assert (await http.post("/signup", json={**payload, **email_fields})).status_code == 403
+                    response = await http.post("/signup", json={**payload, **fields})
+                    assert response.status_code == 200, response.text
+                    return response.json()["user"]
+
+                first = await register()
+                second = await register(email="  ")
+                assert first["id"] != second["id"]
+                for account in (first, second):
+                    assert account.get("email") is None
+                    response = await sign_in(account["username"])
+                    assert response.status_code == 200, response.text
+                    assert response.json()["user"]["id"] == account["id"]
+                address = f"{uuid4().hex}@example.org"
+                linked = await register(invited_email=address, email=address.upper())
+                for identifier in (linked["username"], address.upper()):
+                    assert (await sign_in(identifier)).json()["user"]["id"] == linked["id"]
+                legacy = await http.post("/signin_by_email", json={"email": address, "password": password})
+                assert legacy.json()["user"]["id"] == linked["id"]
+
+                reset = await http.post("/instance/password-reset-links", headers=owner, json={"user_id": first["id"]})
+                assert reset.status_code == 200, reset.text
+                reset_path = "/instance/password-resets/" + raw_token(reset.json()["url"])
+                change = {"password": new_password, "confirm_password": new_password}
+                assert (await http.post(reset_path, json=change)).status_code == 200
+                assert (await http.post(reset_path, json=change)).status_code == 404
+                assert (await sign_in(first["username"])).status_code == 400
+                assert (await sign_in(first["username"], new_password)).status_code == 200
+
+                async with sessions() as db:
+                    owner_account = await db.get(User, seed.owner.id)
+                    owner_account.email = None
+                    await db.commit()
+                operator_url = await create_operator_reset_link(seed.owner.username)
+                reset_path = "/instance/password-resets/" + raw_token(operator_url)
+                assert (await http.post(reset_path, json=change)).status_code == 200
+                assert (await sign_in(seed.owner.username, new_password)).status_code == 200
+                with pytest.raises(RuntimeError, match="member not found"):
+                    await create_operator_reset_link(seed.outsider.username)
+
+                monkeypatch.setattr(config, "DEPLOYMENT_MODE", "community")
+                assert (await sign_in(linked["username"])).status_code == 404
+                signup = await http.post("/signup", json={
+                    "username": "community_user", "name": "Community member",
+                    "password": password, "confirm_password": password,
+                })
+                assert signup.status_code == 422
 
     asyncio.run(run())

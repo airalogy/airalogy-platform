@@ -28,6 +28,7 @@ from app.services.signup_verification import (
 )
 from app.services.single_lab import (
     account_for_email,
+    account_for_identifier,
     add_user_to_single_lab,
     find_valid_account_token,
     get_single_lab,
@@ -36,7 +37,7 @@ from app.services.single_lab import (
 )
 
 from .depends import create_access_token
-from .utils import UidStr, check_sms_verify_code, send_sms_verify_code
+from .utils import OptionalAccountEmail, UidStr, check_sms_verify_code, send_sms_verify_code
 
 router = APIRouter(tags=["login"])
 
@@ -108,14 +109,29 @@ async def signin_by_email(params: SignInByEmailParams, db_session: DBSession):
     }
 
 
+class SignInByPasswordParams(BaseModel):
+    identifier: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=254)]
+    password: Annotated[str, StringConstraints(min_length=8, max_length=32)]
+
+
+@router.post("/signin_by_password")
+async def signin_by_password(params: SignInByPasswordParams, db_session: DBSession):
+    if not config.is_single_organization:
+        raise HTTPException(status_code=404, detail="Not found")
+    user = await account_for_identifier(db_session, params.identifier)
+    if user is None or not user.verify_password(params.password):
+        raise HTTPException(status_code=400, detail="Invalid username, email or password")
+    return {
+        "token": create_access_token(user, await get_auth_version(db_session, user.id)),
+        "user": user,
+    }
+
+
 class SignUpParams(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     username: UidStr
-    email: Annotated[
-        EmailStr,
-        Field(max_length=254),
-    ]
+    email: OptionalAccountEmail = None
     name: Annotated[
         str,
         StringConstraints(min_length=1, max_length=64),
@@ -163,6 +179,8 @@ class SignUpParams(BaseModel):
     def check_passwords_match(self) -> "SignUpParams":
         if self.password != self.confirm_password:
             raise ValueError("password and confirm_password do not match")
+        if self.email is None and not config.is_single_organization:
+            raise ValueError("Email is required")
         phone_fields = [self.country_code, self.phone, self.verify_code]
         if any(phone_fields) and not all(phone_fields):
             raise ValueError("country_code, phone and verify_code must be provided together")
@@ -191,7 +209,7 @@ async def signup(params: SignUpParams, db_session: DBSession):
                 detail="Signup phone verification is invalid or expired",
             )
 
-    email = normalize_email(str(params.email))
+    email = normalize_email(params.email) if params.email else None
     invitation = None
     single_lab = None
     if config.is_single_lab:
@@ -247,8 +265,7 @@ async def signup(params: SignUpParams, db_session: DBSession):
         if phone_exists:
             raise HTTPException(status_code=400, detail="Phone number already exists")
 
-    email_exists = await account_for_email(db_session, email) is not None
-    if email_exists:
+    if email and await account_for_email(db_session, email) is not None:
         raise HTTPException(status_code=400, detail="Email already exists")
 
     username_exists = await User.exists(db_session, [User.username == params.username])

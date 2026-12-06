@@ -66,7 +66,7 @@ export interface BootstrapPayload {
   projectName?: string
   setupToken: string
   username: string
-  email: string
+  email?: string
   name: string
   password: string
   confirmPassword: string
@@ -90,7 +90,7 @@ export async function postInstanceBootstrap(payload: BootstrapPayload) {
       project_name: payload.projectName,
       username: payload.username,
       setup_token: payload.setupToken,
-      email: payload.email,
+      email: payload.email?.trim() || undefined,
       name: payload.name,
       password: payload.password,
       confirm_password: payload.confirmPassword,
@@ -166,7 +166,7 @@ export async function acceptInvitation(token: string) {
 }
 
 export async function createPasswordResetLink(userId: string) {
-  return request<{ id: string, email: string, expires_at: string, url: string }>({
+  return request<{ id: string, email: string | null, expires_at: string, url: string }>({
     url: "/instance/password-reset-links",
     method: "POST",
     data: { user_id: userId },

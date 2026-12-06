@@ -5,28 +5,26 @@ from datetime import timedelta
 from app.config import config
 from app.database import sessionmanager
 from app.models.account_token import AccountTokenType
-from app.models.user import User
 from app.services.single_lab import (
+    account_for_identifier,
     create_account_token,
     get_single_lab,
-    normalize_email,
     password_reset_url,
     user_single_lab_role,
 )
 
 
-async def create_operator_reset_link(email: str) -> str:
+async def create_operator_reset_link(identifier: str) -> str:
     if not config.is_single_lab:
         raise RuntimeError("operator password recovery requires single-Lab mode")
 
-    normalized_email = normalize_email(email)
     async with sessionmanager.session() as db_session:
         lab = await get_single_lab(db_session)
         if lab is None:
             raise RuntimeError("single Lab is not initialized")
 
-        user = await User.find_by(db_session, [User.email == normalized_email])
-        if user is None:
+        user = await account_for_identifier(db_session, identifier)
+        if user is None or user.project_guest:
             raise RuntimeError("Lab member not found")
         if await user_single_lab_role(db_session, user.id, lab.id) is None:
             raise RuntimeError("Lab member not found")
@@ -48,10 +46,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Create an operator-only password reset link for a Lab member."
     )
-    parser.add_argument("email")
+    parser.add_argument("identifier", help="Member username or email address")
     args = parser.parse_args()
     try:
-        url = asyncio.run(create_operator_reset_link(args.email))
+        url = asyncio.run(create_operator_reset_link(args.identifier))
     except RuntimeError as exc:
         raise SystemExit(f"error: {exc}") from exc
     print(url)

@@ -34,6 +34,13 @@ async def account_for_email(db: AsyncSession, email: str) -> User | None:
     return matches[0] if matches else None
 
 
+async def account_for_identifier(db: AsyncSession, identifier: str) -> User | None:
+    identifier = identifier.strip()
+    if "@" in identifier:
+        return await account_for_email(db, identifier)
+    return await User.find_by(db, [User.username == identifier])
+
+
 def hash_account_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -189,7 +196,7 @@ async def create_account_token(
     token_type: AccountTokenType,
     created_by_user_id: UUID | None,
     expires_in: timedelta,
-    email: str = "",
+    email: str | None = None,
     invitation_display_name: str | None = None,
     invitation_note: str | None = None,
     lab_id: UUID | None = None,
