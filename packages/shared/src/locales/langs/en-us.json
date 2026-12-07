@@ -5747,6 +5747,26 @@
       "watch": "Watch an example",
       "replaceFile": "Replace file"
     },
+    "ownership": {
+      "title": "Transfer organization ownership",
+      "effect": "Once the successor accepts, they become the sole owner and the previous owner becomes a member. Both must sign in again.",
+      "request": "{from} to {to}. Confirm before {until}.",
+      "hostRecovery": "A host operator initiated this request after verifying it with the organization.",
+      "successor": "Successor administrator",
+      "noManager": "First make the successor an administrator in the member directory.",
+      "yourPassword": "Confirm with your own sign-in password",
+      "start": "Request transfer",
+      "accept": "Accept ownership",
+      "decline": "Decline request",
+      "cancel": "Withdraw request",
+      "history": "Recent transfers",
+      "signInAgain": "Ownership transferred. Sign in again.",
+      "pending": "Pending",
+      "accepted": "Accepted",
+      "cancelled": "Withdrawn",
+      "declined": "Declined",
+      "expired": "Expired"
+    },
     "organization": {
       "backups": {
         "operators": "Backup operators",

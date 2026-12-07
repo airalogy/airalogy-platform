@@ -5710,6 +5710,26 @@ declare namespace I18n {
         watch: string
         replaceFile: string
       }
+      ownership: {
+        title: string
+        effect: string
+        request: string
+        hostRecovery: string
+        successor: string
+        noManager: string
+        yourPassword: string
+        start: string
+        accept: string
+        decline: string
+        cancel: string
+        history: string
+        signInAgain: string
+        pending: string
+        accepted: string
+        cancelled: string
+        declined: string
+        expired: string
+      }
       organization: {
         backups: {
           title: string

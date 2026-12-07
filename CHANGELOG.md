@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Single-organization owners can transfer ownership to an existing administrator. The successor confirms using their own account. Host operators can initiate a documented recovery, and completed handovers retain both account identities.
+
 ## [0.6.0] - 2026-12-06
 
 - Single-organization owners and invited members can create an account without email and sign in with their username or linked email and password. Host operators can recover an owner account by username.

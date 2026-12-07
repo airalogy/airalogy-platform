@@ -43,10 +43,12 @@ from app.services.single_lab import (
     utcnow,
 )
 
+from . import organization_ownership
 from .depends import CurrentUser, create_access_token, guest_endpoint
 from .utils import OptionalAccountEmail, OrganizationNameStr, UidStr
 
 router = APIRouter(prefix="/instance", tags=["instance"])
+router.include_router(organization_ownership.router)
 
 
 def ensure_single_lab_mode() -> None:

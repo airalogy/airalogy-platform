@@ -375,6 +375,9 @@ def test_initial_revision_excludes_tables_owned_by_later_revisions():
     navigation_revision = import_module("migrations.versions.0109_project_navigation")
     assert navigation_revision.down_revision == "0108_protocol_version_author"
     later_tables.update({"project_navigation_defaults", "project_navigation_preferences"})
+    transfer = import_module("migrations.versions.0110_org_owner_transfer")
+    assert transfer.down_revision == navigation_revision.revision
+    later_tables.add("organization_owner_transfers")
     expected_initial_tables = set(Base.metadata.tables) - later_tables
 
     assert set(initial_revision.INITIAL_TABLE_NAMES) == expected_initial_tables

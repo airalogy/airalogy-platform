@@ -33,6 +33,7 @@ from app.routers.permission import check_user_permission, private_project_permis
 from app.routers.labs import lab_member_page, remove_membership_access
 from app.services.access_control import ACTION_CAPABILITY, structured_project_ids_for_action
 from app.services.browser_paths import project_browser_path
+from app.services.organization_ownership import configured_org
 from app.services.account_security import bump_auth_version
 from app.services.project_guests import (
     GUEST_PROJECT_PRESETS,
@@ -561,6 +562,8 @@ async def rename_guest(
 
 
 async def conversion_context(db, actor, user_id, *, lock=False):
+    if lock:
+        await configured_org(db, lock=True)
     lab, role = await require_single_lab_manager(db, actor)
     query = select(LabUser).where(LabUser.user_id == user_id, LabUser.lab_id == lab.id)
     member = await db.scalar(query.with_for_update() if lock else query)
@@ -568,7 +571,6 @@ async def conversion_context(db, actor, user_id, *, lock=False):
         raise HTTPException(404, "Member not found")
     if (
         user_id == actor.id
-        or user_id == lab.create_user_id
         or member.role == LabRole.OWNER
         or (role == LabRole.MANAGER and member.role != LabRole.MEMBER)
     ):

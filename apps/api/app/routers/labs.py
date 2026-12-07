@@ -34,6 +34,8 @@ from app.models.user import User
 from app.models.user_alias import UserAlias
 from app.routers.utils import OrganizationNameStr, UidStr
 from app.services.access_control import utcnow_naive
+from app.services.backup_access import revoke_operator_on_demotion
+from app.services.organization_ownership import cancel_recipient_request
 from app.services.single_lab import revoke_lab_account_tokens
 
 from .depends import CurrentUser, get_current_user
@@ -415,10 +417,15 @@ async def update_lab(
     db_session: DBSession,
 ):
     lab: Lab = await Lab.find(
-        db_session, id=lab_id, options=selectinload(Lab.logo_attachment)
+        db_session, id=lab_id, options=selectinload(Lab.logo_attachment),
+        with_for_update=config.is_single_lab,
     )
     require_configured_single_lab(lab)
-    if lab.create_user_id != current_user.id:
+    if config.is_single_lab:
+        actor = await require_lab_membership(db_session, lab.id, current_user.id)
+        if actor.role != LabRole.OWNER:
+            raise HTTPException(403, "Organization owner required")
+    elif lab.create_user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Forbidden")
 
     if params.name:
@@ -684,7 +691,7 @@ async def change_user_role_or_alias_in_lab(
     current_user: CurrentUser,
     db_session: DBSession,
 ):
-    lab = await Lab.find(db_session, id=lab_id)
+    lab = await Lab.find(db_session, id=lab_id, with_for_update=config.is_single_lab)
     require_configured_single_lab(lab)
     current_membership = None
     name_only = (
@@ -707,11 +714,12 @@ async def change_user_role_or_alias_in_lab(
     if lab_user is None:
         raise HTTPException(status_code=404, detail="User not found in lab")
     role = params.role if "role" in params.model_fields_set else lab_user.role
-    if user_id == lab.create_user_id and role != LabRole.OWNER:
+    is_owner = lab_user.role == LabRole.OWNER if config.is_single_lab else user_id == lab.create_user_id
+    if is_owner and role != LabRole.OWNER:
         raise HTTPException(
             status_code=403, detail="The Lab owner role cannot be changed"
         )
-    if role == LabRole.OWNER and user_id != lab.create_user_id:
+    if role == LabRole.OWNER and not is_owner:
         raise HTTPException(
             status_code=403, detail="Additional Lab owners are not allowed"
         )
@@ -727,19 +735,15 @@ async def change_user_role_or_alias_in_lab(
     ):
         raise HTTPException(status_code=403, detail="Permission denied")
     if lab_user.role == LabRole.MANAGER and role == LabRole.MEMBER:
-        from app.routers.access import add_audit, grant_state
-        from app.services.backup_access import operator_grants
-
-        for grant in await db_session.scalars(operator_grants(lab_id).where(AccessGrant.user_id == user_id)):
-            before = grant_state(grant)
-            grant.revoked_at = utcnow_naive()
-            add_audit(db_session, grant, current_user.id, AccessAuditAction.REVOKED, before, grant_state(grant), "Manager demoted")
+        await revoke_operator_on_demotion(db_session, lab_id, user_id, current_user.id)
         await revoke_lab_account_tokens(
             db_session,
             lab_id=lab.id,
             user_id=user_id,
             include_targeted_tokens=False,
         )
+    if config.is_single_lab and role != lab_user.role:
+        await cancel_recipient_request(db_session, lab_id, user_id, current_user.id)
     lab_user.role = role
     if "alias" in params.model_fields_set:
         lab_user.alias = params.alias or None
@@ -754,7 +758,7 @@ async def delete_user_from_lab(
     current_user: CurrentUser,
     db_session: DBSession,
 ):
-    lab: Lab = await Lab.find(db_session, id=lab_id)
+    lab: Lab = await Lab.find(db_session, id=lab_id, with_for_update=config.is_single_lab)
     require_configured_single_lab(lab)
     current_membership = None
     if config.is_single_lab:
@@ -791,6 +795,8 @@ async def remove_membership_access(db_session, lab, lab_user, current_user):
     user_id = lab_user.user_id
     # A new membership must not inherit financial access from an earlier one.
     await db_session.execute(select(Lab.id).where(Lab.id == lab.id).with_for_update())
+    if config.is_single_lab:
+        await cancel_recipient_request(db_session, lab.id, user_id, current_user.id)
     finance_settings = await db_session.get(FinanceSettings, lab.id)
     if finance_settings and str(user_id) in finance_settings.roles:
         finance_settings.roles = {

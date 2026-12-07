@@ -41,3 +41,14 @@ async def backup_access_source(db, lab_id, user_id, role):
     if await db.scalar(active.exists().select()):
         return "delegated"
     return None
+
+
+async def revoke_operator_on_demotion(db, lab_id, user_id, actor_id):
+    # Role changes and handovers must both expire the same delegated permission.
+    from app.models.access_control import AccessAuditAction
+    from app.routers.access import add_audit, grant_state
+
+    for grant in await db.scalars(operator_grants(lab_id).where(AccessGrant.user_id == user_id)):
+        before = grant_state(grant)
+        grant.revoked_at = utcnow_naive()
+        add_audit(db, grant, actor_id, AccessAuditAction.REVOKED, before, grant_state(grant), "Administrator demoted")

@@ -5747,6 +5747,26 @@
       "watch": "看操作示例",
       "replaceFile": "更换文件"
     },
+    "ownership": {
+      "title": "组织所有权交接",
+      "effect": "接任者确认后将成为唯一所有者，原所有者转为普通成员。双方需重新登录。",
+      "request": "由 {from} 转交给 {to}。请在 {until} 前确认。",
+      "hostRecovery": "此请求由部署运维人员根据机构核验结果发起。",
+      "successor": "接任管理员",
+      "noManager": "请先在成员列表中将接任者设为管理员。",
+      "yourPassword": "输入你自己的登录密码以确认",
+      "start": "发起交接",
+      "accept": "确认接任所有者",
+      "decline": "拒绝接任",
+      "cancel": "撤回交接",
+      "history": "近期交接记录",
+      "signInAgain": "交接完成，请重新登录。",
+      "pending": "待确认",
+      "accepted": "已交接",
+      "cancelled": "已撤回",
+      "declined": "已拒绝",
+      "expired": "已过期"
+    },
     "organization": {
       "backups": {
         "operators": "备份操作员",

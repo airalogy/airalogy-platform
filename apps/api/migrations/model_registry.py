@@ -32,6 +32,7 @@ MODEL_MODULES = [
     "app.models.model_usage",
     "app.models.oauth",
     "app.models.organization_ai",
+    "app.models.organization_ownership",
     "app.models.organization_finance",
     "app.models.pinned_item",
     "app.models.project",

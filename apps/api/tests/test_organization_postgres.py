@@ -753,3 +753,104 @@ def test_single_organization_password_accounts_and_recovery(monkeypatch):
                 assert signup.status_code == 422
 
     asyncio.run(run())
+
+
+def test_single_owner_transfer_and_verified_host_recovery(monkeypatch):
+    from datetime import timedelta
+    from uuid import UUID
+
+    from app.cli.recover_organization_owner import issue
+    from app.models.lab import LabRole
+    from app.models.organization_ownership import OrganizationOwnerTransfer
+    from app.services.account_security import get_auth_version
+    from app.services.organization_ownership import membership
+    from app.services.single_lab import utcnow
+
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            monkeypatch.setattr(config, "DEPLOYMENT_MODE", "single_organization")
+            monkeypatch.setattr(config, "SINGLE_LAB_UID", seed.lab.uid)
+            owner, manager, employee = seed.owner, seed.analyst, seed.recorder
+            secret = "SyntheticPass123!"
+            async with sessions() as db:
+                for user in [owner, manager, employee, seed.outsider]:
+                    (await db.get(User, user.id)).password = secret
+                (await membership(db, seed.lab.id, manager.id)).role = LabRole.MANAGER
+                await db.commit()
+
+            async def auth(user):
+                async with sessions() as db:
+                    return {"Auth-Token": create_access_token(user, await get_auth_version(db, user.id))}
+
+            original, recipient, ordinary = await auth(owner), await auth(manager), await auth(employee)
+            base = "/instance/ownership"
+            async with client(sessions) as http:
+                async def start(headers, successor, password=secret):
+                    return await http.post(base, headers=headers, json={"password": password, "successor_id": str(successor.id)})
+
+                async def accept(id_, headers, password=secret):
+                    return await http.post(f"{base}/{id_}/accept", headers=headers, json={"password": password})
+
+                assert (await http.get(base, headers=await auth(seed.outsider))).status_code == 403
+                assert (await start(ordinary, manager)).status_code == 403
+                assert (await start(original, manager, "incorrect")).status_code == 403
+                assert (await start(original, employee)).status_code == 400
+                overview = (await http.get(base, headers=original)).json()
+                assert [r["id"] for r in overview["candidates"]] == [str(manager.id)]
+                assert not (await http.get(base, headers=ordinary)).json()["can_start"]
+                result = await start(original, manager)
+                assert result.status_code == 200, result.text
+                first = result.json()["id"]
+                assert (await start(original, manager)).status_code == 409
+                assert (await accept(first, original)).status_code == 403
+                assert (await accept(first, ordinary)).status_code == 403
+                assert (await accept(first, recipient, "incorrect")).status_code == 403
+                assert (await http.post(f"{base}/{first}/cancel", headers=recipient)).status_code == 200
+                assert (await accept(first, recipient)).status_code == 409
+
+                stale = (await start(original, manager)).json()["id"]
+                member_url = f"/organizations/{seed.lab.id}/members/{manager.id}"
+                for role in (LabRole.MEMBER, LabRole.MANAGER):
+                    changed = await http.put(member_url, headers=original, json={"user_id": str(manager.id), "role": role})
+                    assert changed.status_code == 200, changed.text
+                assert (await accept(stale, recipient)).status_code == 409
+
+                expired = (await start(original, manager)).json()["id"]
+                async with sessions() as db:
+                    (await db.get(OrganizationOwnerTransfer, UUID(expired))).expires_at = utcnow() - timedelta(seconds=1)
+                    await db.commit()
+                assert (await accept(expired, recipient)).status_code == 409
+                current = (await start(original, manager)).json()["id"]
+                assert (await http.get(base, headers=recipient)).json()["transfers"][0]["is_recipient"]
+                attempts = await asyncio.gather(accept(current, recipient), accept(current, recipient))
+                assert sum(r.status_code == 200 for r in attempts) == 1
+                assert (await http.get(base, headers=original)).status_code in (401, 403)
+                assert (await http.get(base, headers=recipient)).status_code in (401, 403)
+                former, active = await auth(owner), await auth(manager)
+                path = f"/organizations/{seed.lab.id}"
+                assert (await http.put(path, headers=former, json={"description": "Former"})).status_code == 403
+                assert (await http.put(path, headers=active, json={"description": "New owner"})).status_code == 200
+                assert (await http.put(member_url, headers=active, json={"user_id": str(manager.id), "role": LabRole.MEMBER})).status_code == 403
+                assert (await http.delete(member_url, headers=active)).status_code == 403
+                async with sessions() as db:
+                    assert (await db.get(Lab, seed.lab.id)).create_user_id == owner.id
+                    assert (await membership(db, seed.lab.id, owner.id)).role == LabRole.MEMBER
+                    assert (await membership(db, seed.lab.id, manager.id)).role == LabRole.OWNER
+
+                case = str(await issue(employee.username, "SYNTHETIC-CASE-01"))
+                offer = (await http.get(base, headers=ordinary)).json()["transfers"][0]
+                assert offer["recovery"] and offer["is_recipient"]
+                assert (await accept(case, ordinary)).status_code == 200
+                async with sessions() as db:
+                    owners = (await db.scalars(select(LabUser.user_id).where(
+                        LabUser.lab_id == seed.lab.id, LabUser.role == LabRole.OWNER,
+                    ))).all()
+                    assert owners == [employee.id]
+                    audit = await db.get(OrganizationOwnerTransfer, UUID(case))
+                    assert audit.recovery_reference == "SYNTHETIC-CASE-01"
+                    assert audit.previous_owner_id == manager.id and audit.closed_by_id == employee.id
+                    assert audit.closed_at and audit.status == "accepted"
+                monkeypatch.setattr(config, "DEPLOYMENT_MODE", "community")
+                assert (await http.get(base, headers=await auth(employee))).status_code == 404
+    asyncio.run(run())

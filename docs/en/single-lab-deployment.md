@@ -123,6 +123,18 @@ If no owner or manager can sign in, a Docker host administrator can issue a rese
 
 This command works only for a current member of the configured Lab and requires local access to the running API container and deployment `.env`. Creating a new link invalidates any previous unused reset link for that account.
 
+### Ownership handover and recovery
+
+Each single-organization installation has one owner and may have several administrators. In **Organization management → Members → Transfer organization ownership**, the owner selects an existing administrator and confirms with their password. The successor signs in with their own account and accepts on the same page within 48 hours. Until then, the owner retains authority and can withdraw the request. The successor can decline.
+
+On acceptance, the successor becomes the sole owner and the previous owner becomes an ordinary member. Both must sign in again. Recent handovers appear on the members page. Project ownership, individual grants and historical attribution stay with the respective accounts. Review these separately when offboarding.
+
+If the owner is unavailable, verify the successor's identity and authorization with the organization through a trusted channel. From the deployment directory a host operator can then name an existing internal member and supply the verification case reference. Keep personal documents and credentials out of that reference. The successor must still accept in person using their own account.
+
+```bash
+./scripts/recover-organization-owner.sh successor_username --reference CASE-123
+```
+
 ## Organization And Access Control
 
 The single-Lab profile enables `LAB_STRUCTURE_MODE=structured` by default. A Lab can define an organizational-unit tree up to three levels deep. Units can be departments, research groups, core facilities, project teams, committees, or other structures. A member may belong to multiple units, and a parent-unit manager can maintain descendants. Organizational units express membership; Projects and Protocols form a separate resource hierarchy, connected through many-to-many scoped grants.

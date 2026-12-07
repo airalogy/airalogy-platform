@@ -2,6 +2,7 @@
   <router-link v-if="isManager && labId" :to="{ name: 'activity-review', query: { lab: labId, team: '1' } }" class="mb-3 block text-primary">
     {{ $t("page.activityReview.team") }}
   </router-link>
+  <organization-ownership v-if="labId && instance.isSingleOrganization" :key="labId" ref="ownershipPanel" />
   <n-radio-group v-if="canManageGuests" :value="directory" class="mb-3" role="radiogroup" :aria-label="$t('page.labs.members')" @update:value="selectDirectory">
     <n-radio-button value="all">
       {{ $t("common.all") }}
@@ -42,11 +43,13 @@ import { type DirectoryFilter, type DirectoryPerson, organizationPeople } from "
 import { useInstanceStore } from "@/store/modules/instance"
 import { useOrProvideLabInfoStore } from "./hooks/useLabsInfoStore"
 import GuestDirectory from "./modules/guest-directory.vue"
+import OrganizationOwnership from "./modules/organization-ownership.vue"
 
 defineOptions({
   name: "LabsMembers",
 })
 
+const ownershipPanel = ref<InstanceType<typeof OrganizationOwnership>>()
 const wrapperRef = ref<{ reload: (resetPage?: boolean) => void }>()
 
 const route = useRoute()
@@ -91,6 +94,7 @@ async function fetcher({ currentPage, currentPageSize, requestId }: FetchPayload
 
 async function handleUpdateRole() {
   wrapperRef.value?.reload()
+  await ownershipPanel.value?.reload()
 }
 
 onMounted(async () => {
