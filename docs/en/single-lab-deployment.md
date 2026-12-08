@@ -97,7 +97,7 @@ The API serializes bootstrap requests and refuses setup if any user or Lab alrea
 
 ## Members And Accounts
 
-From Members, the owner or a manager enters the recipient’s organization display name and sends them a one-time link privately. This name appears in the member directory after they join. New users choose their username and password. Email is optional unless the invitation specifies an address. Existing users sign in and confirm which account will join. Ordinary member invitations can be restricted to an email address. An email address is required for organization or default project managers.
+From Members, the owner or a manager enters the recipient’s organization display name and sends them a one-time link privately. This name appears in the member directory after they join. New users choose their username and password. Email is optional unless the invitation specifies an address. Existing users sign in and confirm which account will join. Ordinary member invitations can be restricted to an email address. An email address is required to grant organization or default project administrator access in an invitation. If the person has no email, choose **Switch to a member invitation without email**. Once they join with a username, the organization owner can confirm their account in Members and grant organization administrator access. An authorized project administrator can grant project access on the project’s Members page.
 
 Managers can add an optional private note. Invitation history shows the intended recipient, status, note, and the account that claimed the link. Managers can revoke pending links within their authority. Opening a link leaves it available until it is claimed, revoked, or expires. Existing links without a display name still work. Their notes remain private. Earlier closed invitations with no recorded outcome appear as historical. Only token hashes are stored.
 
@@ -125,9 +125,9 @@ This command works only for a current member of the configured Lab and requires 
 
 ### Ownership handover and recovery
 
-Each single-organization installation has one owner and may have several administrators. In **Organization management → Members → Transfer organization ownership**, the owner selects an existing administrator and confirms with their password. The successor signs in with their own account and accepts on the same page within 48 hours. Until then, the owner retains authority and can withdraw the request. The successor can decline.
+Each single-organization installation has one owner and may have several administrators. In **Organization management → Settings → Danger Zone → Transfer organization ownership**, the owner selects an existing administrator and confirms with their password. The successor signs in with their own account and accepts under **Danger Zone** at the bottom of Members within 48 hours. Until then, the owner retains authority and can withdraw the request. The successor can decline.
 
-On acceptance, the successor becomes the sole owner and the previous owner becomes an ordinary member. Both must sign in again. Recent handovers appear on the members page. Project ownership, individual grants and historical attribution stay with the respective accounts. Review these separately when offboarding.
+On acceptance, the successor becomes the sole owner and the previous owner becomes an ordinary member. Both must sign in again. The owner can review recent handovers in the settings Danger Zone. Project ownership, individual grants and historical attribution stay with the respective accounts. Review these separately when offboarding.
 
 If the owner is unavailable, verify the successor's identity and authorization with the organization through a trusted channel. From the deployment directory a host operator can then name an existing internal member and supply the verification case reference. Keep personal documents and credentials out of that reference. The successor must still accept in person using their own account.
 

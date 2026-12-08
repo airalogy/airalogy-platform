@@ -193,6 +193,8 @@
     <operations-settings v-if="labInfo?.id && canManageLab" :org-id="String(labInfo.id)" />
     <external-access-policy v-if="labInfo?.id" :lab-id="String(labInfo.id)" />
 
+    <organization-ownership v-if="labInfo?.id && instanceStore.isSingleOrganization && canManageLab" :key="labInfo.id" />
+
     <!-- Delete Confirmation Modal -->
     <delete-confirmation-modal
       :show="showDeleteModal"
@@ -300,6 +302,7 @@ import OperationsSettings from "../project-operations/settings.vue"
 import { useOrProvideLabInfoStore } from "./hooks/useLabsInfoStore"
 import ExternalAccessPolicy from "./modules/external-access-policy.vue"
 import OrganizationAiSettings from "./modules/organization-ai-settings.vue"
+import OrganizationOwnership from "./modules/organization-ownership.vue"
 import StorageBackups from "./modules/storage-backups.vue"
 
 const { t: $t } = useOrganizationTranslation()

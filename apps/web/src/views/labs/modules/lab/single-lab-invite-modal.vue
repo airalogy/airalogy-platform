@@ -36,10 +36,15 @@
             </n-checkbox>
             <n-form-item v-if="emailRequired" :label="$t('page.instance.email')" path="email">
               <n-input v-model:value="model.email" type="text" :disabled="loading" />
-              <template v-if="privileged" #feedback>
-                {{ $t("page.instance.privilegedInviteEmail") }}
-              </template>
             </n-form-item>
+            <div v-if="privileged" class="mb-4 text-sm">
+              <p class="mb-1">
+                {{ $t("page.instance.privilegedInviteEmail") }}
+              </p>
+              <n-button text type="primary" :disabled="loading" @click="inviteWithoutEmail">
+                {{ $t("page.instance.inviteWithoutEmail") }}
+              </n-button>
+            </div>
             <details class="mt-3 text-sm">
               <summary class="w-fit cursor-pointer">{{ $t("page.instance.inviteNote") }}</summary>
               <n-input v-model:value="model.note" class="mt-2" :input-props="{ 'aria-label': $t('page.instance.inviteNote') }" :maxlength="120" :disabled="loading" />
@@ -158,6 +163,14 @@ const projectRoleOptions = computed(() => [
   { label: $t("role.collaborator"), value: ProjectRole.COLLABORATOR },
   { label: $t("role.recorder"), value: ProjectRole.RECORDER },
 ])
+
+function inviteWithoutEmail() {
+  model.labRole = LabRole.MEMBER
+  if (model.projectRole === ProjectRole.MANAGER)
+    model.projectRole = ProjectRole.RECORDER
+  bindEmail.value = false
+  model.email = ""
+}
 
 async function handleCreate() {
   if (loading.value || inviteUrl.value)

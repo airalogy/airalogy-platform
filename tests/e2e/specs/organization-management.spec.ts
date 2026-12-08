@@ -156,7 +156,7 @@ test("members can select an organization model without changing defaults or seei
   await expect(field).toHaveAttribute("placeholder", zh.page.organization.ai.enterKey)
 })
 
-test("privately invite a member who chooses their own email and username", async ({ page, browser }) => {
+test("switch an administrator invitation to a member invitation and join with only a username", async ({ page, browser }) => {
   await login(page, "owner")
   await page.goto("/organization/members")
   await page.getByRole("button", { name: zh.page.instance.inviteMember }).click()
@@ -165,6 +165,16 @@ test("privately invite a member who chooses their own email and username", async
   const displayName = `合成成员_${username.slice(-6)}`
   const privateNote = "Synthetic admin-only note"
   await modal.getByPlaceholder(zh.common.labAliasPlaceholder).fill(displayName)
+  const roles = modal.locator(".n-base-selection")
+  for (const field of await roles.all()) {
+    await field.click()
+    await selectVisibleOption(page, zh.role.manager)
+  }
+  await expect(modal.getByText(zh.page.instance.privilegedInviteEmail)).toBeVisible()
+  await modal.getByRole("button", { name: zh.page.instance.inviteWithoutEmail }).click()
+  await expect(roles.nth(0)).toHaveText(zh.role.member)
+  await expect(roles.nth(1)).toHaveText(zh.role.recorder)
+  await expect(modal.getByPlaceholder(zh.common.labAliasPlaceholder)).toHaveValue(displayName)
   const note = modal.getByRole("textbox", { name: zh.page.instance.inviteNote })
   await expect(note).toBeHidden()
   await modal.getByText(zh.page.instance.inviteNote, { exact: true }).click()
@@ -183,7 +193,7 @@ test("privately invite a member who chooses their own email and username", async
     await expect(recipient.getByRole("button", { name: zh.page.instance.signInToJoin })).toBeVisible()
     await recipient.getByRole("button", { name: zh.page.login.register.confirm }).click()
     const common = zh.page.login.common
-    await recipient.getByPlaceholder(common.emailPlaceholder).fill(`${username}@example.org`)
+    await expect(recipient.getByPlaceholder(common.optionalEmail)).toHaveValue("")
     await recipient.getByPlaceholder(common.displayNamePlaceholder).fill("邀请验收")
     await recipient.getByPlaceholder(common.usernamePlaceholder).fill(username)
     await recipient.getByPlaceholder(common.passwordPlaceholder, { exact: true }).fill("MemberPass123!")
@@ -205,6 +215,12 @@ test("privately invite a member who chooses their own email and username", async
     const newMember = page.locator(".member-list__item").filter({ hasText: displayName })
     await expect(newMember).toContainText(`@${username}`)
     await expect(newMember).not.toContainText(privateNote)
+    await newMember.getByRole("button", { name: zh.common.actions }).click()
+    await page.getByText(zh.common.changeRole, { exact: true }).click()
+    const dialog = page.getByRole("dialog")
+    await dialog.getByRole("radio", { name: zh.role.manager }).click()
+    await dialog.getByRole("button", { name: zh.common.save, exact: true }).click()
+    await expect(newMember).toContainText(zh.role.manager)
   }
   finally {
     await context.close()

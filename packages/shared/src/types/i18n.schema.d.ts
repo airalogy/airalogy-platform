@@ -1106,6 +1106,7 @@ declare namespace I18n {
         privateInviteHint: string
         bindInviteEmail: string
         privilegedInviteEmail: string
+        inviteWithoutEmail: string
         inviteHistory: string
         noInvites: string
         reloadInvites: string

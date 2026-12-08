@@ -1,26 +1,35 @@
 <template>
-  <section v-if="state && (state.can_start || pending)" class="mb-4">
-    <details :open="Boolean(pending)" class="border rounded p-4">
-      <summary class="cursor-pointer font-semibold">{{ $t("page.ownership.title") }}</summary>
-      <div class="mt-3 flex max-w-xl flex-col gap-3">
+  <settings-card
+    v-if="state && (recipientOnly ? pending?.is_recipient : state.can_start || pending?.is_recipient)"
+    :title="$t('page.labs.settingsPage.dangerTitle')" is-danger class="mt-6"
+  >
+    <details :open="Boolean(pending)">
+      <summary class="cursor-pointer font-semibold">
+        {{ $t("page.ownership.title") }}
+      </summary>
+      <div class="mt-3 max-w-xl flex flex-col gap-3">
         <p>{{ $t("page.ownership.effect") }}</p>
         <template v-if="pending">
           <p>{{ $t("page.ownership.request", { from: pending.previous_owner, to: pending.successor, until: dateTime(pending.expires_at) }) }}</p>
-          <p v-if="pending.recovery">{{ $t("page.ownership.hostRecovery") }}</p>
+          <p v-if="pending.recovery">
+            {{ $t("page.ownership.hostRecovery") }}
+          </p>
         </template>
         <template v-else-if="state.can_start">
           <label v-if="options.length">
             {{ $t("page.ownership.successor") }}
             <n-select v-model:value="successor" :options="options" :disabled="busy" filterable data-testid="ownership-successor" />
           </label>
-          <p v-else>{{ $t("page.ownership.noManager") }}</p>
+          <p v-else>
+            {{ $t("page.ownership.noManager") }}
+          </p>
         </template>
         <template v-if="pending?.is_recipient || (!pending && state.can_start && options.length)">
           <label>
             {{ $t("page.ownership.yourPassword") }}
             <n-input v-model:value="password" type="password" autocomplete="current-password" :disabled="busy" data-testid="ownership-password" />
           </label>
-          <n-button type="primary" :disabled="!password || (!pending && !successor)" :loading="busy" @click="submit">
+          <n-button type="error" secondary :disabled="!password || (!pending && !successor)" :loading="busy" @click="submit">
             {{ pending ? $t("page.ownership.accept") : $t("page.ownership.start") }}
           </n-button>
         </template>
@@ -37,14 +46,17 @@
         </template>
       </div>
     </details>
-  </section>
+  </settings-card>
 </template>
 
 <script setup lang="ts">
+import { SettingsCard } from "@/components/common/settings"
 import { acceptOwnership, cancelOwnership, getOwnership, proposeOwnership } from "@/service/api/organization-ownership"
 import { useAuthStore } from "@/store/modules/auth"
 import { useMessage } from "naive-ui"
 import { useI18n } from "vue-i18n"
+
+defineProps<{ recipientOnly?: boolean }>()
 
 const { t, locale } = useI18n()
 const auth = useAuthStore()
@@ -106,5 +118,4 @@ async function cancel() {
 }
 
 onMounted(reload)
-defineExpose({ reload })
 </script>

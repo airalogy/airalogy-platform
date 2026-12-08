@@ -2,7 +2,6 @@
   <router-link v-if="isManager && labId" :to="{ name: 'activity-review', query: { lab: labId, team: '1' } }" class="mb-3 block text-primary">
     {{ $t("page.activityReview.team") }}
   </router-link>
-  <organization-ownership v-if="labId && instance.isSingleOrganization" :key="labId" ref="ownershipPanel" />
   <n-radio-group v-if="canManageGuests" :value="directory" class="mb-3" role="radiogroup" :aria-label="$t('page.labs.members')" @update:value="selectDirectory">
     <n-radio-button value="all">
       {{ $t("common.all") }}
@@ -18,7 +17,7 @@
     <template #default="{ data }">
       <global-member-list
         :id="labId" :list="canManageGuests ? staffRows(data) : data" type="lab"
-        @update:role="handleUpdateRole"
+        @update:role="wrapperRef?.reload()"
       >
         <template v-if="canManageGuests" #additional-rows="{ resetPassword }">
           <guest-directory :people="guestRows(data)" @reset="resetPassword" @updated="wrapperRef?.reload(false)" />
@@ -31,6 +30,10 @@
       </div>
     </template>
   </loading-list-wrapper>
+  <organization-ownership
+    v-if="labId && instance.isSingleOrganization && (userLabRole === LabRole.MANAGER || userLabRole === LabRole.MEMBER)"
+    :key="labId" recipient-only
+  />
 </template>
 
 <script setup lang="ts">
@@ -38,6 +41,7 @@ import type { FetchData, FetchPayload } from "@/components/common/loading-list-w
 import GlobalMemberList from "@/components/common/global-member-list.vue"
 import LoadingListWrapper from "@/components/common/loading-list-wrapper.vue"
 import { useRouterPush } from "@/composables/useRouterPush"
+import { LabRole } from "@/enum"
 import { fetchLabMemberList } from "@/service/api/labs"
 import { type DirectoryFilter, type DirectoryPerson, organizationPeople } from "@/service/api/project-guests"
 import { useInstanceStore } from "@/store/modules/instance"
@@ -49,7 +53,6 @@ defineOptions({
   name: "LabsMembers",
 })
 
-const ownershipPanel = ref<InstanceType<typeof OrganizationOwnership>>()
 const wrapperRef = ref<{ reload: (resetPage?: boolean) => void }>()
 
 const route = useRoute()
@@ -57,7 +60,7 @@ const router = useRouter()
 
 const directory = ref<DirectoryFilter>("all")
 const instance = useInstanceStore()
-const { labInfo, isManager, fetchLabInfoByUid } = useOrProvideLabInfoStore(null)
+const { labInfo, isManager, userLabRole, fetchLabInfoByUid } = useOrProvideLabInfoStore(null)
 const canManageGuests = computed(() => instance.isSingleLab && isManager.value)
 
 const labId = computed(() => {
@@ -90,11 +93,6 @@ async function fetcher({ currentPage, currentPageSize, requestId }: FetchPayload
   }
   const data = await fetchLabMemberList(labId.value, { page: currentPage, pageSize: currentPageSize }, requestId)
   return data ? { list: data.users, total: data.total_count } : null
-}
-
-async function handleUpdateRole() {
-  wrapperRef.value?.reload()
-  await ownershipPanel.value?.reload()
 }
 
 onMounted(async () => {
