@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-08
+
 ### Changed
 
 - Single-organization invitations can switch to a member invitation without email before granting administrator access to the confirmed account. Ownership handover now lives in the settings Danger Zone. Only a nominated successor sees a pending decision in the member directory.
