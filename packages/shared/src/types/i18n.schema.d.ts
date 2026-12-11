@@ -6710,6 +6710,38 @@ declare namespace I18n {
         disconnectConfirm: string
       }
       booking: {
+        timezone: string
+        inCalendar: string
+        invite: string
+        chooseInvitees: string
+        noInvitees: string
+        sendInvite: string
+        inviteSent: string
+        inviteError: string
+        feishu: string
+        account: string
+        connectHint: string
+        connect: string
+        disconnect: string
+        popup: string
+        connectionError: string
+        waitAuth: string
+        syncBusy: string
+        checked: string
+        sync: string
+        refresh: string
+        pending: string
+        synced: string
+        unconfirmed: string
+        cancelled: string
+        external_change: string
+        pending_cancel: string
+        link_pending: string
+        reconnect: string
+        permission: string
+        rate_limited: string
+        original_account: string
+        provider_error: string
         schedule: string
         record: string
         details: string

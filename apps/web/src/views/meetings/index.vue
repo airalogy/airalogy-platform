@@ -72,6 +72,7 @@ const projectPeople = ref<ProjectPerson[]>([])
 
 const loading = ref(false)
 const busy = ref(false)
+const feishuReady = ref(false)
 const error = ref("")
 const notice = ref("")
 const canCreate = ref(false)
@@ -864,7 +865,7 @@ watch(page, loadList)
           v-if="editable && editing"
           type="primary"
           :loading="busy"
-          :disabled="!form.title.trim() || !!(form.booking && bookingError(form.booking, form.scheduled_at)) || (form.status === 'held' && !form.occurred_at) || (!dirty && !!selected)"
+          :disabled="!form.title.trim() || (!selected?.booking && form.booking?.mode === 'feishu' && !feishuReady) || !!(form.booking && bookingError(form.booking, form.scheduled_at)) || (form.status === 'held' && !form.occurred_at) || (!dirty && !!selected)"
           data-testid="meeting-save"
           @click="save"
         >
@@ -875,7 +876,7 @@ watch(page, loadList)
         {{ t("common.cancel") }}
       </n-button>
       <template v-if="selected && !editing">
-        <booking-card v-if="selected.booking" :booking="selected.booking" :start="selected.scheduled_at" :status="selected.status" />
+        <booking-card v-if="selected.booking" :id="selected.id" :manage="selected.can_manage" :booking="selected.booking" :start="selected.scheduled_at" :status="selected.status" />
         <project-meeting-reader
           :key="selected.id" v-model:sources="showSources" :meeting="selected"
           @download="exportMinutes(selected)" @history="loadHistory" @citation="recordingLink"
@@ -935,7 +936,7 @@ watch(page, loadList)
             {{ t("page.meetings.exactTime") }}
           </n-checkbox>
         </div>
-        <booking-fields v-if="form.booking" :booking="form.booking" :start="form.scheduled_at" :disabled="!!selected && !selected.can_manage" @change="form.booking = $event" @start="form.scheduled_at = $event || null" />
+        <booking-fields v-if="form.booking" :lab="projectInfo?.lab_id" :fixed-provider="selected?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.scheduled_at" :disabled="!!selected && !selected.can_manage" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.scheduled_at = $event || null" />
         <previous-meeting-work
           v-if="!form.booking && draftMeeting && projectId" :key="creationId" v-model="discussionIds"
           :project-id="projectId" :meeting-id="creationId" :people="projectPeople" :members="members" :disabled="busy"

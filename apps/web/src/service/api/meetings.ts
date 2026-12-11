@@ -97,6 +97,7 @@ export async function meetingMembers(projectId: string) {
 export function saveMeeting(id: string, projectId: string, content: MeetingContent, revision?: number) {
   return documentRequest<Meeting>({
     url: revision ? `/meetings/${id}` : "/meetings",
+    timeout: content.booking?.mode === "feishu" ? 90_000 : undefined,
     method: revision ? "PUT" : "POST",
     data: {
       ...content,
@@ -140,7 +141,7 @@ export function saveMeetingActions(id: string, requestId: string, revision: numb
 }
 
 export function saveMeetingWithActions(id: string, projectId: string, content: MeetingContent, requestId: string, actions: MeetingActionDraft[], existingWorkIds: string[] = []) {
-  return documentRequest<Meeting>({ url: "/meetings/with-actions", method: "POST", data: { meeting: { ...content, id, project_id: projectId }, actions: { request_id: requestId, expected_revision: 1, actions, existing_work_ids: existingWorkIds } } })
+  return documentRequest<Meeting>({ url: "/meetings/with-actions", timeout: content.booking?.mode === "feishu" ? 90_000 : undefined, method: "POST", data: { meeting: { ...content, id, project_id: projectId }, actions: { request_id: requestId, expected_revision: 1, actions, existing_work_ids: existingWorkIds } } })
 }
 
 export interface MeetingProposal {

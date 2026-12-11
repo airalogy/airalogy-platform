@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 class Booking(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    mode: Literal["onsite", "link"]
+    mode: Literal["onsite", "link", "feishu"]
     ends_at: datetime
     location: str = Field(default="", max_length=300)
     join_url: str = Field(default="", max_length=2048)

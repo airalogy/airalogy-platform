@@ -180,6 +180,8 @@ async def save_room(identity: UUID, data: Room, user: CurrentUser, db: DBSession
         db.add(space)
     space.title, space.body, space.body_format = data.title, data.body, data.body_format
     space.occurred_at, space.digest = data.occurred_at, digest
+    from app.services.feishu_meeting import validate_choice
+    await validate_choice(db, identity, space.lab_id, user, space.booking, data.booking, space.booking_status, data.booking_status)
     if data.booking:
         space.booking = data.booking.model_dump(mode="json")
         space.booking_status = data.booking_status
@@ -190,6 +192,9 @@ async def save_room(identity: UUID, data: Room, user: CurrentUser, db: DBSession
     await set_links(db, space, user, data.project_ids, data.participants)
     add_minutes_edition(db, space)
     await db.commit()
+    from app.routers.feishu_meetings import sync_saved_booking
+
+    await sync_saved_booking(identity, data.booking, user, db)
     return await room_view(db, user, identity)
 
 

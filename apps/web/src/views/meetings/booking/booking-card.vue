@@ -2,31 +2,35 @@
 import type { Booking } from "./booking"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import { useI18n } from "vue-i18n"
+import FeishuStatus from "./feishu-status.vue"
 
-defineProps<{ booking: Booking, start?: string | null, status?: string | null }>()
+defineProps<{ booking: Booking, start?: string | null, status?: string | null, id?: string, manage?: boolean }>()
 const { t, locale } = useI18n()
-function when(s: string) {
-  return new Intl.DateTimeFormat(locale.value, { dateStyle: "medium", timeStyle: "short" }).format(new Date(s))
+function when(s: string, start?: string | null) {
+  const d = new Date(s)
+  const sameDay = start && new Date(start).toDateString() === d.toDateString()
+  return new Intl.DateTimeFormat(locale.value, { dateStyle: sameDay ? undefined : "medium", timeStyle: "short" }).format(d)
 }
 </script>
 
 <template>
   <section class="booking-card" data-testid="booking-card">
     <calendar-icon class="booking-icon" aria-hidden="true" />
-    <div>
+    <div class="booking-summary">
       <strong>{{ t('page.booking.details') }}</strong> · {{ t(`page.meetings.${status || 'planned'}`) }}
       <p v-if="start">
-        <time :datetime="start">{{ when(start) }}</time> – <time :datetime="booking.ends_at">{{ when(booking.ends_at) }}</time>
+        <time :datetime="start">{{ when(start) }}</time> – <time :datetime="booking.ends_at">{{ when(booking.ends_at, start) }}</time>
       </p>
       <p v-if="booking.mode === 'onsite'">
         {{ booking.location || t('page.booking.locationPending') }}
       </p>
     </div>
     <a v-if="status !== 'cancelled' && booking.mode === 'link' && booking.join_url" :href="booking.join_url" target="_blank" rel="noopener noreferrer">{{ t("page.booking.join") }} ↗</a>
+    <feishu-status v-if="booking.mode === 'feishu' && id" :id="id" :manage="manage" :status="status" />
   </section>
 </template>
 
 <style scoped>
 .booking-card{display:flex;flex-wrap:wrap;gap:.65rem 1rem;align-items:center;border:1px solid #cedcef;background:#f4f8fe;border-radius:12px;padding:1rem;color:#253b57}
-.booking-card p{margin:.2rem 0;font-size:.9rem;overflow-wrap:anywhere}.booking-icon{font-size:1.5rem;color:#2563ac}.booking-card div{flex:1 1 16rem}.booking-card a{border-radius:7px;background:#1957a0;color:white;padding:.55rem .9rem;font-weight:600}.booking-card a:focus-visible{outline:2px solid #184f90;outline-offset:3px}
+.booking-card p{margin:.2rem 0;font-size:.9rem;overflow-wrap:anywhere}.booking-icon{font-size:1.5rem;color:#2563ac}.booking-summary{flex:1 1 12rem;min-width:0}.booking-card a{border-radius:7px;background:#1957a0;color:white;padding:.55rem .9rem;font-weight:600}.booking-card a:focus-visible{outline:2px solid #184f90;outline-offset:3px}
 </style>
