@@ -1,23 +1,31 @@
 <script setup lang="ts">
-import { useI18n } from "vue-i18n"
 import CalendarIcon from "~icons/tabler/calendar-event"
-import { bookingError, localInput, type Booking } from "./booking"
+import { useI18n } from "vue-i18n"
+import { type Booking, bookingError, localInput } from "./booking"
+
 const props = defineProps<{ booking: Booking, start?: string | null, disabled?: boolean }>()
 const emit = defineEmits<{ change: [booking: Booking], start: [value: string] }>()
 const { t } = useI18n()
 const tr = (key: string) => t(`page.booking.${key}`)
 const message = computed(() => bookingError(props.booking, props.start))
-function change(patch: Partial<Booking>) { emit("change", { ...props.booking, ...patch }) }
+function change(patch: Partial<Booking>) {
+  emit("change", { ...props.booking, ...patch })
+}
 function time(event: Event, first: boolean) {
   const value = (event.target as HTMLInputElement).value
   const iso = value ? new Date(value).toISOString() : ""
   if (first) {
     const duration = Date.parse(props.booking.ends_at) - Date.parse(props.start || "")
     emit("start", iso)
-    if (iso && duration > 0) change({ ends_at: new Date(Date.parse(iso) + duration).toISOString() })
-  } else change({ ends_at: iso })
+    if (iso && duration > 0)
+      change({ ends_at: new Date(Date.parse(iso) + duration).toISOString() })
+  }
+  else {
+    change({ ends_at: iso })
+  }
 }
 </script>
+
 <template>
   <fieldset class="booking-box" :disabled="disabled" data-testid="booking-fields">
     <legend><calendar-icon aria-hidden="true" /> {{ tr("details") }}</legend>
@@ -25,7 +33,8 @@ function time(event: Event, first: boolean) {
       <label>{{ tr("start") }}<input type="datetime-local" required :value="localInput(start)" @change="time($event, true)"></label>
       <label>{{ tr("end") }}<input type="datetime-local" required :value="localInput(booking.ends_at)" @change="time($event, false)"></label>
     </div>
-    <fieldset class="booking-modes"><legend>{{ tr("method") }}</legend>
+    <fieldset class="booking-modes">
+      <legend>{{ tr("method") }}</legend>
       <label v-for="mode in (['onsite', 'link'] as const)" :key="mode" :class="{ active: booking.mode === mode }">
         <input type="radio" :checked="booking.mode === mode" @change="change({ mode, join_url: '', location: '' })"> {{ tr(mode) }}
       </label>
@@ -37,9 +46,12 @@ function time(event: Event, first: boolean) {
       <input type="url" required :value="booking.join_url" placeholder="https://…" maxlength="2048" @input="change({ join_url: ($event.target as HTMLInputElement).value.trim() })">
       <small>{{ tr("linkHint") }}</small>
     </label>
-    <p v-if="message && (message !== 'invalidLink' || booking.join_url)" role="alert">{{ tr(message) }}</p>
+    <p v-if="message && (message !== 'invalidLink' || booking.join_url)" role="alert">
+      {{ tr(message) }}
+    </p>
   </fieldset>
 </template>
+
 <style scoped>
 .booking-box{min-width:0;margin:0;padding:1rem 1.15rem 1.15rem;border:1px solid #ccd9ea;border-radius:12px;background:#f7faff;display:grid;gap:1rem}
 .booking-box legend{padding:0 .3rem;color:#263b57;font-weight:650}.booking-box legend svg{display:inline;vertical-align:-.15em;color:#2563ac}

@@ -11,7 +11,8 @@ for (const scope of ["project", "organization"] as const) {
     await expect(box).toBeVisible()
     const title = page.getByTestId("meeting-title").locator("input")
     const subject = `组会 · 研究进展 ${Date.now()}`
-    if (project) await title.fill(subject)
+    if (project)
+      await title.fill(subject)
     else await page.getByRole("textbox", { name: /主题/ }).fill(subject)
     await box.getByRole("radio", { name: "使用已有链接" }).check()
     const url = "https://example.test/meet/synthetic"
@@ -24,23 +25,24 @@ for (const scope of ["project", "organization"] as const) {
     }
     await page.getByRole("button", { name: "确认预约" }).click()
     const card = page.getByTestId("booking-card")
-    await expect(card.getByRole("link", { name: /加入会议/ })).toHaveAttribute("href",url)
+    await expect(card.getByRole("link", { name: /加入会议/ })).toHaveAttribute("href", url)
     await page.reload()
     await expect(card).toContainText("预约信息")
     const edit = page.getByRole("button", { name: "修改", exact: true }).first()
     await edit.click()
-    await box.locator('input[type="datetime-local"]').first().fill("2032-04-02T09:00")
-    await box.locator('input[type="datetime-local"]').first().press("Tab")
+    await box.locator("input[type=\"datetime-local\"]").first().fill("2032-04-02T09:00")
+    await box.locator("input[type=\"datetime-local\"]").first().press("Tab")
     await page.getByRole("button", { name: "保存", exact: true }).first().click()
     await expect(card).toContainText("2032")
     await edit.click()
     if (project) {
       await page.getByTestId("meeting-status").click()
-      await page.locator(".n-base-select-option").filter({hasText:"已取消"}).click()
-    } else {
-      await page.locator("select").filter({has:page.locator('option[value=cancelled]')}).selectOption("cancelled")
+      await page.locator(".n-base-select-option").filter({ hasText: "已取消" }).click()
     }
-    await page.getByRole("button",{name:"保存", exact:true}).first().click()
+    else {
+      await page.locator("select").filter({ has: page.locator("option[value=cancelled]") }).selectOption("cancelled")
+    }
+    await page.getByRole("button", { name: "保存", exact: true }).first().click()
     await expect(card).toContainText("已取消")
     await expect(card.getByRole("link")).toHaveCount(0)
   })

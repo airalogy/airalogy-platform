@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import BookingFields from "./booking/booking-fields.vue"
-import BookingCard from "./booking/booking-card.vue"
-import { type Booking, defaultBooking, nextStart, localInput, bookingError } from "./booking/booking"
 import type { InputInst } from "naive-ui"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
@@ -16,6 +13,9 @@ import {
 import { downloadBlob } from "@/utils/downloadBlob"
 import { createResearchDocumentId } from "@/utils/research-document-id"
 import { useI18n } from "vue-i18n"
+import { type Booking, bookingError, defaultBooking, localInput, nextStart } from "./booking/booking"
+import BookingCard from "./booking/booking-card.vue"
+import BookingFields from "./booking/booking-fields.vue"
 import FollowUps from "./follow-ups.vue"
 import { captureTextarea, clickedCitation } from "./meeting-citations"
 import MeetingReadingNav from "./meeting-reading-nav.vue"
@@ -240,7 +240,9 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
     </p>
     <template v-if="!loading">
       <header class="space-y-2">
-        <h1 class="meeting-title">{{ editing ? (!room && form.booking ? t("page.booking.schedule") : tr(room ? "editRoom" : "newRoom")) : room?.title }}</h1>
+        <h1 class="meeting-title">
+          {{ editing ? (!room && form.booking ? t("page.booking.schedule") : tr(room ? "editRoom" : "newRoom")) : room?.title }}
+        </h1>
         <dl v-if="room && !editing" class="meeting-meta">
           <template v-if="room.occurred_at">
             <dt>{{ tr("date") }}</dt><dd>
@@ -286,7 +288,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
             maxlength="512"
           /></label>
           <booking-fields v-if="form.booking" :booking="form.booking" :start="form.date" @change="form.booking = $event" @start="form.date = localInput($event)" />
-          <label v-if="form.booking && room">{{ t("page.meetings.status") }}<select v-model="form.booking_status"><option v-for="s in ['planned','held','cancelled']" :key="s" :value="s">{{ t(`page.meetings.${s}`) }}</option></select></label>
+          <label v-if="form.booking && room">{{ t("page.meetings.status") }}<select v-model="form.booking_status"><option v-for="s in ['planned', 'held', 'cancelled']" :key="s" :value="s">{{ t(`page.meetings.${s}`) }}</option></select></label>
           <label v-if="!form.booking">{{ tr("date") }} <input v-model="form.date" type="datetime-local" required></label>
           <label>{{ tr("attendees")
           }}<n-select
@@ -309,11 +311,12 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           <p>{{ tr("privateHint") }}</p>
           <div v-if="room || !form.booking" class="space-y-2">
             <label for="organization-minutes-body">{{ tr("minutes") }}</label>
-            <n-input ref="minutesInput"
-                     v-model:value="form.body"
-                     :input-props="{ 'id': 'organization-minutes-body', 'aria-label': tr('minutes') }"
-                     type="textarea"
-                     :autosize="{ minRows: 8, maxRows: 28 }"
+            <n-input
+              ref="minutesInput"
+              v-model:value="form.body"
+              :input-props="{ 'id': 'organization-minutes-body', 'aria-label': tr('minutes') }"
+              type="textarea"
+              :autosize="{ minRows: 8, maxRows: 28 }"
             />
           </div>
           <minutes-document-tools v-if="room || !form.booking">
@@ -341,7 +344,9 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
         <template v-else-if="room">
           <section class="meeting-surface">
             <header class="meeting-section-head">
-              <h2 class="aira-type-section-title">{{ tr("minutes") }}</h2>
+              <h2 class="aira-type-section-title">
+                {{ tr("minutes") }}
+              </h2>
               <div class="meeting-tools">
                 <n-button v-if="room.can_manage" size="small" @click="editing = true">
                   {{
@@ -354,7 +359,9 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
                   }}
                 </n-button>
                 <n-dropdown trigger="click" :options="minuteFormats" @select="exportFile">
-                  <n-button size="small">{{ tr("export") }} <span aria-hidden="true">▾</span></n-button>
+                  <n-button size="small">
+                    {{ tr("export") }} <span aria-hidden="true">▾</span>
+                  </n-button>
                 </n-dropdown>
               </div>
             </header>
@@ -383,8 +390,8 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           </section>
           <follow-ups
             v-if="room.can_read_sources"
-            :key="identity"
             :id="identity"
+            :key="identity"
             ref="actions"
             :suggestions="suggestedTasks"
             :lab="form.lab_id"

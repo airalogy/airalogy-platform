@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import BookingFields from "./booking/booking-fields.vue"
-import BookingCard from "./booking/booking-card.vue"
-import { defaultBooking, nextStart, bookingError } from "./booking/booking"
 import type { TranscriptDraft } from "@/service/api/meeting-workspace"
 import type { Meeting, MeetingActionDraft, MeetingComment, MeetingContent, MeetingMember } from "@/service/api/meetings"
 import type { ProjectPerson } from "@/service/api/project-people"
@@ -41,6 +38,9 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router"
 import { useProjectInfoStore } from "../project-protocols/hooks/useProjectInfoStore"
 import ActionBatch from "./action-batch.vue"
 import { meetingHandoffKey, meetingNameKey, organizeMinutesKey, transcriptEditorKey } from "./aira-handoff"
+import { bookingError, defaultBooking, nextStart } from "./booking/booking"
+import BookingCard from "./booking/booking-card.vue"
+import BookingFields from "./booking/booking-fields.vue"
 import FollowUps from "./follow-ups.vue"
 import { captureSourceEditor, captureTextarea, captureVisualEditor, clickedCitation } from "./meeting-citations"
 import MinutesDocumentTools from "./minutes-document-tools.vue"
@@ -728,18 +728,18 @@ watch(page, loadList)
         <n-button type="primary" data-testid="meeting-book" @click="router.push({ name: 'project-meetings', params: route.params, query: { meeting: 'book' } })">
           {{ t("page.booking.schedule") }}
         </n-button>
-      <n-button
-        data-testid="meeting-new"
-        @click="
-          router.push({
-            name: 'project-meetings',
-            params: route.params,
-            query: { ...route.query, meeting: 'new' },
-          })
-        "
-      >
-        {{ t("page.booking.record") }}
-      </n-button>
+        <n-button
+          data-testid="meeting-new"
+          @click="
+            router.push({
+              name: 'project-meetings',
+              params: route.params,
+              query: { ...route.query, meeting: 'new' },
+            })
+          "
+        >
+          {{ t("page.booking.record") }}
+        </n-button>
       </div>
       <n-button
         v-if="form"
@@ -752,7 +752,9 @@ watch(page, loadList)
           })
         "
       >
-        <template #icon><arrow-left-icon /></template>
+        <template #icon>
+          <arrow-left-icon />
+        </template>
         {{ t("page.meetings.back") }}
       </n-button>
     </header>
@@ -766,7 +768,9 @@ watch(page, loadList)
       {{ notice }}
     </n-alert>
     <template v-if="!form">
-      <router-link v-if="projectId" :to="{ name: 'my-work', query: { view: 'meetings', scope: 'visible', project: projectId, period: 'past' } }">{{ t("page.meetingSpace.linkedTimeline") }}</router-link>
+      <router-link v-if="projectId" :to="{ name: 'my-work', query: { view: 'meetings', scope: 'visible', project: projectId, period: 'past' } }">
+        {{ t("page.meetingSpace.linkedTimeline") }}
+      </router-link>
       <div class="meeting-filters">
         <form class="meeting-search-row" role="search" @submit.prevent="searchMeetings()">
           <n-input
@@ -785,7 +789,9 @@ watch(page, loadList)
             :aria-expanded="filtersOpen" aria-controls="meeting-filter-fields"
             data-testid="meeting-filters-toggle" @click="filtersOpen = !filtersOpen"
           >
-            <template #icon><n-icon :component="FilterIcon" /></template>
+            <template #icon>
+              <n-icon :component="FilterIcon" />
+            </template>
             {{ t("page.documentUx.filters") }}
           </n-button>
         </form>
@@ -865,7 +871,9 @@ watch(page, loadList)
           {{ !selected && form.booking ? t("page.booking.confirm") : t("common.save") }}
         </n-button>
       </div>
-      <n-button v-if="selected && editing" text @click="cancelEditing">{{ t("common.cancel") }}</n-button>
+      <n-button v-if="selected && editing" text @click="cancelEditing">
+        {{ t("common.cancel") }}
+      </n-button>
       <template v-if="selected && !editing">
         <booking-card v-if="selected.booking" :booking="selected.booking" :start="selected.scheduled_at" :status="selected.status" />
         <project-meeting-reader
@@ -874,19 +882,21 @@ watch(page, loadList)
         >
           <template #edit>
             <n-button v-if="editable" size="small" :disabled="busy || !!discussionIds.length" data-testid="meeting-edit" @click="editing = true">
-              <template #icon><edit-icon /></template>{{ t("common.edit") }}
+              <template #icon>
+                <edit-icon />
+              </template>{{ t("common.edit") }}
             </n-button>
           </template>
           <template #sources>
             <keep-alive>
               <source-panel
-                v-if="selected.can_read_sources && showSources" ref="sourcePlayback" :key="selected.id" :id="selected.id" :manage="selected.can_manage"
+                v-if="selected.can_read_sources && showSources" :id="selected.id" ref="sourcePlayback" :key="selected.id" :manage="selected.can_manage"
                 @draft="(body, tasks) => { if (form) { form.body = body; suggestedTasks = tasks; editing = true } }"
               />
             </keep-alive>
           </template>
         </project-meeting-reader>
-        <follow-ups v-if="selected.can_read_sources" :key="selected.id" class="meeting-section" :suggestions="suggestedTasks" :id="selected.id" :lab="selected.lab_id" :projects="[selected.project_id]" :revision="selected.revision" :manage="selected.can_manage" />
+        <follow-ups v-if="selected.can_read_sources" :id="selected.id" :key="selected.id" class="meeting-section" :suggestions="suggestedTasks" :lab="selected.lab_id" :projects="[selected.project_id]" :revision="selected.revision" :manage="selected.can_manage" />
       </template>
       <template v-if="editing">
         <label class="block">{{ t("page.meetings.subject")
@@ -941,7 +951,9 @@ watch(page, loadList)
             </p>
             <div v-if="manageable && projectId" class="flex flex-wrap gap-2">
               <people-picker v-model="projectPersonToAdd" :project-id="projectId" :members="members" class="min-w-60 flex-1" />
-              <n-button :disabled="!projectPersonToAdd" @click="addProjectParticipant">{{ t("page.meetings.addParticipant") }}</n-button>
+              <n-button :disabled="!projectPersonToAdd" @click="addProjectParticipant">
+                {{ t("page.meetings.addParticipant") }}
+              </n-button>
             </div>
             <div v-if="manageable" class="flex flex-wrap gap-2">
               <n-input
@@ -980,7 +992,9 @@ watch(page, loadList)
             <p class="text-sm text-gray-500">
               {{ t("page.meetings.audienceHint") }}
             </p>
-            <n-checkbox v-if="!selected && form.visibility === 'selected'" v-model:checked="grantAttendees">{{ t("page.meetingSpace.inviteAttendees") }}</n-checkbox>
+            <n-checkbox v-if="!selected && form.visibility === 'selected'" v-model:checked="grantAttendees">
+              {{ t("page.meetingSpace.inviteAttendees") }}
+            </n-checkbox>
             <template v-if="manageable">
               <div class="flex flex-wrap gap-2">
                 <n-select
@@ -1014,26 +1028,29 @@ watch(page, loadList)
         </details>
         <section v-if="selected || !form.booking" class="min-w-0 border rounded-lg p-3" data-testid="meeting-minutes">
           <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="m-0 text-lg">{{ t("page.meetings.minutes") }}</h2>
+            <h2 class="m-0 text-lg">
+              {{ t("page.meetings.minutes") }}
+            </h2>
             <aira-action-button v-if="editable && organize?.available.value" :disabled="busy" :aria-expanded="organize.visible.value" data-testid="meeting-organize" @click="organizeMinutes($event.currentTarget)">
               {{ t("page.airaActions.organize") }}
             </aira-action-button>
           </div>
           <n-input v-if="form.body_format === 'md'" ref="minutesInput" v-model:value="form.body" type="textarea" :readonly="!editable" :autosize="{ minRows: 8 }" />
-          <aimd-editor v-else
-                       :key="surfaceRevision"
-                       ref="visualSurface"
-                       :model-value="form.body"
-                       :mode="editorMode"
-                       :readonly="!editable"
-                       :locale="locale"
-                       :show-aimd-toolbar="false"
-                       :min-height="320"
-                       :keep-inactive-editors-mounted="false"
-                       @ready="onVisualReady"
-                       @input.capture="markInput"
-                       @update:model-value="updateBody($event, editorMode === 'wysiwyg')"
-                       @update:mode="switchMode"
+          <aimd-editor
+            v-else
+            :key="surfaceRevision"
+            ref="visualSurface"
+            :model-value="form.body"
+            :mode="editorMode"
+            :readonly="!editable"
+            :locale="locale"
+            :show-aimd-toolbar="false"
+            :min-height="320"
+            :keep-inactive-editors-mounted="false"
+            @ready="onVisualReady"
+            @input.capture="markInput"
+            @update:model-value="updateBody($event, editorMode === 'wysiwyg')"
+            @update:mode="switchMode"
           />
           <minutes-document-tools v-if="editable" class="mt-2">
             <label>{{ t("page.meetingSpace.format") }} <select v-model="form.body_format" @focus="flushVisual"><option value="aimd">AIMD</option><option value="md">Markdown</option></select></label>
@@ -1042,7 +1059,7 @@ watch(page, loadList)
           </minutes-document-tools>
         </section>
       </template>
-      <action-batch ref="actionBatch" v-if="draftMeeting && !form.booking" :key="creationId" :meeting="draftMeeting" :members="members" :disabled="busy" draft :initial-titles="initialActionTitles" @rows="draftActions = $event" @dirty="actionDirty = $event" />
+      <action-batch v-if="draftMeeting && !form.booking" ref="actionBatch" :key="creationId" :meeting="draftMeeting" :members="members" :disabled="busy" draft :initial-titles="initialActionTitles" @rows="draftActions = $event" @dirty="actionDirty = $event" />
       <div v-if="selected && editing" class="flex flex-wrap items-center gap-3 text-sm text-gray-500">
         <span>{{ t("page.meetings.created") }}
           {{ new Date(selected.created_at).toLocaleString() }}</span><span>{{ t("page.meetings.updated") }}
@@ -1057,13 +1074,17 @@ watch(page, loadList)
         </router-link>
       </div>
       <section v-if="selected" id="meeting-actions" class="meeting-section" data-testid="meeting-work">
-        <h2 class="aira-type-section-title">{{ t("page.meetings.actions") }}</h2>
-        <p v-if="!selected.work?.length" class="aira-type-meta">{{ t("page.meetings.noLinkedWork") }}</p>
+        <h2 class="aira-type-section-title">
+          {{ t("page.meetings.actions") }}
+        </h2>
+        <p v-if="!selected.work?.length" class="aira-type-meta">
+          {{ t("page.meetings.noLinkedWork") }}
+        </p>
         <ul class="m-0 list-none p-0">
           <li
             v-for="link in selected.work"
             :key="link.item.id"
-            class="border-b py-2 [overflow-wrap:anywhere]"
+            class="[overflow-wrap:anywhere] border-b py-2"
           >
             <router-link
               class="text-primary"
@@ -1090,9 +1111,13 @@ watch(page, loadList)
             <details class="work-tool" @toggle="($event.currentTarget as HTMLDetailsElement).open && loadWorkOptions()">
               <summary>{{ t("page.meetings.linkExisting") }}</summary>
               <p v-if="workState === 'error'" role="alert">
-                {{ t("page.meetings.workOptionsError") }} <n-button size="small" text @click="loadWorkOptions">{{ t("common.retry") }}</n-button>
+                {{ t("page.meetings.workOptionsError") }} <n-button size="small" text @click="loadWorkOptions">
+                  {{ t("common.retry") }}
+                </n-button>
               </p>
-              <p v-else-if="workState === 'ready' && !workOptions.length" class="aira-type-meta">{{ t("page.meetings.noAvailableWork") }}</p>
+              <p v-else-if="workState === 'ready' && !workOptions.length" class="aira-type-meta">
+                {{ t("page.meetings.noAvailableWork") }}
+              </p>
               <div v-else class="mt-2 flex flex-wrap gap-2">
                 <n-select
                   v-model:value="workId"
@@ -1123,7 +1148,7 @@ watch(page, loadList)
       <section v-if="selected && (selected.can_comment || commentTotal)" class="meeting-section" data-testid="meeting-comments">
         <header class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="aira-type-section-title">
-            {{ t("page.meetings.comments") }}<span v-if="commentTotal" class="ml-2 aira-type-meta">{{ commentTotal }}</span>
+            {{ t("page.meetings.comments") }}<span v-if="commentTotal" class="aira-type-meta ml-2">{{ commentTotal }}</span>
           </h2>
           <n-button v-if="selected.can_comment" size="small" :aria-expanded="writingComment" @click="writingComment = !writingComment">
             {{ writingComment ? t("common.collapse") : t("page.meetings.writeComment") }}
