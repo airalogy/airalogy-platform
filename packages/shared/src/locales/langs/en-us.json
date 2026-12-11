@@ -6786,6 +6786,8 @@
       "slotSelected": "Selected",
       "chooseSlot": "No time selected",
       "slotUnavailable": "This time is unavailable. Choose another opening.",
+      "slotInPast": "This start time has passed. Choose a later time.",
+      "slotOccupied": "{room} is occupied from {start} to {end}. Choose another time.",
       "useSlot": "Use this time",
       "roomConflict": "This room is already booked. Choose another room or time. Your previous booking is unchanged.",
       "roomUnavailable": "This room is unavailable. Choose another room.",

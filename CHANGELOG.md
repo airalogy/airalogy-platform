@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Room timeline selections can be redrawn from the highlighted interval. Overlapping a booking clears the selection and shows the busy room and time. Long room names leave space for the time grid.
+
 - Meeting organizers can compare room availability on a timeline or choose a free start time from a mobile list. Both fill the existing project or organization booking form.
 
 - Meetings use the current organization automatically in single-organization installations. Members can reserve shared rooms or enter a one-off location alongside online participation.

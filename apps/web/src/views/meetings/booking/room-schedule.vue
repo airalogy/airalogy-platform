@@ -4,7 +4,7 @@ import type { RoomSlot } from "./room-times"
 import { getRoomAvailability } from "@/service/api/meeting-rooms"
 import { useMediaQuery } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
-import { dayAt, localDay, roomFree, startOptions } from "./room-times"
+import { dayAt, localDay, occupiedDuring, startOptions } from "./room-times"
 
 const props = defineProps<{ lab: string, meeting?: string, start?: string | null, end: string, roomId?: string }>()
 const emit = defineEmits<{ close: [], apply: [slot: RoomSlot] }>()
@@ -79,9 +79,24 @@ function go(offset: number) {
 }
 function pick(id: string, start: number, end: number) {
   const room = rows.value.find(r => r.id === id)
-  if (!room || start < Date.now() || start < first.value || end > last.value || !roomFree(room, start, end)) {
+  if (!room || !(first.value <= start && start < end && end <= last.value)) {
     selected.value = null
     warning.value = tr("slotUnavailable")
+    return
+  }
+  if (start < Date.now()) {
+    selected.value = null
+    warning.value = tr("slotInPast")
+    return
+  }
+  const conflict = occupiedDuring(room, start, end)
+  if (conflict) {
+    selected.value = null
+    const format = (stamp: string) => {
+      const date = new Date(stamp)
+      return localDay(date) === day.value ? time(+date) : date.toLocaleString(locale.value, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    }
+    warning.value = t("page.booking.slotOccupied", { room: room.name, start: format(conflict.start), end: format(conflict.end) })
     return
   }
   warning.value = ""
@@ -175,7 +190,7 @@ function setDay(value: string) {
         <div aria-live="polite">
           <template v-if="selected">
             <strong>{{ selected.room.name }}</strong> <strong class="interval">{{ time(selected.start) }}–{{ time(selected.end) }}</strong>
-          </template><span v-else>{{ warning || tr("chooseSlot") }}</span>
+          </template><span v-else :class="{ warning }">{{ warning || tr("chooseSlot") }}</span>
         </div>
         <button type="button" class="apply" :disabled="!selected" @click="apply">
           {{ tr("useSlot") }}
@@ -192,6 +207,6 @@ function setDay(value: string) {
 </style>
 
 <style scoped>
-.availability{display:grid;gap:.85rem;min-width:0;color:#243952}.intro,.hint,.caption{margin:0}.intro,.hint,.caption span{color:#52657b;font-size:.87rem}.controls,.filters,.nav,.caption,footer{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}.controls,.filters{justify-content:space-between}.controls label,.filters label{display:flex;align-items:center;gap:.45rem}.filters{padding-bottom:.8rem;border-bottom:1px solid #dce4ed}.nav{flex-wrap:nowrap;gap:.25rem}.nav button{min-width:34px}.nav button:first-child,.nav button:nth-child(3){font-size:1.25rem}.availability button,.availability select,.availability input[type=date]{min-height:36px;padding:.3rem .6rem;background:white;border:1px solid #b8c8da;border-radius:7px;color:#28425e;font:inherit}.availability select{max-width:100%;min-width:0}.filters label:first-child{min-width:0;max-width:100%}.availability button{cursor:pointer}.availability button:disabled{cursor:default;opacity:.5}.availability :is(button,select,input):focus-visible{outline:2px solid #245faa;outline-offset:2px}.availability button:hover:not(:disabled){border-color:#3073c6;background:#f1f7ff}.availability .switch{margin-left:auto}.check{font-size:.86rem}.caption{justify-content:space-between}.status{padding:1rem;background:#f4f7fb;border-radius:8px}.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:.4rem}.slots button[aria-pressed=true]{background:#e4efff;color:#174e98;border-color:#3172c6}.availability footer{position:sticky;bottom:0;background:white;border-top:1px solid #dce4ed;padding:.8rem 0 .15rem;justify-content:space-between;z-index:2}.availability footer span{color:#52657b}.interval{white-space:nowrap}.availability footer strong+strong{margin-left:.25rem}.availability .apply,.availability .apply:hover:not(:disabled){background:#195eaf;color:white;border-color:#195eaf}.availability .apply:disabled{opacity:.55}
+.availability{display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem;min-width:0;color:#243952}.intro,.hint,.caption{margin:0}.intro,.hint,.caption span{color:#52657b;font-size:.87rem}.controls,.filters,.nav,.caption,footer{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}.controls,.filters{justify-content:space-between}.controls label,.filters label{display:flex;align-items:center;gap:.45rem}.filters{padding-bottom:.8rem;border-bottom:1px solid #dce4ed}.nav{flex-wrap:nowrap;gap:.25rem}.nav button{min-width:34px}.nav button:first-child,.nav button:nth-child(3){font-size:1.25rem}.availability button,.availability select,.availability input[type=date]{min-height:36px;padding:.3rem .6rem;background:white;border:1px solid #b8c8da;border-radius:7px;color:#28425e;font:inherit}.availability select{max-width:100%;min-width:0}.filters label:first-child{min-width:0;max-width:100%;white-space:nowrap}.filters select{width:clamp(10rem,28vw,18rem)}.availability button{cursor:pointer}.availability button:disabled{cursor:default;opacity:.5}.availability :is(button,select,input):focus-visible{outline:2px solid #245faa;outline-offset:2px}.availability button:hover:not(:disabled){border-color:#3073c6;background:#f1f7ff}.availability .switch{margin-left:auto}.check{font-size:.86rem}.caption{justify-content:space-between}.status{padding:1rem;background:#f4f7fb;border-radius:8px}.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:.4rem}.slots button[aria-pressed=true]{background:#e4efff;color:#174e98;border-color:#3172c6}.availability footer{position:sticky;bottom:0;background:white;border-top:1px solid #dce4ed;padding:.8rem 0 .15rem;justify-content:space-between;z-index:2}.availability footer>div{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}.availability footer span{color:#52657b}.availability footer .warning{color:#934215}.interval{white-space:nowrap}.availability footer strong+strong{margin-left:.25rem}.availability .apply,.availability .apply:hover:not(:disabled){background:#195eaf;color:white;border-color:#195eaf}.availability .apply:disabled{opacity:.55}
 @media(max-width:700px){.controls,.filters{justify-content:flex-start}.nav{width:100%}.availability :is(button,select,input[type=date]){min-height:42px}.availability footer>div{flex:1;min-width:0;font-size:.85rem}.availability .apply{flex:none}}
 </style>

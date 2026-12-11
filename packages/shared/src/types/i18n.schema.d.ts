@@ -6740,6 +6740,8 @@ declare namespace I18n {
         slotSelected: string
         chooseSlot: string
         slotUnavailable: string
+        slotInPast: string
+        slotOccupied: string
         useSlot: string
         roomConflict: string
         roomUnavailable: string

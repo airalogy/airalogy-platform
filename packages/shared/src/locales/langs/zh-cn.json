@@ -6786,6 +6786,8 @@
       "slotSelected": "已选时段",
       "chooseSlot": "尚未选择时段",
       "slotUnavailable": "这段时间无法预约，请选择其他空档。",
+      "slotInPast": "开始时间已过，请选择之后的时段。",
+      "slotOccupied": "{room} 在 {start}–{end} 已占用，请换个时段。",
       "useSlot": "使用此时段",
       "roomConflict": "这间会议室刚被占用，请换个房间或调整时间。原预约保持不变。",
       "roomUnavailable": "这间会议室当前不可预约，请更换。",

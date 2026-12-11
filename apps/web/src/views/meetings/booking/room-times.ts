@@ -11,8 +11,12 @@ export function dayAt(day: string, hour: number) {
   return new Date(year, month - 1, date, hour).getTime()
 }
 
+export function occupiedDuring(room: RoomAvailability, start: number, end: number) {
+  return room.occupied.find(b => start < Date.parse(b.end) && end > Date.parse(b.start))
+}
+
 export function roomFree(room: RoomAvailability, start: number, end: number) {
-  return Number.isFinite(start) && end > start && !room.occupied.some(b => start < Date.parse(b.end) && end > Date.parse(b.start))
+  return Number.isFinite(start) && end > start && !occupiedDuring(room, start, end)
 }
 
 export function startOptions(room: RoomAvailability, from: number, until: number, minutes: number, now: number) {
