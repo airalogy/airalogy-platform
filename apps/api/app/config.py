@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     ) = None
     DOCUMENTATION_URL: str = ""
     SUPPORT_URL: str = ""
+    FEISHU_MEETING_APP_ID: str = ""
+    FEISHU_MEETING_APP_SECRET: str = ""
+    FEISHU_MEETING_REDIRECT_URI: str = ""
+    FEISHU_MEETING_ORGANIZATIONS: str = ""
     SITE_URL: str = "http://localhost"
     # Opaque support identifier. It carries no customer or institution name.
     AIRALOGY_DEPLOYMENT_ID: str = ""

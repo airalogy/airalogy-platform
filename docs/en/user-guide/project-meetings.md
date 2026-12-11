@@ -61,3 +61,21 @@ Upload a recording or import an SRT, WebVTT or UTF-8 text transcript under Recor
 After import, review speaker suggestions by display name or account handle. Attendees appear first. Accept individual accounts, select all unique matches, or skip linking. For generic labels or ambiguous names, choose the account manually. A single segment can also be reassigned. Saving confirms the links without granting access. Download the original bytes at any time, or export corrected text and timed subtitles.
 
 On deployments with Aira configured, the organizer can generate draft minutes from the transcript, review the result and then save it. When a decision or action in the draft has a matching source excerpt, Aira adds a link to that passage. Readers with source access can open it and play the recording if available. Sharing minutes alone grants access only to the shared edition. Minutes accept Markdown and AIMD. Imported .md files retain plain Markdown semantics, while .aimd files use Airalogy extensions.
+
+## Schedule a meeting
+
+Use **Schedule meeting** in a project's Meetings tab or in My Work for an organization meeting. Set its start and end and choose a location or an existing HTTPS participant link. Open the same meeting to join or write minutes. When using a pasted link, reschedule or cancel with the original provider as well. Sharing a minutes edition does not share the booking link.
+
+Single-organization installations use the current organization automatically. Users with more than one eligible organization choose one. Under organization settings, managers can register meeting rooms. Choose a listed room to reserve it across all projects, type a one-off location, or leave it open. A location can accompany an online meeting link. Rescheduling conflicts preserve the original booking. Cancelling releases the room.
+
+### Find a time for a room
+
+Choose **Find a time** beside Location, then set the day and duration. On a desktop, compare rooms on the timeline and click or drag across a free interval. As you drag, the blue band shows your range and the summary gives the room, times and duration. An orange striped band marks an unavailable range. On a phone, choose a room and tap an available start time. Select **Show all hours** for early or late meetings. **Use this time** returns the room and interval to the form, retaining the subject and participants. The room is held when you confirm the booking. If someone else books it first, open the picker again to choose another time.
+
+### Schedule with Feishu
+
+When enabled by your organization, select Feishu, connect your own account in the sign-in window, return and confirm the booking. Connecting alone does not create an event. Only the title and schedule are sent by default. Once Feishu confirms, use the join link. The organizer can explicitly select connected attendees from the same Feishu tenant to invite to their calendars. A name in the minutes never sends an invitation.
+
+Rescheduling or cancelling in Platform updates the same calendar event. After editing in Feishu, refresh the status before deciding whether to reapply the Platform details. The local booking remains available if the provider times out. Disconnecting removes the local credentials without cancelling events; reconnect the original organizer account to manage existing events.
+
+Administrators can follow the [Feishu calendar setup guide](../feishu-meeting-setup).

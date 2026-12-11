@@ -52,6 +52,9 @@ class Access(BaseModel):
     role: Literal["viewer", "commenter", "editor"] = "commenter"
 
 
+from app.services.meeting_booking import Booking
+
+
 class MeetingContent(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: str = Field(min_length=1, max_length=512)
@@ -60,6 +63,7 @@ class MeetingContent(BaseModel):
     status: Literal["held", "planned", "cancelled"] = "held"
     occurred_at: datetime | None = None
     scheduled_at: datetime | None = None
+    booking: Booking | None = None
     time_precision: Literal["date", "datetime"] = "date"
     time_zone: str = Field(default="UTC", max_length=64)
     visibility: Literal["project", "selected"] = "project"
@@ -85,6 +89,8 @@ class MeetingContent(BaseModel):
             minutes=5
         ):
             raise ValueError("A future meeting should be marked as planned")
+        if self.booking:
+            self.booking.validate_start(self.scheduled_at)
         for values in [
             [x.user_id for x in self.participants if x.user_id],
             [x.user_id for x in self.access],

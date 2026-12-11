@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, or_, select
 
 from app.config import config
+from app.services.meeting_rooms import reserve
 from app.database import DBSession
 from app.models.chat import ChatModel, ChatModelType
 from app.models.meeting import (
@@ -296,6 +297,8 @@ async def payload(db, user, entry, meeting, project, detail=True):
         doc = await db.get(ResearchDocument, entry.id)
         result["body_format"] = "md" if doc.format_version == "md.v1" else "aimd"
         result["can_read_sources"] = own or bool(await db.scalar(select(attending_account(entry.id, user.id))))
+        if result["can_read_sources"]:
+            result["booking"] = meeting.booking
         rows = (
             await db.execute(
                 select(MeetingWorkLink, ResearchTask, ProjectWork)
@@ -638,8 +641,11 @@ async def project_chat_turn(data, current_user, db_session):
 async def create_meeting(
     data: Create, current_user: CurrentUser, db_session: DBSession
 ):
+    from app.routers.feishu_meetings import sync_saved_booking
+
     result = await create_meeting_impl(data, current_user, db_session)
     await db_session.commit()
+    await sync_saved_booking(data.id, data.booking, current_user, db_session)
     return result
 
 
@@ -655,8 +661,11 @@ async def get_meeting(
 async def update_meeting(
     meeting_id: UUID, data: Update, current_user: CurrentUser, db_session: DBSession
 ):
+    from app.routers.feishu_meetings import sync_saved_booking
+
     result = await update_meeting_impl(meeting_id, data, current_user, db_session)
     await db_session.commit()
+    await sync_saved_booking(meeting_id, data.booking, current_user, db_session)
     return result
 
 
@@ -756,6 +765,8 @@ async def create_meeting_impl(
     )
     # Preserve the create digest used by clients before format selection.
     definition = data.model_dump(mode="json", exclude={"body_format"} if data.body_format != "md" else set())
+    if data.booking is None:
+        definition.pop("booking", None)
     digest = canonical_digest(definition)
     existing = await db_session.get(Meeting, data.id)
     if existing:
@@ -768,6 +779,8 @@ async def create_meeting_impl(
                 409, "Meeting creation key belongs to different content"
             )
         return await payload(db_session, current_user, entry, meeting, project)
+    from app.services.feishu_meeting import validate_choice
+    await validate_choice(db_session, data.id, project.lab_id, current_user, None, data.booking, None, data.status)
     if await db_session.get(ResearchLogEntry, data.id):
         raise HTTPException(409, "Document ID already exists")
     entry = ResearchLogEntry(
@@ -809,10 +822,12 @@ async def create_meeting_impl(
                 "time_zone",
             ]
         },
+        booking=data.booking.model_dump(mode="json") if data.booking else None,
         create_digest=digest,
     )
     db_session.add(meeting)
     await db_session.flush()
+    meeting.booking = await reserve(db_session, data.id, project.lab_id, current_user, data.booking, data.scheduled_at, data.status, project=True)
     await set_people(db_session, current_user, project, entry, data)
     await db_session.flush()
     await revision(db_session, current_user, entry, meeting, "Meeting created")
@@ -841,6 +856,24 @@ async def update_meeting_impl(
             )
     else:
         await set_people(db_session, current_user, project, entry, data)
+    from app.services.feishu_meeting import validate_choice
+    await validate_choice(db_session, meeting_id, project.lab_id, current_user, meeting.booking, data.booking, meeting.status, data.status)
+    if entry.created_by_user_id != current_user.id:
+        if (data.booking is not None and data.booking.model_dump(mode="json") != meeting.booking) or (
+            meeting.booking and (data.scheduled_at != meeting.scheduled_at or data.status != meeting.status)
+        ):
+            raise HTTPException(403, "Only the organizer changes the reservation")
+    elif data.booking is not None:
+        meeting.booking = await reserve(db_session, meeting_id, project.lab_id, current_user, data.booking, data.scheduled_at, data.status, project=True, previous=meeting.booking)
+    if meeting.booking and data.booking is None:
+        from app.services.meeting_booking import Booking
+        try:
+            saved_booking = Booking.model_validate(meeting.booking)
+            saved_booking.validate_start(data.scheduled_at)
+            if entry.created_by_user_id == current_user.id:
+                meeting.booking = await reserve(db_session, meeting_id, project.lab_id, current_user, saved_booking, data.scheduled_at, data.status, project=True, previous=meeting.booking)
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid booking interval") from exc
     if data.body_format:
         doc = await db_session.get(ResearchDocument, entry.id)
         doc.format_version = data.body_format + ".v1"
@@ -995,6 +1028,9 @@ async def create_with_actions_impl(data, current_user, db_session):
 async def create_with_actions(
     data: MeetingWithActions, current_user: CurrentUser, db_session: DBSession
 ):
+    from app.routers.feishu_meetings import sync_saved_booking
+
     result = await create_with_actions_impl(data, current_user, db_session)
     await db_session.commit()
+    await sync_saved_booking(data.meeting.id, data.meeting.booking, current_user, db_session)
     return result

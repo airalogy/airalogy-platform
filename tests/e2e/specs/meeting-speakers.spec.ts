@@ -40,7 +40,10 @@ async function verifyTranscript(page: Page, request: APIRequestContext, width: n
   const { token } = await login.json()
   const headers = { "Auth-Token": token }
   const organizations = await request.get("/api/meeting-workspace/organizations", { headers })
-  const [{ id: lab }] = await organizations.json()
+  expect(organizations.ok()).toBeTruthy()
+  const available: { id: string }[] = await organizations.json()
+  expect(available.length).toBeGreaterThan(0)
+  const [{ id: lab }] = available
   const options = await (
     await request.get(`/api/meeting-workspace/organizations/${lab}/options`, { headers })
   ).json()
@@ -59,13 +62,24 @@ async function verifyTranscript(page: Page, request: APIRequestContext, width: n
 
   await page.goto("/my-work?room=new")
   const title = `Minutes ${width} ${Date.now()}`
-  await page.getByLabel("所属组织").selectOption(lab)
+  await expect(page.getByLabel("会议主题")).toBeVisible()
+  const organization = page.getByRole("combobox", { name: "所属组织", exact: true })
+  if (available.length === 1)
+    await expect(organization).toHaveCount(0)
+  else
+    await organization.selectOption(lab)
   await page.getByLabel("会议主题").fill(title)
   await page.getByText("文稿工具", { exact: true }).click()
   await page.getByLabel("正文格式").selectOption("md")
   const minutesSource = "## 本次决定\n\n- 第一项\n- 第二项\n\n| 工作 | 负责人 |\n| --- | --- |\n| 核对 | 主持人 |"
   await page.getByLabel("会议纪要", { exact: true }).fill([minutesSource, "", "```text", "long_code_line".repeat(24), "```"].join("\n"))
+  const savedRoom = page.waitForResponse(response =>
+    response.request().method() === "PUT" && /\/meeting-workspace\/rooms\/[^/]+$/.test(new URL(response.url()).pathname),
+  )
   await page.getByRole("button", { name: "保存", exact: true }).click()
+  const saved = await savedRoom
+  expect(saved.ok()).toBeTruthy()
+  expect(await saved.json()).toMatchObject({ lab_id: lab, title })
   await expect(page.getByRole("heading", { name: title })).toBeVisible()
   const optionsUrl = `**/meeting-workspace/organizations/${lab}/options*`
   await page.route(optionsUrl, route => route.fulfill({ status: 422, json: { detail: "Invalid options" } }))

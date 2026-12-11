@@ -2,6 +2,7 @@
 import type { InputInst } from "naive-ui"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
+import { roomErrorKey } from "@/service/api/meeting-rooms"
 import {
   type Options,
   type Room,
@@ -10,9 +11,13 @@ import {
   workspaceGet,
   workspaceSave,
 } from "@/service/api/meeting-workspace"
+import { useInstanceStore } from "@/store/modules/instance"
 import { downloadBlob } from "@/utils/downloadBlob"
 import { createResearchDocumentId } from "@/utils/research-document-id"
 import { useI18n } from "vue-i18n"
+import { type Booking, bookingError, defaultBooking, localInput, nextStart } from "./booking/booking"
+import BookingCard from "./booking/booking-card.vue"
+import BookingFields from "./booking/booking-fields.vue"
 import FollowUps from "./follow-ups.vue"
 import { captureTextarea, clickedCitation } from "./meeting-citations"
 import MeetingReadingNav from "./meeting-reading-nav.vue"
@@ -21,14 +26,18 @@ import SourcePanel from "./source-panel.vue"
 import SpeechCitationPicker from "./speech-citation-picker.vue"
 
 const props = defineProps<{ id: string }>()
+const instance = useInstanceStore()
 const { t, locale } = useI18n()
 const tr = (key: string) => t(`page.meetingSpace.${key}`)
 const router = useRouter()
+const route = useRoute()
 const confirmChange = useConfirmDocumentChange()
 const identity = props.id === "new" ? createResearchDocumentId() : props.id
 const room = ref<Room>()
 const orgs = ref<{ id: string, name: string }[]>([])
 const form = reactive({
+  booking: null as Booking | null,
+  booking_status: null as Room["booking_status"],
   lab_id: "",
   title: "",
   body: "",
@@ -44,6 +53,7 @@ const sharing = ref(false)
 const recipients = ref<string[]>([])
 const error = ref("")
 const busy = ref(false)
+const feishuReady = ref(false)
 const loading = ref(true)
 const saved = ref("")
 const sources = ref<InstanceType<typeof SourcePanel>>()
@@ -58,6 +68,8 @@ function localTime(value: Date) {
 function accept(value: Room) {
   room.value = value
   Object.assign(form, {
+    booking: value.booking ? { ...value.booking } : null,
+    booking_status: value.booking_status || null,
     lab_id: value.lab_id || "",
     title: value.title,
     body: value.body,
@@ -78,7 +90,8 @@ async function run(fn: () => Promise<void>) {
     await fn()
   }
   catch (e) {
-    error.value = (e as Error).message || tr("failed")
+    const key = roomErrorKey(e)
+    error.value = key ? t(`page.booking.${key}`) : (e as Error).message || tr("failed")
   }
   finally {
     busy.value = false
@@ -88,8 +101,13 @@ onMounted(() =>
   run(async () => {
     if (props.id === "new") {
       orgs.value = await workspaceGet("/meeting-workspace/organizations")
-      form.lab_id = orgs.value[0]?.id || ""
-      form.date = localTime(new Date())
+      form.lab_id = orgs.value.length === 1 ? orgs.value[0].id : ""
+      const start = route.query.booking ? nextStart() : new Date().toISOString()
+      form.date = localInput(start)
+      if (route.query.booking) {
+        form.booking = defaultBooking(start)
+        form.booking_status = "planned"
+      }
       saved.value = JSON.stringify(form)
     }
     else {
@@ -120,6 +138,8 @@ watch(
   },
 )
 function resetScope() {
+  if (form.booking)
+    form.booking = { ...form.booking, location: "", room_id: undefined }
   form.participants = []
   form.project_ids = []
 }
@@ -137,7 +157,7 @@ function save() {
         id: identity,
         occurred_at: new Date(date).toISOString(),
         expected_revision: room.value?.revision || 0,
-      }),
+      }, form.booking?.mode === "feishu" ? 90_000 : undefined),
     )
     editing.value = false
     if (props.id === "new")
@@ -227,7 +247,9 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
     </p>
     <template v-if="!loading">
       <header class="space-y-2">
-        <h1 class="meeting-title">{{ editing ? tr(room ? "editRoom" : "newRoom") : room?.title }}</h1>
+        <h1 class="meeting-title">
+          {{ editing ? (!room && form.booking ? t("page.booking.schedule") : tr(room ? "editRoom" : "newRoom")) : room?.title }}
+        </h1>
         <dl v-if="room && !editing" class="meeting-meta">
           <template v-if="room.occurred_at">
             <dt>{{ tr("date") }}</dt><dd>
@@ -252,6 +274,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           </template>
         </dl>
       </header>
+      <booking-card v-if="!editing && room?.booking" :id="room.id" :manage="room.can_manage" :booking="room.booking" :start="room.occurred_at" :status="room.booking_status" />
       <meeting-reading-nav
         v-if="room?.can_read_sources && !editing"
         :sources="tab === 'sources'"
@@ -259,19 +282,25 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
       />
       <template v-if="tab === 'minutes'">
         <form v-if="editing" class="meeting-surface grid gap-3" @submit.prevent="save">
-          <label v-if="!room">{{ tr("organization") }}
+          <p v-if="!room && !orgs.length" role="alert">
+            {{ t("page.booking.noOrganization") }}
+          </p>
+          <label v-if="!room && !instance.isSingleOrganization && orgs.length > 1">{{ tr("organization") }}
             <select
               v-model="form.lab_id"
+              :aria-label="tr('organization')"
               required
               @change="resetScope"
-            ><option v-for="o in orgs" :key="o.id" :value="o.id">{{ o.name }}</option></select></label>
+            ><option disabled value="">{{ t("page.booking.chooseOrganization") }}</option><option v-for="o in orgs" :key="o.id" :value="o.id">{{ o.name }}</option></select></label>
           <label>{{ tr("subject")
           }}<n-input
             v-model:value="form.title"
             :input-props="{ 'aria-label': tr('subject') }"
             maxlength="512"
           /></label>
-          <label>{{ tr("date") }} <input v-model="form.date" type="datetime-local" required></label>
+          <booking-fields v-if="form.booking" :meeting="identity" :lab="form.lab_id" :fixed-provider="room?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.date" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.date = localInput($event)" />
+          <label v-if="form.booking && room">{{ t("page.meetings.status") }}<select v-model="form.booking_status"><option v-for="s in ['planned', 'held', 'cancelled']" :key="s" :value="s">{{ t(`page.meetings.${s}`) }}</option></select></label>
+          <label v-if="!form.booking">{{ tr("date") }} <input v-model="form.date" type="datetime-local" required></label>
           <label>{{ tr("attendees")
           }}<n-select
             v-model:value="form.participants"
@@ -291,16 +320,17 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
             label-field="name"
           /></label>
           <p>{{ tr("privateHint") }}</p>
-          <div class="space-y-2">
+          <div v-if="room || !form.booking" class="space-y-2">
             <label for="organization-minutes-body">{{ tr("minutes") }}</label>
-            <n-input ref="minutesInput"
-                     v-model:value="form.body"
-                     :input-props="{ 'id': 'organization-minutes-body', 'aria-label': tr('minutes') }"
-                     type="textarea"
-                     :autosize="{ minRows: 8, maxRows: 28 }"
+            <n-input
+              ref="minutesInput"
+              v-model:value="form.body"
+              :input-props="{ 'id': 'organization-minutes-body', 'aria-label': tr('minutes') }"
+              type="textarea"
+              :autosize="{ minRows: 8, maxRows: 28 }"
             />
           </div>
-          <minutes-document-tools>
+          <minutes-document-tools v-if="room || !form.booking">
             <label>{{ tr("format") }}
               <select v-model="form.body_format"><option value="aimd">AIMD</option><option value="md">Markdown</option></select></label>
             <label>{{ tr("importDoc") }} <input type="file" accept=".md,.aimd" @change="importFile"></label>
@@ -311,9 +341,9 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
               type="primary"
               attr-type="submit"
               :loading="busy"
-              :disabled="!form.title.trim() || !form.lab_id"
+              :disabled="!form.title.trim() || !form.lab_id || (!room?.booking && form.booking?.mode === 'feishu' && !feishuReady) || !!(form.booking && bookingError(form.booking, form.date))"
             >
-              {{ t("common.save") }}
+              {{ !room && form.booking ? t("page.booking.confirm") : t("common.save") }}
             </n-button><n-button
               v-if="room"
               @click="cancelEditing"
@@ -325,7 +355,9 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
         <template v-else-if="room">
           <section class="meeting-surface">
             <header class="meeting-section-head">
-              <h2 class="aira-type-section-title">{{ tr("minutes") }}</h2>
+              <h2 class="aira-type-section-title">
+                {{ tr("minutes") }}
+              </h2>
               <div class="meeting-tools">
                 <n-button v-if="room.can_manage" size="small" @click="editing = true">
                   {{
@@ -338,7 +370,9 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
                   }}
                 </n-button>
                 <n-dropdown trigger="click" :options="minuteFormats" @select="exportFile">
-                  <n-button size="small">{{ tr("export") }} <span aria-hidden="true">▾</span></n-button>
+                  <n-button size="small">
+                    {{ tr("export") }} <span aria-hidden="true">▾</span>
+                  </n-button>
                 </n-dropdown>
               </div>
             </header>
@@ -367,8 +401,8 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           </section>
           <follow-ups
             v-if="room.can_read_sources"
-            :key="identity"
             :id="identity"
+            :key="identity"
             ref="actions"
             :suggestions="suggestedTasks"
             :lab="form.lab_id"

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Airalogy · 飞书</title></head>
+<body><main><h1>Airalogy · 飞书</h1><p>请返回预约页面继续。 Return to your booking to continue.</p></main>
+<script>
+const query = new URLSearchParams(location.search)
+history.replaceState(null, "", location.pathname)
+const state = query.get("state")
+if (state && /^[a-zA-Z0-9_-]{30,128}$/.test(state)) {
+  const channel = new BroadcastChannel("airalogy-feishu-" + state)
+  channel.postMessage({ state, code: query.get("code") })
+  channel.close()
+  window.close()
+}
+</script></body></html>

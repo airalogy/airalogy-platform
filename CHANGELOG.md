@@ -14,6 +14,20 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-11
+
+- Dragging on the meeting-room timeline now highlights the full interval and shows the room, start and end times, duration and availability before release.
+
+- Room timeline selections can be redrawn from the highlighted interval. Overlapping a booking clears the selection and shows the busy room and time. Long room names leave space for the time grid.
+
+- Meeting organizers can compare room availability on a timeline or choose a free start time from a mobile list. Both fill the existing project or organization booking form.
+
+- Meetings use the current organization automatically in single-organization installations. Members can reserve shared rooms or enter a one-off location alongside online participation.
+
+- Organizations can enable delegated Feishu calendar bookings with explicit invitations, rescheduling, cancellation and on-demand status checks.
+
+- Project and organization meetings can be scheduled with a location or participant link, then opened from My Work. Shared minutes exclude reservation details.
+
 ## [0.6.1] - 2026-12-08
 
 ### Changed

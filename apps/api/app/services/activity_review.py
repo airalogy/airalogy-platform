@@ -372,6 +372,7 @@ async def event_query(db, ctx, viewer, window):
             space.lab_id == ctx.lab.id,
             space.project_meeting_id.is_(None),
             space.occurred_at <= func.now(),
+            space.booking_status.is_(None) | (space.booking_status == "held"),
             or_(space.owner_id == viewer.id, participant(space.id, viewer.id)),
         )
     )

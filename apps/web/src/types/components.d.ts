@@ -258,6 +258,7 @@ declare module 'vue' {
     MdInput: typeof import('./../components/custom/aimd/components/inputs/md-input.vue')['default']
     MemberActions: typeof import('./../components/common/member-actions.vue')['default']
     NAlert: typeof import('naive-ui')['NAlert']
+    NAutoComplete: typeof import('naive-ui')['NAutoComplete']
     NAvatar: typeof import('naive-ui')['NAvatar']
     NAvatarGroup: typeof import('naive-ui')['NAvatarGroup']
     NavigateLink: typeof import('./../components/custom/navigate-link.vue')['default']

@@ -378,6 +378,14 @@ def test_initial_revision_excludes_tables_owned_by_later_revisions():
     transfer = import_module("migrations.versions.0110_org_owner_transfer")
     assert transfer.down_revision == navigation_revision.revision
     later_tables.add("organization_owner_transfers")
+    booking = import_module("migrations.versions.0111_meeting_booking")
+    feishu = import_module("migrations.versions.0112_feishu_meetings")
+    assert booking.down_revision == transfer.revision
+    assert feishu.down_revision == booking.revision
+    later_tables.update({"feishu_meeting_connections", "feishu_meeting_events"})
+    rooms = import_module("migrations.versions.0113_meeting_rooms")
+    assert rooms.down_revision == feishu.revision
+    later_tables.update({"meeting_room_directory", "meeting_room_reservations"})
     expected_initial_tables = set(Base.metadata.tables) - later_tables
 
     assert set(initial_revision.INITIAL_TABLE_NAMES) == expected_initial_tables

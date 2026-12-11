@@ -5,9 +5,10 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import delete, select
 
+from app.services.meeting_rooms import check_scope, reserve, scoped_labs
 from app.database import DBSession
 from app.models.lab import Lab, LabUser
 from app.models.meeting_workspace import (
@@ -46,6 +47,9 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+from app.services.meeting_booking import Booking
+
+
 class Room(Strict):
     id: UUID
     lab_id: UUID
@@ -56,6 +60,16 @@ class Room(Strict):
     project_ids: list[UUID] = Field(default_factory=list, max_length=50)
     participants: list[UUID] = Field(default_factory=list, max_length=200)
     expected_revision: int = Field(ge=0)
+    booking: Booking | None = None
+    booking_status: Literal["planned", "cancelled", "held"] | None = None
+
+    @model_validator(mode="after")
+    def check_booking(self):
+        if self.booking:
+            self.booking.validate_start(self.occurred_at)
+        if bool(self.booking) != bool(self.booking_status):
+            raise ValueError("Include the reservation and its status together")
+        return self
 
     @field_validator("occurred_at")
     @classmethod
@@ -90,9 +104,7 @@ class State(Strict):
 @router.get("/organizations")
 async def organizations(user: CurrentUser, db: DBSession):
     rows = await db.execute(
-        select(Lab.id, Lab.name)
-        .join(LabUser, LabUser.lab_id == Lab.id)
-        .where(LabUser.user_id == user.id)
+        scoped_labs(user)
         .order_by(Lab.name, Lab.id)
     )
     return rows.mappings().all()
@@ -102,8 +114,7 @@ async def organizations(user: CurrentUser, db: DBSession):
 async def room_options(
     lab_id: UUID, user: CurrentUser, db: DBSession, project_id: UUID | None = None
 ):
-    if not await db.scalar(select(member(lab_id, user.id))):
-        raise unavailable()
+    await check_scope(db, user, lab_id)
     from app.routers.my_work import readable_projects
 
     projects = await readable_projects(db, user, "visible", None)
@@ -139,10 +150,15 @@ async def room_options(
 async def save_room(identity: UUID, data: Room, user: CurrentUser, db: DBSession):
     if data.id != identity or not await db.scalar(select(member(data.lab_id, user.id))):
         raise unavailable()
+    await check_scope(db, user, data.lab_id)
     # Serialize creation/retries and revisions without locking other meetings.
     await lock_meeting_key(db, identity)
     space = await db.get(MeetingSpace, identity, with_for_update=True)
-    digest = canonical_digest(data.model_dump(mode="json"))
+    content = data.model_dump(mode="json")
+    if not data.booking:
+        content.pop("booking")
+        content.pop("booking_status")
+    digest = canonical_digest(content)
     if space:
         if (
             space.owner_id != user.id
@@ -163,11 +179,22 @@ async def save_room(identity: UUID, data: Room, user: CurrentUser, db: DBSession
         db.add(space)
     space.title, space.body, space.body_format = data.title, data.body, data.body_format
     space.occurred_at, space.digest = data.occurred_at, digest
+    from app.services.feishu_meeting import validate_choice
+    await validate_choice(db, identity, space.lab_id, user, space.booking, data.booking, space.booking_status, data.booking_status)
+    if data.booking:
+        await db.flush()
+        space.booking = await reserve(db, identity, data.lab_id, user, data.booking, data.occurred_at, data.booking_status, previous=space.booking)
+        space.booking_status = data.booking_status
+    elif space.booking:
+        raise HTTPException(409, "Reload the reservation before editing")
     space.revision += 1
     await db.flush()
     await set_links(db, space, user, data.project_ids, data.participants)
     add_minutes_edition(db, space)
     await db.commit()
+    from app.routers.feishu_meetings import sync_saved_booking
+
+    await sync_saved_booking(identity, data.booking, user, db)
     return await room_view(db, user, identity)
 
 
