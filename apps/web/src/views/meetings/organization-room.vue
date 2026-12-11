@@ -307,7 +307,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
             label-field="name"
           /></label>
           <p>{{ tr("privateHint") }}</p>
-          <div class="space-y-2">
+          <div v-if="room || !form.booking" class="space-y-2">
             <label for="organization-minutes-body">{{ tr("minutes") }}</label>
             <n-input ref="minutesInput"
                      v-model:value="form.body"
@@ -316,7 +316,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
                      :autosize="{ minRows: 8, maxRows: 28 }"
             />
           </div>
-          <minutes-document-tools>
+          <minutes-document-tools v-if="room || !form.booking">
             <label>{{ tr("format") }}
               <select v-model="form.body_format"><option value="aimd">AIMD</option><option value="md">Markdown</option></select></label>
             <label>{{ tr("importDoc") }} <input type="file" accept=".md,.aimd" @change="importFile"></label>

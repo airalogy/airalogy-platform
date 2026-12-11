@@ -892,7 +892,7 @@ watch(page, loadList)
         <label class="block">{{ t("page.meetings.subject")
         }}<n-input v-model:value="form.title" :readonly="!editable" data-testid="meeting-title" /></label>
         <div class="grid gap-4 sm:grid-cols-3">
-          <label>{{ t("page.meetings.status")
+          <label v-if="selected || !form.booking">{{ t("page.meetings.status")
           }}<n-select
             v-model:value="form.status"
             :options="statusOptions"
@@ -1012,7 +1012,7 @@ watch(page, loadList)
             </template>
           </div>
         </details>
-        <section class="min-w-0 border rounded-lg p-3" data-testid="meeting-minutes">
+        <section v-if="selected || !form.booking" class="min-w-0 border rounded-lg p-3" data-testid="meeting-minutes">
           <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h2 class="m-0 text-lg">{{ t("page.meetings.minutes") }}</h2>
             <aira-action-button v-if="editable && organize?.available.value" :disabled="busy" :aria-expanded="organize.visible.value" data-testid="meeting-organize" @click="organizeMinutes($event.currentTarget)">
