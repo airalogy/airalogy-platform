@@ -65,3 +65,11 @@ On deployments with Aira configured, the organizer can generate draft minutes fr
 ## Schedule a meeting
 
 Use **Schedule meeting** in a project's Meetings tab or in My Work for an organization meeting. Set its start and end and choose a location or an existing HTTPS participant link. Open the same meeting to join or write minutes. When using a pasted link, reschedule or cancel with the original provider as well. Sharing a minutes edition does not share the booking link.
+
+### Schedule with Feishu
+
+When enabled by your organization, select Feishu, connect your own account in the sign-in window, return and confirm the booking. Connecting alone does not create an event. Only the title and schedule are sent by default. Once Feishu confirms, use the join link. The organizer can explicitly select connected attendees from the same Feishu tenant to invite to their calendars. A name in the minutes never sends an invitation.
+
+Rescheduling or cancelling in Platform updates the same calendar event. After editing in Feishu, refresh the status before deciding whether to reapply the Platform details. The local booking remains available if the provider times out. Disconnecting removes the local credentials without cancelling events; reconnect the original organizer account to manage existing events.
+
+Administrators can follow the [Feishu calendar setup guide](../feishu-meeting-setup).

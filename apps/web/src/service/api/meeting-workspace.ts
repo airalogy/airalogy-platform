@@ -64,8 +64,8 @@ export const spaceUrl = (id: string) => `/meeting-workspace/rooms/${id}`
 export function workspaceGet<T>(url: string, params?: Record<string, unknown>) {
   return documentRequest<T>({ url, params })
 }
-export function workspaceSave<T>(url: string, method: "PUT" | "POST" | "PATCH", data: unknown) {
-  return documentRequest<T>({ url, method, data })
+export function workspaceSave<T>(url: string, method: "PUT" | "POST" | "PATCH", data: unknown, timeout?: number) {
+  return documentRequest<T>({ url, method, data, timeout })
 }
 export function roomOptions(id: string, project?: string) {
   return workspaceGet<Options>(`/meeting-workspace/organizations/${id}/options`, project ? { project_id: project } : undefined)

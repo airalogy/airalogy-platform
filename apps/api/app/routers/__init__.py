@@ -66,6 +66,7 @@ from .knowledge import router as knowledge_router
 from .labs import router as labs_router
 from .login import router as login_router
 from .meetings import router as meetings_router
+from .feishu_meetings import router as feishu_meetings_router
 from .meeting_workspace import router as meeting_workspace_router
 from .meeting_sources import router as meeting_sources_router
 from .activity_review import router as activity_review_router
@@ -283,6 +284,7 @@ async def logger_middleware(request: Request, call_next):
         and "/organization-finance/" not in request.url.path
         and "/recording-drafts" not in request.url.path
         and "/organization-procurement/" not in request.url.path
+        and not any(part in request.url.path for part in ("/meeting-integrations/", "/meetings", "/meeting-workspace/"))
         and "/ai-settings" not in request.url.path
         and not request.url.path.startswith("/analysis-protocol-drafts")
         and not is_external_path(request.url.path)
@@ -307,7 +309,7 @@ async def logger_middleware(request: Request, call_next):
 
 @app.exception_handler(SQLAlchemyError)
 async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
-    if is_external_path(request.url.path) or any(path in request.url.path for path in ("/organization-finance/", "/recording-drafts", "/organization-procurement/")):
+    if is_external_path(request.url.path) or any(path in request.url.path for path in ("/organization-finance/", "/recording-drafts", "/organization-procurement/", "/meeting-integrations/", "/meetings", "/meeting-workspace/")):
         logger.error("Restricted request database failure: %s", type(exc).__name__)
         return ORJSONResponse(
             status_code=500,
@@ -376,6 +378,7 @@ app.include_router(planning_router)
 app.include_router(procurement_router)
 app.include_router(recording_draft_router)
 app.include_router(project_work_router)
+app.include_router(feishu_meetings_router)
 app.include_router(meetings_router)
 app.include_router(meeting_workspace_router)
 app.include_router(meeting_sources_router)

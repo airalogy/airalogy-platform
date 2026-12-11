@@ -50,6 +50,7 @@ const sharing = ref(false)
 const recipients = ref<string[]>([])
 const error = ref("")
 const busy = ref(false)
+const feishuReady = ref(false)
 const loading = ref(true)
 const saved = ref("")
 const sources = ref<InstanceType<typeof SourcePanel>>()
@@ -150,7 +151,7 @@ function save() {
         id: identity,
         occurred_at: new Date(date).toISOString(),
         expected_revision: room.value?.revision || 0,
-      }),
+      }, form.booking?.mode === "feishu" ? 90_000 : undefined),
     )
     editing.value = false
     if (props.id === "new")
@@ -267,7 +268,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           </template>
         </dl>
       </header>
-      <booking-card v-if="!editing && room?.booking" :booking="room.booking" :start="room.occurred_at" :status="room.booking_status" />
+      <booking-card v-if="!editing && room?.booking" :id="room.id" :manage="room.can_manage" :booking="room.booking" :start="room.occurred_at" :status="room.booking_status" />
       <meeting-reading-nav
         v-if="room?.can_read_sources && !editing"
         :sources="tab === 'sources'"
@@ -287,7 +288,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
             :input-props="{ 'aria-label': tr('subject') }"
             maxlength="512"
           /></label>
-          <booking-fields v-if="form.booking" :booking="form.booking" :start="form.date" @change="form.booking = $event" @start="form.date = localInput($event)" />
+          <booking-fields v-if="form.booking" :lab="form.lab_id" :fixed-provider="room?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.date" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.date = localInput($event)" />
           <label v-if="form.booking && room">{{ t("page.meetings.status") }}<select v-model="form.booking_status"><option v-for="s in ['planned', 'held', 'cancelled']" :key="s" :value="s">{{ t(`page.meetings.${s}`) }}</option></select></label>
           <label v-if="!form.booking">{{ tr("date") }} <input v-model="form.date" type="datetime-local" required></label>
           <label>{{ tr("attendees")
@@ -330,7 +331,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
               type="primary"
               attr-type="submit"
               :loading="busy"
-              :disabled="!form.title.trim() || !form.lab_id || !!(form.booking && bookingError(form.booking, form.date))"
+              :disabled="!form.title.trim() || !form.lab_id || (!room?.booking && form.booking?.mode === 'feishu' && !feishuReady) || !!(form.booking && bookingError(form.booking, form.date))"
             >
               {{ !room && form.booking ? t("page.booking.confirm") : t("common.save") }}
             </n-button><n-button

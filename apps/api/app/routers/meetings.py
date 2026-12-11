@@ -640,8 +640,11 @@ async def project_chat_turn(data, current_user, db_session):
 async def create_meeting(
     data: Create, current_user: CurrentUser, db_session: DBSession
 ):
+    from app.routers.feishu_meetings import sync_saved_booking
+
     result = await create_meeting_impl(data, current_user, db_session)
     await db_session.commit()
+    await sync_saved_booking(data.id, data.booking, current_user, db_session)
     return result
 
 
@@ -657,8 +660,11 @@ async def get_meeting(
 async def update_meeting(
     meeting_id: UUID, data: Update, current_user: CurrentUser, db_session: DBSession
 ):
+    from app.routers.feishu_meetings import sync_saved_booking
+
     result = await update_meeting_impl(meeting_id, data, current_user, db_session)
     await db_session.commit()
+    await sync_saved_booking(meeting_id, data.booking, current_user, db_session)
     return result
 
 
@@ -772,6 +778,8 @@ async def create_meeting_impl(
                 409, "Meeting creation key belongs to different content"
             )
         return await payload(db_session, current_user, entry, meeting, project)
+    from app.services.feishu_meeting import validate_choice
+    await validate_choice(db_session, data.id, project.lab_id, current_user, None, data.booking, None, data.status)
     if await db_session.get(ResearchLogEntry, data.id):
         raise HTTPException(409, "Document ID already exists")
     entry = ResearchLogEntry(
@@ -846,6 +854,8 @@ async def update_meeting_impl(
             )
     else:
         await set_people(db_session, current_user, project, entry, data)
+    from app.services.feishu_meeting import validate_choice
+    await validate_choice(db_session, meeting_id, project.lab_id, current_user, meeting.booking, data.booking, meeting.status, data.status)
     if entry.created_by_user_id != current_user.id:
         if (data.booking is not None and data.booking.model_dump(mode="json") != meeting.booking) or (
             meeting.booking and (data.scheduled_at != meeting.scheduled_at or data.status != meeting.status)
@@ -1013,6 +1023,9 @@ async def create_with_actions_impl(data, current_user, db_session):
 async def create_with_actions(
     data: MeetingWithActions, current_user: CurrentUser, db_session: DBSession
 ):
+    from app.routers.feishu_meetings import sync_saved_booking
+
     result = await create_with_actions_impl(data, current_user, db_session)
     await db_session.commit()
+    await sync_saved_booking(data.meeting.id, data.meeting.booking, current_user, db_session)
     return result
