@@ -39,6 +39,7 @@
     "@airalogy/shared": "workspace:*",
     "@arms/rum-browser": "catalog:",
     "@dagrejs/dagre": "catalog:",
+    "@event-calendar/vue": "5.23.0",
     "@floating-ui/vue": "catalog:",
     "@fullcalendar/core": "^6.1.20",
     "@fullcalendar/daygrid": "^6.1.20",

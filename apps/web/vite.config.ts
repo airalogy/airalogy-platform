@@ -152,7 +152,7 @@ export default defineConfig((configEnv) => {
       dedupe: ["monaco-editor"],
     },
     optimizeDeps: {
-      include: ["monaco-editor", "monaco-editor/esm/vs/editor/editor.worker"],
+      include: ["@event-calendar/vue", "monaco-editor", "monaco-editor/esm/vs/editor/editor.worker"],
       exclude: ["@airalogy/shared", "langium"],
       esbuildOptions: {
         tsconfig: "./tsconfig.json",

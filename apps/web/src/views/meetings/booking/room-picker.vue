@@ -2,14 +2,26 @@
 import type { MeetingRoom } from "@/service/api/meeting-rooms"
 import type { SelectOption } from "naive-ui"
 import type { Booking } from "./booking"
+import type { RoomSlot } from "./room-times"
 import { listMeetingRooms } from "@/service/api/meeting-rooms"
+import CalendarSearch from "~icons/tabler/calendar-search"
 import { h } from "vue"
 import { useI18n } from "vue-i18n"
 
 const props = defineProps<{ lab?: string, meeting?: string, start?: string | null, booking: Booking, disabled?: boolean }>()
-const emit = defineEmits<{ change: [patch: Partial<Booking>] }>()
+const emit = defineEmits<{ change: [patch: Partial<Booking>], slot: [slot: RoomSlot] }>()
 const { t } = useI18n()
 const tr = (key: string) => t(`page.booking.${key}`)
+const RoomSchedule = defineAsyncComponent(() => import("./room-schedule.vue"))
+const browsing = ref(false)
+const browseButton = ref<HTMLButtonElement>()
+async function closeSchedule(slot?: RoomSlot) {
+  browsing.value = false
+  if (slot)
+    emit("slot", slot)
+  await nextTick()
+  browseButton.value?.focus({ preventScroll: true })
+}
 const rooms = ref<MeetingRoom[]>([])
 const failed = ref(false)
 const validInterval = computed(() => Date.parse(props.booking.ends_at) > Date.parse(props.start || ""))
@@ -73,17 +85,24 @@ function input(text: string | null) {
 
 <template>
   <div class="grid gap-1" data-testid="meeting-location">
-    <label :for="`venue-${meeting || 'new'}`">{{ tr("location") }}</label>
+    <div class="room-picker-heading">
+      <label :for="`venue-${meeting || 'new'}`">{{ tr("location") }}</label>
+      <button v-if="lab && !disabled" ref="browseButton" type="button" class="room-browse" aria-haspopup="dialog" @click="browsing = true">
+        <calendar-search aria-hidden="true" />{{ tr("browseSlots") }}
+      </button>
+    </div>
     <n-auto-complete
       :value="booking.location" :options="choices" :render-label="renderRoom" :get-show="() => true" :disabled="disabled" clearable
       :input-props="{ id: `venue-${meeting || 'new'}`, maxlength: 300 }" :placeholder="tr('roomPlaceholder')" @focus="load()" @select="select" @update:value="input"
     />
+    <room-schedule v-if="browsing && lab" :lab="lab" :meeting="meeting" :start="start" :end="booking.ends_at" :room-id="booking.room_id" @close="closeSchedule()" @apply="closeSchedule" />
     <small aria-live="polite">{{ tr(booking.room_id ? 'registeredLocation' : booking.location ? 'customLocation' : 'roomHint') }}</small>
     <small v-if="failed">{{ tr("directoryUnavailable") }} <button type="button" class="text-primary" @click="load()">{{ tr("refresh") }}</button></small>
   </div>
 </template>
 
 <style>
+.room-picker-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem}.room-browse{display:inline-flex;align-items:center;gap:.35rem;color:#16579e;background:transparent;border:0;border-radius:5px;padding:.3rem .4rem;cursor:pointer;font:inherit;font-size:.87rem}.room-browse:hover,.room-browse:focus-visible{background:#e4effb}.room-browse:focus-visible{outline:2px solid #2465b0}
 .meeting-room-option{display:flex;align-items:center;gap:.6rem;max-width:100%;min-width:0}
 .meeting-room-option__name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .meeting-room-option small{flex:none;border-radius:4px;padding:.1rem .35rem;font-size:.75rem}

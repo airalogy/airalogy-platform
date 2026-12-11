@@ -21,3 +21,8 @@ export function roomErrorKey(error: unknown) {
     return "roomDuplicate"
   return undefined
 }
+
+export interface RoomAvailability extends MeetingRoomDetails { id: string, occupied: { start: string, end: string }[] }
+export function getRoomAvailability(lab: string, start: string, end: string, meeting?: string) {
+  return documentRequest<RoomAvailability[]>({ url: `${directory(lab)}/availability`, params: { start, end, meeting } })
+}

@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Meeting organizers can compare room availability on a timeline or choose a free start time from a mobile list. Both fill the existing project or organization booking form.
+
 - Meetings use the current organization automatically in single-organization installations. Members can reserve shared rooms or enter a one-off location alongside online participation.
 
 - Organizations can enable delegated Feishu calendar bookings with explicit invitations, rescheduling, cancellation and on-demand status checks.

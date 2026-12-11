@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -34,6 +34,63 @@ def view(row):
     }
 
 
+def occupied(lab_id, user, start, end, meeting):
+    query = (
+        select(
+            RoomReservation.room_id, RoomReservation.starts_at, RoomReservation.ends_at
+        )
+        .join(MeetingRoom)
+        .where(
+            MeetingRoom.lab_id == lab_id,
+            RoomReservation.starts_at < end,
+            RoomReservation.ends_at > start,
+        )
+    )
+    if meeting:
+        query = query.where(
+            ~(
+                (RoomReservation.meeting_id == meeting)
+                & (RoomReservation.owner_id == user.id)
+            )
+        )
+    return query
+
+
+@router.get("/availability")
+async def availability(
+    lab_id: UUID,
+    start: datetime,
+    end: datetime,
+    user: CurrentUser,
+    db: DBSession,
+    meeting: UUID | None = None,
+):
+    await check_scope(db, user, lab_id)
+    if (
+        not start.tzinfo
+        or not end.tzinfo
+        or not timedelta(0) < end - start <= timedelta(days=8)
+    ):
+        raise HTTPException(422, "Invalid availability interval")
+    rooms = {
+        row.id: {**view(row), "occupied": []}
+        for row in await db.scalars(
+            select(MeetingRoom)
+            .where(MeetingRoom.lab_id == lab_id, MeetingRoom.active.is_(True))
+            .order_by(MeetingRoom.name, MeetingRoom.id)
+        )
+    }
+    # Expose only the intersection with the requested window, never meeting identities.
+    for room_id, begins, ends in await db.execute(
+        occupied(lab_id, user, start, end, meeting).order_by(RoomReservation.starts_at)
+    ):
+        if room_id in rooms:
+            rooms[room_id]["occupied"].append(
+                {"start": max(start, begins), "end": min(end, ends)}
+            )
+    return list(rooms.values())
+
+
 @router.get("")
 async def list_rooms(
     lab_id: UUID,
@@ -54,22 +111,7 @@ async def list_rooms(
         query = query.where(MeetingRoom.active.is_(True))
     busy = set()
     if start:
-        overlaps = (
-            select(RoomReservation.room_id)
-            .join(MeetingRoom)
-            .where(
-                MeetingRoom.lab_id == lab_id,
-                RoomReservation.starts_at < end,
-                RoomReservation.ends_at > start,
-            )
-        )
-        if meeting:
-            overlaps = overlaps.where(
-                ~(
-                    (RoomReservation.meeting_id == meeting)
-                    & (RoomReservation.owner_id == user.id)
-                )
-            )
+        overlaps = occupied(lab_id, user, start, end, meeting)
         busy = set(await db.scalars(overlaps))
     return [
         dict(**view(r), busy=r.id in busy)

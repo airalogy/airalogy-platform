@@ -8,6 +8,9 @@ Co., Ltd. and its contributors.
 Technology Co., Ltd. The Apache License 2.0 does not grant trademark rights.
 See TRADEMARKS.md for the trademark policy.
 
+The web distribution includes EventCalendar and the Svelte runtime. Their
+notices accompany the frontend at /licenses/room-calendar.txt.
+
 The separately built bundled object-storage image includes unmodified MinIO
 server and mc client under their upstream AGPL-3.0 licenses. Their notices,
 corresponding vendored source, and build instructions accompany that image.

@@ -129,6 +129,20 @@ def test_room_directory_scope_and_atomic_reservations(monkeypatch):
                     set(r) == {"id", "name", "address", "capacity", "active", "busy"}
                     for r in availability
                 )
+                timeline = directory + "/availability"
+                span = {"start": "2032-04-01T09:15:00+08:00", "end": "2032-04-01T09:45:00+08:00"}
+                await req("GET", timeline, seed.outsider, 403, params=span)
+                await req("GET", timeline, code=422, params=span | {"end": "2032-05-01T00:00:00Z"})
+                await req("GET", timeline, code=422, params=span | {"start": "2032-04-01T08:00:00"})
+                rows = (await req("GET", timeline, seed.analyst, params=span | {"meeting": oid})).json()
+                assert {r["id"] for r in rows} == {a, b}
+                for row in rows:
+                    assert set(row) == {"id", "name", "address", "capacity", "active", "occupied"}
+                    assert row["occupied"] == [span]
+                own_rows = (await req("GET", timeline, params=span | {"meeting": oid})).json()
+                assert [r["id"] for r in own_rows if not r["occupied"]] == [org["booking"]["room_id"]]
+                adjacent = (await req("GET", timeline, params={"start": BOOKING["ends_at"], "end": "2032-04-01T11:00:00+08:00"})).json()
+                assert all(not row["occupied"] for row in adjacent)
                 own = (
                     await req("GET", directory, params=params | {"meeting": oid})
                 ).json()

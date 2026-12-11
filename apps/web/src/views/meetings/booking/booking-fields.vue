@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RoomSlot } from "./room-times"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import { useI18n } from "vue-i18n"
 import { type Booking, bookingError, localInput } from "./booking"
@@ -15,6 +16,10 @@ const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const message = computed(() => bookingError(props.booking, props.start))
 function change(patch: Partial<Booking>) {
   emit("change", { ...props.booking, ...patch })
+}
+function useSlot(slot: RoomSlot) {
+  emit("start", new Date(slot.start).toISOString())
+  change({ ends_at: new Date(slot.end).toISOString(), room_id: slot.room.id, location: [slot.room.name, slot.room.address].filter(Boolean).join(" · ") })
 }
 function time(event: Event, first: boolean) {
   const value = (event.target as HTMLInputElement).value
@@ -45,7 +50,7 @@ function time(event: Event, first: boolean) {
         <input type="radio" :disabled="fixedProvider && mode !== booking.mode" :checked="booking.mode === mode" @change="change({ mode, join_url: '' })"> {{ tr(mode) }}
       </label>
     </fieldset>
-    <room-picker :booking="booking" :start="start" :lab="lab" :meeting="meeting" :disabled="disabled" @change="change" />
+    <room-picker :booking="booking" :start="start" :lab="lab" :meeting="meeting" :disabled="disabled" @change="change" @slot="useSlot" />
     <label v-if="booking.mode === 'link'">{{ tr("url") }}
       <input type="url" required :value="booking.join_url" placeholder="https://…" maxlength="2048" @input="change({ join_url: ($event.target as HTMLInputElement).value.trim() })">
       <small>{{ tr("linkHint") }}</small>

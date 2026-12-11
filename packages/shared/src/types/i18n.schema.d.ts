@@ -6717,6 +6717,30 @@ declare namespace I18n {
         seats: string
         roomBusy: string
         roomFree: string
+        browseSlots: string
+        availabilityTitle: string
+        availabilityIntro: string
+        chooseDay: string
+        previousDay: string
+        nextDay: string
+        today: string
+        slotDuration: string
+        minutesCount: string
+        roomLabel: string
+        allRooms: string
+        allDayHours: string
+        viewTimeline: string
+        viewSlots: string
+        loadingSlots: string
+        availabilityFailed: string
+        noRegisteredRooms: string
+        startHint: string
+        timelineHint: string
+        noSlots: string
+        slotSelected: string
+        chooseSlot: string
+        slotUnavailable: string
+        useSlot: string
         roomConflict: string
         roomUnavailable: string
         directoryUnavailable: string

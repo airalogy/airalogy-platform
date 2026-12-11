@@ -68,6 +68,10 @@ Use **Schedule meeting** in a project's Meetings tab or in My Work for an organi
 
 Single-organization installations use the current organization automatically. Users with more than one eligible organization choose one. Under organization settings, managers can register meeting rooms. Choose a listed room to reserve it across all projects, type a one-off location, or leave it open. A location can accompany an online meeting link. Rescheduling conflicts preserve the original booking. Cancelling releases the room.
 
+### Find a time for a room
+
+Choose **Find a time** beside Location, then set the day and duration. On a desktop, compare rooms on the timeline and click or drag across a free interval. On a phone, choose a room and tap an available start time. Select **Show all hours** for early or late meetings. **Use this time** returns the room and interval to the form, retaining the subject and participants. The room is held when you confirm the booking. If someone else books it first, open the picker again to choose another time.
+
 ### Schedule with Feishu
 
 When enabled by your organization, select Feishu, connect your own account in the sign-in window, return and confirm the booking. Connecting alone does not create an event. Only the title and schedule are sent by default. Once Feishu confirms, use the join link. The organizer can explicitly select connected attendees from the same Feishu tenant to invite to their calendars. A name in the minutes never sends an invitation.
