@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import delete, select
 
+from app.services.meeting_rooms import check_scope, reserve, scoped_labs
 from app.database import DBSession
 from app.models.lab import Lab, LabUser
 from app.models.meeting_workspace import (
@@ -103,9 +104,7 @@ class State(Strict):
 @router.get("/organizations")
 async def organizations(user: CurrentUser, db: DBSession):
     rows = await db.execute(
-        select(Lab.id, Lab.name)
-        .join(LabUser, LabUser.lab_id == Lab.id)
-        .where(LabUser.user_id == user.id)
+        scoped_labs(user)
         .order_by(Lab.name, Lab.id)
     )
     return rows.mappings().all()
@@ -115,8 +114,7 @@ async def organizations(user: CurrentUser, db: DBSession):
 async def room_options(
     lab_id: UUID, user: CurrentUser, db: DBSession, project_id: UUID | None = None
 ):
-    if not await db.scalar(select(member(lab_id, user.id))):
-        raise unavailable()
+    await check_scope(db, user, lab_id)
     from app.routers.my_work import readable_projects
 
     projects = await readable_projects(db, user, "visible", None)
@@ -152,6 +150,7 @@ async def room_options(
 async def save_room(identity: UUID, data: Room, user: CurrentUser, db: DBSession):
     if data.id != identity or not await db.scalar(select(member(data.lab_id, user.id))):
         raise unavailable()
+    await check_scope(db, user, data.lab_id)
     # Serialize creation/retries and revisions without locking other meetings.
     await lock_meeting_key(db, identity)
     space = await db.get(MeetingSpace, identity, with_for_update=True)
@@ -183,7 +182,8 @@ async def save_room(identity: UUID, data: Room, user: CurrentUser, db: DBSession
     from app.services.feishu_meeting import validate_choice
     await validate_choice(db, identity, space.lab_id, user, space.booking, data.booking, space.booking_status, data.booking_status)
     if data.booking:
-        space.booking = data.booking.model_dump(mode="json")
+        await db.flush()
+        space.booking = await reserve(db, identity, data.lab_id, user, data.booking, data.occurred_at, data.booking_status, previous=space.booking)
         space.booking_status = data.booking_status
     elif space.booking:
         raise HTTPException(409, "Reload the reservation before editing")

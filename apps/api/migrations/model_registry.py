@@ -41,6 +41,7 @@ MODEL_MODULES = [
     "app.models.project_operations",
     "app.models.project_person",
     "app.models.feishu_meeting",
+    "app.models.meeting_room",
     "app.models.meeting",
     "app.models.meeting_workspace",
     "app.models.project_visit",

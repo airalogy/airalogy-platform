@@ -2,6 +2,7 @@
 import type { InputInst } from "naive-ui"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
+import { roomErrorKey } from "@/service/api/meeting-rooms"
 import {
   type Options,
   type Room,
@@ -10,6 +11,7 @@ import {
   workspaceGet,
   workspaceSave,
 } from "@/service/api/meeting-workspace"
+import { useInstanceStore } from "@/store/modules/instance"
 import { downloadBlob } from "@/utils/downloadBlob"
 import { createResearchDocumentId } from "@/utils/research-document-id"
 import { useI18n } from "vue-i18n"
@@ -24,6 +26,7 @@ import SourcePanel from "./source-panel.vue"
 import SpeechCitationPicker from "./speech-citation-picker.vue"
 
 const props = defineProps<{ id: string }>()
+const instance = useInstanceStore()
 const { t, locale } = useI18n()
 const tr = (key: string) => t(`page.meetingSpace.${key}`)
 const router = useRouter()
@@ -87,7 +90,8 @@ async function run(fn: () => Promise<void>) {
     await fn()
   }
   catch (e) {
-    error.value = (e as Error).message || tr("failed")
+    const key = roomErrorKey(e)
+    error.value = key ? t(`page.booking.${key}`) : (e as Error).message || tr("failed")
   }
   finally {
     busy.value = false
@@ -97,7 +101,7 @@ onMounted(() =>
   run(async () => {
     if (props.id === "new") {
       orgs.value = await workspaceGet("/meeting-workspace/organizations")
-      form.lab_id = orgs.value[0]?.id || ""
+      form.lab_id = orgs.value.length === 1 ? orgs.value[0].id : ""
       const start = route.query.booking ? nextStart() : new Date().toISOString()
       form.date = localInput(start)
       if (route.query.booking) {
@@ -134,6 +138,8 @@ watch(
   },
 )
 function resetScope() {
+  if (form.booking)
+    form.booking = { ...form.booking, location: "", room_id: undefined }
   form.participants = []
   form.project_ids = []
 }
@@ -276,19 +282,23 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
       />
       <template v-if="tab === 'minutes'">
         <form v-if="editing" class="meeting-surface grid gap-3" @submit.prevent="save">
-          <label v-if="!room">{{ tr("organization") }}
+          <p v-if="!room && !orgs.length" role="alert">
+            {{ t("page.booking.noOrganization") }}
+          </p>
+          <label v-if="!room && !instance.isSingleOrganization && orgs.length > 1">{{ tr("organization") }}
             <select
               v-model="form.lab_id"
+              :aria-label="tr('organization')"
               required
               @change="resetScope"
-            ><option v-for="o in orgs" :key="o.id" :value="o.id">{{ o.name }}</option></select></label>
+            ><option disabled value="">{{ t("page.booking.chooseOrganization") }}</option><option v-for="o in orgs" :key="o.id" :value="o.id">{{ o.name }}</option></select></label>
           <label>{{ tr("subject")
           }}<n-input
             v-model:value="form.title"
             :input-props="{ 'aria-label': tr('subject') }"
             maxlength="512"
           /></label>
-          <booking-fields v-if="form.booking" :lab="form.lab_id" :fixed-provider="room?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.date" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.date = localInput($event)" />
+          <booking-fields v-if="form.booking" :meeting="identity" :lab="form.lab_id" :fixed-provider="room?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.date" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.date = localInput($event)" />
           <label v-if="form.booking && room">{{ t("page.meetings.status") }}<select v-model="form.booking_status"><option v-for="s in ['planned', 'held', 'cancelled']" :key="s" :value="s">{{ t(`page.meetings.${s}`) }}</option></select></label>
           <label v-if="!form.booking">{{ tr("date") }} <input v-model="form.date" type="datetime-local" required></label>
           <label>{{ tr("attendees")

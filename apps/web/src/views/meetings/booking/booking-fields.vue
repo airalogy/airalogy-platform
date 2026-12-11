@@ -3,8 +3,9 @@ import CalendarIcon from "~icons/tabler/calendar-event"
 import { useI18n } from "vue-i18n"
 import { type Booking, bookingError, localInput } from "./booking"
 import FeishuAccount from "./feishu-account.vue"
+import RoomPicker from "./room-picker.vue"
 
-const props = defineProps<{ booking: Booking, start?: string | null, disabled?: boolean, lab?: string, fixedProvider?: boolean }>()
+const props = defineProps<{ booking: Booking, start?: string | null, disabled?: boolean, lab?: string, meeting?: string, fixedProvider?: boolean }>()
 const emit = defineEmits<{ change: [booking: Booking], start: [value: string], ready: [value: boolean] }>()
 const { t } = useI18n()
 const tr = (key: string) => t(`page.booking.${key}`)
@@ -41,13 +42,11 @@ function time(event: Event, first: boolean) {
     <fieldset class="booking-modes">
       <legend>{{ tr("method") }}</legend>
       <label v-for="mode in modes" :key="mode" :class="{ active: booking.mode === mode }">
-        <input type="radio" :disabled="fixedProvider && mode !== booking.mode" :checked="booking.mode === mode" @change="change({ mode, join_url: '', location: '' })"> {{ tr(mode) }}
+        <input type="radio" :disabled="fixedProvider && mode !== booking.mode" :checked="booking.mode === mode" @change="change({ mode, join_url: '' })"> {{ tr(mode) }}
       </label>
     </fieldset>
-    <label v-if="booking.mode === 'onsite'">{{ tr("location") }}
-      <input :value="booking.location" maxlength="300" :placeholder="tr('locationHint')" @input="change({ location: ($event.target as HTMLInputElement).value })">
-    </label>
-    <label v-else-if="booking.mode === 'link'">{{ tr("url") }}
+    <room-picker :booking="booking" :start="start" :lab="lab" :meeting="meeting" :disabled="disabled" @change="change" />
+    <label v-if="booking.mode === 'link'">{{ tr("url") }}
       <input type="url" required :value="booking.join_url" placeholder="https://…" maxlength="2048" @input="change({ join_url: ($event.target as HTMLInputElement).value.trim() })">
       <small>{{ tr("linkHint") }}</small>
     </label>

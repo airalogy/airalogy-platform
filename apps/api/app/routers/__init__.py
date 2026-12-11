@@ -65,6 +65,7 @@ from .instrument_surveys import router as instrument_surveys_router
 from .knowledge import router as knowledge_router
 from .labs import router as labs_router
 from .login import router as login_router
+from .meeting_rooms import router as meeting_rooms_router
 from .meetings import router as meetings_router
 from .feishu_meetings import router as feishu_meetings_router
 from .meeting_workspace import router as meeting_workspace_router
@@ -379,6 +380,7 @@ app.include_router(procurement_router)
 app.include_router(recording_draft_router)
 app.include_router(project_work_router)
 app.include_router(feishu_meetings_router)
+app.include_router(meeting_rooms_router)
 app.include_router(meetings_router)
 app.include_router(meeting_workspace_router)
 app.include_router(meeting_sources_router)

@@ -6710,6 +6710,31 @@ declare namespace I18n {
         disconnectConfirm: string
       }
       booking: {
+        roomPlaceholder: string
+        roomHint: string
+        registeredLocation: string
+        customLocation: string
+        seats: string
+        roomBusy: string
+        roomFree: string
+        roomConflict: string
+        roomUnavailable: string
+        directoryUnavailable: string
+        roomDirectory: string
+        directoryHint: string
+        directoryEmpty: string
+        roomInactive: string
+        roomEnabled: string
+        roomName: string
+        address: string
+        capacity: string
+        addRoom: string
+        editRoom: string
+        roomLoadFailed: string
+        roomSaveFailed: string
+        roomDuplicate: string
+        noOrganization: string
+        chooseOrganization: string
         timezone: string
         inCalendar: string
         invite: string

@@ -7,6 +7,7 @@ import type { InputInst } from "naive-ui"
 import AiraActionButton from "@/components/common/aira-action-button.vue"
 import PeoplePicker from "@/components/project/people-picker.vue"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
+import { roomErrorKey } from "@/service/api/meeting-rooms"
 import {
   addMeetingComment,
   getMeeting,
@@ -306,6 +307,9 @@ const attendanceOptions = computed(() =>
   })),
 )
 function message(e: unknown) {
+  const key = roomErrorKey(e)
+  if (key)
+    return t(`page.booking.${key}`)
   const status = (e as { response?: { status?: number } })?.response?.status
   if (status === 409)
     return t("page.meetings.conflict")
@@ -936,7 +940,7 @@ watch(page, loadList)
             {{ t("page.meetings.exactTime") }}
           </n-checkbox>
         </div>
-        <booking-fields v-if="form.booking" :lab="projectInfo?.lab_id" :fixed-provider="selected?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.scheduled_at" :disabled="!!selected && !selected.can_manage" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.scheduled_at = $event || null" />
+        <booking-fields v-if="form.booking" :meeting="selected?.id || creationId" :lab="projectInfo?.lab_id" :fixed-provider="selected?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.scheduled_at" :disabled="!!selected && !selected.can_manage" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.scheduled_at = $event || null" />
         <previous-meeting-work
           v-if="!form.booking && draftMeeting && projectId" :key="creationId" v-model="discussionIds"
           :project-id="projectId" :meeting-id="creationId" :people="projectPeople" :members="members" :disabled="busy"

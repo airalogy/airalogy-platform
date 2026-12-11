@@ -1,6 +1,7 @@
 export interface Booking {
   mode: "onsite" | "link" | "feishu"
   ends_at: string
+  room_id?: string
   location: string
   join_url: string
 }

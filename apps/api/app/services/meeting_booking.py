@@ -2,6 +2,7 @@
 from datetime import datetime
 from typing import Literal
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -10,6 +11,7 @@ class Booking(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     mode: Literal["onsite", "link", "feishu"]
     ends_at: datetime
+    room_id: UUID | None = Field(default=None, exclude_if=lambda v: v is None)
     location: str = Field(default="", max_length=300)
     join_url: str = Field(default="", max_length=2048)
 
@@ -23,7 +25,6 @@ class Booking(BaseModel):
                     or url.password is not None or "\\" in self.join_url
                     or any(c.isspace() or ord(c) < 32 for c in self.join_url)):
                 raise ValueError("Use an HTTPS participant link")
-            self.location = ""
         else:
             self.join_url = ""
         return self

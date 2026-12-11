@@ -21,7 +21,7 @@ function when(s: string, start?: string | null) {
       <p v-if="start">
         <time :datetime="start">{{ when(start) }}</time> – <time :datetime="booking.ends_at">{{ when(booking.ends_at, start) }}</time>
       </p>
-      <p v-if="booking.mode === 'onsite'">
+      <p v-if="booking.location || booking.mode === 'onsite'">
         {{ booking.location || t('page.booking.locationPending') }}
       </p>
     </div>

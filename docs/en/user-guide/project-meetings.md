@@ -66,6 +66,8 @@ On deployments with Aira configured, the organizer can generate draft minutes fr
 
 Use **Schedule meeting** in a project's Meetings tab or in My Work for an organization meeting. Set its start and end and choose a location or an existing HTTPS participant link. Open the same meeting to join or write minutes. When using a pasted link, reschedule or cancel with the original provider as well. Sharing a minutes edition does not share the booking link.
 
+Single-organization installations use the current organization automatically. Users with more than one eligible organization choose one. Under organization settings, managers can register meeting rooms. Choose a listed room to reserve it across all projects, type a one-off location, or leave it open. A location can accompany an online meeting link. Rescheduling conflicts preserve the original booking. Cancelling releases the room.
+
 ### Schedule with Feishu
 
 When enabled by your organization, select Feishu, connect your own account in the sign-in window, return and confirm the booking. Connecting alone does not create an event. Only the title and schedule are sent by default. Once Feishu confirms, use the join link. The organizer can explicitly select connected attendees from the same Feishu tenant to invite to their calendars. A name in the minutes never sends an invitation.

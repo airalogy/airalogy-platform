@@ -14,6 +14,8 @@ for (const scope of ["project", "organization"] as const) {
     if (project)
       await title.fill(subject)
     else await page.getByRole("textbox", { name: /主题/ }).fill(subject)
+    if (!project && await page.getByRole("combobox", { name: "所属组织", exact: true }).isVisible())
+      await page.getByRole("combobox", { name: "所属组织", exact: true }).selectOption({ index: 1 })
     await box.getByRole("radio", { name: "使用已有链接" }).check()
     const url = "https://example.test/meet/synthetic"
     await box.locator("input[type=url]").fill(url)
@@ -91,4 +93,78 @@ test("connect Feishu in place and confirm a single reservation", async ({ page, 
   await page.getByRole("button", { name: "保存", exact: true }).first().click()
   await expect(receipt).toContainText("飞书预约已取消")
   await expect(receipt.getByRole("link")).toHaveCount(0)
+})
+
+test("reserve an organization room or enter an offsite location", async ({ page }, info) => {
+  const single = ["single_lab", "single_organization"].includes(process.env.E2E_DEPLOYMENT_MODE || "")
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  await page.goto(single ? "/organization/settings" : "/orgs/dev_lab/settings")
+  const settings = page.getByTestId("meeting-room-settings")
+  await settings.getByRole("button", { name: "添加会议室" }).click()
+  const name = `讨论室 ${Date.now()}`
+  await settings.getByRole("textbox", { name: "会议室名称" }).fill(name)
+  await settings.getByRole("textbox", { name: "位置（选填）" }).fill("三楼")
+  const created = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/meeting-rooms") && r.ok())
+  await settings.getByRole("button", { name: "保存", exact: true }).click()
+  const lab = new URL((await created).url()).pathname.split("/").at(-2)!
+  await expect(settings.getByText(name, { exact: true })).toBeVisible()
+  await page.goto("/my-work?room=new&booking=1")
+  if (single) {
+    await expect(page.getByRole("combobox", { name: "所属组织" })).toHaveCount(0)
+  }
+  else {
+    const org = page.getByRole("combobox", { name: "所属组织", exact: true })
+    if (await org.isVisible())
+      await org.selectOption(lab)
+  }
+  await page.getByRole("textbox", { name: "会议主题" }).fill("组会 · 讨论研究进度")
+  const place = page.getByTestId("meeting-location").locator("input")
+  await place.fill(name)
+  await page.getByTestId("meeting-room-option").filter({ hasText: name }).filter({ hasText: "空闲" }).click()
+  await expect(page.getByTestId("meeting-location")).toContainText("预留这间会议室")
+  await page.getByRole("radio", { name: "使用已有链接" }).check()
+  await page.locator("input[type=url]").fill("https://example.test/weekly")
+  await page.getByRole("button", { name: "确认预约" }).click()
+  const card = page.getByTestId("booking-card")
+  await expect(card).toContainText(`${name} · 三楼`)
+  await expect(card.getByRole("link")).toHaveAttribute("href", "https://example.test/weekly")
+  await page.getByRole("button", { name: "修改", exact: true }).first().click()
+  await place.fill("合作单位报告厅")
+  await expect(page.getByTestId("meeting-location")).toContainText("这是临时地点")
+  await page.getByRole("button", { name: "保存", exact: true }).first().click()
+  await expect(card).toContainText("合作单位报告厅")
+  await page.goto("/my-work?room=new&booking=1")
+  if (!single) {
+    const org = page.getByRole("combobox", { name: "所属组织", exact: true })
+    if (await org.isVisible())
+      await org.selectOption(lab)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await place.fill(name)
+  await expect(page.getByTestId("meeting-room-option").filter({ hasText: name }).filter({ hasText: "空闲" })).toBeVisible()
+  await place.scrollIntoViewIfNeeded()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
+  await page.screenshot({ path: info.outputPath("meeting-rooms-mobile.png"), animations: "disabled" })
+})
+
+test("multiple eligible organizations require a choice in the community form", async ({ page }) => {
+  // Exercise the deployment presentation with synthetic second membership. API scope has separate DB coverage.
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  await page.route("**/api/instance", async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), deployment_mode: "community", single_lab: false, single_organization: false, lab: null, organization: null } })
+  })
+  await page.route("**/api/meeting-workspace/organizations", async (route) => {
+    const response = await route.fetch()
+    const [organization] = await response.json()
+    await route.fulfill({ response, json: [organization, { id: "00000000-0000-4000-8000-000000000123", name: "第二测试机构" }] })
+  })
+  await page.goto("/my-work?room=new&booking=1")
+  const scope = page.getByRole("combobox", { name: "所属组织", exact: true })
+  await expect(scope).toHaveValue("")
+  await page.getByRole("textbox", { name: "会议主题" }).fill("议程")
+  const confirm = page.getByRole("button", { name: "确认预约" })
+  await expect(confirm).toBeDisabled()
+  await scope.selectOption({ index: 1 })
+  await expect(confirm).toBeEnabled()
 })

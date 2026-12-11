@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, or_, select
 
 from app.config import config
+from app.services.meeting_rooms import reserve
 from app.database import DBSession
 from app.models.chat import ChatModel, ChatModelType
 from app.models.meeting import (
@@ -826,6 +827,7 @@ async def create_meeting_impl(
     )
     db_session.add(meeting)
     await db_session.flush()
+    meeting.booking = await reserve(db_session, data.id, project.lab_id, current_user, data.booking, data.scheduled_at, data.status, project=True)
     await set_people(db_session, current_user, project, entry, data)
     await db_session.flush()
     await revision(db_session, current_user, entry, meeting, "Meeting created")
@@ -862,11 +864,14 @@ async def update_meeting_impl(
         ):
             raise HTTPException(403, "Only the organizer changes the reservation")
     elif data.booking is not None:
-        meeting.booking = data.booking.model_dump(mode="json")
+        meeting.booking = await reserve(db_session, meeting_id, project.lab_id, current_user, data.booking, data.scheduled_at, data.status, project=True, previous=meeting.booking)
     if meeting.booking and data.booking is None:
         from app.services.meeting_booking import Booking
         try:
-            Booking.model_validate(meeting.booking).validate_start(data.scheduled_at)
+            saved_booking = Booking.model_validate(meeting.booking)
+            saved_booking.validate_start(data.scheduled_at)
+            if entry.created_by_user_id == current_user.id:
+                meeting.booking = await reserve(db_session, meeting_id, project.lab_id, current_user, saved_booking, data.scheduled_at, data.status, project=True, previous=meeting.booking)
         except ValueError as exc:
             raise HTTPException(422, "Invalid booking interval") from exc
     if data.body_format:
