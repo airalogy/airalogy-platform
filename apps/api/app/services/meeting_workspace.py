@@ -232,6 +232,8 @@ async def room_view(db, user, identity):
         body=space.body,
         body_format=space.body_format,
         occurred_at=space.occurred_at,
+        booking=space.booking,
+        booking_status=space.booking_status,
         lab_id=space.lab_id,
         revision=space.revision,
         can_manage=own,

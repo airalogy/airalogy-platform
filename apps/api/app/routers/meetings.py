@@ -296,6 +296,8 @@ async def payload(db, user, entry, meeting, project, detail=True):
         doc = await db.get(ResearchDocument, entry.id)
         result["body_format"] = "md" if doc.format_version == "md.v1" else "aimd"
         result["can_read_sources"] = own or bool(await db.scalar(select(attending_account(entry.id, user.id))))
+        if result["can_read_sources"]:
+            result["booking"] = meeting.booking
         rows = (
             await db.execute(
                 select(MeetingWorkLink, ResearchTask, ProjectWork)
@@ -756,6 +758,8 @@ async def create_meeting_impl(
     )
     # Preserve the create digest used by clients before format selection.
     definition = data.model_dump(mode="json", exclude={"body_format"} if data.body_format != "md" else set())
+    if data.booking is None:
+        definition.pop("booking", None)
     digest = canonical_digest(definition)
     existing = await db_session.get(Meeting, data.id)
     if existing:
@@ -809,6 +813,7 @@ async def create_meeting_impl(
                 "time_zone",
             ]
         },
+        booking=data.booking.model_dump(mode="json") if data.booking else None,
         create_digest=digest,
     )
     db_session.add(meeting)
@@ -841,6 +846,19 @@ async def update_meeting_impl(
             )
     else:
         await set_people(db_session, current_user, project, entry, data)
+    if entry.created_by_user_id != current_user.id:
+        if (data.booking is not None and data.booking.model_dump(mode="json") != meeting.booking) or (
+            meeting.booking and (data.scheduled_at != meeting.scheduled_at or data.status != meeting.status)
+        ):
+            raise HTTPException(403, "Only the organizer changes the reservation")
+    elif data.booking is not None:
+        meeting.booking = data.booking.model_dump(mode="json")
+    if meeting.booking and data.booking is None:
+        from app.services.meeting_booking import Booking
+        try:
+            Booking.model_validate(meeting.booking).validate_start(data.scheduled_at)
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid booking interval") from exc
     if data.body_format:
         doc = await db_session.get(ResearchDocument, entry.id)
         doc.format_version = data.body_format + ".v1"

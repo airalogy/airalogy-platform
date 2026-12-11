@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import BookingFields from "./booking/booking-fields.vue"
+import BookingCard from "./booking/booking-card.vue"
+import { type Booking, defaultBooking, nextStart, localInput, bookingError } from "./booking/booking"
 import type { InputInst } from "naive-ui"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
@@ -24,11 +27,14 @@ const props = defineProps<{ id: string }>()
 const { t, locale } = useI18n()
 const tr = (key: string) => t(`page.meetingSpace.${key}`)
 const router = useRouter()
+const route = useRoute()
 const confirmChange = useConfirmDocumentChange()
 const identity = props.id === "new" ? createResearchDocumentId() : props.id
 const room = ref<Room>()
 const orgs = ref<{ id: string, name: string }[]>([])
 const form = reactive({
+  booking: null as Booking | null,
+  booking_status: null as Room["booking_status"],
   lab_id: "",
   title: "",
   body: "",
@@ -58,6 +64,8 @@ function localTime(value: Date) {
 function accept(value: Room) {
   room.value = value
   Object.assign(form, {
+    booking: value.booking ? { ...value.booking } : null,
+    booking_status: value.booking_status || null,
     lab_id: value.lab_id || "",
     title: value.title,
     body: value.body,
@@ -89,7 +97,12 @@ onMounted(() =>
     if (props.id === "new") {
       orgs.value = await workspaceGet("/meeting-workspace/organizations")
       form.lab_id = orgs.value[0]?.id || ""
-      form.date = localTime(new Date())
+      const start = route.query.booking ? nextStart() : new Date().toISOString()
+      form.date = localInput(start)
+      if (route.query.booking) {
+        form.booking = defaultBooking(start)
+        form.booking_status = "planned"
+      }
       saved.value = JSON.stringify(form)
     }
     else {
@@ -227,7 +240,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
     </p>
     <template v-if="!loading">
       <header class="space-y-2">
-        <h1 class="meeting-title">{{ editing ? tr(room ? "editRoom" : "newRoom") : room?.title }}</h1>
+        <h1 class="meeting-title">{{ editing ? (!room && form.booking ? t("page.booking.schedule") : tr(room ? "editRoom" : "newRoom")) : room?.title }}</h1>
         <dl v-if="room && !editing" class="meeting-meta">
           <template v-if="room.occurred_at">
             <dt>{{ tr("date") }}</dt><dd>
@@ -252,6 +265,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           </template>
         </dl>
       </header>
+      <booking-card v-if="!editing && room?.booking" :booking="room.booking" :start="room.occurred_at" :status="room.booking_status" />
       <meeting-reading-nav
         v-if="room?.can_read_sources && !editing"
         :sources="tab === 'sources'"
@@ -271,7 +285,9 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
             :input-props="{ 'aria-label': tr('subject') }"
             maxlength="512"
           /></label>
-          <label>{{ tr("date") }} <input v-model="form.date" type="datetime-local" required></label>
+          <booking-fields v-if="form.booking" :booking="form.booking" :start="form.date" @change="form.booking = $event" @start="form.date = localInput($event)" />
+          <label v-if="form.booking && room">{{ t("page.meetings.status") }}<select v-model="form.booking_status"><option v-for="s in ['planned','held','cancelled']" :key="s" :value="s">{{ t(`page.meetings.${s}`) }}</option></select></label>
+          <label v-if="!form.booking">{{ tr("date") }} <input v-model="form.date" type="datetime-local" required></label>
           <label>{{ tr("attendees")
           }}<n-select
             v-model:value="form.participants"
@@ -311,9 +327,9 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
               type="primary"
               attr-type="submit"
               :loading="busy"
-              :disabled="!form.title.trim() || !form.lab_id"
+              :disabled="!form.title.trim() || !form.lab_id || !!(form.booking && bookingError(form.booking, form.date))"
             >
-              {{ t("common.save") }}
+              {{ !room && form.booking ? t("page.booking.confirm") : t("common.save") }}
             </n-button><n-button
               v-if="room"
               @click="cancelEditing"

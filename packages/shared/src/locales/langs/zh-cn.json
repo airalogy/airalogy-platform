@@ -6755,6 +6755,25 @@
       "failed": "人员信息未保存或未加载成功，请刷新后重试；如信息已变化，请重新核对。",
       "disconnectConfirm": "解除“{name}”的账号关联。{count} 项任务仍由这条人员记录负责，但不再通过此关联归入原账号的“我的任务”。项目权限和历史会议不变。"
     },
+    "booking": {
+      "schedule": "预约会议",
+      "record": "记录已开会议",
+      "details": "预约信息",
+      "start": "开始时间",
+      "end": "结束时间",
+      "method": "会议方式",
+      "onsite": "线下会议",
+      "link": "使用已有链接",
+      "location": "地点（选填）",
+      "locationHint": "楼栋、楼层或会议室",
+      "url": "参会链接",
+      "linkHint": "请粘贴参会用的链接。改期或取消时，也请在原会议服务中更新。",
+      "invalidLink": "请输入完整的 HTTPS 参会链接。",
+      "interval": "结束时间要晚于开始时间。",
+      "locationPending": "地点待定",
+      "join": "加入会议",
+      "confirm": "确认预约"
+    },
     "meetingSpace": {
       "timePoint": "时间点",
       "timePointExport": "时间点保留原始时间码，导出 WebVTT 时按 1 毫秒播放。",

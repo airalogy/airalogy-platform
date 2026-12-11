@@ -6709,6 +6709,25 @@ declare namespace I18n {
         failed: string
         disconnectConfirm: string
       }
+      booking: {
+        schedule: string
+        record: string
+        details: string
+        start: string
+        end: string
+        method: string
+        onsite: string
+        link: string
+        location: string
+        locationHint: string
+        url: string
+        linkHint: string
+        invalidLink: string
+        interval: string
+        locationPending: string
+        join: string
+        confirm: string
+      }
       meetingSpace: {
         timePoint: string
         timePointExport: string

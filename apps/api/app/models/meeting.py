@@ -40,6 +40,7 @@ class Meeting(Base):
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     time_precision: Mapped[str] = mapped_column(String(16), nullable=False)
     time_zone: Mapped[str] = mapped_column(String(64), nullable=False)
+    booking: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     create_digest: Mapped[str] = mapped_column(String(64), nullable=False)
 
 

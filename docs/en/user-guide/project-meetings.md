@@ -61,3 +61,7 @@ Upload a recording or import an SRT, WebVTT or UTF-8 text transcript under Recor
 After import, review speaker suggestions by display name or account handle. Attendees appear first. Accept individual accounts, select all unique matches, or skip linking. For generic labels or ambiguous names, choose the account manually. A single segment can also be reassigned. Saving confirms the links without granting access. Download the original bytes at any time, or export corrected text and timed subtitles.
 
 On deployments with Aira configured, the organizer can generate draft minutes from the transcript, review the result and then save it. When a decision or action in the draft has a matching source excerpt, Aira adds a link to that passage. Readers with source access can open it and play the recording if available. Sharing minutes alone grants access only to the shared edition. Minutes accept Markdown and AIMD. Imported .md files retain plain Markdown semantics, while .aimd files use Airalogy extensions.
+
+## Schedule a meeting
+
+Use **Schedule meeting** in a project's Meetings tab or in My Work for an organization meeting. Set its start and end and choose a location or an existing HTTPS participant link. Open the same meeting to join or write minutes. When using a pasted link, reschedule or cancel with the original provider as well. Sharing a minutes edition does not share the booking link.

@@ -99,8 +99,11 @@ function kindLabel(kind: string) {
     <h1 class="aira-type-page-title mb-4">
       {{ t("page.myWork.title") }}
     </h1>
+    <router-link v-if="view === 'meetings'" class="mb-3 mr-3 inline-block rounded-lg bg-primary px-4 py-2 text-white" to="/my-work?room=new&amp;booking=1">
+      {{ t("page.booking.schedule") }}
+    </router-link>
     <router-link v-if="view === 'meetings'" class="mb-3 inline-block text-primary" to="/my-work?room=new">
-      {{ t("page.meetingSpace.newRoom") }}
+      {{ t("page.booking.record") }}
     </router-link>
     <router-link class="mb-3 ml-3 inline-block text-primary" to="/activity-review">
       {{ t("page.activityReview.title") }}

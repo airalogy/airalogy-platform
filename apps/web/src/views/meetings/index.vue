@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import BookingFields from "./booking/booking-fields.vue"
+import BookingCard from "./booking/booking-card.vue"
+import { defaultBooking, nextStart, bookingError } from "./booking/booking"
 import type { TranscriptDraft } from "@/service/api/meeting-workspace"
 import type { Meeting, MeetingActionDraft, MeetingComment, MeetingContent, MeetingMember } from "@/service/api/meetings"
 import type { ProjectPerson } from "@/service/api/project-people"
@@ -408,18 +411,20 @@ async function loadSelected() {
   initialActionTitles.value = []
   if (!id)
     return
-  if (id === "new") {
+  if (id === "new" || id === "book") {
+    const bookingStart = id === "book" ? nextStart() : null
     editing.value = true
     grantAttendees.value = true
     creationId.value = crypto.randomUUID()
     form.value = {
       title: "",
-      body: t("page.meetings.template"),
+      body: bookingStart ? "" : t("page.meetings.template"),
       body_format: "aimd",
-      status: "held",
-      occurred_at: new Date(`${localDocumentDate()}T00:00:00`).toISOString(),
-      scheduled_at: null,
-      time_precision: "date",
+      status: bookingStart ? "planned" : "held",
+      booking: bookingStart ? defaultBooking(bookingStart) : undefined,
+      occurred_at: bookingStart ? null : new Date(`${localDocumentDate()}T00:00:00`).toISOString(),
+      scheduled_at: bookingStart,
+      time_precision: bookingStart ? "datetime" : "date",
       time_zone: documentTimeZone(),
       visibility: "selected",
       participants: [],
@@ -500,7 +505,7 @@ async function save() {
     }
     editing.value = false
     notice.value = t("page.meetings.saved")
-    if (route.query.meeting === "new") {
+    if (["new", "book"].includes(String(route.query.meeting))) {
       await router.replace({
         name: "project-meetings",
         params: route.params,
@@ -717,11 +722,13 @@ watch(page, loadList)
   <section class="min-w-0 space-y-5" :class="{ 'reading-page': selected && !editing }" data-testid="meetings-page">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <h1 v-if="!selected || editing" class="aira-type-page-title">
-        {{ t("page.meetings.title") }}
+        {{ !selected && form?.booking ? t("page.booking.schedule") : t("page.meetings.title") }}
       </h1>
+      <div v-if="!form && canCreate" class="flex flex-wrap items-center gap-2">
+        <n-button type="primary" data-testid="meeting-book" @click="router.push({ name: 'project-meetings', params: route.params, query: { meeting: 'book' } })">
+          {{ t("page.booking.schedule") }}
+        </n-button>
       <n-button
-        v-if="!form && canCreate"
-        type="primary"
         data-testid="meeting-new"
         @click="
           router.push({
@@ -731,8 +738,9 @@ watch(page, loadList)
           })
         "
       >
-        {{ t("page.meetings.new") }}
+        {{ t("page.booking.record") }}
       </n-button>
+      </div>
       <n-button
         v-if="form"
         text
@@ -850,15 +858,16 @@ watch(page, loadList)
           v-if="editable && editing"
           type="primary"
           :loading="busy"
-          :disabled="!form.title.trim() || (form.status === 'held' && !form.occurred_at) || (!dirty && !!selected)"
+          :disabled="!form.title.trim() || !!(form.booking && bookingError(form.booking, form.scheduled_at)) || (form.status === 'held' && !form.occurred_at) || (!dirty && !!selected)"
           data-testid="meeting-save"
           @click="save"
         >
-          {{ t("common.save") }}
+          {{ !selected && form.booking ? t("page.booking.confirm") : t("common.save") }}
         </n-button>
       </div>
       <n-button v-if="selected && editing" text @click="cancelEditing">{{ t("common.cancel") }}</n-button>
       <template v-if="selected && !editing">
+        <booking-card v-if="selected.booking" :booking="selected.booking" :start="selected.scheduled_at" :status="selected.status" />
         <project-meeting-reader
           :key="selected.id" v-model:sources="showSources" :meeting="selected"
           @download="exportMinutes(selected)" @history="loadHistory" @citation="recordingLink"
@@ -899,7 +908,7 @@ watch(page, loadList)
             data-testid="meeting-date"
             @change="setTime('occurred_at', ($event.target as HTMLInputElement).value)"
           ></label>
-          <label v-else>{{ t("page.meetings.scheduledTime")
+          <label v-else-if="!form.booking">{{ t("page.meetings.scheduledTime")
           }}<input
             :value="dateValue(form.scheduled_at, 'datetime')"
             type="datetime-local"
@@ -916,8 +925,9 @@ watch(page, loadList)
             {{ t("page.meetings.exactTime") }}
           </n-checkbox>
         </div>
+        <booking-fields v-if="form.booking" :booking="form.booking" :start="form.scheduled_at" :disabled="!!selected && !selected.can_manage" @change="form.booking = $event" @start="form.scheduled_at = $event || null" />
         <previous-meeting-work
-          v-if="draftMeeting && projectId" :key="creationId" v-model="discussionIds"
+          v-if="!form.booking && draftMeeting && projectId" :key="creationId" v-model="discussionIds"
           :project-id="projectId" :meeting-id="creationId" :people="projectPeople" :members="members" :disabled="busy"
         />
         <details :open="!selected" class="border rounded-lg p-4" data-testid="meeting-people">
@@ -1032,7 +1042,7 @@ watch(page, loadList)
           </minutes-document-tools>
         </section>
       </template>
-      <action-batch ref="actionBatch" v-if="draftMeeting" :key="creationId" :meeting="draftMeeting" :members="members" :disabled="busy" draft :initial-titles="initialActionTitles" @rows="draftActions = $event" @dirty="actionDirty = $event" />
+      <action-batch ref="actionBatch" v-if="draftMeeting && !form.booking" :key="creationId" :meeting="draftMeeting" :members="members" :disabled="busy" draft :initial-titles="initialActionTitles" @rows="draftActions = $event" @dirty="actionDirty = $event" />
       <div v-if="selected && editing" class="flex flex-wrap items-center gap-3 text-sm text-gray-500">
         <span>{{ t("page.meetings.created") }}
           {{ new Date(selected.created_at).toLocaleString() }}</span><span>{{ t("page.meetings.updated") }}

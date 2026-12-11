@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Project and organization meetings can be scheduled with a location or participant link, then opened from My Work. Shared minutes exclude reservation details.
+
 ## [0.6.1] - 2026-12-08
 
 ### Changed

@@ -203,7 +203,7 @@ async def meeting_rows(
             org.id,
             case((is_attendee, org.title), else_=edition.title).label("title"),
             literal(None, type_=entry.project_id.type).label("project_id"),
-            case((at > func.now(), "planned"), else_="held").label("status"),
+            case((is_attendee & org.booking_status.is_not(None), org.booking_status), (at > func.now(), "planned"), else_="held").label("status"),
             literal("datetime").label("time_precision"),
             cast(func.timezone(zone, at), Date).label("day"),
             at.label("at"),

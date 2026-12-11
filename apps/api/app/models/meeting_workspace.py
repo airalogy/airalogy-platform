@@ -17,6 +17,8 @@ class MeetingSpace(Base):
     project_meeting_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("meetings.document_id"), unique=True
     )
+    booking: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    booking_status: Mapped[str | None] = mapped_column(String(16))
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     title: Mapped[str] = mapped_column(String(512), default="")
     body: Mapped[str] = mapped_column(Text, default="")

@@ -27,6 +27,8 @@ export interface Source {
   transcript: { revision: number, filename: string, cues: Cue[], linked_usernames?: Record<string, string> } | null
 }
 export interface Room {
+  booking?: import("@/views/meetings/booking/booking").Booking | null
+  booking_status?: "planned" | "held" | "cancelled" | null
   projects?: { id: string, name: string, path: string }[]
   attendees?: Person[]
   id: string

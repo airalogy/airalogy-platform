@@ -5,7 +5,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import delete, select
 
 from app.database import DBSession
@@ -46,6 +46,9 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+from app.services.meeting_booking import Booking
+
+
 class Room(Strict):
     id: UUID
     lab_id: UUID
@@ -56,6 +59,16 @@ class Room(Strict):
     project_ids: list[UUID] = Field(default_factory=list, max_length=50)
     participants: list[UUID] = Field(default_factory=list, max_length=200)
     expected_revision: int = Field(ge=0)
+    booking: Booking | None = None
+    booking_status: Literal["planned", "cancelled", "held"] | None = None
+
+    @model_validator(mode="after")
+    def check_booking(self):
+        if self.booking:
+            self.booking.validate_start(self.occurred_at)
+        if bool(self.booking) != bool(self.booking_status):
+            raise ValueError("Include the reservation and its status together")
+        return self
 
     @field_validator("occurred_at")
     @classmethod
@@ -142,7 +155,11 @@ async def save_room(identity: UUID, data: Room, user: CurrentUser, db: DBSession
     # Serialize creation/retries and revisions without locking other meetings.
     await lock_meeting_key(db, identity)
     space = await db.get(MeetingSpace, identity, with_for_update=True)
-    digest = canonical_digest(data.model_dump(mode="json"))
+    content = data.model_dump(mode="json")
+    if not data.booking:
+        content.pop("booking")
+        content.pop("booking_status")
+    digest = canonical_digest(content)
     if space:
         if (
             space.owner_id != user.id
@@ -163,6 +180,11 @@ async def save_room(identity: UUID, data: Room, user: CurrentUser, db: DBSession
         db.add(space)
     space.title, space.body, space.body_format = data.title, data.body, data.body_format
     space.occurred_at, space.digest = data.occurred_at, digest
+    if data.booking:
+        space.booking = data.booking.model_dump(mode="json")
+        space.booking_status = data.booking_status
+    elif space.booking:
+        raise HTTPException(409, "Reload the reservation before editing")
     space.revision += 1
     await db.flush()
     await set_links(db, space, user, data.project_ids, data.participants)

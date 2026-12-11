@@ -6755,6 +6755,25 @@
       "failed": "People could not be loaded or saved. Refresh and review any changes before retrying.",
       "disconnectConfirm": "Unlink the account from {name}? The {count} tasks remain assigned to this person but no longer appear in the previous account’s My tasks through this association. Permissions and historical meetings stay unchanged."
     },
+    "booking": {
+      "schedule": "Schedule meeting",
+      "record": "Record past meeting",
+      "details": "Reservation details",
+      "start": "Starts",
+      "end": "Ends",
+      "method": "Where will you meet?",
+      "onsite": "In person",
+      "link": "Use a meeting link",
+      "location": "Location (optional)",
+      "locationHint": "Building and room",
+      "url": "Participant link",
+      "linkHint": "Changes here do not update the original meeting service.",
+      "invalidLink": "Paste a complete HTTPS participant link.",
+      "interval": "Choose an end time after the start.",
+      "locationPending": "Location to be confirmed",
+      "join": "Join meeting",
+      "confirm": "Confirm reservation"
+    },
     "meetingSpace": {
       "timePoint": "Time point",
       "timePointExport": "Time points retain their timestamps and use 1 ms for WebVTT playback.",

@@ -15,6 +15,7 @@ export interface MeetingAccess {
   role: "viewer" | "commenter" | "editor"
 }
 export interface MeetingContent {
+  booking?: import("@/views/meetings/booking/booking").Booking | null
   title: string
   body: string
   body_format?: "md" | "aimd"
@@ -55,6 +56,7 @@ export interface MeetingComment {
 }
 export function meetingContent(m: MeetingContent): MeetingContent {
   return {
+    ...(m.booking ? { booking: { ...m.booking } } : {}),
     title: m.title,
     body: m.body,
     body_format: m.body_format || "aimd",
