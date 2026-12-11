@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-11
+
 - Dragging on the meeting-room timeline now highlights the full interval and shows the room, start and end times, duration and availability before release.
 
 - Room timeline selections can be redrawn from the highlighted interval. Overlapping a booking clears the selection and shows the busy room and time. Long room names leave space for the time grid.
