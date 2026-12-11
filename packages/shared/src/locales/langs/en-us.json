@@ -6783,6 +6783,8 @@
       "startHint": "Choose an available start time.",
       "timelineHint": "Gray blocks are occupied. Click a free slot for the chosen duration, or drag to select a range.",
       "noSlots": "No opening fits here. Try another day or room, or show all hours.",
+      "previewSelecting": "Selecting",
+      "previewUnavailable": "Unavailable",
       "slotSelected": "Selected",
       "chooseSlot": "No time selected",
       "slotUnavailable": "This time is unavailable. Choose another opening.",

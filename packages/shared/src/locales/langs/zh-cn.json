@@ -6783,6 +6783,8 @@
       "startHint": "选择一个可用的开始时间。",
       "timelineHint": "灰色表示已占用。点空白处按会议时长选择，也可以拖选一段时间。",
       "noSlots": "当前时段没有足够长的空档。可以换一天、换房间或显示全天。",
+      "previewSelecting": "正在选择",
+      "previewUnavailable": "不可预约",
       "slotSelected": "已选时段",
       "chooseSlot": "尚未选择时段",
       "slotUnavailable": "这段时间无法预约，请选择其他空档。",

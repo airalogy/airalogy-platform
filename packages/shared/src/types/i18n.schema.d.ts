@@ -6737,6 +6737,8 @@ declare namespace I18n {
         startHint: string
         timelineHint: string
         noSlots: string
+        previewSelecting: string
+        previewUnavailable: string
         slotSelected: string
         chooseSlot: string
         slotUnavailable: string

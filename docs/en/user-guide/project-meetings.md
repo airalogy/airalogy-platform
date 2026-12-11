@@ -70,7 +70,7 @@ Single-organization installations use the current organization automatically. Us
 
 ### Find a time for a room
 
-Choose **Find a time** beside Location, then set the day and duration. On a desktop, compare rooms on the timeline and click or drag across a free interval. On a phone, choose a room and tap an available start time. Select **Show all hours** for early or late meetings. **Use this time** returns the room and interval to the form, retaining the subject and participants. The room is held when you confirm the booking. If someone else books it first, open the picker again to choose another time.
+Choose **Find a time** beside Location, then set the day and duration. On a desktop, compare rooms on the timeline and click or drag across a free interval. As you drag, the blue band shows your range and the summary gives the room, times and duration. An orange striped band marks an unavailable range. On a phone, choose a room and tap an available start time. Select **Show all hours** for early or late meetings. **Use this time** returns the room and interval to the form, retaining the subject and participants. The room is held when you confirm the booking. If someone else books it first, open the picker again to choose another time.
 
 ### Schedule with Feishu
 

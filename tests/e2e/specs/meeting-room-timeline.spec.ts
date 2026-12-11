@@ -38,7 +38,7 @@ test("reselect a highlighted room interval and reject drags that overlap a reser
   expect(await picker.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   await expect(apply).toBeInViewport({ ratio: 1 })
   // Use visible hour and room labels so gestures also work in a horizontally scrolled timeline.
-  async function drag(room: string, from: number, to: number) {
+  async function drag(room: string, from: number, to: number, whileHeld?: (moveTo: (hour: number) => Promise<void>) => Promise<void>) {
     const row = timeline.getByRole("rowheader", { name: room })
     const coordinate = async (hour: number) => {
       const label = timeline.locator(".ec-header .ec-slot").filter({ has: page.getByText(`${String(Math.floor(hour)).padStart(2, "0")}:00`, { exact: true }) })
@@ -53,18 +53,62 @@ test("reselect a highlighted room interval and reject drags that overlap a reser
     await page.mouse.move(start, y)
     await page.mouse.down()
     await page.mouse.move(end, y, { steps: 10 })
+    await whileHeld?.(async hour => page.mouse.move(await coordinate(hour), y, { steps: 8 }))
     await page.mouse.up()
   }
-  await drag("一号会议室", 11, 11.5)
+  const band = timeline.locator(".ec-preview")
+  async function inspectBand(room: string, interval: string, minutes: number, status: string) {
+    await expect(band).toBeVisible()
+    const row = (await timeline.getByRole("rowheader", { name: room }).boundingBox())!
+    const box = (await band.boundingBox())!
+    expect(box.height).toBeGreaterThan(row.height * 0.7)
+    expect(Math.abs((box.y + box.height / 2) - (row.y + row.height / 2))).toBeLessThan(3)
+    expect(box.width).toBeCloseTo(minutes, 0) // Each half hour occupies 30 CSS pixels.
+    await expect(selection).toContainText(room)
+    await expect(selection).toContainText(interval)
+    await expect(selection).toContainText(`${minutes} 分钟`)
+    await expect(selection).toContainText(status)
+    await expect(apply).toBeDisabled()
+  }
+  await drag("一号会议室", 11, 11.5, async () => {
+    await picker.screenshot({ path: info.outputPath("room-drag-in-progress.png"), animations: "disabled" })
+    await inspectBand("一号会议室", "11:00–12:00", 60, "正在选择")
+  })
   await expect(selection).toContainText("一号会议室 11:00–12:00")
   await drag("一号会议室", 11, 12.5)
   await expect(selection).toContainText("一号会议室 11:00–13:00")
   await expect(timeline.getByLabel("已选时段 · 11:00–13:00", { exact: true })).toBeVisible()
-  await drag(longName, 12.5, 11)
+  await drag(longName, 12.5, 11, () => inspectBand(longName, "11:00–13:00", 120, "正在选择"))
   await expect(selection).toContainText(`${longName} 11:00–13:00`)
 
+  // Crossing and leaving a reservation must update the same gesture before pointer-up.
+  await drag("二号会议室", 11, 11.5, async (moveTo) => {
+    await inspectBand("二号会议室", "11:00–12:00", 60, "正在选择")
+    await moveTo(12)
+    await inspectBand("二号会议室", "11:00–12:30", 90, "不可预约")
+    await expect(band).toHaveCSS("border-top-style", "dashed")
+    await moveTo(11)
+    await inspectBand("二号会议室", "11:00–11:30", 30, "正在选择")
+    await expect(band).toHaveCSS("border-top-style", "solid")
+  })
+  await expect(selection).toContainText("二号会议室 11:00–11:30")
+  await expect(apply).toBeEnabled()
+  // A cancelled pointer leaves the previous selection untouched.
+  await drag("一号会议室", 14, 15, async () => {
+    await expect(selection).toContainText("正在选择")
+    await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointercancel", { isPrimary: true })))
+    await expect(band).toHaveCount(0)
+    await expect(selection).toContainText("二号会议室 11:00–11:30")
+    await expect(apply).toBeEnabled()
+  })
+
   for (const [from, to] of [[12, 13], [11.5, 12], [12.5, 12.5]]) {
-    await drag("二号会议室", from, to)
+    await drag("二号会议室", from, to, from === 11.5
+      ? async () => {
+        await inspectBand("二号会议室", "11:30–12:30", 60, "不可预约")
+        await picker.screenshot({ path: info.outputPath("room-drag-overlap.png"), animations: "disabled" })
+      }
+      : undefined)
     await expect(selection).toContainText("二号会议室")
     await expect(selection).toContainText("12:00–13:00 已占用")
     await expect(apply).toBeDisabled()
