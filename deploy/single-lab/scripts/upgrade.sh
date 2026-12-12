@@ -3,7 +3,33 @@
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
-lock_maintenance "$@"
+source "$SCRIPT_DIR/upgrade_bundle.sh"
+
+case "${1:-}" in
+  --plan|--prefetch|-h|--help) ;;
+  *) lock_maintenance "$@" ;;
+esac
+
+if [[ "${1:-}" == --plan || "${1:-}" == --prefetch ]]; then
+  mode="$1"
+  shift
+  if [[ "$#" -gt 0 ]]; then
+    [[ "$mode" == --plan && "$#" == 1 && "$1" == --json ]] || die "unexpected option for $mode"
+  fi
+  require_env_file
+  release_metadata_required || die "Upgrade planning and prefetch require a published release bundle"
+  select_upgrade_bundle
+  verify_release_metadata
+  require_command docker
+  if [[ "$mode" == --plan ]]; then
+    export AIRALOGY_DEPLOYMENT_ID="$(env_value AIRALOGY_DEPLOYMENT_ID)"
+    exec python3 -B "$SCRIPT_DIR/upgrade_plan.py" "$(release_manifest_file)" "$(deployment_state_dir)/current-release.env" "$@"
+  fi
+  pull_release_images
+  verify_release_images
+  info "Verified Platform $(env_value PLATFORM_VERSION). No services were changed. Run platformctl upgrade --no-pull to apply."
+  exit 0
+fi
 
 build_db=false
 pull=true
@@ -18,7 +44,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      echo "usage: upgrade.sh [--build-db] [--no-pull]"
+      echo "usage: upgrade.sh --plan [--json] | --prefetch | [--build-db] [--no-pull]"
       exit 0
       ;;
     *)
@@ -27,11 +53,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+require_env_file
+if release_metadata_required; then select_upgrade_bundle; fi
 "$SCRIPT_DIR/preflight.sh"
 release_mode=false
 if release_metadata_required; then
   release_mode=true
-  pull_release_images
+  if [[ "$pull" == true ]]; then
+    pull_release_images
+  else
+    export AIRALOGY_UPGRADE_LOCAL_ONLY=true
+  fi
   verify_release_images
 fi
 if [[ "$release_mode" != true ]]; then
@@ -58,7 +90,12 @@ if [[ "$build_db" == true || "$release_mode" == true ]]; then
   current_db_image="$(running_image_id db)" || die "db must be running before --build-db upgrade"
 fi
 
-backup_path="$("$SCRIPT_DIR/backup.sh" pre-upgrade)"
+# The backup belongs to the running installation. Preserve its original
+# identity and configuration, not the pending bundle's exported values.
+backup_path="$(
+  if [[ "$bundle_overlay" == true ]]; then unset "${release_keys[@]}"; fi
+  "$SCRIPT_DIR/backup.sh" pre-upgrade
+)"
 [[ "$backup_path" != *$'\n'* && -d "$backup_path" ]] || die "backup.sh did not return exactly one backup directory"
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 state_dir="$(deployment_state_dir)"
@@ -167,6 +204,7 @@ recover_previous_release() {
   if [[ -n "$previous_db" ]]; then
     export AIRALOGY_POSTGRES_IMAGE="$previous_db"
   fi
+  export_snapshot_identity "$previous_snapshot"
   export AIRALOGY_PROTOCOL_EXECUTOR_IMAGE="$(env_value_from "$previous_snapshot" AIRALOGY_PROTOCOL_EXECUTOR_IMAGE)"
   restore_storage_snapshot "$previous_snapshot"
   "$SCRIPT_DIR/restore.sh" "$backup_path" --yes
@@ -228,7 +266,7 @@ if ! compose up -d --remove-orphans; then
   exit 1
 fi
 
-if wait_for_service api-server 600 && wait_for_service web 300 && verify_running_release; then
+if wait_for_service api-server 600 && wait_for_service web 300 && (verify_running_release) && persist_upgrade_bundle; then
   set_upgrade_status complete
   write_deployment_state upgrade
   previous_containers_stopped=false

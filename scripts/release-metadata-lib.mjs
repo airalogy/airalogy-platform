@@ -100,6 +100,7 @@ function serializeReleaseEnv(manifest, manifestDigest) {
 export async function createReleaseMetadata({
   repositoryRoot,
   metadataDirectory,
+  downloadsPath,
   outputDirectory,
   envTemplatePath,
   releaseTag,
@@ -150,6 +151,21 @@ export async function createReleaseMetadata({
       redis: componentMetadata(redis, version),
       object_storage: componentMetadata(objectStorage, version),
     },
+  }
+  if (downloadsPath) {
+    const runtimeDigest = await readRequiredText(path.join(metadataDirectory, "api.runtime-digest"))
+    assertDigest(runtimeDigest, "API dependency stage")
+    if (runtimeDigest === manifest.components.api.digest)
+      throw new Error("API dependency stage must exclude the application")
+    manifest.components.api.runtime_digest = runtimeDigest
+    const downloads = JSON.parse(await readRequiredText(downloadsPath))
+    for (const platform of ["linux/amd64", "linux/arm64"]) {
+      for (const { digest } of Object.values(manifest.components)) {
+        if (!downloads.platforms?.[platform]?.images?.[digest]?.length)
+          throw new Error(`Missing release layer inventory for ${platform}: ${digest}`)
+      }
+    }
+    manifest.downloads = downloads
   }
   const manifestJson = `${JSON.stringify(manifest, null, 2)}\n`
   const manifestDigest = createHash("sha256").update(manifestJson).digest("hex")

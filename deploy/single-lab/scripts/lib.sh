@@ -85,6 +85,10 @@ compose() {
   case "${1:-}" in
     up|run|create|start|restart) network_preflight ;;
   esac
+  if [[ "${AIRALOGY_UPGRADE_LOCAL_ONLY:-}" == true && "${1:-}" == up ]]; then
+    shift
+    set -- up --no-build --pull never "$@"
+  fi
   docker compose \
     --project-directory "$DEPLOY_DIR" \
     --env-file "$ENV_FILE" \
@@ -342,26 +346,40 @@ verify_release_metadata() {
   fi
 }
 
+release_image_cached() {
+  local actual
+  actual="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$1" 2>/dev/null)" || return 1
+  [[ "$actual" == "$2" ]]
+}
+
+release_platform() {
+  local platform="${DOCKER_DEFAULT_PLATFORM:-}"
+  if [[ -z "$platform" ]]; then
+    platform="$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" || return 1
+  fi
+  [[ "$platform" == linux/amd64 || "$platform" == linux/arm64 ]] || die "Unsupported release platform"
+  printf '%s\n' "$platform"
+}
+
 pull_release_images() {
-  local key image
-  if [[ -n "$(release_value AIRALOGY_RELEASE_REDIS_IMAGE)" ]]; then
-    docker pull "$(env_value REDIS_IMAGE)"
-  fi
-  for key in \
-    AIRALOGY_API_IMAGE AIRALOGY_WEB_IMAGE AIRALOGY_PROTOCOL_EXECUTOR_IMAGE \
-    AIRALOGY_POSTGRES_IMAGE; do
+  local key image platform
+  platform="$(release_platform)"
+  for key in REDIS_IMAGE AIRALOGY_API_IMAGE AIRALOGY_WEB_IMAGE AIRALOGY_PROTOCOL_EXECUTOR_IMAGE \
+    AIRALOGY_POSTGRES_IMAGE MINIO_IMAGE; do
+    if [[ "$key" == REDIS_IMAGE && -z "$(release_value AIRALOGY_RELEASE_REDIS_IMAGE)" ]]; then continue; fi
+    if [[ "$key" == MINIO_IMAGE && -z "$(release_value AIRALOGY_RELEASE_OBJECT_STORAGE_IMAGE)" ]]; then continue; fi
     image="$(env_value "$key")"
-    docker pull "$image"
+    if ! release_image_cached "$image" "$platform"; then
+      docker pull --platform "$platform" "$image"
+    fi
   done
-  if [[ -n "$(release_value AIRALOGY_RELEASE_OBJECT_STORAGE_IMAGE)" ]]; then
-    docker pull "$(env_value MINIO_IMAGE)"
-  fi
 }
 
 verify_image_identity() {
   local image="$1"
   local component="$2"
   local expected_version expected_commit actual_version actual_commit
+  release_image_cached "$image" "$release_image_platform" || die "$component missing for $release_image_platform. Run platformctl upgrade --prefetch first."
   expected_version="$(release_value AIRALOGY_RELEASE_PRODUCT_VERSION)"
   expected_commit="$(release_value AIRALOGY_RELEASE_COMMIT)"
   actual_version="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$image")"
@@ -372,6 +390,8 @@ verify_image_identity() {
 
 verify_release_images() {
   release_metadata_required || return 0
+  local release_image_platform
+  release_image_platform="$(release_platform)"
   verify_image_identity "$(env_value AIRALOGY_API_IMAGE)" "API"
   verify_image_identity "$(env_value AIRALOGY_WEB_IMAGE)" "Web"
   verify_image_identity "$(env_value AIRALOGY_PROTOCOL_EXECUTOR_IMAGE)" "Protocol executor"
@@ -399,6 +419,15 @@ verify_object_storage_compatibility() {
   target_commit="$(docker image inspect --format '{{ index .Config.Labels "io.airalogy.minio.commit" }}' "$target_id")"
   [[ "$current_commit" =~ ^[a-f0-9]{40}$ && "$current_commit" == "$target_commit" ]] || \
     die "Object storage engine change blocked. Rehearse a logical export/restore onto fresh storage and approve a separate migration; do not reuse or downgrade the existing volume."
+}
+
+# A restore starts the old API before committing the previous snapshot to disk.
+# Supply its release identity to Compose even if the target failed at startup.
+export_snapshot_identity() {
+  local key
+  for key in PLATFORM_VERSION GIT_TAG GIT_COMMIT BUILD_TIME BUILD_DIRTY AIRALOGY_RELEASE_MANIFEST_SHA256; do
+    export "$key=$(env_value_from "$1" "$key")"
+  done
 }
 
 restore_storage_snapshot() {

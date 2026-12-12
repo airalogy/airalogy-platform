@@ -14,6 +14,9 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Preview release downloads and database revisions with `platformctl upgrade --plan`. Prefetch and verify images while services run, then use `--no-pull` during maintenance.
+- Release builds reuse unchanged API dependencies, Protocol Executor and object storage layers. CI reports compressed upgrade sizes for Intel/AMD and Arm hosts.
+
 ## [0.7.0] - 2026-12-11
 
 - Dragging on the meeting-room timeline now highlights the full interval and shows the room, start and end times, duration and availability before release.
