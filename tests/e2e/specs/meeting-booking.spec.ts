@@ -177,14 +177,15 @@ test("choose a free room time on desktop and recover from a competing booking on
   const response = await orgs
   const lab = (await response.json())[0].id
   const headers = { "Auth-Token": (await response.request().allHeaders())["auth-token"] }
-  const directory = "/api/meeting-workspace/organizations/" + lab + "/meeting-rooms"
-  const details = { name: "研讨室 " + Date.now(), address: "三楼", capacity: 8, active: true }
+  const directory = `/api/meeting-workspace/organizations/${lab}/meeting-rooms`
+  const details = { name: `研讨室 ${Date.now()}`, address: "三楼", capacity: 8, active: true }
   const created = await page.request.post(directory, { headers, data: details })
   expect(created.ok()).toBeTruthy()
   const { id } = await created.json()
   try {
     const org = page.getByRole("combobox", { name: "所属组织", exact: true })
-    if (await org.isVisible()) await org.selectOption(lab)
+    if (await org.isVisible())
+      await org.selectOption(lab)
     const title = page.getByRole("textbox", { name: "会议主题" })
     await title.fill("组会 · 下周进度")
     const open = page.getByRole("button", { name: "查看空闲时间" })
@@ -194,12 +195,17 @@ test("choose a free room time on desktop and recover from a competing booking on
     const rooms = schedule.getByRole("combobox", { name: "会议室", exact: true })
     await rooms.selectOption(id)
     const timeline = page.getByTestId("room-timeline")
-    await expect(timeline.getByRole("rowheader", { name: details.name })).toBeVisible()
-    const row = timeline.locator(".ec-events .ec-row").first()
-    const bounds = (await row.boundingBox())!
-    await page.mouse.move(bounds.x + 22, bounds.y + 12)
+    // The all-day grid can start outside the dialog after horizontal scrolling.
+    const room = timeline.getByRole("rowheader", { name: details.name })
+    const hour = timeline.locator(".ec-header .ec-slot").filter({ has: page.getByText("10:00", { exact: true }) })
+    await expect(room).toBeInViewport()
+    await expect(hour).toBeInViewport({ ratio: 1 })
+    const row = (await room.boundingBox())!
+    const slot = (await hour.boundingBox())!
+    const y = row.y + row.height / 2
+    await page.mouse.move(slot.x + slot.width * 0.25, y)
     await page.mouse.down()
-    await page.mouse.move(bounds.x + 110, bounds.y + 12, { steps: 8 })
+    await page.mouse.move(slot.x + slot.width * 1.75, y, { steps: 8 })
     await page.mouse.up()
     const apply = schedule.getByRole("button", { name: "使用此时段" })
     await expect(apply).toBeEnabled()
@@ -209,15 +215,22 @@ test("choose a free room time on desktop and recover from a competing booking on
     const fields = page.getByTestId("booking-fields")
     const starts = fields.locator("input[type=datetime-local]").first()
     const ends = fields.locator("input[type=datetime-local]").last()
-    const start = await starts.inputValue(), end = await ends.inputValue()
+    const start = await starts.inputValue()
+    const end = await ends.inputValue()
     const place = fields.getByTestId("meeting-location").locator("input")
-    await expect(place).toHaveValue(details.name + " · 三楼")
+    await expect(place).toHaveValue(`${details.name} · 三楼`)
     // A second booking takes the selected slot after the preview, before submission.
     const other = crypto.randomUUID()
     const [from, to] = await page.evaluate(([a, b]) => [new Date(a).toISOString(), new Date(b).toISOString()], [start, end])
-    const competing = await page.request.put("/api/meeting-workspace/rooms/" + other, { headers, data: {
-      id: other, lab_id: lab, title: "独立预约", expected_revision: 0, body: "", occurred_at: from,
-      booking_status: "planned", booking: { mode: "onsite", room_id: id, location: "", join_url: "", ends_at: to },
+    const competing = await page.request.put(`/api/meeting-workspace/rooms/${other}`, { headers, data: {
+      id: other,
+      lab_id: lab,
+      title: "独立预约",
+      expected_revision: 0,
+      body: "",
+      occurred_at: from,
+      booking_status: "planned",
+      booking: { mode: "onsite", room_id: id, location: "", join_url: "", ends_at: to },
     } })
     expect(competing.ok(), await competing.text()).toBeTruthy()
     await page.getByRole("button", { name: "确认预约" }).click()
@@ -239,7 +252,7 @@ test("choose a free room time on desktop and recover from a competing booking on
     await expect(page.getByTestId("booking-card")).toContainText(details.name)
   }
   finally {
-    await page.request.put(directory + "/" + id, { headers, data: { ...details, active: false } })
+    await page.request.put(`${directory}/${id}`, { headers, data: { ...details, active: false } })
   }
 })
 
@@ -247,7 +260,7 @@ test("project picker handles a failed lookup and an empty directory without chan
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
   await page.setViewportSize({ width: 848, height: 700 })
   let reachable = false
-  await page.route("**/meeting-rooms/availability?**", route => {
+  await page.route("**/meeting-rooms/availability?**", (route) => {
     return route.fulfill({ status: reachable ? 200 : 503, json: reachable ? [] : { detail: "Unavailable" } })
   })
   await page.goto("/labs/dev_lab/projects/quickstart/meetings")
