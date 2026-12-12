@@ -20,6 +20,7 @@ jobs:
     outputs:
       python_version: ${{ steps.identity.outputs.python_version }}
       prerelease: ${{ steps.identity.outputs.prerelease }}
+      bases: ${{ steps.baseline.outputs.bases }}
     env:
       RELEASE_TAG: ${{ github.ref_name }}
       DATABASE_URL: postgresql+asyncpg://user:pass@localhost:5432/airalogy
@@ -71,6 +72,17 @@ jobs:
       # jobs build once; the release job accepts that same immutable image set.
       - run: bash -n deploy/single-lab/platformctl deploy/single-lab/scripts/*.sh
       - run: pnpm release:check -- "$RELEASE_TAG"
+      - name: Resolve verified baseline and unchanged runtime inputs
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFRESH_RUNTIMES: ${{ vars.PLATFORM_REFRESH_RUNTIMES }}
+        run: python3 scripts/release-runtime.py "$RUNNER_TEMP/previous-release.json" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: platform-previous-release
+          path: ${{ runner.temp }}/previous-release.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: platform-source-ci-verification
@@ -172,6 +184,7 @@ jobs:
             context: .
             dockerfile: ./deploy/single-lab/web.Dockerfile
           - component: protocol-executor
+            reuse: protocol_executor
             context: ./apps/api
             dockerfile: ./apps/api/protocol_executor.Dockerfile
           - component: postgres
@@ -181,6 +194,7 @@ jobs:
             context: ./deploy/redis
             dockerfile: ./deploy/redis/Dockerfile
           - component: object-storage
+            reuse: object_storage
             context: ./deploy/object-storage
             dockerfile: ./deploy/object-storage/Dockerfile
     steps:
@@ -206,16 +220,55 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}},enable=${{ needs.verify.outputs.prerelease == 'false' }}
             type=sha,prefix=sha-,format=long
+      - name: Publish the API dependency stage when its inputs changed
+        if: matrix.component == 'api' && !fromJSON(needs.verify.outputs.bases).api
+        id: api-runtime
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+        with:
+          context: .
+          file: ./apps/api/Dockerfile
+          target: api-runtime
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/platform-api:runtime-sha-${{ github.sha }}
+          cache-from: type=gha,scope=platform-api-runtime
+          cache-to: type=gha,mode=max,scope=platform-api-runtime
+          sbom: true
+      - name: Reuse identical runtime layers when inputs match
+        id: runtime
+        env:
+          BASE: ${{ matrix.reuse && fromJSON(needs.verify.outputs.bases)[matrix.reuse] || '' }}
+          ORIGINAL: ${{ matrix.dockerfile }}
+          API_BASE: ${{ fromJSON(needs.verify.outputs.bases).api }}
+          NEW_BASE: ${{ steps.api-runtime.outputs.digest }}
+          COMPONENT: ${{ matrix.component }}
+          API_REPO: ghcr.io/${{ github.repository_owner }}/platform-api
+        run: |
+          if [[ -n "$BASE" ]]; then
+            echo "file=./deploy/reuse-runtime.Dockerfile" >> "$GITHUB_OUTPUT"
+            echo "Reusing runtime $BASE" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "file=$ORIGINAL" >> "$GITHUB_OUTPUT"
+          fi
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          if [[ "$COMPONENT" == api ]]; then
+            api_runtime="${API_BASE:-$API_REPO@$NEW_BASE}"
+            [[ "$api_runtime" == "$API_REPO@"* && "${api_runtime#*@}" =~ ^sha256:[0-9a-f]{64}$ ]]
+            echo "api_runtime=$api_runtime" >> "$GITHUB_OUTPUT"
+            echo "API dependency stage $api_runtime" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - id: build
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
         with:
           context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
+          file: ${{ steps.runtime.outputs.file }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
           build-args: |
+            RUNTIME_BASE=${{ steps.runtime.outputs.base }}
+            API_RUNTIME=${{ steps.runtime.outputs.api_runtime }}
             PLATFORM_VERSION=${{ steps.metadata.outputs.version }}
             GIT_COMMIT=${{ github.sha }}
             GIT_TAG=${{ github.ref_name }}
@@ -235,8 +288,12 @@ jobs:
           COMPONENT: ${{ matrix.component }}
           IMAGE_REPOSITORY: ghcr.io/${{ github.repository_owner }}/platform-${{ matrix.component }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          API_RUNTIME: ${{ steps.runtime.outputs.api_runtime }}
         run: |
           mkdir -p image-metadata
+          if [[ "$COMPONENT" == api ]]; then
+            printf '%s\n' "${API_RUNTIME#*@}" > image-metadata/api.runtime-digest
+          fi
           printf '%s\n' "$IMAGE_REPOSITORY" > "image-metadata/$COMPONENT.repository"
           printf '%s\n' "$IMAGE_DIGEST" > "image-metadata/$COMPONENT.digest"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -280,6 +337,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: platform-previous-release
+          path: baseline
+      - name: Measure compressed upgrade layers for each architecture
+        env:
+          EXPECTED_BASES: ${{ needs.verify.outputs.bases }}
+        run: python3 -B scripts/release-downloads.py baseline/previous-release.json image-metadata downloads.json >> "$GITHUB_STEP_SUMMARY"
       - name: Assemble immutable Platform release
         # The migration reader uses Python's standard-library AST only; it does
         # not import or execute migrations while assembling release metadata.
@@ -294,6 +359,7 @@ jobs:
           cp "docs/en/releases/${GITHUB_REF_NAME}.md" release-stage/docs/en/releases/
           node scripts/create-release-metadata.mjs \
             --metadata-directory image-metadata \
+            --downloads downloads.json \
             --output-directory release-stage/deploy/single-lab \
             --env-template deploy/single-lab/.env.example \
             --release-tag "$GITHUB_REF_NAME" \
@@ -342,8 +408,9 @@ jobs:
           release-stage/deploy/single-lab/scripts/acceptance-test.sh
           backup_path="$(release-stage/deploy/single-lab/platformctl backup release-restore)"
           release-stage/deploy/single-lab/platformctl restore "$backup_path" --yes
-          # First release: rehearse the upgrade/rollback mechanism, not a claimed
-          # cross-version compatibility test against a nonexistent older release.
+          # A same-release lifecycle rehearsal complements cross-version migration checks.
+          release-stage/deploy/single-lab/platformctl upgrade --plan --json | jq -e '.ready and .download_bytes == 0 and .migration_required == false'
+          release-stage/deploy/single-lab/platformctl upgrade --prefetch
           release-stage/deploy/single-lab/platformctl upgrade --no-pull
           release-stage/deploy/single-lab/platformctl rollback --yes
           release-stage/deploy/single-lab/platformctl status

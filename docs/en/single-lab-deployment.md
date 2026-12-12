@@ -224,13 +224,24 @@ Restore verifies checksums and the AES key, stops application writes, replaces t
 
 ### Upgrade
 
-Update the checked-out source to the intended release, review its release notes, then run:
+Read the target release notes and check the migration path and recovery plan. For a verified release bundle with a layer index, update the deployment files in the existing installation directory. Preserve the installed `.env`, state, data, backups and a copy of the previous bundle. From the new `deploy/single-lab` directory, run the first three commands while users are working. Schedule the fourth for maintenance.
 
 ```bash
-./scripts/upgrade.sh
+./platformctl upgrade --plan
+./platformctl upgrade --prefetch
+./platformctl upgrade --plan --json
+./platformctl upgrade --no-pull
+./platformctl status
 ```
 
-The script performs preflight checks, creates a consistent pre-upgrade backup, tags the current API and web images for rollback, stops API/Web during the memory-intensive build, rebuilds services sequentially, applies Alembic migrations at API startup, and waits for readiness. A build failure restarts the previous containers; a startup or health failure restores the pre-upgrade images and data automatically. Use `--build-db` when a release changes the PostgreSQL extension image.
+- `--plan` reads the release manifest, installed snapshot and local Docker metadata. It reports versions, database revisions and estimated download size per component. An unknown source revision is reported as unknown. A revision difference does not establish a safe migration path.
+- `--prefetch` downloads and verifies images for this host without editing configuration or stopping services. Rerun after an interruption to skip complete images. Docker reuses cached layers.
+- Check `ready` in `--plan --json`. Even at 0 MB, image metadata may still be missing. The estimate deduplicates compressed layers by digest and excludes metadata, network overhead and retries. Skipping versions, clearing the cache or having other images locally may affect actual traffic.
+- `--no-pull` checks local images again and fails before backup or downtime if any are missing. It disables pulls and builds during cutover. Host network checks still apply. Keep the Docker cache intact. When using a different directory, make sure `AIRALOGY_ENV_FILE`, `AIRALOGY_STATE_DIR`, data and backup paths still resolve to the same installation. Check relative paths in particular.
+
+Running `./platformctl upgrade` directly also works. A release bundle fetches missing images before downtime. The script performs preflight checks, takes a consistent backup, preserves rollback images, runs Alembic migrations at API startup and waits for readiness. It persists the new release settings only after verification. On startup or health failure it attempts to recover the previous images and backup. Recovery replaces writes made after cutover.
+
+For source deployments use `./platformctl upgrade` to build services. Add `--build-db` for a PostgreSQL extension image change. Planning and prefetching require a release bundle.
 
 ### Rollback
 

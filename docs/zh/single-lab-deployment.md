@@ -225,13 +225,24 @@ echo "$backup_path"
 
 ### 升级
 
-先把工作树更新到目标 release 并阅读 release notes，然后执行：
+先阅读目标版本的发布说明，确认升级路径、数据库迁移和恢复方案。使用带镜像分层清单的正式部署包时，校验下载包后，在原安装目录更新部署文件。保留原来的 `.env`、状态目录、数据和备份，保留升级前的部署包。进入新版 `deploy/single-lab` 目录，按以下顺序操作。前三步可以在服务运行时完成，第四步再进入维护窗口。
 
 ```bash
-./scripts/upgrade.sh
+./platformctl upgrade --plan
+./platformctl upgrade --prefetch
+./platformctl upgrade --plan --json
+./platformctl upgrade --no-pull
+./platformctl status
 ```
 
-脚本会运行 preflight，创建一致的升级前备份，把当前 API/Web 镜像标记为 rollback 版本，在高内存构建期间停止 API/Web，按顺序重建服务，并在 API 启动时执行 Alembic migration，最后等待 readiness。构建失败会重启旧容器；启动或健康检查失败会自动恢复升级前镜像与数据。只有 release 修改了 PostgreSQL 扩展镜像时才需增加 `--build-db`。
+- `--plan` 只读取发布清单、当前部署快照和本机 Docker 镜像。它显示当前版本、目标版本、数据库迁移版本和按组件估算的下载量。未记录旧数据库版本时会显示未知。版本号不同只表示需要核对迁移，不能证明可以安全跨版升级。
+- `--prefetch` 提前拉取并核验本机架构对应的镜像，不改配置、不暂停服务。网络中断后可重复执行，已完整下载的镜像会跳过。Docker 负责复用已缓存的文件层。
+- 以 `--plan --json` 的 `ready` 判断目标镜像是否到齐。即使估算为 0 MB，仍可能缺少镜像元数据。估算按压缩层摘要去重，不含清单、网络开销或重试。跨过多个版本、清理过缓存或本机还有其他镜像时，实际下载量可能不同。
+- `--no-pull` 再次核验本地镜像。缺少镜像时会在备份和停服前退出。切换时禁止拉取和构建镜像，仍需通过主机网络检查。不要在预下载后清理 Docker 缓存。若迁移到另一个部署目录，确保 `AIRALOGY_ENV_FILE`、`AIRALOGY_STATE_DIR`、数据和备份仍指向同一实例，尤其要核对相对路径。
+
+也可直接运行 `./platformctl upgrade`。正式包会在维护前下载缺失的镜像。脚本执行预检、创建一致性备份、保留回滚镜像，启动 API 时运行 Alembic 迁移，并等待健康检查。确认新版本后才更新原配置中的发布信息。启动或健康检查失败时会尝试恢复原镜像和备份。恢复会替换切换后的新写入。
+
+源码部署沿用 `./platformctl upgrade` 的构建流程，PostgreSQL 扩展镜像变更时加上 `--build-db`。预览和提前下载仅用于正式包。
 
 ### 回滚
 

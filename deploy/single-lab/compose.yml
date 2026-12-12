@@ -83,6 +83,9 @@ services:
       - ${AIRALOGY_ENV_FILE:-.env}
     environment:
       APP_ENV: production
+      # During a staged upgrade the on-disk env still describes the old release.
+      AIRALOGY_PROTOCOL_EXECUTOR_IMAGE: ${AIRALOGY_PROTOCOL_EXECUTOR_IMAGE:-airalogy-platform-protocol-executor:0.2.0}
+      AIRALOGY_RELEASE_MANIFEST_SHA256: ${AIRALOGY_RELEASE_MANIFEST_SHA256:-}
       PLATFORM_VERSION: ${PLATFORM_VERSION:-0.2.0}
       GIT_COMMIT: ${GIT_COMMIT:-unknown}
       GIT_TAG: ${GIT_TAG:-}

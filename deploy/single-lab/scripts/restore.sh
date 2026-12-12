@@ -90,7 +90,9 @@ compose exec -T db pg_restore \
 
 info "Restoring object storage..."
 network="$(minio_network)"
-docker run --rm \
+mc_pull=missing
+if [[ "${AIRALOGY_UPGRADE_LOCAL_ONLY:-}" == true ]]; then mc_pull=never; fi
+docker run --rm --pull="$mc_pull" \
   --user "$(id -u):$(id -g)" \
   --env MC_CONFIG_DIR=/tmp/airalogy-mc \
   --network "$network" \

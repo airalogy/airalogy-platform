@@ -49,6 +49,12 @@ Release metadata generation requires Node.js and Python 3.11+. The standard-libr
 
 The official `ghcr.io/airalogy/airalogy-engine:0.19.0` image supports both `linux/amd64` and `linux/arm64`. Platform pins its immutable SHA-256 manifest digest instead of relying on `latest`, so deployments on both architectures resolve to the same verified release identity.
 
+### Layer reuse and upgrade traffic
+
+The release job verifies the previous stable asset checksum, tag and commit. It reuses the executor, object storage or standalone API dependency stage by digest only for an ancestor release with matching build inputs. API code always comes from the target revision. The first release using a separate dependency stage builds it once. Changes to dependencies, mounted executor code or the relevant build files trigger a rebuild. Set the repository variable `PLATFORM_REFRESH_RUNTIMES=true` to refresh the bases for a release, then unset it.
+
+The CI summary reports fresh and incremental compressed sizes and missing layers for amd64 and arm64 relative to the previous stable release. The checksummed `release-manifest.json` indexes the layers of both releases. See [single-organization upgrades](./single-lab-deployment.md#upgrade).
+
 ## Incident recovery and patch releases
 
 This is the operating policy for maintainers; the checklist below is not a claim that every gate is automated. **Recover service separately from upgrading features.**

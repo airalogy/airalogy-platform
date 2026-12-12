@@ -14,7 +14,9 @@ Usage: ./platformctl <command> [options]
 
 Commands:
   install         Validate and start the complete Platform release
-  upgrade         Back up, verify, and upgrade the complete release
+  upgrade --plan [--json]  Preview the target release, migration and estimated download
+  upgrade --prefetch       Download and verify images without stopping services
+  upgrade [--no-pull]      Back up and apply the release, optionally from local images
   rollback        Restore the previous images and matching data backup
   status          Show service health and verified release identity
   support-bundle  Create a sanitized diagnostic bundle

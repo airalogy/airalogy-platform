@@ -11,6 +11,7 @@ const { values } = parseArgs({
     "release-tag": { type: "string" },
     "git-commit": { type: "string" },
     "created-at": { type: "string" },
+    "downloads": { type: "string" },
   },
 })
 
@@ -24,13 +25,14 @@ if (!releaseTag) {
   throw new Error("--release-tag is required")
 }
 
-const gitCommit =
-  values["git-commit"]?.trim() ||
-  execFileSync("git", ["rev-parse", "HEAD"], { cwd: repositoryRoot, encoding: "utf8" }).trim()
+const gitCommit
+  = values["git-commit"]?.trim()
+  || execFileSync("git", ["rev-parse", "HEAD"], { cwd: repositoryRoot, encoding: "utf8" }).trim()
 const createdAt = values["created-at"]?.trim() || new Date().toISOString()
 
 const { manifest } = await createReleaseMetadata({
   repositoryRoot,
+  downloadsPath: values.downloads,
   metadataDirectory: path.resolve(values["metadata-directory"]),
   outputDirectory: path.resolve(values["output-directory"]),
   envTemplatePath: path.resolve(values["env-template"]),
