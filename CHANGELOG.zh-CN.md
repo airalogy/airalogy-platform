@@ -14,6 +14,7 @@ English changelog: [CHANGELOG.md](./CHANGELOG.md)。
 
 ## [未发布]
 
+- 内部部署支持预览和清理已归档的 API、网页镜像及校验过的传输文件。运行版、回退版、容器挂载路径和待验收版本会保留。
 - 单机构版可用 `platformctl upgrade --plan` 预览下载量和数据库迁移版本，在服务运行时提前下载并校验镜像，维护时用 `--no-pull` 切换。
 - 发布时复用未变化的 API 依赖、协议执行器和对象存储镜像层，分别统计 Intel/AMD 和 Arm 服务器的升级下载量。
 

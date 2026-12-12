@@ -78,3 +78,19 @@ python3 deploy/internal/platform-internal.py ready --bundle /private/ops/candida
 经核对的增量数据结构升级可在 `prepare` 时传入 `--migration-plan /private/ops/migration-plan.json`，走独立的迁移验证流程。计划必须写明准确的 `base_commit`、`target_commit`、`source_revision`、`target_revision`、全部 `changed_paths`，以及具体的 `backup_plan`、`migration_validation`、`rollback_policy` 和 `write_impact`。当前只允许新增迁移文件和修改模型注册；修改旧迁移、基础设施仍需另行制定过程。
 
 计划完整保存在部署清单中，并额外要求 `check --name migration` 成功凭据：独立恢复原数据库、核对版本和原数据，使用候选镜像及源码执行升级，再验证数据与权限。缺少此验证不能部署。恢复方案也须核对应用权限：创建了受限会议后，不能退回不认识会议权限的旧应用；不能自动降级已有会议的数据表，也不能用旧备份覆盖更新后的新增资料。
+
+## 历史产物清理
+
+此工具适用于 Linux 内部实例，需 Python 3.11 或更高版本、Docker CLI，以及部署账号可用的本机就绪和版本接口。机器上应有 `ops/identity.json`、`candidates/<完整提交>/manifest.json` 和部署共用的 `ops/internal-deploy.lock`。在构建机长期保存并独立备份已验收的镜像归档。以下命令重新校验归档，输出与清单绑定的回执。
+
+```bash
+python3 deploy/internal/retention.py --attest "$BUNDLE" > retention-archive.json
+```
+
+通过受信任的运维通道，把回执与同一个版本的检查结果一起放入服务器的候选目录。仅在归档保留期间保留回执。回执证明当时文件一致，不能保证归档永远可用。实例的私有适配也可维护 `ops/retention-archives.json`，按完整提交保存已独立核验的回执。旧分层包还需校验分层哈希、重组结果和增量包摘要。缺少回执的版本会跳过。
+
+```bash
+python3 deploy/internal/retention.py --root "$INSTANCE_ROOT" --port "$LOCAL_PORT"
+```
+
+默认只预览。检查清单后附加 `--apply` 执行，可在备份窗口外安排定时运行。默认至少保留七天，剩余空间低于 15 GiB 时向标准错误输出告警，运维端应收集日志并接入告警。运行版、上一个回退版、所有容器引用的 API 和网页镜像、挂载目录、比运行版新的候选始终保留。需长期保留其他候选时，在相应目录建立 `.retain` 文件或传入 `--keep <完整提交>`。不会删除数据库、数据卷、业务备份、源码、回执或执行器镜像。脚本遇到锁冲突、健康异常、身份变化或校验失败会退出。查明原因后再次预览，核对最后一条成功日志再继续。
