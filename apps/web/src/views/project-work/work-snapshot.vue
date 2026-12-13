@@ -31,7 +31,7 @@ const fields = computed(() => [
   ["acceptance", props.item.acceptance],
   ["start", props.item.planned_start],
   ["end", props.item.planned_end],
-  ["deadlineNote", props.item.deadline_note],
+  ["deadlineNote", [props.item.plan_week ? t("page.actions.weekOf", { date: props.item.plan_week }) : props.item.long_term ? t("page.actions.long") : "", props.item.deadline_note].filter(Boolean).join(" · ")],
   ["blocker", props.item.blocker],
   ["nextStep", props.item.next_step],
   ["dependencies", props.item.dependency_ids.map(id => props.items.find(item => item.id === id)?.title || t("page.projectWork.linkedWork")).join(" · ")],

@@ -386,6 +386,9 @@ def test_initial_revision_excludes_tables_owned_by_later_revisions():
     rooms = import_module("migrations.versions.0113_meeting_rooms")
     assert rooms.down_revision == feishu.revision
     later_tables.update({"meeting_room_directory", "meeting_room_reservations"})
+    actions = import_module("migrations.versions.0114_action_planning")
+    assert actions.down_revision == rooms.revision
+    later_tables.add("meeting_follow_up_events")
     expected_initial_tables = set(Base.metadata.tables) - later_tables
 
     assert set(initial_revision.INITIAL_TABLE_NAMES) == expected_initial_tables

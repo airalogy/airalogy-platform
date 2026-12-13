@@ -6038,6 +6038,66 @@ declare namespace I18n {
         details: string
         teamHelp: string
       }
+      actions: {
+        plan: string
+        this: string
+        next: string
+        long: string
+        auto: string
+        pick: string
+        startWeek: string
+        weekOf: string
+        unscheduled: string
+        earlier: string
+        later: string
+        overdue: string
+        follow: string
+        pending: string
+        in_progress: string
+        blocked: string
+        in_review: string
+        done: string
+        cancelled: string
+        comment: string
+        schedule: string
+        status: string
+        deadline: string
+        timingHint: string
+        reason: string
+        commentHint: string
+        scheduleHint: string
+        pendingHint: string
+        in_progressHint: string
+        blockedHint: string
+        in_reviewHint: string
+        doneHint: string
+        cancelledHint: string
+        private: string
+        shared: string
+        send: string
+        savePlan: string
+        history: string
+        empty: string
+        more: string
+        saved: string
+        loadError: string
+        conflict: string
+        invalid: string
+        saveError: string
+        refresh: string
+        progress: string
+        dropped: string
+        all: string
+        open: string
+        closed: string
+        owners: string
+        statusFilter: string
+        nothing: string
+        allPlans: string
+        separate: string
+        planChange: string
+        discard: string
+      }
       projectWork: {
         moveTo: string
         moveItem: string

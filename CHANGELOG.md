@@ -14,6 +14,9 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Meeting actions now group by planned week, long-term work and unscheduled items. Filter by assignee, review completion separately from cancellation, and follow the same task in Meetings, Project Work or My Work.
+- Post feedback, explain a change of plan, close or reopen a task and review its history. Personal and selected-recipient tasks keep their own access-controlled history. Migration 0114 adds optional planning fields and a follow-up event table.
+
 - Preview release downloads and database revisions with `platformctl upgrade --plan`. Prefetch and verify images while services run, then use `--no-pull` during maintenance.
 - Release builds reuse unchanged API dependencies, Protocol Executor and object storage layers. CI reports compressed upgrade sizes for Intel/AMD and Arm hosts.
 

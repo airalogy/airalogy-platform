@@ -330,6 +330,33 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                     seed.recorder,
                     json=dict(expected_revision=1, state="done"),
                 )
+                await call("GET", task + "/activity", seed.analyst, 404)
+                await call("PATCH", task, seed.analyst, 404, json=dict(expected_revision=2, note="no"))
+                reopen = dict(expected_revision=2, request_id=str(uuid4()), state="pending", note="Recheck")
+                for _ in range(2):
+                    saved = (await call("PATCH", task, seed.recorder, json=reopen)).json()
+                    assert saved["revision"] == 3
+                await call("PATCH", task, seed.recorder, 409, json={**reopen, "note": "different"})
+                plan = dict(expected_revision=3, due=None, long_term=True, plan_week=None, note="Later")
+                await call("PATCH", task, seed.recorder, json=plan)
+                queue = (await call("GET", "/my-work?view=todos&focus=long", seed.recorder)).json()
+                assert [t["id"] for t in queue["items"]] == [task_id]
+                comment = dict(expected_revision=4, note="Sent", request_id=str(uuid4()))
+                await call("PATCH", task, seed.recorder, json=comment)
+                await call("PATCH", task, seed.recorder, 409, json={
+                    **comment, "due": None, "plan_week": None, "long_term": False
+                })
+                await call("PATCH", task, seed.recorder, json=dict(expected_revision=5, state="cancelled", note="Duplicate"))
+                history = (await call("GET", task + "/activity")).json()
+                assert history["total"] == 5
+                closed_path = "/my-work?view=todos&focus=closed"
+                closed = (await call("GET", closed_path, seed.recorder)).json()["items"]
+                assert [t["id"] for t in closed] == [task_id]
+                assert closed[0]["status"] == "cancelled" and not closed[0]["meetings"]
+                assert task_id not in (await call("GET", closed_path, seed.analyst)).text
+                assert history["events"][2]["payload"]["previous_plan"]["long_term"] is False
+                assert [e["payload"]["body"] for e in history["events"]][:3] == ["Duplicate", "Sent", "Later"]
+                assert not (await call("GET", "/my-work?view=todos&focus=long", seed.recorder)).json()["items"]
                 private_id = str(uuid4())
                 await call(
                     "POST",

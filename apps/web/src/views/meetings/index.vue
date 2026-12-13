@@ -43,13 +43,13 @@ import { bookingError, defaultBooking, nextStart } from "./booking/booking"
 import BookingCard from "./booking/booking-card.vue"
 import BookingFields from "./booking/booking-fields.vue"
 import FollowUps from "./follow-ups.vue"
+import MeetingActionList from "./meeting-action-list.vue"
 import { captureSourceEditor, captureTextarea, captureVisualEditor, clickedCitation } from "./meeting-citations"
 import MinutesDocumentTools from "./minutes-document-tools.vue"
 import PreviousMeetingWork from "./previous-meeting-work.vue"
 import ProjectMeetingReader from "./project-meeting-reader.vue"
 import SourcePanel from "./source-panel.vue"
 import SpeechCitationPicker from "./speech-citation-picker.vue"
-import WorkFollowUpDetails from "./work-follow-up-details.vue"
 
 const { t, locale } = useI18n()
 const dialog = useDialog()
@@ -85,6 +85,11 @@ const filterSummary = computed(() => [
   dateTo.value && `${t("page.meetings.to")} ${dateTo.value}`,
 ].filter(Boolean).join(" · "))
 const selected = ref<Meeting>()
+function updateLinkedWork(item: ProjectWork) {
+  const link = selected.value?.work?.find(row => row.item.id === item.id)
+  if (link)
+    link.item = item
+}
 const sourcePlayback = ref<InstanceType<typeof SourcePanel>>()
 async function recordingLink(event: MouseEvent) {
   const target = clickedCitation(event)
@@ -901,7 +906,6 @@ watch(page, loadList)
             </keep-alive>
           </template>
         </project-meeting-reader>
-        <follow-ups v-if="selected.can_read_sources" :id="selected.id" :key="selected.id" class="meeting-section" :suggestions="suggestedTasks" :lab="selected.lab_id" :projects="[selected.project_id]" :revision="selected.revision" :manage="selected.can_manage" />
       </template>
       <template v-if="editing">
         <label class="block">{{ t("page.meetings.subject")
@@ -1079,27 +1083,7 @@ watch(page, loadList)
         </router-link>
       </div>
       <section v-if="selected" id="meeting-actions" class="meeting-section" data-testid="meeting-work">
-        <h2 class="aira-type-section-title">
-          {{ t("page.meetings.actions") }}
-        </h2>
-        <p v-if="!selected.work?.length" class="aira-type-meta">
-          {{ t("page.meetings.noLinkedWork") }}
-        </p>
-        <ul class="m-0 list-none p-0">
-          <li
-            v-for="link in selected.work"
-            :key="link.item.id"
-            class="[overflow-wrap:anywhere] border-b py-2"
-          >
-            <router-link
-              class="text-primary"
-              :to="{ name: 'project-work', params: route.params, query: { item: link.item.id } }"
-            >
-              {{ link.item.title }}
-            </router-link>
-            <work-follow-up-details :item="link.item" :members="members" :people="projectPeople" />
-          </li>
-        </ul>
+        <meeting-action-list :key="selected.id" :meeting="selected" :members="members" :people="projectPeople" @saved="updateLinkedWork" />
         <template v-if="selected.can_comment">
           <p v-if="dirty" class="text-amber-700">
             {{ t("page.meetings.saveFirst") }}
@@ -1150,6 +1134,7 @@ watch(page, loadList)
           </div>
         </template>
       </section>
+      <follow-ups v-if="selected?.can_read_sources && !editing" :personal-only="selected.can_create_work" :id="selected.id" :key="selected.id" class="meeting-section" :suggestions="suggestedTasks" :lab="selected.lab_id" :projects="[selected.project_id]" :revision="selected.revision" :manage="selected.can_manage" />
       <section v-if="selected && (selected.can_comment || commentTotal)" class="meeting-section" data-testid="meeting-comments">
         <header class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="aira-type-section-title">
