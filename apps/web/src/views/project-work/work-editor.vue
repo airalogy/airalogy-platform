@@ -614,7 +614,7 @@ async function createPlan() {
                 data-testid="work-title"
                 :maxlength="255"
               /></label>
-              <label>{{ t("page.projectWork.state")
+              <label class="block">{{ t("page.projectWork.state")
               }}<n-select
                 v-model:value="form.state"
                 :disabled="!canWrite || busy"
@@ -657,7 +657,7 @@ async function createPlan() {
                 data-testid="work-blocker"
                 type="textarea"
               /></label>
-              <label>{{ t("page.workPlanning.suggest") }}
+              <label class="block">{{ t("page.workPlanning.suggest") }}
                 <n-select clearable :value="null" :disabled="!canWrite || busy" :options="['analyse', 'review', 'repeat'].map(k => ({ label: t(`page.workPlanning.${k}`), value: t(`page.workPlanning.${k}`) }))" @update:value="v => { if (v) form.next_step = form.next_step ? `${form.next_step} · ${v}` : v }" />
               </label>
               <label class="block">{{ t("page.projectWork.nextStep")
@@ -679,10 +679,10 @@ async function createPlan() {
                 @search="searchDependencies"
                 @focus="searchDependencies()"
               /></label>
-              <label>{{ t("page.workPlanning.nextWork") }}
+              <label class="block">{{ t("page.workPlanning.nextWork") }}
                 <n-select v-model:value="form.next_work_id" :disabled="!canWrite || busy" clearable remote filterable :options="nextOptions" @search="searchDependencies" @focus="searchDependencies()" />
               </label>
-              <label>{{ t("page.workPlanning.planProtocol") }}
+              <label class="block">{{ t("page.workPlanning.planProtocol") }}
                 <n-select v-model:value="plannedKey" :disabled="!canWrite || busy" clearable filterable remote :options="protocols.map(p => ({ label: `${p.label} · v${p.version}`, value: `${p.id}@${p.version}` }))" @focus="searchProtocols()" @search="searchProtocols" />
               </label>
               <section class="border border-gray-200 rounded p-3">
