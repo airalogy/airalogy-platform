@@ -186,6 +186,7 @@ import type { IRecordDataItem } from "./types"
 import AiraActionButton from "@/components/common/aira-action-button.vue"
 import LearningLink from "@/components/learning/learning-link.vue"
 import { useBoolean, useGlobalBeforeUnload, useLoading, useShowModal } from "@/composables"
+import { useProjectLabels } from "@/composables/useProjectLabels"
 import { useRouterPush } from "@/composables/useRouterPush"
 
 import { useWorkspaceAira } from "@/composables/useWorkspaceAira"
@@ -230,6 +231,7 @@ interface IEmits {
   (e: "modal:close"): void
   (e: "modal:open"): void
 }
+const { projectPath } = useProjectLabels()
 const dialog = useDialog()
 const { t } = useI18n()
 const { isShown, showModal, hideModal } = useShowModal()
@@ -627,7 +629,7 @@ function confirmRecordSubmission(
         [
           h("div", { class: "rounded border bg-gray-50 p-3 text-sm" }, [
             h("strong", t("page.protocol.addRecord.saveDestination")),
-            h("div", `${protocolInfo.value?.lab.name || ""} / ${protocolInfo.value?.project.name || ""} / ${protocolInfo.value?.name || ""}`),
+            h("div", [projectPath(protocolInfo.value?.lab.name, protocolInfo.value?.project.name), protocolInfo.value?.name].filter(Boolean).join(" / ")),
             h("div", `v${displayProtocolVersion.value}`),
             formRef.value?.requiredCompletion
               ? h("div", t("page.protocol.addRecord.requiredProgressSummary", {

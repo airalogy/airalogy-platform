@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer"
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
-import { changeHeaderLanguage, loadFixtures, mockAIEnabled } from "./fixtures"
+import { changeHeaderLanguage, loadFixtures, mockAIEnabled, selectVisibleOption } from "./fixtures"
 
 test.skip(process.env.E2E_DEPLOYMENT_MODE !== "single_organization", "Uses the isolated company workspace profile")
 test.beforeEach(async ({ page }) => {
@@ -237,6 +237,7 @@ test("project work opens research automation with the current project selected",
   await page.getByRole("button", { name: "新建科研任务" }).first().click()
   const projectSelect = page.getByRole("dialog").locator(".n-base-selection--disabled").first()
   await expect(projectSelect).toContainText(projectName)
+  await expect(projectSelect).not.toContainText("Dev R&D Company")
   await page.keyboard.press("Escape")
   await nav.getByRole("link", { name: "研发事项" }).click()
   await expect(page).toHaveURL(`${projectBase}/work`)
@@ -446,4 +447,95 @@ test.describe("touch navigation", () => {
     await expect(create).toHaveAccessibleName("新建")
     await expect(page).toHaveURL(/\/home$/)
   })
+})
+
+test("project libraries switch the entire destination without showing an organization prefix", async ({ page }, testInfo) => {
+  const { lab, project } = await loadFixtures()
+  const login = await page.request.post("/api/signin_by_email", { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })
+  const headers = { "Auth-Token": (await login.json()).token }
+  const uid = `library_${randomUUID().slice(0, 8)}`
+  const name = `项目文献对照组 ${uid}`
+  const created = await page.request.post("/api/projects", { headers, data: { lab_id: lab.id, uid, name, type: 1 } })
+  expect(created.ok()).toBeTruthy()
+  const other = await created.json()
+  try {
+    const picker = page.getByTestId("knowledge-project-switcher")
+    const library = page.locator(".knowledge-page")
+    const requests: URL[] = []
+    page.on("request", (request) => {
+      const url = new URL(request.url())
+      if (["/api/knowledge/papers", "/api/knowledge/items"].includes(url.pathname))
+        requests.push(url)
+    })
+    await page.goto(`/projects/${project.uid}/literature`)
+    await expect(picker).toHaveText("Quickstart Protocol Testing")
+    for (const width of [1023, 390, 320]) {
+      await page.setViewportSize({ width, height: 950 })
+      await expect(picker).toBeInViewport({ ratio: 0.99 })
+      expect(await library.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
+      await library.screenshot({ animations: "disabled", path: testInfo.outputPath(`project-library-${width}.png`) })
+    }
+    await picker.click()
+    await selectVisibleOption(page, name)
+    await expect(page).toHaveURL(`/projects/${uid}/literature`)
+    await expect(picker).toHaveText(name)
+    await expect.poll(() => requests.at(-1)?.searchParams.get("project_id")).toBe(other.id)
+    await library.locator("header").getByRole("button", { name: "导入文献" }).click()
+    const destination = page.getByTestId("paper-destination")
+    await expect(destination).toContainText(name)
+    await expect(destination).not.toContainText("Dev R&D Company")
+    const dialog = page.locator(".knowledge-modal")
+    await dialog.locator(".n-select").first().click()
+    await selectVisibleOption(page, "手工元数据")
+    await dialog.getByPlaceholder("输入正式发表标题").fill(`示例文献 ${uid}`)
+    const preview = page.waitForResponse(response => response.url().endsWith("/api/knowledge/papers/import/preview"))
+    await dialog.getByRole("button", { name: "预览导入" }).click()
+    const result = await preview
+    expect(result.ok()).toBeTruthy()
+    expect(result.request().postDataJSON()).toMatchObject({ scope_type: "project", lab_id: lab.id, project_id: other.id, visibility: "project" })
+    await page.keyboard.press("Escape")
+    await page.goto(`/projects/${uid}/knowledge`)
+    await expect(picker).toHaveText(name)
+    await picker.click()
+    await selectVisibleOption(page, "Quickstart Protocol Testing")
+    await expect(page).toHaveURL(`/projects/${project.uid}/knowledge`)
+    await expect(picker).toHaveText("Quickstart Protocol Testing")
+    await expect.poll(() => requests.at(-1)?.searchParams.get("project_id")).toBe(project.id)
+    expect(requests.every(url => url.searchParams.get("scope_type") === "project" && url.searchParams.get("lab_id") === lab.id)).toBeTruthy()
+    await library.locator("header").getByRole("button", { name: "新建知识条目" }).click()
+    await expect(page.locator(".knowledge-editor-modal")).toContainText("Quickstart Protocol Testing")
+    await expect(page.locator(".knowledge-editor-modal")).not.toContainText("Dev R&D Company")
+  }
+  finally {
+    await page.request.delete(`/api/projects/${other.id}`, { headers })
+  }
+})
+
+test("library scope is static for one project and disambiguates identical project names", async ({ page }) => {
+  const { lab, project } = await loadFixtures()
+  const current = { ...project, lab_id: lab.id, name: "Quickstart Protocol Testing" }
+  const projects = [current]
+  await page.route(/\/api\/users\/[^/]+\/projects\?.*$/, route => route.fulfill({ json: { projects, total_count: projects.length } }))
+  const picker = page.getByTestId("knowledge-project-switcher")
+  await page.goto(`/projects/${project.uid}/literature`)
+  await expect(page.locator(".knowledge-scope-label")).toHaveText(current.name)
+  await expect(picker).toHaveCount(0)
+
+  projects.push({ ...current, id: randomUUID(), uid: "other_project" })
+  await page.reload()
+  await expect(picker).toHaveText(`${current.name} (${current.uid})`)
+  await picker.click()
+  await expect(page.locator(".n-base-select-option:visible").getByText(`${current.name} (other_project)`, { exact: true })).toBeVisible()
+})
+
+test("Aira starts protocol context selection at the project in a company workspace", async ({ page }) => {
+  await mockAIEnabled(page, () => true)
+  await page.goto("/chat")
+  await page.getByRole("button", { name: "添加上下文或附件" }).click()
+  await page.locator(".n-dropdown-menu:visible").getByText("Protocols", { exact: true }).click()
+  const picker = page.locator(".n-modal .n-cascader")
+  await picker.click()
+  await page.locator(".n-cascader-menu:visible").getByText("Quickstart Protocol Testing", { exact: true }).click()
+  await expect(picker).toContainText("Quickstart Protocol Testing")
+  await expect(picker).not.toContainText("Dev R&D Company")
 })

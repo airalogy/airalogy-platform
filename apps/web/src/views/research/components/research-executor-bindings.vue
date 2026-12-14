@@ -21,7 +21,7 @@
       <template v-if="!editing">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="aira-type-eyebrow">{{ project.lab_name || project.lab_uid }}</div>
+            <div v-if="!instanceStore.isSingleOrganization" class="aira-type-eyebrow">{{ project.lab_name || project.lab_uid }}</div>
             <div class="aira-type-card-title mt-1">{{ project.name }}</div>
           </div>
           <div v-if="canManage" class="flex flex-wrap items-center gap-2">
@@ -210,6 +210,7 @@ import {
   updateExecutorBinding,
 } from "@/service/api/research-executor-bindings"
 import { fetchResearchHumanExecutorProfiles } from "@/service/api/research-human-executors"
+import { useInstanceStore } from "@/store/modules/instance"
 import { $t } from "@airalogy/shared/locales"
 import ResearchHumanExecutorProfiles from "./research-human-executor-profiles.vue"
 
@@ -222,7 +223,7 @@ interface ProjectContext {
 }
 
 const props = defineProps<{ project: ProjectContext }>()
-
+const instanceStore = useInstanceStore()
 const visible = ref(false)
 const loading = ref(false)
 const submitting = ref(false)

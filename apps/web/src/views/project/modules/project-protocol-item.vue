@@ -12,10 +12,12 @@
         class="aira-type-meta mt-1 min-w-0 flex flex-wrap items-center gap-x-1"
       >
         <span class="shrink-0">{{ $t("common.from") }}</span>
-        <router-link :to="researchRoute.lab" class="break-all !hover:router-link">
-          {{ display.lab }}
-        </router-link>
-        <span aria-hidden="true">/</span>
+        <template v-if="!instanceStore.isSingleOrganization">
+          <router-link :to="researchRoute.lab" class="break-all !hover:router-link">
+            {{ display.lab }}
+          </router-link>
+          <span aria-hidden="true">/</span>
+        </template>
         <router-link :to="researchRoute.project" class="break-all !hover:router-link">
           {{ display.project }}
         </router-link>
@@ -39,6 +41,7 @@
 import type { ProtocolModels } from "@airalogy/shared/types"
 import type { RouteLocationRaw } from "vue-router"
 import ProtocolRatingEntry from "@/components/protocol/protocol-rating-entry.vue"
+import { useInstanceStore } from "@/store/modules/instance"
 import { formatDate } from "@airalogy/shared/utils"
 import { useI18n } from "vue-i18n"
 
@@ -58,6 +61,7 @@ const props = withDefaults(defineProps<IProps>(), {
   isCompact: true,
   showContext: false,
 })
+const instanceStore = useInstanceStore()
 const { t, locale } = useI18n()
 
 const timeAgo = computed(() => {

@@ -5,6 +5,7 @@ import { useAiraSkillHandoff } from "@/composables/useAiraSceneSkills"
 import { reviewApi } from "@/service/api/activity-review"
 import { organizationUid } from "@/service/request/organization"
 import { useAuthStore } from "@/store/modules/auth"
+import { useInstanceStore } from "@/store/modules/instance"
 import { periodBounds } from "@/utils/activity-review-period"
 import { defaultHeatmap } from "@/utils/aira-chat-actions"
 import { documentTimeZone, localDocumentDate, queryText } from "@/utils/documentBrowse"
@@ -18,6 +19,7 @@ import { useI18n } from "vue-i18n"
 import ReviewSourceList from "./components/review-source-list.vue"
 
 const props = defineProps<{ fixedProject?: Pick<Api.Project.MyProjectInfo, "id" | "lab_id" | "name" | "uid"> }>()
+const instanceStore = useInstanceStore()
 const auth = useAuthStore()
 const handoff = useAiraSkillHandoff()
 const aiEnabled = ref(false)
@@ -88,7 +90,7 @@ const organizationOptions = computed(() => choiceLabels(organizations.value, org
 const projectOptions = computed(() => choiceLabels(projects.value, item => item.uid))
 const shownMembers = computed(() => selected.value.length ? memberOptions.value.filter(m => selected.value.includes(m.id)) : memberOptions.value)
 const scopeLabels = computed(() => [
-  organizationOptions.value.find(o => o.id === lab.value)?.label,
+  instanceStore.isSingleOrganization ? undefined : organizationOptions.value.find(o => o.id === lab.value)?.label,
   project.value ? projectOptions.value.find(p => p.id === project.value)?.label : t("page.activityReview.wholeOrg"),
   selected.value.length ? new Intl.ListFormat(locale.value).format(shownMembers.value.map(m => m.label)) : t("page.activityReview.all"),
 ].filter(Boolean))
@@ -413,7 +415,7 @@ watch(question, () => {
     </header>
 
     <div v-show="filtersOpen || (!lab && !loading && organizations.length)" id="review-filters" class="filters">
-      <label v-if="!fixedProject">{{ t("page.activityReview.organization") }}
+      <label v-if="!fixedProject && (!instanceStore.isSingleOrganization || !lab)">{{ t("page.activityReview.organization") }}
         <n-select :value="lab || null" :options="organizationOptions" value-field="id" @update:value="changeScope($event, null, undefined, route.query.team === '1')" />
       </label>
       <label v-if="lab && !fixedProject">{{ t("page.activityReview.project") }}

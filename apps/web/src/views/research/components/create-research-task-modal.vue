@@ -318,7 +318,7 @@
             {{ $t("page.research.saveDestination") }}
           </div>
           <div class="aira-type-card-title mt-2">
-            {{ preview.destination.lab.name }} / {{ preview.destination.project.name }}
+            {{ projectPath(preview.destination.lab.name, preview.destination.project.name) }}
           </div>
           <p class="aira-type-body aira-text-secondary mb-0 mt-2">
             {{ form.title }}
@@ -500,6 +500,7 @@ import type {
 } from "@/service/api/research-tasks"
 import type { ProtocolModels } from "@airalogy/shared/types"
 import AiraActionButton from "@/components/common/aira-action-button.vue"
+import { useProjectLabels } from "@/composables/useProjectLabels"
 import { fetchKnowledgeItems } from "@/service/api/knowledge"
 import { fetchProtocols } from "@/service/api/project-protocols"
 import { fetchResearchCapabilities } from "@/service/api/research-capabilities"
@@ -526,7 +527,7 @@ interface ProjectContext {
 
 const props = defineProps<{ project?: ProjectContext | null, contextLoading?: boolean }>()
 const emit = defineEmits<{ created: [task: ResearchTaskDetail] }>()
-
+const { projectChoices, projectPath } = useProjectLabels()
 const authStore = useAuthStore()
 const instanceStore = useInstanceStore()
 const visible = ref(false)
@@ -581,18 +582,7 @@ function emptyForm(): ResearchTaskDraft {
 }
 const form = reactive<ResearchTaskDraft>(emptyForm())
 
-const projectOptions = computed(() => {
-  if (props.project) {
-    return [{
-      label: `${props.project.lab_name || props.project.lab_uid} / ${props.project.name}`,
-      value: String(props.project.id),
-    }]
-  }
-  return projects.value.map(project => ({
-    label: `${project.lab_name || project.lab_uid} / ${project.name}`,
-    value: String(project.id),
-  }))
-})
+const projectOptions = computed(() => projectChoices(props.project ? [props.project] : projects.value))
 const protocolOptions = computed(() => protocols.value.map(protocol => ({
   label: `${protocol.name} · v${protocol.latest_version}`,
   value: String(protocol.id),

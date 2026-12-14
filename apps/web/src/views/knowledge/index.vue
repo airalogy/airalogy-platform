@@ -59,6 +59,16 @@
         :placeholder="$t('page.knowledge.scope')"
         @update:value="handleScopeChange"
       />
+      <n-select
+        v-else-if="projectView && contextReady && instanceStore.isSingleOrganization && switchOptions.length > 1"
+        data-testid="knowledge-project-switcher"
+        class="knowledge-project-select"
+        filterable
+        :aria-label="$t('projectNav.chooseProject')"
+        :value="scope.project_id"
+        :options="switchOptions"
+        @update:value="switchProject"
+      />
       <div v-else class="knowledge-scope-label">
         <n-icon><icon-tabler-folders /></n-icon>
         <span v-if="contextReady">{{ scopeLabel }}</span>
@@ -519,6 +529,7 @@ import type { TagProps } from "naive-ui"
 import AiraActionButton from "@/components/common/aira-action-button.vue"
 import { useRouterPush } from "@/composables"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
+import { useProjectLabels } from "@/composables/useProjectLabels"
 import {
   addPaperToCollection,
   confirmKnowledgePublish,
@@ -545,6 +556,7 @@ import { useRoute, useRouter } from "vue-router"
 import ImportPaperModal from "./components/import-paper-modal.vue"
 import KnowledgeEditorModal from "./components/knowledge-editor-modal.vue"
 
+const { projectChoices, projectPath } = useProjectLabels()
 const { t: $t } = useOrganizationTranslation()
 
 interface KnowledgeEditorHandle {
@@ -630,15 +642,37 @@ const availableLabs = computed(() => {
   })
   return [...values.values()]
 })
+const projectOptions = computed(() => projectChoices(projects.value))
+const switchOptions = computed(() => {
+  const current = routeProject.value
+  if (!current)
+    return []
+  const others = projects.value.filter(p => String(p.lab_id) === String(current.lab_id) && String(p.id) !== String(current.id))
+  return projectChoices([current, ...others])
+})
+
+// Navigate to the new project before changing the read or write scope. An open
+// paper belongs to the previous library and must not travel with the route.
+function switchProject(id: string) {
+  const target = projects.value.find(project => String(project.id) === id)
+  const current = routeProject.value
+  if (!current || !target || String(target.lab_id) !== String(current.lab_id) || id === String(current.id))
+    return
+  void router.push({
+    name: projectView.value === "papers" ? "project-literature" : "project-knowledge",
+    params: { labUid: target.lab_uid, projectUid: target.uid },
+  })
+}
+
 const scopeOptions = computed(() => [
   { label: $t("page.knowledge.myKnowledge"), value: "personal" },
   ...availableLabs.value.map(lab => ({
-    label: `${$t("page.knowledge.scopeLab")} · ${lab.name}`,
+    label: instanceStore.isSingleOrganization ? $t("page.knowledge.labKnowledge") : `${$t("page.knowledge.scopeLab")} · ${lab.name}`,
     value: `lab:${lab.id}`,
   })),
-  ...projects.value.map(project => ({
-    label: `${$t("page.knowledge.scopeProject")} · ${project.lab_name || project.lab_uid} / ${project.name}`,
-    value: `project:${project.id}`,
+  ...projectOptions.value.map(project => ({
+    label: `${$t("page.knowledge.scopeProject")} · ${project.label}`,
+    value: `project:${project.value}`,
   })),
 ])
 const selectedProject = computed(() => {
@@ -681,10 +715,13 @@ const scope = computed<KnowledgeScope>(() => {
   return { scope_type: "personal", visibility: "private" }
 })
 const scopeLabel = computed(() => {
-  if (selectedProject.value)
-    return `${selectedProject.value.lab_name || selectedProject.value.lab_uid} / ${selectedProject.value.name}`
+  const project = selectedProject.value
+  if (project) {
+    const options = routeProject.value ? switchOptions.value : projectOptions.value
+    return options.find(option => option.value === String(project.id))?.label ?? projectPath(project.lab_name || project.lab_uid, project.name)
+  }
   if (selectedLab.value)
-    return selectedLab.value.name
+    return instanceStore.isSingleOrganization ? $t("page.knowledge.labKnowledge") : selectedLab.value.name
   return $t("page.knowledge.myKnowledge")
 })
 const description = computed(() => {
@@ -712,10 +749,6 @@ const stateOptions = computed(() => (["suggested", "draft", "reviewed", "superse
   label: stateLabel(value),
 })))
 const collectionOptions = computed(() => collections.value.map(item => ({ label: item.name, value: item.id })))
-const projectOptions = computed(() => projects.value.map(project => ({
-  label: `${project.lab_name || project.lab_uid} / ${project.name}`,
-  value: String(project.id),
-})))
 const protocolProjects = computed(() => {
   const item = protocolDraftItem.value
   if (!item)
@@ -726,10 +759,7 @@ const protocolProjects = computed(() => {
     return projects.value.filter(project => String(project.lab_id) === String(item.lab_id))
   return projects.value
 })
-const protocolProjectOptions = computed(() => protocolProjects.value.map(project => ({
-  label: `${project.lab_name || project.lab_uid} / ${project.name}`,
-  value: String(project.id),
-})))
+const protocolProjectOptions = computed(() => projectChoices(protocolProjects.value))
 const paperDrawerWidth = computed(() => Math.min(640, Math.max(320, window.innerWidth - 24)))
 const canPreviewPublish = computed(() => {
   if (!publishingItem.value)
@@ -738,10 +768,25 @@ const canPreviewPublish = computed(() => {
 })
 const publishTargetLabel = computed(() => {
   if (publishingItem.value?.scope_type === "project")
-    return selectedLab.value?.name || "Lab"
-  const project = projects.value.find(item => String(item.id) === publishTargetProjectId.value)
-  return project ? `${project.lab_name || project.lab_uid} / ${project.name}` : "Project"
+    return selectedLab.value?.name || $t("page.knowledge.scopeLab")
+  return projectOptions.value.find(item => item.value === publishTargetProjectId.value)?.label || $t("page.knowledge.scopeProject")
 })
+
+async function loadProjectChoices() {
+  const choices = new Map<string, Api.Project.MyProjectInfo>()
+  const labUid = instanceStore.isSingleOrganization ? instanceStore.organization?.uid : undefined
+  for (let page = 1; ; page++) {
+    const result = await fetchUserProjects(authStore.userInfo.id, { labUid, page, pageSize: 100, sortedBy: "updated_at" })
+    if (!result?.projects.length)
+      break
+    const before = choices.size
+    for (const project of result.projects)
+      choices.set(String(project.id), project)
+    if (before === choices.size || choices.size >= result.total_count)
+      break
+  }
+  return Array.from(choices.values())
+}
 
 async function loadContexts() {
   const ticket = ++contextSequence
@@ -784,14 +829,10 @@ async function loadContexts() {
       selectedScopeKey.value = `lab:${routeLab.value.id}`
     }
     else {
-      const result = await fetchUserProjects(authStore.userInfo.id, {
-        page: 1,
-        pageSize: 100,
-        sortedBy: "updated_at",
-      })
+      const choices = await loadProjectChoices()
       if (ticket !== contextSequence || key !== contextKey.value)
         return false
-      projects.value = result?.projects || []
+      projects.value = choices
     }
     resolvedContextKey.value = key
     return true
@@ -1248,8 +1289,7 @@ watch(() => route.query.view, () => {
 onMounted(async () => {
   try {
     if (contextLocked.value && !projects.value.length && authStore.userInfo.id) {
-      const result = await fetchUserProjects(authStore.userInfo.id, { page: 1, pageSize: 100, sortedBy: "updated_at" })
-      projects.value = result?.projects || []
+      projects.value = await loadProjectChoices()
     }
   }
   catch {
@@ -1284,7 +1324,14 @@ onBeforeUnmount(() => {
   gap: 0.75rem;
 }
 
+.knowledge-project-select {
+  flex: 1;
+  min-width: min(100%, 16rem);
+}
+
 .knowledge-scope-label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;

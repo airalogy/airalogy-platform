@@ -45,6 +45,7 @@ import { createPinnedItem, deletePinnedItem, getPinnedItems, type PinnedItem, Pi
 import { getProtocolInfo } from "@/service/api/protocol"
 import { fetchUserProtocols } from "@/service/api/users"
 import { useAuthStore } from "@/store/modules/auth"
+import { useInstanceStore } from "@/store/modules/instance"
 import ProjectProtocolList from "@/views/project/modules/project-protocol-list.vue"
 import { refDebounced } from "@vueuse/core"
 import { useRouteQuery } from "@vueuse/router"
@@ -56,6 +57,7 @@ defineOptions({
   name: "ProtocolsMyDashboard",
 })
 
+const instanceStore = useInstanceStore()
 const wrapperRef = ref<{ reload: () => void }>()
 const { userInfo } = useAuthStore()
 const route = useRoute()
@@ -87,8 +89,8 @@ const projectOptions = computed(() => {
     names.add(label)
   }
   return [...options.values()].map((p) => {
-    let label = duplicates.has(p.label) ? `${p.org} / ${p.label}` : p.label
-    if (repeated.has(JSON.stringify([p.org, p.label])))
+    let label = !instanceStore.isSingleOrganization && duplicates.has(p.label) ? `${p.org} / ${p.label}` : p.label
+    if (instanceStore.isSingleOrganization ? duplicates.has(p.label) : repeated.has(JSON.stringify([p.org, p.label])))
       label += ` (${p.uid})`
     return { value: p.value, label }
   })

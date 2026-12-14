@@ -76,7 +76,7 @@
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0">
                 <div class="aira-type-meta">
-                  {{ task.lab.name }} / {{ task.project.name }}
+                  {{ projectPath(task.lab.name, task.project.name) }}
                 </div>
                 <h2 class="aira-type-card-title line-clamp-2 mb-0 mt-1">
                   {{ task.title }}
@@ -118,7 +118,7 @@
                     {{ workItemStatusLabel(item.status) }}
                   </n-tag>
                   <span class="aira-type-meta">
-                    {{ item.lab.name }} / {{ item.project.name }}
+                    {{ projectPath(item.lab.name, item.project.name) }}
                   </span>
                 </div>
                 <button type="button" class="mt-2 text-left" @click="openWorkItem(item.id)">
@@ -165,7 +165,7 @@
                     {{ $t("page.research.approvalPending") }}
                   </n-tag>
                   <span class="aira-type-meta">
-                    {{ approval.lab.name }} / {{ approval.project.name }}
+                    {{ projectPath(approval.lab.name, approval.project.name) }}
                   </span>
                 </div>
                 <button type="button" class="mt-2 text-left" @click="openTaskById(approval.task.id)">
@@ -217,7 +217,7 @@
                   </n-tag>
                   <span v-if="!notification.read_at" class="notification-unread-dot" />
                   <span class="aira-type-meta">
-                    {{ notification.lab.name }} / {{ notification.project.name }}
+                    {{ projectPath(notification.lab.name, notification.project.name) }}
                   </span>
                 </div>
                 <button type="button" class="mt-2 text-left" @click="openNotification(notification)">
@@ -275,6 +275,7 @@ import type {
 } from "@/service/api/research-tasks"
 import type { TagProps } from "naive-ui"
 import { useAiraSkillHandoff } from "@/composables/useAiraSceneSkills"
+import { useProjectLabels } from "@/composables/useProjectLabels"
 import {
   fetchResearchApprovals,
   fetchResearchNotifications,
@@ -295,6 +296,7 @@ import ResearchApprovalActions from "./components/research-approval-actions.vue"
 import ResearchAutonomyPolicy from "./components/research-autonomy-policy.vue"
 import ResearchExecutorBindings from "./components/research-executor-bindings.vue"
 
+const { projectPath } = useProjectLabels()
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)

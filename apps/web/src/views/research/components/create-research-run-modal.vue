@@ -45,7 +45,7 @@
           {{ $t("page.research.saveDestination") }}
         </div>
         <h3 class="aira-type-card-title mb-0 mt-2">
-          {{ preview.destination.lab.name }} / {{ preview.destination.project.name }}
+          {{ projectPath(preview.destination.lab.name, preview.destination.project.name) }}
         </h3>
         <div class="aira-type-body aira-text-secondary mt-3 space-y-2">
           <div>
@@ -98,6 +98,7 @@ import type {
   ResearchRunOrigin,
   ResearchRunPreview,
 } from "@/service/api/research-tasks"
+import { useProjectLabels } from "@/composables/useProjectLabels"
 import {
   createResearchRun,
   previewResearchRun,
@@ -111,7 +112,7 @@ const props = defineProps<{
   runs: ResearchRun[]
 }>()
 const emit = defineEmits<{ created: [] }>()
-
+const { projectPath } = useProjectLabels()
 const visible = ref(false)
 const submitting = ref(false)
 const preview = ref<ResearchRunPreview | null>(null)

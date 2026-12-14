@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Single-organization workspaces show project names without the redundant organization prefix. The project literature and knowledge pages can switch projects directly. Shared and private destinations remain distinct.
+
 - Project actions move above narrow tab bars, leaving more space for the current section and the More menu.
 
 - Task details use a short timing label on narrow screens. The example remains available when editing.

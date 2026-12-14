@@ -6,12 +6,14 @@
       </router-link>
     </div>
     <div class="aira-type-meta relative flex items-center">
-      <span class="relative inline-block min-w-5 w-fit ellipsis-text">
-        <router-link :to="researchRoute.lab" class="!hover:router-link">
-          {{ props.item.lab.name }}
-        </router-link>
-      </span>
-      <span class="aira-text-subtle pointer-events-none mx-1 inline-block">/</span>
+      <template v-if="!instanceStore.isSingleOrganization">
+        <span class="relative inline-block min-w-5 w-fit ellipsis-text">
+          <router-link :to="researchRoute.lab" class="!hover:router-link">
+            {{ props.item.lab.name }}
+          </router-link>
+        </span>
+        <span class="aira-text-subtle pointer-events-none mx-1 inline-block">/</span>
+      </template>
       <span class="relative inline-block min-w-5 w-fit ellipsis-text">
         <router-link :to="researchRoute.project" class="!hover:router-link">
           {{ props.item.project.name }}
@@ -24,13 +26,14 @@
 <script setup lang="ts">
 import type { ProtocolModels } from "@airalogy/shared"
 import type { RouteLocationRaw } from "vue-router"
+import { useInstanceStore } from "@/store/modules/instance"
 
 defineOptions({ name: "ListResearchItem" })
 
 const props = withDefaults(defineProps<IProps>(), {
   isCompact: true,
 })
-
+const instanceStore = useInstanceStore()
 export interface IProps {
   item: ProtocolModels.ProjectProtocolInfo
   isCompact?: boolean

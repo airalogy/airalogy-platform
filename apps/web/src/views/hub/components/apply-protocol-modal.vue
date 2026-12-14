@@ -28,11 +28,11 @@
       class="max-h-70vh overflow-y-auto px-8"
     >
       <slot name="prefix" />
-      <n-form-item label="Based project" path="combinedId" required>
+      <n-form-item :label="$t('page.activityReview.project')" path="combinedId" required>
         <n-cascader
           v-model:value="model.combinedId"
-          :options="options"
-          placeholder="Choose a base project"
+          :options="visibleOptions"
+          :placeholder="$t('page.protocol.airaImport.projectPlaceholder')"
           check-strategy="child"
           required
           :theme-overrides="{ columnWidth: 'fit-content', menuBorderRadius: '10px' }"
@@ -96,6 +96,7 @@ import { createDisplayNameValidator, createUidValidator, useFormRules, useLoadin
 import { postReuseProtocol } from "@/service/api/project-protocols"
 import { fetchProjectList } from "@/service/api/projects"
 import { postCheckProtocolIdDuplicate } from "@/service/api/protocol"
+import { useInstanceStore } from "@/store/modules/instance"
 import { convertDisplayname } from "@/utils/convertDisplayname"
 import commonIdInput from "@airalogy/components/src/common/common-id-input.vue"
 import { useClosableMessage } from "@airalogy/composables"
@@ -109,9 +110,8 @@ const props = withDefaults(defineProps<IProps>(), {
   options: () => [],
   checkDuplicate: true,
 })
-
 const emit = defineEmits<IEmits>()
-
+const instanceStore = useInstanceStore()
 interface IProps {
   showIcon?: boolean
   iconProps?: IconProps
@@ -146,6 +146,9 @@ const message = useClosableMessage()
 
 const defaultOptions = ref<Option[] | null>(props.options.length ? props.options : null)
 const options = ref<Option[]>(props.options)
+const visibleOptions = computed(() => instanceStore.isSingleOrganization
+  ? options.value.filter(option => option.uid === instanceStore.organization?.uid).flatMap(option => option.children || [])
+  : options.value)
 const hasFetched = ref(false)
 
 const { loading, startLoading, endLoading } = useLoading()

@@ -108,6 +108,7 @@ import type {
 import type { RouteLocationRaw } from "vue-router"
 import ActivitySourceRow from "@/components/common/activity-source-row.vue"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
+import { useProjectLabels } from "@/composables/useProjectLabels"
 import { markdownSummary } from "@/utils/markdown-summary"
 import { formatDate } from "@airalogy/shared/utils"
 import { useI18n } from "vue-i18n"
@@ -115,7 +116,7 @@ import ResearchLogField from "./research-log-field.vue"
 
 const props = withDefaults(defineProps<{ items: ResearchLogTimelineItem[], compact?: boolean, showProject?: boolean }>(), { compact: false })
 const emit = defineEmits<{ edit: [entry: ResearchLogManualEntry] }>()
-
+const { projectPath } = useProjectLabels()
 const { t: $t } = useOrganizationTranslation()
 
 function dateOnly(item: ResearchLogTimelineItem) {
@@ -171,7 +172,7 @@ function scopeLabel(item: ResearchLogManualEntry) {
 }
 
 function contextLabel(item: ResearchLogSystemEvent) {
-  return [item.lab?.name, item.project?.name].filter(Boolean).join(" / ")
+  return projectPath(item.lab?.name, item.project?.name)
 }
 
 function entryRoute(item: ResearchLogTimelineItem): RouteLocationRaw | null {
