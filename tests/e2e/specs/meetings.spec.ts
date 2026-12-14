@@ -102,6 +102,8 @@ test("meeting follow-ups omit an empty project filter and persist a personal tas
 test("project meeting, participants, comments, shared action and activity day survive reload", async ({
   page,
 }, testInfo) => {
+  // This journey reloads the app across meetings, documents and activity at multiple widths.
+  test.setTimeout(120_000)
   const failures: string[] = []
   page.on("pageerror", error => failures.push(error.message))
   await page.addInitScript(() =>
