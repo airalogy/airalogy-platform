@@ -30,7 +30,7 @@ const fields = computed(() => [
   ["acceptance", props.item.acceptance],
   ["start", props.item.planned_start],
   ["end", props.item.planned_end],
-  ["deadlineNote", [props.item.plan_week ? t("page.actions.weekOf", { date: props.item.plan_week }) : props.item.long_term ? t("page.actions.long") : "", props.item.deadline_note].filter(Boolean).join(" · ")],
+  ["timing", [props.item.plan_week ? t("page.actions.weekOf", { date: props.item.plan_week }) : props.item.long_term ? t("page.actions.long") : "", props.item.deadline_note].filter(Boolean).join(" · ")],
   ["blocker", props.item.blocker],
   ["nextStep", props.item.next_step],
   ["dependencies", props.item.dependency_ids.map(id => props.items.find(item => item.id === id)?.title || t("page.projectWork.linkedWork")).join(" · ")],
@@ -60,5 +60,5 @@ const fields = computed(() => [
 <style scoped>
 .snapshot { min-width:0; overflow-wrap:anywhere; }
 .row { display:grid; grid-template-columns:minmax(6rem, 23%) minmax(0,1fr); gap:.75rem; border-top:1px solid var(--n-border-color, #e8eef5); padding:.72rem 0; line-height:1.55; }
-@media (max-width:480px) { .row { grid-template-columns:1fr; gap:.2rem; } }
+@media (max-width:480px) { .row { grid-template-columns:minmax(0,1fr); gap:.2rem; } }
 </style>

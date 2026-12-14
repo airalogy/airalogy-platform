@@ -6325,6 +6325,7 @@
       "backToDetails": "返回事项信息",
       "activityEmpty": "还没有讨论，可以在这里记录进展、问题或决策。",
       "moreItems": "加载更多事项",
+      "timing": "时间要求",
       "deadlineNote": "时间要求（可填“下次会议前”，不代填日期）"
     },
     "meetings": {

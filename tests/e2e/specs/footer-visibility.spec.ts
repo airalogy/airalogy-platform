@@ -54,10 +54,13 @@ test("workspace footer matches the header and remains compact across widths", as
   await expectConfiguredCompliance(footer)
   for (const width of [1440, 755, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
-    await footer.scrollIntoViewIfNeeded()
-    await expect(footer).toBeInViewport({ ratio: 0.99 })
-    await expect(version).toBeInViewport({ ratio: 0.99 })
-    await expect(partner).toBeInViewport({ ratio: 0.99 })
+    // Loading home cards can move the footer again after a responsive resize.
+    await expect(async () => {
+      await footer.scrollIntoViewIfNeeded()
+      await expect(footer).toBeInViewport({ ratio: 0.99, timeout: 1000 })
+      await expect(version).toBeInViewport({ ratio: 0.99, timeout: 1000 })
+      await expect(partner).toBeInViewport({ ratio: 0.99, timeout: 1000 })
+    }).toPass({ timeout: 10000 })
     expect(await footer.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     const box = await footer.boundingBox()
     expect(box!.height).toBeLessThanOrEqual(width >= 1024 ? 92 : width >= 640 ? 124 : 196)

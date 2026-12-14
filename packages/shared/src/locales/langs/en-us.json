@@ -6325,6 +6325,7 @@
       "backToDetails": "Return to item details",
       "activityEmpty": "No discussions yet. Record an update, question or decision here.",
       "moreItems": "Load more work items",
+      "timing": "Timing",
       "deadlineNote": "Timing note (for example, before the next meeting)"
     },
     "meetings": {
