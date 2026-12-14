@@ -42,6 +42,8 @@ class ProjectWork(Base):
     )
     people_snapshot: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     deadline_note: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    plan_week: Mapped[date | None]
+    long_term: Mapped[bool] = mapped_column(default=False, server_default="false")
     planned_start: Mapped[date | None] = mapped_column(Date)
     planned_end: Mapped[date | None] = mapped_column(Date)
     blocker: Mapped[str] = mapped_column(Text, nullable=False, default="")

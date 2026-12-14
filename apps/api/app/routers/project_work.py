@@ -15,7 +15,7 @@ from app.routers.depends import CurrentUser
 from app.services.knowledge import canonical_digest
 from app.services.meetings import work_meetings
 from app.services.organization_overview import organization_project_overview
-from app.services.project_people import organization_accounts
+from app.services.project_people import organization_accounts, organization_names
 from app.services.project_work import (
     evidence_view,
     project_context,
@@ -27,11 +27,13 @@ from app.services.project_work import (
 )
 from app.services.project_work_contracts import (
     STORED_STATES,
+    ScheduleChange,
     WorkActivity,
     WorkCreate,
     WorkState,
     WorkStateChange,
     WorkUpdate,
+    plan_snapshot,
 )
 from app.services.research_runtime import (
     has_research_capability,
@@ -330,6 +332,8 @@ def apply_content(task, detail, data):
         "next_step",
     ):
         setattr(detail, key, getattr(data, key))
+    if {"plan_week", "long_term"} & data.model_fields_set:
+        detail.plan_week, detail.long_term = data.plan_week, data.long_term
     if "next_work_id" in data.model_fields_set:
         detail.next_work_id = data.next_work_id
     if "planned_protocol" in data.model_fields_set:
@@ -525,6 +529,14 @@ async def get_work(task_id: UUID, current_user: CurrentUser, db_session: DBSessi
     result = await visible_snapshot(
         db_session, current_user, project, work_snapshot(task, detail)
     )
+    if detail.assignee_user_id:
+        names = await organization_names(db_session, project.lab_id, [detail.assignee_user_id])
+        result["assignee_name"] = names.get(detail.assignee_user_id)
+    elif detail.assignee_person_id:
+        result["assignee_name"] = next((
+            person["name"] for person in detail.people_snapshot
+            if person["id"] == str(detail.assignee_person_id)
+        ), None)
     if detail.next_work_id:
         target = await db_session.get(ResearchTask, detail.next_work_id)
         if target and target.project_id == project.id and not target.archived_at:
@@ -610,6 +622,31 @@ async def move_work(
     apply_state(task, data.state)
     result = await finish_update(
         db_session, current_user, project, task, detail, data, digest, True
+    )
+    await db_session.commit()
+    return result
+
+
+@router.patch("/{task_id}/schedule")
+async def schedule_work(
+    task_id: UUID, data: ScheduleChange, current_user: CurrentUser, db_session: DBSession
+):
+    task, detail, project = await work_context(db_session, current_user, task_id, write=True)
+    digest = canonical_digest({"operation": "schedule", **data.model_dump(mode="json")})
+    if await replay(db_session, current_user, data.request_id, task_id, digest):
+        return await visible_snapshot(db_session, current_user, project, work_snapshot(task, detail))
+    if task.revision != data.expected_revision:
+        raise HTTPException(409, "Work changed. Reload the current version.")
+    if task.status in ("completed", "cancelled"):
+        raise HTTPException(422, "Reopen the work before scheduling it")
+    if detail.planned_start and data.planned_end and data.planned_end < detail.planned_start:
+        raise HTTPException(422, "End precedes planned start")
+    previous_plan = plan_snapshot(detail.plan_week, detail.long_term, detail.planned_end)
+    detail.plan_week, detail.long_term = data.plan_week, data.long_term
+    detail.planned_end = data.planned_end
+    task.updated_at = datetime.now(UTC)
+    result = await finish_update(
+        db_session, current_user, project, task, detail, data, digest, False, previous_plan=previous_plan
     )
     await db_session.commit()
     return result
@@ -798,7 +835,7 @@ async def update_work_impl(
         db_session, current_user, task_id, write=True
     )
     payload = data.model_dump(mode="json")
-    for field in ("planned_protocol", "next_work_id"):
+    for field in ("planned_protocol", "next_work_id", "plan_week", "long_term"):
         if field in data.model_fields_set:
             payload[field] = payload.get(field)
     digest = canonical_digest(payload)
@@ -828,7 +865,7 @@ async def update_work_impl(
 
 
 async def finish_update(
-    db_session, current_user, project, task, detail, data, digest, state_changed
+    db_session, current_user, project, task, detail, data, digest, state_changed, *, previous_plan=None
 ):
     task.revision += 1
     await db_session.flush()
@@ -842,6 +879,7 @@ async def finish_update(
             "snapshot": snapshot,
             "reason": data.change_reason,
             "state_changed": state_changed,
+            **({"schedule_changed": True, "previous_plan": previous_plan} if previous_plan else {}),
             "request_digest": digest,
         },
         data.request_id,

@@ -16,6 +16,7 @@ const englishSidebar = [
     text: "User guide",
     items: [
       { text: "Getting started and demos", link: "/en/learn/" },
+      { text: "Use a project as your lab notebook", link: "/en/learn/lab-notebook" },
       { text: "Get started", link: "/en/user-guide/" },
       { text: "Scenario kits", link: "/en/scenario-kits" },
       { text: "Protocols", link: "/en/user-guide/protocols" },
@@ -74,6 +75,7 @@ const chineseSidebar = [
     text: "使用手册",
     items: [
       { text: "入门与演示", link: "/zh/learn/" },
+      { text: "把项目当作实验记录本", link: "/zh/learn/lab-notebook" },
       { text: "和 Aira 做一次药物发现研究", link: "/zh/learn/drug-discovery" },
       { text: "用 Aira 回顾我的一周", link: "/zh/learn/weekly-review" },
       { text: "快速开始", link: "/zh/user-guide/" },

@@ -1,6 +1,6 @@
 <template>
   <global-layout>
-    <content-layout title="Protocols" :tabs="tabs" :title-icon="ProtocolIcon">
+    <content-layout :title="$t('common.protocolsLabel')" :tabs="tabs" :title-icon="ProtocolIcon">
       <template #suffix>
         <div v-if="route.name === 'protocols-my'" class="flex items-center gap-2">
           <import-aira-archive-modal @imported="handleImportArchive" />
@@ -35,9 +35,9 @@ interface Props {
   showPadding?: boolean
 }
 
-const tabs: TabPaneProps[] = [
+const tabs = computed<TabPaneProps[]>(() => [
   { name: "protocols-my", tab: $t("page.protocol.tab.my") },
-]
+])
 
 const route = useRoute()
 const { routerPushByKey } = useRouterPush()

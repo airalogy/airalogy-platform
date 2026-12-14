@@ -1,12 +1,12 @@
 """Personal cross-project meeting agenda and work queue, derived from the original rows."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import Date, case, cast, func, literal, or_, select, union_all
+from sqlalchemy import Boolean, Date, case, cast, func, literal, or_, select, union_all
 
 from app.database import DBSession
 from app.models.group import GroupProject
@@ -149,7 +149,7 @@ async def meeting_rows(
             .outerjoin(ResearchTask, ResearchTask.id == f.project_work_id)
             .where(
                 f.meeting_id == identity,
-                ((f.id.in_(select(restricted_ids.c.id))) & (f.state != "done"))
+                ((f.id.in_(select(restricted_ids.c.id))) & (f.state.not_in(("done", "cancelled"))))
                 | (
                     (ResearchTask.project_id.in_(projects))
                     & ResearchTask.archived_at.is_(None)
@@ -269,14 +269,13 @@ async def meeting_rows(
 
 
 async def todo_rows(
-    db, user, projects, scope, zone, today, offset, limit, project_filter=None
+    db, user, projects, scope, zone, today, offset, limit, project_filter=None, focus="all"
 ):
     task, work = ResearchTask, ProjectWork
-    active = (
-        task.project_id.in_(projects),
-        task.archived_at.is_(None),
-        task.status.not_in(("completed", "cancelled", "failed", "archived")),
-    )
+    visible = (task.project_id.in_(projects), task.archived_at.is_(None))
+    active = (*visible, task.status.not_in(("completed", "cancelled", "failed", "archived")))
+    closed = focus == "closed"
+    coordination_scope = (*visible, task.status.in_(("completed", "cancelled"))) if closed else active
     assignee = func.coalesce(
         ProjectPerson.name, func.nullif(User.name, ""), User.username
     )
@@ -290,11 +289,13 @@ async def todo_rows(
             task.status,
             work.planned_end.label("due"),
             assignee.label("assignee"),
+            work.plan_week,
+            work.long_term,
         )
         .join(work, work.task_id == task.id)
         .outerjoin(ProjectPerson, ProjectPerson.id == work.assignee_person_id)
         .outerjoin(User, User.id == work.assignee_user_id)
-        .where(*active)
+        .where(*coordination_scope)
     )
 
     def local_day(column):
@@ -310,7 +311,7 @@ async def todo_rows(
             literal("research"),
             task.status,
             local_day(task.deadline_at),
-            owner,
+            owner, literal(None, Date), literal(False, Boolean),
         )
         .join(User, User.id == task.owner_user_id)
         .where(*active, ~select(work.task_id).where(work.task_id == task.id).exists())
@@ -331,7 +332,7 @@ async def todo_rows(
                 literal(kind),
                 model.status,
                 local_day(due),
-                owner,
+                owner, literal(None, Date), literal(False, Boolean),
             )
             .select_from(model)
             .join(ResearchAction, ResearchAction.id == model.action_id)
@@ -370,24 +371,41 @@ async def todo_rows(
             f.state,
             f.due,
             User.name,
+            f.plan_week,
+            f.long_term,
         )
         .outerjoin(User, User.id == f.assignee_id)
-        .where(f.state != "done")
+        .where(f.state.in_(("done", "cancelled")) if closed else f.state.not_in(("done", "cancelled")))
     )
     if project_filter or scope == "managed":
         limited = limited.where(f.project_id.in_(projects))
     if scope == "mine":
         limited = limited.where((f.owner_id == user.id) | (f.assignee_id == user.id))
-    items = union_all(coordination, research, manual, approvals, limited).subquery()
+    # Closed project and personal tasks can be reopened, even without meeting access.
+    items = (union_all(coordination, limited) if closed else
+             union_all(coordination, research, manual, approvals, limited)).subquery()
     c = items.c
+    start = today - timedelta(days=today.weekday())
+    target = func.coalesce(c.plan_week, c.due)
+    conditions = {
+        "earlier": (~c.long_term) & (target < start),
+        "later": (~c.long_term) & (target >= start + timedelta(days=14)),
+        "this": (~c.long_term) & target.between(start, start + timedelta(days=6)),
+        "next": (~c.long_term) & target.between(start + timedelta(days=7), start + timedelta(days=13)),
+        "long": c.long_term,
+        "unscheduled": (~c.long_term) & target.is_(None),
+        "overdue": c.due < today,
+    }
     priority = case(
         (c.due < today, 0), (c.due == today, 1), (c.status == "paused", 2), else_=3
     )
+    order = (c.due.desc().nulls_last(),) if closed else (priority, c.due.asc().nulls_last())
     rows = (
         (
             await db.execute(
                 select(items)
-                .order_by(priority, c.due.asc().nulls_last(), c.title, c.kind, c.id)
+                .where(conditions.get(focus, True))
+                .order_by(*order, c.title, c.kind, c.id)
                 .offset(offset)
                 .limit(limit)
             )
@@ -450,6 +468,7 @@ async def my_work(
     view: Literal["meetings", "shared", "todos", "summary", "projects"] = "meetings",
     scope: Scope = "mine",
     period: Period = "upcoming",
+    focus: Literal["all", "earlier", "this", "next", "later", "long", "unscheduled", "overdue", "closed"] = "all",
     project_id: UUID | None = None,
     time_zone: str = "UTC",
     page: int = Query(1, ge=1),
@@ -508,5 +527,6 @@ async def my_work(
             offset,
             page_size + 1,
             project_filter=project_id,
+            focus=focus,
         )
     return {"items": items[:page_size], "has_more": len(items) > page_size}

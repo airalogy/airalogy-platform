@@ -16,7 +16,9 @@ const assignee = computed(() => {
 <template>
   <span class="follow-details block text-sm">
     <span>{{ t(`page.projectWork.states.${item.state}`) }} · {{ t('page.projectWork.assignee') }} {{ assignee }}</span>
-    <span v-if="item.blocker || showEmpty">{{ t('page.projectWork.blocker') }} · {{ item.blocker || t('page.meetings.notRecorded') }}</span>
+    <span v-if="item.plan_week || item.long_term">{{ item.long_term ? t('page.actions.long') : t("page.actions.weekOf", { date: item.plan_week }) }}</span>
+    <span v-if="item.planned_end">{{ t("page.myWork.due", { day: item.planned_end }) }}</span>
+    <span v-if="item.state === 'blocked' || showEmpty">{{ t('page.projectWork.blocker') }} · {{ (item.state === 'blocked' && item.blocker) || t('page.meetings.notRecorded') }}</span>
     <span v-if="item.next_step || showEmpty">{{ t('page.projectWork.nextStep') }} · {{ item.next_step || t('page.meetings.notRecorded') }}</span>
   </span>
 </template>

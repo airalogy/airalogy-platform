@@ -1,5 +1,23 @@
 <template>
-  <div class="organization-workspace">
+  <div v-if="loading && !organizationalUnits.length" class="organization-state" aria-busy="true">
+    <n-spin />
+  </div>
+  <div v-else-if="loadFailed" class="organization-state" role="alert">
+    <span>{{ $t("resourceAccess.loadFailed") }}</span>
+    <n-button size="small" @click="load">
+      {{ $t("common.retry") }}
+    </n-button>
+  </div>
+  <div v-else-if="!organizationalUnits.length" class="organization-state">
+    <structure-icon class="empty-teams-icon" aria-hidden="true" />
+    <p class="empty-teams-title">
+      {{ $t("page.labs.access.noUnits") }}
+    </p>
+    <n-button v-if="canCreateUnit" type="primary" @click="openUnitModal()">
+      {{ $t("page.labs.access.createUnit") }}
+    </n-button>
+  </div>
+  <div v-else class="organization-workspace">
     <aside class="organization-tree-pane">
       <div class="pane-header">
         <div>
@@ -8,7 +26,7 @@
         </div>
         <n-tooltip v-if="canCreateUnit">
           <template #trigger>
-            <n-button quaternary circle type="primary" @click="openUnitModal()">
+            <n-button quaternary circle type="primary" :aria-label="$t('page.labs.access.createUnit')" @click="openUnitModal()">
               <template #icon>
                 <icon-ion-add-outline />
               </template>
@@ -19,14 +37,13 @@
       </div>
       <n-spin :show="loading">
         <n-tree
-          v-if="treeData.length"
           block-line
           default-expand-all
+          :cancelable="false"
           :data="treeData"
           :selected-keys="selectedUnitId ? [selectedUnitId] : []"
           @update:selected-keys="selectUnit"
         />
-        <n-empty v-else :description="$t('page.labs.access.noUnits')" class="py-12" />
       </n-spin>
     </aside>
 
@@ -165,6 +182,7 @@ import {
 } from "@/service/api/access"
 import { fetchLabMemberList } from "@/service/api/labs"
 import { useAuthStore } from "@/store/modules/auth"
+import StructureIcon from "~icons/tabler/sitemap"
 import { NButton, NPopconfirm, NSelect, NTag } from "naive-ui"
 import { useLabInfoStore } from "./hooks/useLabsInfoStore"
 
@@ -176,7 +194,8 @@ const message = useClosableMessage()
 const { labInfo, userLabRole } = useLabInfoStore()!
 const { userInfo } = useAuthStore()
 const canManageLab = computed(() => userLabRole.value === LabRole.OWNER || userLabRole.value === LabRole.MANAGER)
-const loading = ref(false)
+const loading = ref(true)
+const loadFailed = ref(false)
 const saving = ref(false)
 const organizationalUnits = ref<LabOrganizationalUnit[]>([])
 const labMembers = ref<Api.Lab.MemberListItem[]>([])
@@ -242,16 +261,24 @@ async function load() {
   if (!labInfo.value?.id)
     return
   loading.value = true
+  loadFailed.value = false
   try {
     const [unitResult, memberResult] = await Promise.all([
       fetchLabOrganizationalUnits(String(labInfo.value.id)),
       fetchLabMemberList(String(labInfo.value.id), { page: 1, pageSize: 1000 }),
     ])
-    organizationalUnits.value = unitResult.data?.organizational_units || []
+    if (!unitResult.data) {
+      loadFailed.value = true
+      return
+    }
+    organizationalUnits.value = unitResult.data.organizational_units
     labMembers.value = memberResult?.users || []
     if (!selectedUnitId.value || !organizationalUnits.value.some(unit => unit.id === selectedUnitId.value)) {
       selectedUnitId.value = organizationalUnits.value[0]?.id || null
     }
+  }
+  catch {
+    loadFailed.value = true
   }
   finally {
     loading.value = false
@@ -327,16 +354,18 @@ async function saveUnit() {
   saving.value = true
   try {
     if (editingUnit.value) {
-      await putOrganizationalUnit(editingUnit.value.id, {
+      const result = await putOrganizationalUnit(editingUnit.value.id, {
         name: unitForm.name,
         description: unitForm.description,
         unitType: unitForm.unitType,
         parentUnitId: unitForm.parentUnitId,
         updateParent: canManageLab.value,
       })
+      if (result.error)
+        return
     }
     else {
-      await postOrganizationalUnit({
+      const result = await postOrganizationalUnit({
         labId: String(labInfo.value.id),
         uid: unitForm.uid,
         name: unitForm.name,
@@ -344,6 +373,9 @@ async function saveUnit() {
         unitType: unitForm.unitType,
         parentUnitId: unitForm.parentUnitId,
       })
+      if (!result.data)
+        return
+      selectedUnitId.value = result.data.id
     }
     unitModalVisible.value = false
     message.success($t("page.labs.access.saved"))
@@ -416,6 +448,9 @@ watch(() => labInfo.value?.id, load, { immediate: true })
 </script>
 
 <style scoped>
+.empty-teams-icon { width: 24px; height: 24px; color: #627790; }
+.empty-teams-title { margin: 0; font-weight: 500; color: #40536b; }
+.organization-state { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 160px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; }
 .organization-workspace { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); min-height: 520px; border: 1px solid var(--n-border-color, #e5e7eb); }
 .organization-tree-pane { border-right: 1px solid var(--n-border-color, #e5e7eb); padding: 16px; }
 .organization-detail-pane { display: flex; min-width: 0; flex-direction: column; padding: 20px; }

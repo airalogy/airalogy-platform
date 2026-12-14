@@ -48,6 +48,15 @@ Saved meetings open in reading mode. Use Edit to change the minutes. During crea
 
 When preparing a weekly meeting, expand “Follow up on a previous meeting” and choose a held meeting you can view in the project. Review the current owner, blocker and next step, select unfinished items for discussion, then save the meeting. In a saved meeting, use the same picker under action items and click “Add to this discussion”. Open an item by its title to update it across all linked meetings.
 
+## Follow actions through to completion
+
+Give each deliverable its own action, with one assignee and optional collaborators. Leave the assignee blank if responsibility is undecided. Filter actions by person in the meeting or open the same work item from Project Work or My Work.
+
+- **Plan the work.** Choose this week, next week, another week or long term. Weeks start on Monday. Earlier plans stay visible until someone reschedules them. Tasks with no explicit plan use their due date for grouping. Tasks with neither appear under Unscheduled.
+- **Follow up.** Post a comment, describe a blocker or request review. Rescheduling records your explanation and preserves the current state. Moving work to another week leaves the due date intact unless you change it too.
+- **Close or reopen.** Describe the result and provide completion criteria for project work. Give a reason when cancelling. Cancelled items are counted separately and excluded from completion ratios. Use Closed in My Work to review, comment or reopen.
+- **Check access.** Project feedback follows work item permissions. Personal and restricted feedback is visible only to the task audience. Only its creator and assignee can update it. Assignment does not grant access to the meeting or its sources.
+
 ## Organization meetings and follow-up
 
 Start an organization meeting under Home → My work → Meetings. Link zero, one or multiple projects. The organizer and selected participants can read the minutes, transcript and recording. Linking a project lets participants find the meeting in their timeline. To give someone else the minutes, share the current edition with that account. Later edits require a new share. Removing a recipient revokes access to the shared edition.

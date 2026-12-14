@@ -41,8 +41,11 @@ test("every direct AIMD consumer uses the shared catalog instead of independent 
   assert.equal(consumers.size, names.length)
 })
 
-test("native Renderer controls no longer rely on a Platform patch", () => {
-  const patches = readJson("package.json").pnpm?.patchedDependencies || {}
-  assert.ok(Object.keys(patches).every(name => !name.startsWith("@airalogy/aimd-renderer@")))
-  assert.ok(readdirSync(path.join(root, "patches")).every(name => !name.startsWith("@airalogy__aimd-renderer@")))
+test("Platform consumes the published AIMD editor and renderer without local patches", () => {
+  const patches = Object.keys(readJson("package.json").pnpm?.patchedDependencies || {})
+  const patchFiles = readdirSync(path.join(root, "patches"))
+  for (const name of ["aimd-editor", "aimd-renderer"]) {
+    assert.ok(patches.every(key => !key.startsWith(`@airalogy/${name}@`)))
+    assert.ok(patchFiles.every(file => !file.startsWith(`@airalogy__${name}@`)))
+  }
 })

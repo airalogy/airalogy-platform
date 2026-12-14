@@ -22,6 +22,7 @@ import { useAuthStore } from "@/store/modules/auth"
 import { useDialog } from "naive-ui"
 import { useI18n } from "vue-i18n"
 import EvidenceLinks from "./evidence-links.vue"
+import PlanPicker from "./plan-picker.vue"
 import WorkSnapshot from "./work-snapshot.vue"
 
 const props = defineProps<{
@@ -575,6 +576,10 @@ async function createPlan() {
                 }}<input v-model="form.planned_end" type="date" class="work-date"></label>
               </div>
 
+              <div>
+                <span class="mb-1 block text-sm">{{ t("page.actions.plan") }}</span>
+                <plan-picker v-model:week="form.plan_week" v-model:long-term="form.long_term" :disabled="!canWrite || busy" />
+              </div>
               <label v-if="form.state === 'blocked' || form.blocker" class="block">{{ t("page.projectWork.blocker") }} *<n-input
                 v-model:value="form.blocker"
                 :disabled="!canWrite || busy"

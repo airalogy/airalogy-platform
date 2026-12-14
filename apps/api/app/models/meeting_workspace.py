@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import JSON, DateTime, ForeignKey, LargeBinary, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
@@ -104,10 +104,27 @@ class MeetingFollowUp(Base):
     audience: Mapped[str] = mapped_column(String(16))
     title: Mapped[str] = mapped_column(String(255))
     description: Mapped[str] = mapped_column(Text)
+    plan_week: Mapped[date | None]
+    long_term: Mapped[bool] = mapped_column(default=False, server_default="false")
     due: Mapped[date | None]
     state: Mapped[str] = mapped_column(String(16))
     revision: Mapped[int]
     digest: Mapped[str] = mapped_column(String(64))
+
+
+class MeetingFollowUpEvent(Base):
+    __tablename__ = "meeting_follow_up_events"
+    __table_args__ = (UniqueConstraint("task_id", "request_id"),)
+
+    task_id: Mapped[UUID] = mapped_column(
+        ForeignKey("meeting_follow_ups.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    request_id: Mapped[UUID | None]
+    digest: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict] = mapped_column(JSON)
 
 
 class MeetingFollowUpReader(Base):

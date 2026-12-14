@@ -258,6 +258,50 @@ async def team(project_id: UUID, current_user: CurrentUser, db: DBSession):
     }
 
 
+@router.post("/projects/{project_id}/invitations/{invite_id}/replace-link")
+async def replace_invitation_link(
+    project_id: UUID, invite_id: UUID, current_user: CurrentUser, db: DBSession
+):
+    project = await project_manager(db, project_id, current_user.id, lock=True)
+    previous = await db.scalar(
+        select(AccountToken)
+        .where(
+            AccountToken.id == invite_id,
+            AccountToken.project_id == project.id,
+            AccountToken.lab_id == project.lab_id,
+            AccountToken.token_type == AccountTokenType.PROJECT_INVITATION,
+            AccountToken.consumed_at.is_(None),
+            AccountToken.expires_at > utcnow(),
+        )
+        .with_for_update()
+    )
+    if previous is None:
+        raise HTTPException(404, "Pending project invitation not found")
+
+    now = utcnow()
+    if previous.expires_at <= now:
+        raise HTTPException(404, "Pending project invitation not found")
+    previous.consumed_at = now
+    previous.invitation_outcome = "revoked"
+    replacement, raw = await create_account_token(
+        db,
+        token_type=AccountTokenType.PROJECT_INVITATION,
+        created_by_user_id=current_user.id,
+        email=previous.email,
+        user_id=previous.user_id,
+        invitation_display_name=previous.invitation_display_name,
+        project_role=ProjectRole(previous.project_role),
+        lab_id=project.lab_id,
+        project_id=project.id,
+        access_until=previous.access_until,
+        expires_in=previous.expires_at - now,
+    )
+    replacement.expires_at = previous.expires_at
+    url = invitation_url(raw)
+    await db.commit()
+    return {"id": replacement.id, "url": url, "delivery": "link"}
+
+
 @router.delete("/projects/{project_id}/invitations/{invite_id}")
 async def cancel(
     project_id: UUID, invite_id: UUID, current_user: CurrentUser, db: DBSession

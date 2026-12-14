@@ -495,8 +495,8 @@ test("project team follows meetings and separates accounts from named participan
     }
     await expect(team).toHaveText("团队")
     const tabs = await page.locator(".n-tabs-tab").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-name")))
-    expect(tabs.slice(tabs.indexOf("project-meetings"), tabs.indexOf("project-meetings") + 3))
-      .toEqual(["project-meetings", "project-members", "project-documents"])
+    expect(tabs.slice(tabs.indexOf("project-meetings"), tabs.indexOf("project-meetings") + 2))
+      .toEqual(["project-meetings", "project-members"])
     await team.click()
     await expect(page).toHaveURL(/\/members$/)
     await expect(accounts).toContainText("Dev Owner")

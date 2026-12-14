@@ -809,7 +809,6 @@ function openProjectKnowledge() {
   return router.push({
     name: "project-knowledge",
     params: { labUid: props.labUid, projectUid: props.projectUid },
-    query: { view: "items" },
   })
 }
 

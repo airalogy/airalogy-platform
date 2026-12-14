@@ -42,6 +42,24 @@ test("versionless edit resolves the version, and the source survives copying and
   await expect(source).toContainText("sample_label")
 })
 
+test("the published Protocol editor folds embedded images in both editing modes", async ({ page, context }) => {
+  const uri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZdfcAAAAASUVORK5CYII="
+  const aimd = ["# Reference", "", `![Image](${uri})`, "", "```fig", "id: reference", `src: ${uri}`, "caption: Reference", "```"].join("\n")
+  const content = Buffer.from(zipSync({ "protocol.aimd": strToU8(aimd) }))
+  await page.route("**/download_package?**", route => route.fulfill({ contentType: "application/zip", body: content }))
+  await page.goto(await protocolPath())
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(page.url()).origin })
+  const editor = page.getByTestId("protocol-source-editor")
+  await expect(editor.locator(".aimd-source-image-line")).toHaveCount(2)
+  await editor.getByRole("button", { name: "Visual", exact: true }).click()
+  const figure = page.getByTestId("protocol-visual-editor").locator(".ProseMirror pre").filter({ hasText: "caption: Reference" })
+  await figure.getByRole("button", { name: "Expand" }).click()
+  await expect(figure.getByRole("button", { name: "Collapse" })).toHaveAttribute("aria-expanded", "true")
+  await figure.getByRole("button", { name: "Collapse" }).click()
+  await figure.getByRole("button", { name: "Copy data URL" }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(uri)
+})
+
 test("a failed archive retains this version's AIMD and retries the same package", async ({ page }) => {
   const { schema_governance: protocol } = await loadFixtures()
   const version = protocol.source_version

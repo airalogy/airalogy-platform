@@ -3,10 +3,12 @@ import type { useAiraSceneSkills } from "@/composables/useAiraSceneSkills"
 import type { MeetingConversation, MeetingProposal } from "@/service/api/meetings"
 import type { ChatAction } from "@/utils/aira-chat-actions"
 import type { MinutesDraft, TranscriptEditor } from "./aira-handoff"
+import AiraShortcut from "@/components/common/aira-shortcut.vue"
 import { draftTranscriptMinutes } from "@/service/api/meeting-workspace"
 import { getMeetingConversation, requestProjectTurn } from "@/service/api/meetings"
 import { documentRequest } from "@/service/api/research-documents"
 import SurveyChatEntry from "@/views/research-documents/survey-chat-entry.vue"
+import AiraReply from "@airalogy/components/chat/modules/aira-reply.vue"
 import { useI18n } from "vue-i18n"
 
 const props = defineProps<{ skills: ReturnType<typeof useAiraSceneSkills>, projectId: string, projectName: string, meetingName: string, meetingId: string | null, initialChat: string, canSend: boolean, canDraft: boolean, transcriptEditor?: TranscriptEditor, minutes?: MinutesDraft }>()
@@ -217,10 +219,10 @@ async function send() {
         </div>
       </div>
       <p class="m-0 mt-1 truncate text-sm color-text-secondary" :title="projectName">{{ projectName }}</p>
-      <div v-if="canChooseSkill" class="my-2 flex flex-wrap gap-x-4 gap-y-1">
-        <n-button v-for="action in actions" :key="action.id" :data-testid="`aira-action-${action.id}`" text :disabled="busy" @click="openAction(action.id)">
+      <div v-if="canChooseSkill" class="my-2 flex flex-wrap gap-2">
+        <aira-shortcut v-for="action in actions" :action="action.id" :key="action.id" :data-testid="`aira-action-${action.id}`" :disabled="busy" @click="openAction(action.id)">
           {{ t(action.label) }}
-        </n-button>
+        </aira-shortcut>
       </div>
       <survey-chat-entry v-if="!minutes && !meetingId && !linkedMeeting && !restoreFailed" :key="conversationId" :disabled="busy"
                          :project-id="projectId" :turns="turns.flatMap(turn => [{ user: true, text: turn.user }, { user: false, text: turn.reply }])" @opened-document="emit('close')" />
@@ -243,10 +245,10 @@ async function send() {
         <template v-if="turn.sections?.length">
           <div v-for="(section, part) in turn.sections" :key="part">
             <strong v-if="section.kind === 'suggestion'">{{ t("page.projectAira.suggestion") }}</strong>
-            <p class="whitespace-pre-wrap break-words">{{ section.text }}</p>
+            <aira-reply :source="section.text" />
           </div>
         </template>
-        <p v-else class="whitespace-pre-wrap break-words">{{ turn.reply }}</p>
+        <aira-reply v-else :source="turn.reply" />
         <p v-if="turn.partial" class="text-xs color-text-secondary">
           {{ t("page.projectAira.partial") }}
         </p>
@@ -258,7 +260,7 @@ async function send() {
       </div>
       <section v-if="proposal" class="border rounded-lg p-3 text-sm space-y-3" data-testid="aira-proposal">
         <h3 class="m-0 break-words text-base">{{ proposal.title }}</h3>
-        <p class="whitespace-pre-wrap break-words">{{ proposal.body }}</p>
+        <aira-reply :source="proposal.body" />
         <ul v-if="proposal.actions.length" class="list-disc pl-5">
           <li v-for="(action, index) in proposal.actions" :key="index">{{ action }}</li>
         </ul>

@@ -40,7 +40,8 @@
         />
       </template>
       <slot v-else name="empty">
-        <chat-placeholder :examples="chatExamples" @example-click="handleStartNewChatWithExample">
+        <chat-placeholder :key="chatId ?? emptyDraftId ?? undefined" :examples="chatExamples" @example-click="text => chatInput?.insertExample(text)">
+          <template v-if="$slots.shortcuts" #shortcuts><slot name="shortcuts" /></template>
           <template v-if="$slots.introduction" #introduction>
             <slot name="introduction" />
           </template>
@@ -67,7 +68,7 @@
         </template>
       </tooltip-button>
       <slot name="input-prefix" />
-      <chat-input :placeholder="inputPlaceholder" :source="props.source" :submit-handler="props.submitHandler" />
+      <chat-input ref="chatInput" :placeholder="inputPlaceholder" :source="props.source" :submit-handler="props.submitHandler" />
       <p class="py-2 text-center text-xs text-gray-500">
         {{ $t("chat.airaDisclaimer") }}
       </p>
@@ -131,16 +132,14 @@ const {
   emptyDraftId,
   session,
   handleRegenerate,
-  prompt,
-  handleAddNewSession,
   chatId,
-  handleSubmit,
   handleResent,
   handleCreateEditBranch,
   userInfo,
   currentMessagePath,
 } = useOrProvideChatInfoStore(toRefs(props), emit)
 
+const chatInput = ref<{ insertExample: (text: string) => void } | null>(null)
 const activeRecorder = inject(recorderTurnKey, undefined)
 const inputPlaceholder = computed(() => {
   if (activeRecorder?.enabled())
@@ -244,111 +243,70 @@ const chatExamples = computed(() => {
   if (source === "global") {
     return [
       {
-        text: "What can Airalogy help me with?",
-        presetResponse: JSON.stringify([
+        text: $t("chat.examples.workspace.overview"),
+        links: [
           {
-            title: "Research Planning",
-            description: "Protocol optimization and design.",
+            title: $t("chat.examples.workspace.protocolGuide"),
+            description: $t("chat.examples.workspace.protocolHint"),
             link: docsLink("user-guide/protocols"),
           },
           {
-            title: "Data Analysis",
-            description: "Visualize and analyze your data.",
+            title: $t("chat.examples.workspace.recordsGuide"),
+            description: $t("chat.examples.workspace.recordsHint"),
             link: docsLink("user-guide/records"),
           },
-        ]),
+        ],
       },
       {
-        text: "Show me the documentation",
-        presetResponse: JSON.stringify([
+        text: $t("chat.examples.workspace.docs"),
+        links: [
           {
-            title: "Getting Started",
-            description: "A comprehensive guide to Airalogy.",
+            title: $t("chat.examples.workspace.startGuide"),
+            description: $t("chat.examples.workspace.startHint"),
             link: docsLink("user-guide/"),
           },
           {
-            title: "Protocol Management",
-            description: "Learn how to manage your protocols.",
+            title: $t("chat.examples.workspace.manageGuide"),
+            description: $t("chat.examples.workspace.manageHint"),
             link: docsLink("user-guide/protocols"),
           },
-        ]),
+        ],
       },
       {
-        text: "How do I create my first protocol?",
-        presetResponse: JSON.stringify([
+        text: $t("chat.examples.workspace.firstProtocol"),
+        links: [
           {
-            title: "Protocol Creation Guide",
-            description: "Step-by-step instructions.",
+            title: $t("chat.examples.workspace.createGuide"),
+            description: $t("chat.examples.workspace.createHint"),
             link: docsLink("user-guide/protocols"),
           },
-        ]),
+        ],
       },
       {
-        text: "How can I analyze my experimental data?",
-        presetResponse: JSON.stringify([
+        text: $t("chat.examples.workspace.analysis"),
+        links: [
           {
-            title: "Data Analysis Docs",
-            description: "Explore our data analysis tools.",
+            title: $t("chat.examples.workspace.analysisGuide"),
+            description: $t("chat.examples.workspace.analysisHint"),
             link: docsLink("user-guide/records"),
           },
-        ]),
+        ],
       },
       {
-        text: "Can you explain the collaboration features?",
-        presetResponse: JSON.stringify([
+        text: $t("chat.examples.workspace.collaborate"),
+        links: [
           {
-            title: "Collaboration Guide",
-            description: "Learn how to collaborate with your team.",
+            title: $t("chat.examples.workspace.collabGuide"),
+            description: $t("chat.examples.workspace.collabHint"),
             link: docsLink("user-guide/collaboration"),
           },
-        ]),
+        ],
       },
     ]
   }
 
   return baseExamples
 })
-
-function handleStartNewChatWithExample(example: Chat.Example) {
-  const exampleText = typeof example === "string" ? example : example.text
-  const presetResponse = typeof example === "string" ? null : example.presetResponse
-
-  if (presetResponse) {
-    const newChatId = handleAddNewSession()
-    const userMessage: Chat.ChatMessage = {
-      dateTime: Date.now(),
-      text: exampleText,
-      inversion: true,
-      error: false,
-      loading: false,
-      requestOptions: { prompt: exampleText },
-      originalIndex: 0,
-      parentIndex: null,
-      childIndices: [],
-      currentChildIndex: 0,
-    }
-    const assistantMessage: Chat.ChatMessage = {
-      dateTime: Date.now(),
-      text: "",
-      presetAnswer: presetResponse,
-      inversion: false,
-      error: false,
-      loading: false,
-      requestOptions: { prompt: "" },
-      originalIndex: 1,
-      parentIndex: 0,
-      childIndices: [],
-      currentChildIndex: 0,
-    }
-    session.value?.data.push(userMessage, assistantMessage)
-  }
-  else {
-    handleAddNewSession()
-    prompt.value = exampleText
-    handleSubmit(exampleText)
-    prompt.value = ""
-  }
-}
 
 function handleEdit(item: Chat.ChatMessage) {
   item.editing = true

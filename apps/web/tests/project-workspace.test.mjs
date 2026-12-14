@@ -14,6 +14,7 @@ const route = (name, query = {}, extra = {}) => ({ name, params: { ...params, ..
 test("history includes only known destinations and never copies form values or arbitrary redirects", () => {
   assert.deepEqual(projectVisitForRoute(route("project-protocols", { secret: "private search" })), { kind: "project", lab_uid: params.labUid, project_uid: params.projectUid, section: "protocols" })
   assert.deepEqual(projectVisitForRoute(route("add-protocol-record", { draft: "private-content", redirect: "https://invalid.test" })), { kind: "recording", lab_uid: params.labUid, project_uid: params.projectUid, protocol_uid: params.protocolUid })
+  assert.deepEqual(projectVisitForRoute(route("project-literature", { paper: "private-entry-id" })), { kind: "project", lab_uid: params.labUid, project_uid: params.projectUid, section: "literature" })
   assert.equal(projectVisitForRoute(route("home")), null)
   assert.equal(projectVisitForRoute({ name: "research-documents", params: {}, query: {} }), null)
   assert.equal(projectVisitForRoute(route("protocol-record-report", {}, { recordVersion: "NaN" })), null)

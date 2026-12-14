@@ -9,22 +9,6 @@
         <create-project-modal
           v-if="route.name === 'lab-projects'" :lab-info="labInfo" :show-select="false"
         />
-        <global-add-member-table-modal
-          v-if="route.name === 'lab-members' && labInfo?.id && !instanceStore.isSingleLab" :id="labInfo?.id" show-icon :trigger="$t('common.addMember')"
-          type="lab" @modal:new-member="handleNewMember"
-        />
-        <single-lab-invite-modal
-          v-if="route.name === 'lab-members' && labInfo?.id && instanceStore.isSingleLab && userLabRole"
-          :current-role="userLabRole"
-        />
-        <add-project-to-group-modal
-          v-if="route.name === 'lab-groups' && labInfo" :id="labInfo?.id"
-          :lab-info="labInfo" :trigger="$t('page.group.addProjectToGroup')" :button-props="{ class: 'mr-2' }"
-        />
-        <create-group-modal
-          v-if="route.name === 'lab-groups'" :lab-info="labInfo" :show-select="false" :project-list="projectList"
-          @modal:new-group="handleCreateGroup"
-        />
       </template>
       <template v-if="showIcon" #title>
         <div class="mt-5 flex items-center">
@@ -59,7 +43,6 @@ import { LabRole } from "@/enum"
 import ContentLayout from "@/layouts/content-layout/index.vue"
 import GlobalLayout from "@/layouts/global-layout/index.vue"
 import { readOps } from "@/service/api/project-operations"
-import { useAppStore } from "@/store/modules/app"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 
@@ -68,15 +51,10 @@ import { convertDisplayname } from "@/utils/convertDisplayname"
 
 import { singleLabManagementEntries, singleLabManagementRoutes, singleLabSharedEntries } from "@/utils/singleLabWorkspace"
 import CreateProjectModal from "@/views/projects/modules/create-project-modal.vue"
-import { h } from "vue"
-import TabHintLabel from "../../components/common/tab-hint-label.vue"
 import LabIcon from "../../components/icon/lab-icon.vue"
 import { useLabPermissions } from "../../composables/useLabPermissions"
-import AddProjectToGroupModal from "../group/modules/add-project-to-group-modal.vue"
 import { useProvideLabInfoStore } from "./hooks/useLabsInfoStore"
-import CreateGroupModal from "./modules/group/create-group-modal.vue"
 import CreateLabModal from "./modules/lab/create-lab-modal.vue"
-import SingleLabInviteModal from "./modules/lab/single-lab-invite-modal.vue"
 // import EditLabModal from "./modules/lab/edit-lab-modal.vue"
 
 defineOptions({
@@ -130,8 +108,6 @@ watch([() => labInfo.value?.id, operationsRefresh], async ([id], _, cleanup) => 
   }
   catch { /* Optional in existing organizations. */ }
 }, { immediate: true })
-const projectList = ref<Api.Project.MyProjectInfo[]>([])
-provide("lab-project-list", projectList)
 
 const tabs = computed((): TabPaneProps[] => {
   const { name } = route
@@ -154,20 +130,13 @@ const tabs = computed((): TabPaneProps[] => {
   }
 
   if (["lab-projects", "lab-knowledge", "lab-records", "lab-research-overview", "lab-finance", "lab-operations", "lab-resources", "lab-members", "lab-groups", "lab-organization", "lab-access", "lab-settings"].includes(String(name))) {
-    const membersHint = $t("page.labs.tab.membersHint")
-    const groupsHint = $t("page.labs.tab.groupsHint")
-    const hintTab = (label: string, hint: string) =>
-      () => h(TabHintLabel, { label, hint })
     const list = [
       { name: "lab-projects", tab: $t("page.labs.projects") },
       ...(canManageLab.value || name === "lab-research-overview" ? [{ name: "lab-research-overview", tab: $t("page.orgResearch.title") }] : []),
       { name: "lab-knowledge", tab: $t("page.knowledge.title") },
       { name: "lab-records", tab: $t("page.recordDiary.tab") },
       { name: "lab-resources", tab: $t("page.resourceLibrary.title") },
-      {
-        name: "lab-members",
-        tab: hintTab($t("page.labs.members"), membersHint),
-      },
+      { name: "lab-members", tab: $t("page.labs.access.peopleAndTeams") },
     ]
 
     if (operationsEnabled.value || name === "lab-operations")
@@ -176,19 +145,8 @@ const tabs = computed((): TabPaneProps[] => {
     if (financeEnabled.value)
       list.push({ name: "lab-finance", tab: $t("page.finance.title") })
 
-    if (!instanceStore.isStructuredLab) {
-      list.push({
-        name: "lab-groups",
-        tab: hintTab($t("page.labs.groups"), groupsHint),
-      })
-    }
-
-    if (instanceStore.isStructuredLab) {
-      list.push(
-        { name: "lab-organization", tab: $t("page.labs.access.organization") },
-        { name: "lab-access", tab: $t("page.labs.access.title") },
-      )
-    }
+    if (instanceStore.isStructuredLab)
+      list.push({ name: "lab-access", tab: $t("page.labs.access.title") })
 
     if (canManageLab.value) {
       list.push({ name: "lab-settings", tab: $t("page.labs.settings") })
@@ -243,27 +201,12 @@ const description = computed(() => {
   return instanceStore.isSingleLab ? "" : labInfo.value?.description ?? ""
 })
 
-const { reloadPage } = useAppStore()
-async function handleNewMember() {
-  await reloadPage(500)
-}
 async function handleCreateLab(item: Api.Lab.LabInfo) {
   const { id, uid } = item
 
   await routerPushByKey("lab-projects", { params: { labUid: uid } })
 }
 
-async function handleCreateGroup(val: Api.Groups.MyGroupsInfo) {
-  const { lab_id, id, lab_uid: labUid } = val
-  const labId = String(lab_id)
-  const groupId = String(id)
-
-  if (!labId || !groupId) {
-    return
-  }
-
-  await routerPushByKey("lab-group-projects", { params: { labUid, groupId } })
-}
 async function setBreadcrumbs() {
   const { setDynamicBreadcrumbs } = routerStore
   const { path, name } = route

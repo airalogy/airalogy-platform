@@ -1,5 +1,5 @@
 <template>
-  <n-button @click="open()">
+  <n-button v-if="showTrigger" @click="open()">
     <template #icon>
       <n-icon><icon-tabler-notes /></n-icon>
     </template>
@@ -108,7 +108,7 @@ import {
   updateKnowledgeItem,
 } from "@/service/api/knowledge"
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { showTrigger: true })
 
 const emit = defineEmits<{ saved: [item: KnowledgeItem] }>()
 
@@ -117,6 +117,7 @@ const { t: $t } = useOrganizationTranslation()
 interface Props {
   scope: KnowledgeScope
   scopeLabel: string
+  showTrigger?: boolean
 }
 
 interface OpenOptions {

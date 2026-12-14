@@ -1,10 +1,18 @@
 <template>
   <n-layout :has-sider="!embedded" class="h-full">
+    <define-shortcuts>
+      <div class="chat-shortcuts" role="group" :aria-label="$t('chat.shortcuts')">
+        <survey-chat-entry :key="chatId || 'new'" :turns="surveyTurns" :disabled="loading" />
+        <aira-shortcut v-for="action in actions" :action="action.id" :key="action.id" :data-testid="`aira-action-${action.id}`" @click="openSkill(action.id)">
+          {{ $t(action.label) }}
+        </aira-shortcut>
+      </div>
+    </define-shortcuts>
     <n-layout-sider
       v-if="!embedded && !appStore.isMobile"
       v-model:collapsed="appStore.siderCollapse"
       :collapsed-width="64"
-      :width="280"
+      :width="248"
       collapse-mode="width"
       bordered
       show-trigger="bar"
@@ -21,19 +29,14 @@
         <skill-directory :actions="actions" compact @open="openDirectoryAction" class="ml-auto" />
         <div id="page-aira-memory-actions" />
         <n-drawer v-model:show="showMobileHistory" placement="left" width="min(85%, 300px)">
-          <n-drawer-content :title="$t('chat.accountHistory')" closable :native-scrollbar="false">
+          <n-drawer-content :title="$t('chat.accountHistory')" closable :body-content-style="{ padding: 0, height: '100%', boxSizing: 'border-box' }">
             <chat-menu mobile @opened="showMobileHistory = false" />
           </n-drawer-content>
         </n-drawer>
       </div>
       <div ref="conversationViewport" class="h-full w-full overflow-x-hidden" :class="{ 'overflow-y-auto overscroll-contain': embedded }">
         <div class="mx-auto max-w-3xl min-h-full w-full flex flex-col">
-          <div class="my-2 flex flex-wrap gap-x-4 gap-y-1">
-            <survey-chat-entry :key="chatId || 'new'" :turns="surveyTurns" :disabled="loading" />
-            <n-button v-for="action in actions" :key="action.id" :data-testid="`aira-action-${action.id}`" text @click="openSkill(action.id)">
-              {{ $t(action.label) }}
-            </n-button>
-          </div>
+          <use-shortcuts v-if="embedded || session?.data.length" />
           <chat-interface
             v-model:role="role"
             v-model:full-screen="appStore.fullContent"
@@ -51,6 +54,7 @@
             <template v-if="!embedded" #introduction>
               <skill-directory :actions="actions" @open="openDirectoryAction" />
             </template>
+            <template v-if="!embedded" #shortcuts><use-shortcuts /></template>
             <template v-if="embedded" #empty>
               <p class="aira-type-body aira-text-muted px-2">
                 {{ $t('page.home.workspace.airaPrompt') }}
@@ -68,6 +72,7 @@
 import type { ChatProviderProps } from "@airalogy/components/chat/providers/useChatProvider"
 import type { DropdownOption } from "naive-ui"
 import ContextSelectDialog from "@/components/chat/modules/context-select-dialog.vue"
+import AiraShortcut from "@/components/common/aira-shortcut.vue"
 import { useOrProvideChatConfigStore } from "@/composables"
 import { useAiraSceneSkills } from "@/composables/useAiraSceneSkills"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
@@ -79,6 +84,7 @@ import { useScroll } from "@airalogy/components/chat/composables"
 import { useOrProvideChatInfoStore } from "@airalogy/components/chat/composables/useChatInfoStore"
 import ChatInterface from "@airalogy/components/chat/index.vue"
 import { useBoolean, useScrollTrap } from "@airalogy/composables"
+import { createReusableTemplate } from "@vueuse/core"
 import ChevronUpIcon from "~icons/ion/chevron-up"
 import RemoveIcon from "~icons/ion/trash-bin-outline"
 import LabIcon from "~icons/local/lab-outline"
@@ -97,6 +103,7 @@ defineOptions({
 })
 
 const { embedded = false } = defineProps<{ embedded?: boolean }>()
+const [DefineShortcuts, UseShortcuts] = createReusableTemplate()
 const { actions, open: openSkill, dispatch } = useAiraSceneSkills("workspace")
 function openDirectoryAction(id: string) {
   const action = actions.value.find(item => item.id === id)
@@ -302,6 +309,13 @@ onMounted(async () => {
 })
 </script>
 
-<style lang="sass" scoped>
-
+<style scoped>
+.chat-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin: .75rem clamp(.75rem, 3%, 1.5rem) 1rem;
+}
+.chat-shortcuts:empty { display: none; }
 </style>

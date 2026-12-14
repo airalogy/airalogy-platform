@@ -11,6 +11,8 @@ export interface AgendaEntry extends WorkEntry {
   open_count: number
 }
 export interface TodoEntry extends WorkEntry {
+  plan_week?: string | null
+  long_term?: boolean
   due: string | null
   status: string
   assignee: string | null
@@ -20,7 +22,7 @@ export interface TodoEntry extends WorkEntry {
 export type Scope = "mine" | "managed" | "visible"
 export type Period = "all" | "upcoming" | "past" | "undated"
 export type WorkView = "meetings" | "shared" | "todos"
-interface WorkQuery { scope: Scope, period: Period, project_id?: string, page: number }
+interface WorkQuery { focus?: string, scope: Scope, period: Period, project_id?: string, page: number }
 export function loadWorkPage(view: WorkView, query: WorkQuery) {
   return documentRequest<{ items: (AgendaEntry | TodoEntry)[], has_more: boolean }>({
     url: "/my-work",

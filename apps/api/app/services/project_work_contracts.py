@@ -56,7 +56,37 @@ class EvidenceLink(BaseModel):
         return self
 
 
-class WorkContent(BaseModel):
+def plan_snapshot(week: date | None, long_term: bool, due: date | None) -> dict:
+    return {
+        "plan_week": week.isoformat() if week else None,
+        "long_term": bool(long_term),
+        "planned_end": due.isoformat() if due else None,
+    }
+
+
+class WorkPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Leave defaults out of historical create/batch digests.
+    plan_week: date | None = Field(default=None, exclude_if=lambda v: v is None)
+    long_term: bool = Field(default=False, exclude_if=lambda v: not v)
+
+    @model_validator(mode="after")
+    def valid_plan(self):
+        if self.plan_week and (self.long_term or self.plan_week.weekday() != 0):
+            raise ValueError("Choose a Monday or long-term planning, not both")
+        return self
+
+
+class ScheduleChange(WorkPlan):
+    expected_revision: int = Field(ge=1)
+    request_id: UUID
+    change_reason: str = Field(min_length=1, max_length=4000, pattern=r"\S")
+    planned_end: date | None
+    plan_week: date | None
+    long_term: bool
+
+
+class WorkContent(WorkPlan):
     model_config = ConfigDict(extra="forbid")
     title: str = Field(min_length=1, max_length=255)
     kind: Literal["requirement", "task", "bug", "milestone"] = "task"

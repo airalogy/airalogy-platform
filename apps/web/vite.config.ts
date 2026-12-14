@@ -153,7 +153,8 @@ export default defineConfig((configEnv) => {
     },
     optimizeDeps: {
       include: ["@event-calendar/vue", "monaco-editor", "monaco-editor/esm/vs/editor/editor.worker"],
-      exclude: ["@airalogy/shared", "langium"],
+      // Keep the recorder's Milkdown plugins in the same ESM graph as the editor SFCs.
+      exclude: ["@airalogy/shared", "langium", "@airalogy/aimd-recorder", "@airalogy/aimd-editor"],
       esbuildOptions: {
         tsconfig: "./tsconfig.json",
         plugins: [importMetaUrlPlugin],

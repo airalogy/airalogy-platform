@@ -154,6 +154,10 @@ export async function fetchUserProtocols(
     page?: number
     name?: string
     uid?: string
+    projectId?: string | null
+    offset?: number
+    excludeIds?: string[]
+    includeProjects?: boolean
     sortedBy?: string
   } = { page: 1, pageSize: 10 },
   requestId?: string,
@@ -163,11 +167,15 @@ export async function fetchUserProtocols(
   }
 
   const { page = 1, pageSize = 10, name, uid, sortedBy } = payload
-  const { data } = await request<Api.GetResponseWithCount<"protocols", ProtocolModels.ProjectProtocolInfo[]>>({
-    url: `/users/${userId}/protocols`,
+  const exclude = new URLSearchParams((payload.excludeIds || []).map(id => ["exclude_id", id])).toString()
+  const { data } = await request<Api.GetResponseWithCount<"protocols", ProtocolModels.ProjectProtocolInfo[]> & { projects?: { id: string, uid: string, name: string, lab_name: string }[] }>({
+    url: `/users/${userId}/protocols${exclude ? `?${exclude}` : ""}`,
     params: {
       page,
       page_size: pageSize,
+      project_id: payload.projectId || undefined,
+      offset: payload.offset,
+      include_projects: payload.includeProjects || undefined,
       name: name || undefined,
       uid: uid || undefined,
       sorted_by: sortedBy || undefined,

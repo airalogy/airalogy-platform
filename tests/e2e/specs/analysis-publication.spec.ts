@@ -138,7 +138,7 @@ for (const locale of ["en-US", "zh-CN"] as const) {
     await assets.locator(".n-tabs-tab").filter({ hasText: text.research.knowledgeCandidates }).click()
     const candidate = assets.locator("article").filter({ hasText: `${title} Knowledge` })
     await candidate.getByRole("button", { name: text.research.openProjectKnowledge, exact: true }).click()
-    await expect(page).toHaveURL(/\/knowledge\?view=items$/)
+    await expect(page).toHaveURL(/\/knowledge$/)
     const libraryItem = page.locator(".knowledge-page article").filter({ hasText: `${title} Knowledge` })
     await expect(libraryItem).toBeVisible()
     await libraryItem.locator(".n-collapse-item__header").click()

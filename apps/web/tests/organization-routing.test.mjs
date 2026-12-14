@@ -42,12 +42,29 @@ const cases = [
   ["protocol-record-report", "/projects/project/protocols/protocol/v1.2.3/record/record/v2", { protocolUid: "protocol", protocolVersion: "1.2.3", recordId: "record", recordVersion: "2" }],
   ["protocol-editor", "/projects/project/protocol/editor/v1.2.3", { protocolUid: "protocol", protocolVersion: "1.2.3" }],
   ["lab-members", "/organization/members", {}],
+  ["lab-organization", "/organization/organization", {}],
+  ["lab-groups", "/organization/groups", {}],
   ["lab-settings", "/organization/settings", {}],
+  ["project-literature", "/projects/project/literature", {}],
   ["lab-knowledge", "/organization/knowledge", {}],
   ["lab-resources", "/organization/resources/gateways", { section: "gateways" }],
   ["lab-group-members", "/organization/groups/123/members", { groupId: "123" }],
 ]
 for (const scope of [single, multi]) {
+  test(`old paper bookmarks open the project library in ${scope.single ? "single" : "multi"} mode`, async () => {
+    const router = makeRouter(scope)
+    const project = "/labs/synthetic_org/projects/project"
+    await router.browserNavigate(`${project}/knowledge?view=papers&paper=entry#citation`)
+    assert.equal(router.currentRoute.value.name, "project-literature")
+    assert.equal(router.currentRoute.value.params.labUid, single.uid)
+    assert.deepEqual({ ...router.currentRoute.value.query }, { paper: "entry" })
+    assert.equal(router.currentRoute.value.hash, "#citation")
+    await router.push(`${project}/knowledge?view=items`)
+    assert.equal(router.currentRoute.value.name, "project-knowledge")
+    await router.push("/labs/synthetic_org/knowledge?view=papers")
+    assert.equal(router.currentRoute.value.name, "lab-knowledge")
+  })
+
   test(`${scope.single ? "single" : "multi"}: named links, direct loads, legacy links and reloads preserve assets and navigation state`, async () => {
     const router = makeRouter(scope)
     for (const [name, short, extra] of cases) {
@@ -120,7 +137,7 @@ test("root redirects, list routes, browser history and query-only updates do not
   await router.push("/labs/synthetic_org/projects/project?sort=recent#top")
   assert.equal(router.currentRoute.value.path, "/projects/project/overview")
   await router.push("/labs/synthetic_org")
-  assert.equal(router.currentRoute.value.path, "/organization/settings")
+  assert.equal(router.currentRoute.value.path, "/organization/members")
   assert.equal(router.resolve({ name: "lab-projects", params: { labUid: single.uid } }).href, "/projects/my")
   await router.browserNavigate("/labs/my")
   assert.equal(router.currentRoute.value.path, "/projects/my")
