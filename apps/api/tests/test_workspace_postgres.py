@@ -97,6 +97,11 @@ def test_workspace_actor_history_upsert_canonical_routes_and_no_read_side_effect
             with pytest.raises(HTTPException):
                 await visit(sessions, s.outsider, **args)
             assert await recent(sessions, s.outsider) == []
+            await visit(sessions, s.recorder, project_id=s.project.id, section="literature")
+            literature = (await recent(sessions, s.recorder))[0]["target"]
+            assert literature["route"]["name"] == "project-literature"
+            with pytest.raises(HTTPException):
+                await visit(sessions, s.outsider, project_id=s.project.id, section="literature")
             with pytest.raises(ValidationError):
                 api.ProjectVisitRequest(
                     **args, user_id=s.owner.id, url="https://example.test"

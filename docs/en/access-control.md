@@ -147,8 +147,8 @@ At the target scope, a delegator must hold `access.manage` and every capability 
 
 ### Build The Organization
 
-1. Invite members on **Members**. Assign Lab manager only when full-Lab administration is required.
-2. Create units with their real organizational meaning on **Organization**. All three levels do not need to be filled.
+1. Invite members from **People and teams → People directory**. Assign Lab manager only when full-Lab administration is required.
+2. Create units with their real organizational meaning under **People and teams → Departments and teams**. All three levels do not need to be filled.
 3. Add members to units as `manager` or `member`.
 4. Add cross-functional members to multiple units instead of duplicating people or hierarchy nodes.
 

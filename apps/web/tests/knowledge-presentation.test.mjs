@@ -43,12 +43,10 @@ test("only an explicit literal items query selects Knowledge Notes; default entr
   assert.deepEqual([undefined, "items", "papers", "items", undefined].map(knowledgeViewFromQuery), ["papers", "items", "papers", "items", "papers"])
 })
 
-test("research navigation supplies only a view hint, consumed initially and on route changes", () => {
+test("research navigation opens project knowledge and leaves evidence provenance to the destination", () => {
   const knowledge = readFileSync(new URL("../src/views/knowledge/index.vue", import.meta.url), "utf8")
   const panel = readFileSync(new URL("../src/views/research/components/research-assets-panel.vue", import.meta.url), "utf8")
-  assert.match(knowledge, /const activeView = ref\(knowledgeViewFromQuery\(route\.query\.view\)\)/)
-  assert.match(knowledge, /watch\(\(\) => route\.query\.view, \(\) => \{\s+activeView\.value = knowledgeViewFromQuery\(route\.query\.view\)/)
-  assert.match(panel, /function openProjectKnowledge\(\) \{[\s\S]*?query: \{ view: "items" \}/)
+  assert.match(panel, /function openProjectKnowledge\(\) \{[\s\S]*?name: "project-knowledge"/)
   assert.match(knowledge, /\$t\(researchArtifactTypeKey\(source\.source_snapshot\.artifact_type\)\)/)
   assert.match(knowledge, /researchArtifactVersionLabel\(source\.source_snapshot\.artifact_type, source\.source_snapshot\.artifact_version\)/)
   assert.doesNotMatch(knowledge, /artifact_type === "record" \? "Record" : "DataAsset"/)

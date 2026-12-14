@@ -1,5 +1,7 @@
 # 开始使用 Airalogy Platform
 
+想把平台当实验记录本用，可以从[写下今天的实验](../learn/lab-notebook)开始。
+
 第一次用平台，可以[跟着博士生和导师做一次药物发现研究](../learn/drug-discovery)。[入门首页](../learn/)也提供填实验记录、导入表格和[用 Aira 回顾我的一周](../learn/weekly-review)等单项练习。
 
 Airalogy Platform 将研究流程、按照流程采集的数据以及参与人员持续关联起来。不同机构可采用开放注册、邀请加入或统一分配账号等不同方式；Community Edition 与私有化实例中的核心研究工作方式保持一致。

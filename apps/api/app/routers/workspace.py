@@ -37,6 +37,7 @@ class ProjectVisitRequest(BaseModel):
         "protocols",
         "documents",
         "materials",
+        "literature",
         "knowledge",
         "work",
         "meetings",
@@ -130,7 +131,7 @@ async def resolve_target(db, user, request):
                         task = successor
                 target["title"] = task.title
                 target["route"]["query"] = {"item": str(task.id)}
-        if request.section == "knowledge":
+        if request.section in {"knowledge", "literature"}:
             # Use the same scope gate as the Knowledge listing.
             from app.services.knowledge import resolve_scope
 

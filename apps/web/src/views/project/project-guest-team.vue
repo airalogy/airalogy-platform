@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ProtocolAccessPicker from "@/components/common/protocol-access-picker.vue"
-import { type GuestRole, type GuestTeam, inviteGuest, inviteNameStatus, removeGuest } from "@/service/api/project-guests"
+import { type GuestInvitationLink, type GuestRole, type GuestTeam, inviteGuest, inviteNameStatus, removeGuest, replaceGuestLink } from "@/service/api/project-guests"
 import { copyToClip } from "@airalogy/shared"
 import { useI18n } from "vue-i18n"
 
@@ -32,8 +32,21 @@ async function checkName() {
 const role = ref<GuestRole>("reader")
 const until = ref<number | null>(null)
 const busy = ref(false)
-const result = ref<{ url: string, delivery: "sent" | "link" | "failed" }>()
+const result = ref<GuestInvitationLink>()
+const copyStatus = ref<"copied" | "copyFailed">()
+watch(show, (visible) => {
+  if (!visible) {
+    result.value = undefined
+    copyStatus.value = undefined
+  }
+}, { flush: "sync" })
+watch(() => props.team?.can_manage, (canManage) => {
+  if (canManage === false)
+    show.value = false
+})
 function open() {
+  if (busy.value || !props.team?.can_manage)
+    return
   email.value = ""
   displayName.value = ""
   reuse.value = false
@@ -41,6 +54,39 @@ function open() {
   role.value = "reader"
   result.value = undefined
   show.value = true
+}
+async function replaceLink(row: GuestTeam["pending"][number]) {
+  if (busy.value)
+    return
+  busy.value = true
+  try {
+    const { data } = await replaceGuestLink(props.projectId, row.id)
+    if (data) {
+      email.value = row.email
+      result.value = data
+      show.value = true
+    }
+    emit("updated")
+  }
+  finally { busy.value = false }
+}
+async function copyLink() {
+  if (!result.value)
+    return
+  const invitation = result.value
+  try {
+    await copyToClip(invitation.url)
+    if (result.value === invitation)
+      copyStatus.value = "copied"
+  }
+  catch {
+    if (result.value === invitation)
+      copyStatus.value = "copyFailed"
+  }
+}
+function selectLink(event: FocusEvent) {
+  if (event.target instanceof HTMLInputElement)
+    event.target.select()
 }
 async function submit() {
   if (busy.value || (!reuse.value && !displayName.value.trim()))
@@ -65,12 +111,19 @@ defineExpose({ open })
 
 <template>
   <div v-if="show || team?.pending.length" class="grid gap-2">
-    <div v-for="row in team?.pending" :key="row.id" class="flex flex-wrap items-center gap-2 py-1">
+    <div v-for="row in team?.pending" :key="row.id" data-testid="pending-guest-invitation" class="flex flex-wrap items-center gap-2 py-1">
       <strong v-if="row.name">{{ row.name }}</strong><span class="break-all">{{ row.email || t("page.guests.singleUseLink") }}</span><n-tag size="small">
         {{ t("page.guests.pending") }}
       </n-tag>
       <span class="aira-type-meta">{{ t(`page.guests.${row.role}`) }}</span>
       <span v-if="row.access_until" class="aira-type-meta">{{ t("page.guests.until") }} · {{ new Date(row.access_until).toLocaleString(locale) }}</span>
+      <n-popconfirm :positive-text="t('page.guests.replaceLink')" @positive-click="replaceLink(row)">
+        <template #trigger>
+          <n-button text type="primary" :disabled="busy">
+            {{ t("page.guests.replaceLink") }}
+          </n-button>
+        </template>{{ t("page.guests.replaceLinkPrompt") }}
+      </n-popconfirm>
       <n-popconfirm @positive-click="remove('invitations', row.id)">
         <template #trigger>
           <n-button text>
@@ -79,7 +132,7 @@ defineExpose({ open })
         </template>{{ t("page.guests.cancelPrompt") }}
       </n-popconfirm>
     </div>
-    <n-modal v-model:show="show" preset="card" :title="t('page.guests.invite')" style="width: min(30rem, calc(100vw - 2rem))">
+    <n-modal v-model:show="show" preset="card" :title="t(result ? 'page.guests.linkReady' : 'page.guests.invite')" :mask-closable="false" :close-on-esc="!busy" :closable="!busy" style="width: min(30rem, calc(100vw - 2rem))">
       <form v-if="!result" class="grid gap-4" @submit.prevent="submit">
         <label>{{ t("page.guests.email") }}<n-input v-model:value="email" type="text" autocomplete="off" :input-props="{ type: 'email' }" /></label>
         <p v-if="reuse" role="status" class="aira-type-meta m-0">
@@ -99,10 +152,18 @@ defineExpose({ open })
         <p role="status">
           {{ email.trim() ? t(`page.guests.${result.delivery}`, { email }) : t("page.guests.shareLink") }}
         </p>
-        <n-input :value="result.url" readonly aria-label="URL" />
-        <n-button @click="copyToClip(result.url)">
-          {{ t("page.guests.copy") }}
-        </n-button>
+        <label>{{ t("page.guests.singleUseLink") }}<n-input :value="result.url" readonly @focus="selectLink" /></label>
+        <div class="flex flex-wrap gap-2">
+          <n-button type="primary" @click="copyLink">
+            {{ t("page.guests.copy") }}
+          </n-button>
+          <n-button @click="show = false">
+            {{ t("common.close") }}
+          </n-button>
+        </div>
+        <p v-if="copyStatus" role="status" class="aira-type-meta m-0">
+          {{ t(`sharing.${copyStatus}`) }}
+        </p>
       </div>
     </n-modal>
   </div>

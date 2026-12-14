@@ -16,6 +16,7 @@ export interface ReviewSource {
   kind: string
   day: string
   member: string
+  member_id: string
   project: string
   project_id: string | null
   title: string

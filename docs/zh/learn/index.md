@@ -16,11 +16,14 @@ import { withBase } from "vitepress"
 
 ## 我想先做哪件事？
 
+想记下这次实验怎么做、看到了什么，用**文档**。想让大家按同一种方法做、填同样的几项数据，就把步骤和要填的项目写进**协议（Protocol）**。每做一次实验，在这份协议下填一条**记录（Record）**。
+
 | 手头的事 | 从这里开始 |
 | --- | --- |
+| 今天想写一页实验笔记，附上原图 | [把项目当作实验记录本](./lab-notebook)，从「文档」里的实验记录模板开始。 |
 | 刚加入课题组 | [找到项目，交第一条实验记录](./welcome)。如果你负责建组，可以先[邀请成员、设置权限](../lab-admin/)。 |
 | 要开一个新课题 | [和导师写下研究问题](./drug-discovery#plan)。有成熟的记录表就[从模板建协议](./first-protocol)，也可以[请 Aira 起草](./aira-protocol)。 |
-| 刚做完实验，要记数据 | [填一条 Record](./first-record)或[把读数告诉 Aira](./aira-record)。手里已经有 Excel 或 CSV，可以[整张表导入](./first-import)。 |
+| 要按课题组已有的协议填数据 | [填一条 Record](./first-record)或[把读数告诉 Aira](./aira-record)。手里已经有 Excel 或 CSV，可以[整张表导入](./first-import)。 |
 | 要比较两份实验结果 | [看看林同学怎么算读板和成像的结果](./drug-discovery#analysis)，或[向 Aira 提问并保存分析方法](./aira-analysis)。 |
 | 明天要开组会 | [用 Aira 回顾我的一周](./weekly-review)，从周报点回当天的记录和上次组会的决定。 |
 | 要把课题交给另一位同学 | [看看陈教授留下了哪些数据，为什么还要再做一次成像](./drug-discovery#handoff)。 |

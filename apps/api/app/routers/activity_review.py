@@ -67,13 +67,13 @@ class Question(activity.ReviewWindow):
 
 
 class Intent(BaseModel):
-    member: str | None = Field(max_length=200)
+    member: str | None = Field(default=None, max_length=200)
     member_names: list[str] = Field(default_factory=list, max_length=64)
     self_requested: bool = False
     clarify: bool = False
-    project: str | None = Field(max_length=255)
-    date_from: date | None
-    date_to: date | None
+    project: str | None = Field(default=None, max_length=255)
+    date_from: date | None = None
+    date_to: date | None = None
 
 
 async def model_json(db, user_id: UUID, data, feature, instructions, payload):
@@ -120,6 +120,7 @@ async def interpret(data: Question, user: CurrentUser, db: DBSession):
         user_id,
         data,
         "activity.review.intent",
+        "Return one JSON object conforming to the supplied schema. Preserve the selected scope when the question refers to this period or team. "
         "Extract the requested member name (null for self or no name), project name (null for current scope), "
         "inclusive ISO date_from and date_to (null if no period specified). "
         "For multiple named people put their literal names in member_names, otherwise leave it empty. "
@@ -128,6 +129,7 @@ async def interpret(data: Question, user: CurrentUser, db: DBSession):
         "Copy literal names from the question. Resolve relative dates using today in the caller's timezone. "
         "A request about another person must name them or ask for clarification.",
         {
+            "schema": Intent.model_json_schema(),
             "question": data.question,
             "today": datetime.now(ZoneInfo(data.time_zone)).date(),
         },
@@ -297,6 +299,7 @@ async def review_facts(db, user_id, data, sources, period_count):
                     data,
                     "Identify dated progress, explicit blockers/help requests, and label suggested follow-up. "
                     "For later sources extract only potential follow-up to the question. Keep the evidence dates and project names. "
+                    "For team reviews, distinguish each person’s recorded role, and group shared evidence without counting it twice. "
                     "Attendance, recording minutes or owning an item does not imply authorship of other people's outcomes. "
                     "Do not score productivity or infer inactivity. Return an empty findings list when appropriate.",
                     facts,
@@ -343,8 +346,10 @@ async def review_facts(db, user_id, data, sources, period_count):
 @router.post("/analyze")
 async def analyze(data: Question, user: CurrentUser, db: DBSession):
     ctx = await activity.context(db, user, data)
-    if not data.members or len(data.members) != 1:
-        raise HTTPException(422, "Select one member for an individual review")
+    if data.members == []:
+        raise HTTPException(422, "Select members for the review")
+    if not ctx.manager and data.members not in (None, [user.id]):
+        raise HTTPException(403, "Member unavailable")
     rows, later = await report_sources(db, user, data, ctx)
     if not rows:
         return {"findings": [], "total": 0, "reviewed": 0}
@@ -354,6 +359,8 @@ async def analyze(data: Question, user: CurrentUser, db: DBSession):
     db.expire_all()
     await db.refresh(user)
     fresh = await activity.context(db, user, data)
+    if ctx.manager and not fresh.manager and (data.members is None or data.members != [user.id]):
+        raise HTTPException(403, "Member unavailable")
     if (rows, later) != await report_sources(db, user, data, fresh):
         raise HTTPException(409, "Activity changed. Run the review again")
     return {

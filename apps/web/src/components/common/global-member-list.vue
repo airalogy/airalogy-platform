@@ -21,7 +21,7 @@
       </global-member-item>
       <router-link
         v-if="(props.type === 'lab' && (isLabManager || isLabOwner || checkIsSelf(item))) || (props.type === 'project' && (canShowSettings || checkIsSelf(item) || projectInfo?.user_lab_role === LabRole.OWNER || projectInfo?.user_lab_role === LabRole.MANAGER))"
-        :to="{ name: 'activity-review', query: { lab: props.type === 'lab' ? String(props.id) : projectInfo?.lab_id, project: props.type === 'project' ? String(props.id) : undefined, member: String(item.id) } }" class="text-sm text-primary"
+        :to="props.type === 'project' ? { path: $route.path, query: { ...$route.query, view: 'activity', member: String(item.id) } } : { name: 'activity-review', query: { lab: String(props.id), member: String(item.id) } }" class="text-sm text-primary"
       >
         {{ $t("page.activityReview.title") }}
       </router-link>
@@ -456,6 +456,9 @@ function checkPermission(item: Api.Lab.MemberListItem | Api.Project.MemberListIt
 @media (max-width: 639px)
   :deep(.member-list__item)
     padding: 12px 8px
+
+  .member-list--directory :deep(.member-list__item)
+    padding-block: 6px
 
   :deep(.member-list__item .n-list-item__main)
     min-width: 0

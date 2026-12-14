@@ -111,6 +111,25 @@ def test_member_review_counts_sources_and_authorization(monkeypatch):
                 assert result["reviewed"] == result["total"] == 3
                 assert result["findings"][0]["sources"][0]["href"] == rows[0]["href"]
 
+                team = api.Question(**req.model_dump(exclude={"members"}), members=None, question="What needs help?")
+                team = team.model_copy(update={"project_id": seed.project.id})
+
+                async def team_model(db, user, data, feature, instructions, payload):
+                    assert len({fact["member"] for fact in payload["sources"]}) > 1
+                    return {"findings": [{"text": "Shared progress", "sources": [0]}]}
+
+                monkeypatch.setattr(api, "model_json", team_model)
+                await db.refresh(owner)
+                team_result = await api.analyze(team, owner, db)
+                assert team_result["total"] == sum(r["count"] for r in await api.heatmap(team, owner, db))
+                assert team_result["findings"][0]["sources"][0]["href"]
+                await db.refresh(analyst)
+                with pytest.raises(HTTPException) as forbidden:
+                    await api.analyze(team.model_copy(update={"members": [analyst.id, owner.id]}), analyst, db)
+                assert forbidden.value.status_code == 403
+                empty = team.model_copy(update={"date_from": now.date() + timedelta(days=5), "date_to": now.date() + timedelta(days=6)})
+                assert await api.analyze(empty, owner, db) == {"findings": [], "total": 0, "reviewed": 0}
+
     asyncio.run(run())
 
 

@@ -3,6 +3,14 @@ import { loadFixtures, mockAIEnabled } from "./fixtures"
 
 test("a standalone chat request opens a task brief once, without creating or starting a task", async ({ page }) => {
   await mockAIEnabled(page, () => true, { 1: "test-model" })
+  let release!: () => void
+  const capabilities = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route("**/api/organizations/uid/*/ai-capabilities", async (route) => {
+    await capabilities
+    await route.fallback()
+  })
   let selections = 0
   let writes = 0
   await page.route("**/api/aira/skills/select", async (route) => {
@@ -17,7 +25,19 @@ test("a standalone chat request opens a task brief once, without creating or sta
   await page.goto("/chat")
   const question = "Please help me turn this delivery question into a plan with success criteria."
   await page.locator("[contenteditable=\"true\"]").last().fill(question)
-  await page.getByTestId("chat-submit").click()
+  const submit = page.getByTestId("chat-submit")
+  if (await submit.isEnabled()) {
+    try {
+      await submit.click()
+    }
+    finally {
+      release()
+    }
+  }
+  else {
+    release()
+    await submit.click()
+  }
   await expect(page.getByTestId("research-task-aira-question").locator("textarea")).toHaveValue(question)
   await expect(page).toHaveURL(/\/research\/tasks$/)
   expect(selections).toBe(1)
@@ -89,8 +109,57 @@ test("opening activity review from a project loads its heatmap without a model c
   const response = await heatmap
   expect(response.ok()).toBe(true)
   expect(response.request().postDataJSON().project_id).toBe(project.id)
-  await expect(page).toHaveURL(/\/activity-review\?/)
+  await expect(page).toHaveURL(/\/members\?view=activity/)
   expect(modelRequests).toEqual([])
+})
+
+test("the project team and member links share the heatmap within the current project", async ({ page }) => {
+  const { project } = await loadFixtures()
+  const path = `/orgs/${project.lab_uid}/projects/${project.uid}/members`
+  const requests: Array<{ project_id: string | null }> = []
+  let organizationLists = 0
+  page.on("request", (request) => {
+    const url = new URL(request.url()).pathname
+    if (url.endsWith("/activity-review/organizations"))
+      organizationLists++
+    if (/\/activity-review\/(?:scope|heatmap|detail)$/.test(url))
+      requests.push(request.postDataJSON())
+  })
+  await page.goto(path)
+  const team = page.getByTestId("project-team")
+  const review = page.getByTestId("project-team-activity")
+  const views = page.getByTestId("team-views")
+  const roster = views.getByRole("link", { name: "Member list" })
+  const activity = views.getByRole("link", { name: "Activity heatmap" })
+  await expect(roster).toHaveAttribute("aria-current", "page")
+  await activity.click()
+  await expect(activity).toHaveAttribute("aria-current", "page")
+  await expect(page).toHaveURL(/\/members\?.*view=activity/)
+  await expect(page.getByTestId("project-header")).toBeVisible()
+  const grid = review.getByRole("table")
+  await expect.poll(() => grid.locator("tbody tr").count()).toBeGreaterThan(1)
+  await review.locator("button[aria-controls='review-filters']").click()
+  await expect(review.getByTestId("activity-review-members")).toBeVisible()
+  await expect(review.locator("#review-filters .n-select")).toHaveCount(1)
+  await grid.locator("button.cell").first().click()
+  await expect(review.locator("#review-day")).toBeVisible()
+  await page.goBack()
+  const memberLink = team.locator("a[href*='view=activity'][href*='member=']").first()
+  const person = new URL((await memberLink.getAttribute("href"))!, page.url()).searchParams.get("member")
+  const loaded = page.waitForResponse("**/activity-review/heatmap")
+  await memberLink.click()
+  expect((await loaded).request().postDataJSON().members).toEqual([person])
+  const deepLink = new URL(page.url())
+  deepLink.searchParams.set("project", "another-project")
+  deepLink.searchParams.set("lab", "another-organization")
+  await page.goto(deepLink.href)
+  await expect(grid.locator("tbody tr")).toHaveCount(1)
+  await roster.click()
+  await expect(roster).toHaveAttribute("aria-current", "page")
+  await expect(team).toBeVisible()
+  expect(organizationLists).toBe(0)
+  expect(requests.length).toBeGreaterThan(0)
+  expect(requests.every(request => request.project_id === project.id)).toBe(true)
 })
 
 test("an unrecognized selection continues the original chat", async ({ page }) => {
@@ -162,7 +231,7 @@ test("a typed review question updates the selected period, and ambiguity require
   await page.goto(`/activity-review?lab=${lab.id}&project=${project.id}`)
   const form = page.locator("form").filter({ has: page.locator("textarea") })
   await form.locator("textarea").fill("How did Alex do last month?")
-  await form.locator("button[type=submit]").click()
+  await form.getByRole("button", { name: "Use the scope in my question" }).click()
   await expect(page.getByRole("alert")).toBeVisible()
   expect(analyses).toHaveLength(0)
   await page.getByTestId("activity-review-members").click()
@@ -174,7 +243,7 @@ test("a typed review question updates the selected period, and ambiguity require
   expect(interpretations).toBe(1)
   ambiguous = false
   await form.locator("textarea").fill("Review my work from May 3 to May 5.")
-  await form.locator("button[type=submit]").click()
+  await form.getByRole("button", { name: "Use the scope in my question" }).click()
   await expect(page.locator("input[type=date]").first()).toHaveValue("2026-05-03")
   await expect.poll(() => analyses.length).toBe(2)
   expect(analyses[1]).toMatchObject({ project_id: project.id, date_from: "2026-05-03", date_to: "2026-05-05" })
@@ -200,7 +269,7 @@ test("project members can open their review when meeting drafting is unavailable
   await expect(panel.getByRole("alert")).toBeVisible()
   expect(conversations).toBe(0)
   await panel.getByTestId("aira-action-activity-review").click()
-  await expect(page).toHaveURL(/activity-review\?/)
+  await expect(page).toHaveURL(/\/members\?view=activity/)
 })
 
 test("asking for the team heatmap shows the roster and opens daily sources without inference", async ({ page }) => {
@@ -250,4 +319,132 @@ test("organization findings are grouped by cited project IDs including cross-pro
   await expect(report.getByRole("heading", { name: "Alpha", exact: true })).toBeVisible()
   await expect(report.getByRole("heading", { name: "Beta", exact: true })).toBeVisible()
   await expect(report.getByText("Coordinate the shared schedule.", { exact: false }).last()).toBeVisible()
+})
+
+test("a long activity window scrolls inside the calendar and clears the day when paging", async ({ page }) => {
+  const { lab } = await loadFixtures()
+  const api = "**/api/aira/skills/activity-review/"
+  await page.route(`${api}heatmap`, route => route.fulfill({ json: [] }))
+  await page.route(`${api}detail`, route => route.fulfill({ json: { items: [], has_more: false } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/activity-review?lab=${lab.id}`)
+  const review = page.locator("main.review")
+  const filters = review.locator("button[aria-controls='review-filters']")
+  await expect(review.locator("button.cell")).toHaveCount(7)
+  await expect(filters).toHaveAttribute("aria-expanded", "false")
+  await review.locator("[data-period=custom]").click()
+  const dates = review.locator("input[type=date]")
+  await dates.first().fill("2025-01-01")
+  await dates.last().fill("2025-02-01")
+  const cells = review.locator("button.cell")
+  await expect(cells).toHaveCount(31)
+  await cells.last().focus()
+  await page.keyboard.press("Enter")
+  await expect(cells.last()).toHaveAttribute("aria-pressed", "true")
+  await expect(review.locator(".day-detail")).toContainText("2025-01-31")
+  expect(await review.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await review.locator(".page-days button").last().click()
+  await expect(cells).toHaveCount(1)
+  await expect(cells).toHaveAttribute("aria-label", /2025-02-01/)
+  await expect(review.locator(".day-detail")).toHaveCount(0)
+})
+
+test("a calendar year groups member counts by month and drills down to leap day", async ({ page }) => {
+  const { lab } = await loadFixtures()
+  const detail: { date_from: string, date_to: string }[] = []
+  const prefix = "**/api/aira/skills/activity-review/"
+  await page.route(`${prefix}heatmap`, (route) => {
+    const { members } = route.request().postDataJSON()
+    return route.fulfill({ json: ["2024-02-01", "2024-02-29"].map(day => ({ member_id: members[0], day, count: 2 })) })
+  })
+  await page.route(`${prefix}detail`, (route) => {
+    detail.push(route.request().postDataJSON())
+    return route.fulfill({ json: { items: [], has_more: false } })
+  })
+  await page.goto(`/activity-review?lab=${lab.id}`)
+  const review = page.locator("main.review")
+  await review.locator("[data-period=custom]").click()
+  const dates = review.locator("input[type=date]")
+  await dates.first().fill("2024-02-01")
+  await dates.last().fill("2024-02-29")
+  await review.locator("[data-period=year]").click()
+  const cells = review.locator("button.cell")
+  await expect(cells).toHaveCount(12)
+  await expect(cells.nth(1)).toHaveText("4")
+  await cells.nth(1).click()
+  await expect.poll(() => detail.at(-1)).toMatchObject({ date_from: "2024-02-01", date_to: "2024-02-29" })
+  await review.getByRole("button", { name: "View days in this month" }).click()
+  await expect(cells).toHaveCount(29)
+  await cells.last().click()
+  await expect.poll(() => detail.at(-1)).toMatchObject({ date_from: "2024-02-29", date_to: "2024-02-29" })
+  await review.locator(".period-navigation button").first().click()
+  await expect(cells).toHaveCount(31)
+  await expect(cells.first()).toHaveAttribute("aria-label", /2024-01-01/)
+})
+
+test("a team question analyzes the selected scope and links the cited meeting", async ({ page }) => {
+  const { project } = await loadFixtures()
+  const api = "**/api/aira/skills/activity-review/"
+  await page.route(`${api}scope`, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), ai_enabled: true } })
+  })
+  const calls: string[] = []
+  await page.route(`${api}interpret`, (route) => {
+    calls.push("interpret")
+    return route.fulfill({ status: 502 })
+  })
+  const href = `/orgs/${project.lab_uid}/projects/${project.uid}/meetings`
+  await page.route(`${api}analyze`, (route) => {
+    calls.push("analyze")
+    expect(route.request().postDataJSON()).toMatchObject({ project_id: project.id, members: null, question: "What blocked us this period?" })
+    return route.fulfill({ json: { reviewed: 1, total: 1, findings: [{ category: "blocker", text: "Awaiting a delivery.", sources: [{ kind: "meeting", identity: "test", day: "2026-05-03", title: "Planning meeting", href, project: project.uid, project_id: project.id, member: "Test member", relation: "attended" }] }] } })
+  })
+  await page.goto(`/orgs/${project.lab_uid}/projects/${project.uid}/members?view=activity&team=1`)
+  const review = page.getByTestId("project-team-activity")
+  await review.locator("textarea").fill("What blocked us this period?")
+  await review.locator("button[type=submit]").click()
+  await expect(review.getByRole("link", { name: "Planning meeting" })).toHaveAttribute("href", /\/meetings$/)
+  expect(calls).toEqual(["analyze"])
+})
+
+test("workspace chat shows localized shortcuts and readable scoped history on desktop and mobile", async ({ page }, testInfo) => {
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  const rows = [
+    { id: "meeting", title: "这次组会决定了什么？", kind: "meeting", project_name: "成像项目" },
+    { id: "project", title: "整理本周项目进展", kind: "project", project_name: "成像项目" },
+    { id: "general", title: "怎样查找项目文献？", kind: "general" },
+  ]
+  await page.route("**/api/chats/history/global?*", route => route.fulfill({ json: { items: rows, has_more: false } }))
+  const posts: string[] = []
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/(?:chats\/|aira\/skills\/)/.test(new URL(request.url()).pathname))
+      posts.push(new URL(request.url()).pathname)
+  })
+  await page.setViewportSize({ width: 848, height: 985 })
+  await page.goto("/chat")
+  const shortcuts = page.getByRole("group", { name: "Aira 快捷操作" })
+  await expect(shortcuts.getByTestId("survey-from-chat")).toBeVisible()
+  await expect(shortcuts.getByTestId("aira-action-activity-review")).toBeVisible()
+  await expect(shortcuts.getByTestId("aira-action-activity-heatmap")).toBeVisible()
+  const history = page.getByTestId("account-chat-history")
+  await expect(history.getByRole("button", { name: /这次组会决定了什么.*会议.*成像项目/ })).toBeVisible()
+  await expect(history.getByRole("button", { name: /整理本周项目进展.*项目.*成像项目/ })).toBeVisible()
+  const docs = page.locator("summary").filter({ hasText: "在哪里看使用手册？" })
+  await expect(docs).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath("aira-chat-desktop.png") })
+  await docs.click()
+  await expect(page.getByRole("link", { name: /入门指南/ })).toHaveAttribute("href", /user-guide\//)
+  await page.getByTestId("chat-input").locator("[contenteditable=true]").fill("这份未发送草稿不应成为第一条消息")
+  await page.getByRole("button", { name: "新建聊天", exact: true }).click()
+  await expect(page.getByTestId("chat-input").locator("[contenteditable=true]")).toHaveText("")
+  expect(posts).toEqual([])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
+  await page.getByRole("button", { name: "对话历史", exact: true }).click()
+  await expect(history.getByRole("button", { name: "怎样查找项目文献？" })).toBeVisible()
+  await expect(page.locator(".n-drawer").getByText("新建聊天", { exact: true })).toBeVisible()
+  await expect.poll(async () => Math.abs((await page.locator(".n-drawer").boundingBox())?.x ?? 100)).toBeLessThan(1)
+  await page.screenshot({ path: testInfo.outputPath("aira-chat-mobile-history.png"), animations: "disabled" })
 })

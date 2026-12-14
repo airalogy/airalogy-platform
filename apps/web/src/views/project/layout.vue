@@ -35,7 +35,7 @@
       <template #actions>
         <workspace-usage-help topic="project" />
         <workspace-share v-if="instanceStore.isSingleLab" :key="projectInfo.id" :project="projectInfo.id" :organization-readable="projectInfo.organization_readable" :manage="projectInfo.can_publish" />
-        <aira-action-button v-if="projectAssistant && route.name === 'project-meetings' && (!route.query.meeting || currentMeetingId)" ref="assistantTrigger" :aria-expanded="assistantOpen" data-testid="project-aira" @click="openProjectAssistant($event.currentTarget)">
+        <aira-action-button v-if="assistantAvailable && route.name === 'project-meetings' && (!route.query.meeting || currentMeetingId)" ref="assistantTrigger" :aria-expanded="assistantOpen" data-testid="project-aira" @click="openProjectAssistant($event.currentTarget)">
           {{ currentMeetingId ? $t("page.projectAira.panel") : $t("page.airaActions.draft") }}
         </aira-action-button>
       </template>
@@ -154,6 +154,7 @@ const showIcon = computed(
     || route.name === "project-meetings"
     || route.name === "project-overview"
     || route.name === "project-documents"
+    || route.name === "project-literature"
     || route.name === "project-materials"
     || route.name === "project-knowledge"
     || route.name === "project-research"

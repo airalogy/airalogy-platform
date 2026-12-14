@@ -1,21 +1,21 @@
 <template>
-  <div class="global-menu h-full flex flex-col border-r border-gray-200 bg-white">
+  <div class="global-menu h-full flex flex-col bg-white">
     <!-- New Chat Button -->
     <div class="border-b border-gray-100 p-2">
-      <n-button type="primary" block @click="handleNewChat">
+      <n-button type="primary" block :aria-label="$t('chat.newChatButton')" @click="handleNewChat">
         <template #icon>
           <n-icon>
             <icon-ion-add />
           </n-icon>
         </template>
-        <span v-if="!appStore.siderCollapse">{{ $t("chat.newChatButton") }}</span>
+        <span v-if="showLabels">{{ $t("chat.newChatButton") }}</span>
       </n-button>
     </div>
 
     <!-- Menu Navigation -->
     <nav class="flex-1 overflow-hidden">
-      <div v-if="!appStore.siderCollapse || mobile" class="h-full flex flex-col">
-        <h2 v-if="!mobile" class="mx-2 mb-1 mt-3 text-sm font-semibold">{{ $t("chat.accountHistory") }}</h2>
+      <div v-if="showLabels" class="h-full flex flex-col">
+        <h2 v-if="!mobile" class="mx-3 mb-2 mt-4 text-xs font-semibold aira-text-secondary">{{ $t("chat.accountHistory") }}</h2>
         <account-history @opened="emit('opened')" />
       </div>
       <div v-else class="mt-3">
@@ -42,7 +42,7 @@
             <icon-shared-protocol-outline />
           </n-icon>
         </template>
-        <template v-if="!appStore.siderCollapse">
+        <template v-if="showLabels">
           {{ $t("page.hub.title") }}
         </template>
       </tooltip-button>
@@ -52,7 +52,7 @@
             <icon-ion-book-outline />
           </n-icon>
         </template>
-        <template v-if="!appStore.siderCollapse">
+        <template v-if="showLabels">
           {{ $t("page.help.title") }}
         </template>
       </tooltip-button>
@@ -65,7 +65,7 @@
                   <icon-ion-settings-outline />
                 </n-icon>
               </template>
-              <template v-if="!appStore.siderCollapse">
+              <template v-if="showLabels">
                 {{ $t("page.hub.dashboard.settings") }}
               </template>
             </tooltip-button>
@@ -89,6 +89,7 @@
         </div>
       </n-popover>
       <tooltip-button
+        v-if="!mobile"
         quaternary
         block
         :tooltip="appStore.siderCollapse ? $t('icon.expand') : $t('icon.collapse')"
@@ -96,11 +97,11 @@
       >
         <template #icon>
           <n-icon>
-            <icon-ion-chevron-back v-if="!appStore.siderCollapse" />
+            <icon-ion-chevron-back v-if="showLabels" />
             <icon-ion-chevron-forward v-else />
           </n-icon>
         </template>
-        <span v-if="!appStore.siderCollapse">{{ $t("icon.collapse") }}</span>
+        <span v-if="showLabels">{{ $t("icon.collapse") }}</span>
       </tooltip-button>
     </div>
   </div>
@@ -118,9 +119,10 @@ import AccountHistory from "./account-history.vue"
 
 defineOptions({ name: "GlobalMenu" })
 
-defineProps<{ mobile?: boolean }>()
+const props = defineProps<{ mobile?: boolean }>()
 const emit = defineEmits<{ opened: [] }>()
 const appStore = useAppStore()
+const showLabels = computed(() => props.mobile || !appStore.siderCollapse)
 const dialog = useDialog()
 
 const { handleAddNewSession, clearHistory } = useOrProvideChatInfoStore({}, () => ({}))

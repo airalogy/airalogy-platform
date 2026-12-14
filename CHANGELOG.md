@@ -20,6 +20,21 @@ Component versions may differ when only the backend or frontend changes. The pro
 - Preview release downloads and database revisions with `platformctl upgrade --plan`. Prefetch and verify images while services run, then use `--no-pull` during maintenance.
 - Release builds reuse unchanged API dependencies, Protocol Executor and object storage layers. CI reports compressed upgrade sizes for Intel/AMD and Arm hosts.
 
+- Aira renders fenced code in project and meeting replies and preserves literal reasoning tags inside code examples.
+- Aira chat shortcuts have labeled icon buttons. History distinguishes meeting, project and general conversations, and guide links follow the interface language. Opening guides displays documentation links. Sample prompts in contextual chat fill the input for editing before sending. The first request waits for organization AI settings before selecting a skill.
+- Documents and Literature follow Protocols in each project. Literature opens the existing project library, and knowledge items link back to their source papers.
+- My Protocols supports searching by name within a project. Filters apply across all pages and keep matching pins first.
+- Project teams can switch between the member list and the activity heatmap within the Team tab.
+- Team activity and member reviews open within the project’s Team tab. They share the workspace heatmap and keep dates, members, and source drill-downs scoped to the current project.
+- Project managers can copy a guest invitation link after the team list refreshes and replace a lost link from the pending invitation.
+- Work reviews offer calendar weeks, months, years and custom ranges. Monthly totals open the corresponding sources.
+- Managers can analyze the selected team or individual. Reviews and project activity lists share source rows.
+- The AIMD editor collapses embedded Base64 image URLs in Markdown and figure blocks and lets authors expand or copy the complete data.
+- Recorder 1.32.1 uses the shared AIMD editor in visual mode. Embedded images can be expanded or copied there as well.
+- Organization management opens the people directory under People and teams. Departments and teams share this entry and offer a single creation action when empty.
+- Activity review shows the current scope above a responsive daily heatmap. Selecting a day highlights it and opens its sources alongside the counts.
+- Project creation shows the required ID beside its link preview, with optional parent and scenario settings in a separate section.
+
 ## [0.7.0] - 2026-12-11
 
 - Dragging on the meeting-room timeline now highlights the full interval and shows the room, start and end times, duration and availability before release.

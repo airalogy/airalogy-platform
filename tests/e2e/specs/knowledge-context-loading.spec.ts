@@ -37,12 +37,12 @@ test("project knowledge never paints a personal title or opens personal actions 
     const knowledge = page.locator(".knowledge-page")
     await expect(knowledge.getByRole("heading", { level: 1 })).toHaveText("项目知识")
     await expect(knowledge).not.toContainText("我的知识")
-    await expect(knowledge.getByRole("button", { name: "新建知识条目", exact: true })).toBeDisabled()
-    await expect(knowledge.getByRole("button", { name: "导入文献", exact: true })).toBeDisabled()
+    await expect(knowledge.locator("header").getByRole("button", { name: "新建知识条目", exact: true })).toBeDisabled()
+    await expect(knowledge.getByRole("button", { name: "导入文献", exact: true })).toHaveCount(0)
     expect(requests).toEqual([])
     await page.screenshot({ path: testInfo.outputPath("knowledge-context-loading.png"), fullPage: true })
     release()
-    await expect(knowledge.getByRole("button", { name: "新建知识条目", exact: true })).toBeEnabled()
+    await expect(knowledge.locator("header").getByRole("button", { name: "新建知识条目", exact: true })).toBeEnabled()
     await expect(knowledge.locator(".n-spin-body")).toHaveCount(0)
     expect(requests.length).toBeGreaterThan(0)
     expect(requests.every(url => new URL(url).searchParams.get("scope_type") === "project")).toBeTruthy()
@@ -72,12 +72,64 @@ test("a failed project context can be retried without requesting or creating per
   const knowledge = page.locator(".knowledge-page")
   await expect(knowledge).toContainText("知识加载失败")
   await expect(knowledge.getByRole("heading", { level: 1 })).toHaveText("项目知识")
-  await expect(knowledge.getByRole("button", { name: "新建知识条目", exact: true })).toBeDisabled()
+  await expect(knowledge.locator("header").getByRole("button", { name: "新建知识条目", exact: true })).toBeDisabled()
   expect(scopes).toEqual([])
   fail = false
   await knowledge.getByRole("button", { name: "重试", exact: true }).click()
-  await expect(knowledge.getByRole("button", { name: "新建知识条目", exact: true })).toBeEnabled()
+  await expect(knowledge.locator("header").getByRole("button", { name: "新建知识条目", exact: true })).toBeEnabled()
   await expect(knowledge.locator(".n-spin-body")).toHaveCount(0)
   expect(scopes.length).toBeGreaterThan(0)
   expect(scopes.every(scope => scope === "project")).toBeTruthy()
+})
+
+test("a project paper can become a knowledge item and be reopened from its source link", async ({ page }) => {
+  const title = `合成文献 · ${crypto.randomUUID()}`
+  const note = `阅读笔记 · ${title}`
+  const overview = new URL(page.url())
+  const base = overview.pathname.replace(/\/overview$/, "")
+  await page.goto(`${base}/knowledge?view=papers#library`)
+  await expect(page).toHaveURL(`${base}/literature#library`)
+  const header = page.locator(".knowledge-page header")
+  await expect(header.getByRole("heading")).toHaveText("项目文献库")
+  await header.getByRole("button", { name: "导入文献" }).click()
+  const dialog = page.locator(".knowledge-modal")
+  await dialog.locator(".n-select").first().click()
+  await page.getByText("手工元数据", { exact: true }).click()
+  await dialog.getByPlaceholder("输入正式发表标题").fill(title)
+  await dialog.getByRole("button", { name: "预览导入" }).click()
+  await dialog.getByRole("button", { name: "确认导入" }).click()
+
+  const drawer = page.locator(".n-drawer")
+  await expect(drawer.getByRole("heading", { name: title })).toBeVisible()
+  const paperId = new URL(page.url()).searchParams.get("paper")
+  expect(paperId).toBeTruthy()
+  await drawer.getByRole("button", { name: "从论文创建知识条目" }).click()
+  await page.locator(".knowledge-editor-modal").getByTestId("knowledge-title").locator("input").fill(note)
+  await page.locator(".knowledge-editor-modal").getByTestId("knowledge-body").locator("textarea").fill("这条合成笔记用于验证文献来源。")
+  await page.locator(".knowledge-editor-modal").getByTestId("knowledge-create-confirm").click()
+  await expect(page).toHaveURL(`${base}/knowledge`)
+  const item = page.getByRole("article").filter({ has: page.getByRole("heading", { name: note }) })
+  await item.getByRole("link", { name: "查看来源文献" }).click()
+  await expect(drawer.getByRole("heading", { name: title })).toBeVisible()
+  expect(new URL(page.url()).searchParams.get("paper")).toBe(paperId)
+  await page.reload()
+  await expect(drawer.getByRole("heading", { name: title })).toBeVisible()
+  await page.goBack()
+  await expect(item).toBeVisible()
+})
+
+test("a source link does not display a paper from a different project", async ({ page }) => {
+  const paper = "018f0000-0000-7000-8000-000000000101"
+  await page.route(`**/api/knowledge/papers/${paper}`, route => route.fulfill({ json: {
+    id: paper,
+    scope_type: "project",
+    project_id: "018f0000-0000-7000-8000-000000000102",
+    paper: { title: "Other project's paper", authors: [] },
+    tags: [],
+  } }))
+  await page.goto(`${project}/literature?paper=${paper}`)
+  const drawer = page.locator(".n-drawer")
+  await expect(drawer).toContainText("这篇文献暂时无法打开")
+  await expect(drawer).not.toContainText("Other project's paper")
+  await expect(drawer.getByRole("button", { name: "从论文创建知识条目" })).toHaveCount(0)
 })

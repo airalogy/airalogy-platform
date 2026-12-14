@@ -831,6 +831,20 @@ const editor = useEditor({
   },
 })
 
+watch(() => session.value?.uuid, () => {
+  if (!session.value?.data.length)
+    editor.value?.commands.clearContent()
+})
+
+function insertExample(text: string) {
+  const input = editor.value
+  if (!input || loading.value)
+    return
+  const content = { type: "text", text }
+  input.chain().focus("end").insertContent(input.isEmpty ? content : { type: "paragraph", content: [content] }).run()
+}
+defineExpose({ insertExample })
+
 watch(prompt, (value) => {
   editor.value?.commands.setContent(value)
   editor.value?.commands.focus("end")

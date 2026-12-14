@@ -105,14 +105,16 @@ export function useAiraSceneSkills(scene: ChatScene, scope: () => Context = () =
         : { name: "research-tasks" }
     }
     if (action === "activity-review" || action === "activity-heatmap") {
+      const team = action === "activity-heatmap" && teamHeatmap(text) ? "1" : undefined
+      if (projectUid)
+        return { name: "project-members", params: { labUid, projectUid }, query: { view: "activity", team } }
       return {
         name: "activity-review",
         query: {
           lab: scope().lab,
           project: scope().project,
           org: organizationUid.value || undefined,
-          projectUid: typeof projectUid === "string" ? projectUid : undefined,
-          team: action === "activity-heatmap" && teamHeatmap(text) ? "1" : undefined,
+          team,
         },
       }
     }
@@ -129,6 +131,7 @@ export function useAiraSceneSkills(scene: ChatScene, scope: () => Context = () =
 
   const dispatch: ChatSkillDispatch = async (text, { signal, model }) => {
     const before = sceneVersion
+    await instance.whenOrganizationAIReady()
     if (!projectSkills.value && discovery)
       await discovery
     if (signal.aborted || sceneVersion !== before)

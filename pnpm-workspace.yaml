@@ -11,10 +11,10 @@ packages:
   - '!**/.temp/**'
 
 catalog:
-  '@airalogy/aimd-core': 2.18.1
-  '@airalogy/aimd-editor': 1.14.1
-  '@airalogy/aimd-recorder': 1.31.3
-  '@airalogy/aimd-renderer': 2.16.0
+  '@airalogy/aimd-core': 2.19.0
+  '@airalogy/aimd-editor': 1.16.0
+  '@airalogy/aimd-recorder': 1.32.1
+  '@airalogy/aimd-renderer': 2.17.1
   '@playwright/test': 1.62.0
   playwright: 1.62.0
   '@antfu/eslint-config': ^3.7.3

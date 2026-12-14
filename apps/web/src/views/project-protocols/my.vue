@@ -1,21 +1,38 @@
 <template>
-  <loading-list-wrapper ref="wrapperRef" :fetcher="fetcher">
-    <template #default="{ data }">
-      <project-protocol-list
-        :list="data"
-        show-context
-        :pinned-map="pinnedMap"
-        :pinning-keys="pinningKeys"
-        @togglePin="handleTogglePin"
-      />
-    </template>
-    <template #empty>
-      <div class="absolute-center flex items-center gap-2">
-        <import-aira-archive-modal @imported="handleImportArchive" />
-        <add-protocol-modal @modal:new-protocol="handleCreateResearch" />
-      </div>
-    </template>
-  </loading-list-wrapper>
+  <div class="min-w-0 flex flex-1 flex-col">
+    <div data-testid="protocol-filters" class="protocol-filters" role="search" :aria-label="$t('page.protocol.findProtocols')">
+      <n-input :value="keyword" clearable :maxlength="64" :input-props="{ 'aria-label': $t('page.protocol.findProtocols') }" :placeholder="$t('page.protocol.findProtocols')" @update:value="setSearch">
+        <template #prefix>
+          <search-icon aria-hidden="true" />
+        </template>
+      </n-input>
+      <n-select data-testid="protocol-project-filter" :value="projectId" clearable filterable :options="projectOptions" :aria-label="$t('page.activityReview.project')" :placeholder="$t('page.home.workspace.allProjects')" @update:value="setProject" />
+    </div>
+    <loading-list-wrapper :key="filterKey" ref="wrapperRef" :fetcher="fetcher">
+      <template #default="{ data }">
+        <project-protocol-list
+          :list="data"
+          show-context
+          :pinned-map="pinnedMap"
+          :pinning-keys="pinningKeys"
+          @toggle-pin="handleTogglePin"
+        />
+      </template>
+      <template #empty>
+        <n-empty v-if="projectId || term" :description="$t('page.protocol.noMatchingProtocols')">
+          <template #extra>
+            <n-button size="small" @click="clearFilters">
+              {{ $t("page.projectWork.clearFilters") }}
+            </n-button>
+          </template>
+        </n-empty>
+        <div v-else class="absolute-center flex items-center gap-2">
+          <import-aira-archive-modal @imported="handleImportArchive" />
+          <add-protocol-modal @modal:new-protocol="handleCreateResearch" />
+        </div>
+      </template>
+    </loading-list-wrapper>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -29,6 +46,9 @@ import { getProtocolInfo } from "@/service/api/protocol"
 import { fetchUserProtocols } from "@/service/api/users"
 import { useAuthStore } from "@/store/modules/auth"
 import ProjectProtocolList from "@/views/project/modules/project-protocol-list.vue"
+import { refDebounced } from "@vueuse/core"
+import { useRouteQuery } from "@vueuse/router"
+import SearchIcon from "~icons/tabler/search"
 import AddProtocolModal from "./modules/add-protocol-modal.vue"
 import ImportAiraArchiveModal from "./modules/import-aira-archive-modal.vue"
 
@@ -38,6 +58,53 @@ defineOptions({
 
 const wrapperRef = ref<{ reload: () => void }>()
 const { userInfo } = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+const searchRoute = useRouteQuery("q")
+const keyword = computed(() => typeof searchRoute.value === "string" ? searchRoute.value : "")
+const delayedKeyword = refDebounced(keyword, 220)
+const term = computed(() => delayedKeyword.value.trim().slice(0, 64))
+const projectId = computed(() => typeof route.query.project === "string" ? route.query.project : null)
+const filterKey = computed(() => JSON.stringify([userInfo.id, projectId.value, term.value]))
+const projects = ref<{ id: string, uid: string, name: string, lab_name: string }[]>([])
+const projectOptions = computed(() => {
+  const options = new Map(projects.value.map(p => [p.id, { label: p.name, value: p.id, org: p.lab_name, uid: p.uid }]))
+  for (const pin of getPinnedProtocols()) {
+    if (!options.has(pin.project_id))
+      options.set(pin.project_id, { label: pin.project.name, value: pin.project_id, org: pin.lab.name, uid: pin.project.uid })
+  }
+  const qualified = new Set<string>()
+  const repeated = new Set<string>()
+  const names = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const { label, org } of options.values()) {
+    const full = JSON.stringify([org, label])
+    if (qualified.has(full))
+      repeated.add(full)
+    qualified.add(full)
+    if (names.has(label))
+      duplicates.add(label)
+    names.add(label)
+  }
+  return [...options.values()].map((p) => {
+    let label = duplicates.has(p.label) ? `${p.org} / ${p.label}` : p.label
+    if (repeated.has(JSON.stringify([p.org, p.label])))
+      label += ` (${p.uid})`
+    return { value: p.value, label }
+  })
+})
+function setSearch(value: string) {
+  if (route.query.page)
+    void router.replace({ path: route.path, query: { ...route.query, q: value || undefined, page: undefined } })
+  else
+    searchRoute.value = value || null
+}
+function setProject(value: string | null) {
+  void router.replace({ path: route.path, query: { ...route.query, project: value || undefined, page: undefined } })
+}
+function clearFilters() {
+  void router.replace({ path: route.path, query: { ...route.query, project: undefined, q: undefined, page: undefined } })
+}
 const pinnedItems = ref<PinnedItem[]>([])
 const pinnedRequest = ref<Promise<void> | null>(null)
 const pinningKeys = ref(new Set<string>())
@@ -113,24 +180,30 @@ function getPinnedProtocols() {
 
 async function fetcher(params: FetchPayload): Promise<FetchData> {
   const { currentPage, currentPageSize, requestId } = params
+  const key = filterKey.value
+  const name = term.value
+  const project = projectId.value
   await ensurePinnedItems()
-  const data = await fetchUserProtocols(userInfo.id, { page: currentPage, pageSize: currentPageSize }, requestId)
-  if (data && Array.isArray(data.protocols)) {
-    const { protocols, total_count } = data
-    const pinnedProtocols = getPinnedProtocols()
-    if (pinnedProtocols.length === 0) {
-      return { list: protocols, total: total_count }
-    }
-
-    const pinnedIds = new Set(pinnedProtocols.map(item => item.id))
-    if (currentPage === 1) {
-      const merged = [...pinnedProtocols, ...protocols.filter(item => !pinnedIds.has(item.id))]
-      return { list: merged.slice(0, currentPageSize), total: total_count }
-    }
-
-    return { list: protocols.filter(item => !pinnedIds.has(item.id)), total: total_count }
+  const pins = getPinnedProtocols().filter(item =>
+    (!project || item.project_id === project) && (!name || item.name.toLowerCase().includes(name.toLowerCase())),
+  )
+  const start = (currentPage - 1) * currentPageSize
+  const visiblePins = pins.slice(start, start + currentPageSize)
+  const data = await fetchUserProtocols(userInfo.id, {
+    pageSize: currentPageSize,
+    offset: Math.max(0, start - pins.length),
+    excludeIds: pins.map(item => item.id),
+    name,
+    projectId: project,
+    includeProjects: true,
+  }, requestId)
+  if (!data || key !== filterKey.value)
+    return null
+  projects.value = data.projects || []
+  return {
+    list: [...visiblePins, ...data.protocols.slice(0, currentPageSize - visiblePins.length)],
+    total: data.total_count + pins.length,
   }
-  return null
 }
 
 const { routerPushByKey } = useRouterPush()
@@ -169,4 +242,13 @@ async function handleImportArchive(result: ImportAiraArchiveResponse) {
 
 <style scoped lang="sass">
 @use "@styles/sass/list.sass" as *
+.protocol-filters
+  display: grid
+  grid-template-columns: minmax(10rem, 26rem) minmax(9rem, 17rem)
+  gap: .65rem
+  margin-block: .9rem 1rem
+  align-items: center
+@media (max-width: 600px)
+  .protocol-filters
+    grid-template-columns: minmax(0, 1fr)
 </style>

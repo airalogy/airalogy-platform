@@ -7,17 +7,17 @@ settings:
 catalogs:
   default:
     '@airalogy/aimd-core':
-      specifier: 2.18.1
-      version: 2.18.1
+      specifier: 2.19.0
+      version: 2.19.0
     '@airalogy/aimd-editor':
-      specifier: 1.14.1
-      version: 1.14.1
+      specifier: 1.16.0
+      version: 1.16.0
     '@airalogy/aimd-recorder':
-      specifier: 1.31.3
-      version: 1.31.3
+      specifier: 1.32.1
+      version: 1.32.1
     '@airalogy/aimd-renderer':
-      specifier: 2.16.0
-      version: 2.16.0
+      specifier: 2.17.1
+      version: 2.17.1
     '@antfu/eslint-config':
       specifier: ^3.7.3
       version: 3.7.3
@@ -586,16 +586,16 @@ importers:
     dependencies:
       '@airalogy/aimd-core':
         specifier: 'catalog:'
-        version: 2.18.1
+        version: 2.19.0
       '@airalogy/aimd-editor':
         specifier: 'catalog:'
-        version: 1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
+        version: 1.16.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
       '@airalogy/aimd-recorder':
         specifier: 'catalog:'
-        version: 1.31.3(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(@vueuse/core@13.5.0(vue@3.5.17(typescript@5.8.3)))(naive-ui@2.41.0(patch_hash=49bf3c64798ecec75e2db2083f9545519a457918d4ab337d74a86205f2c9d660)(vue@3.5.17(typescript@5.8.3)))(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
+        version: 1.32.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(@vueuse/core@13.5.0(vue@3.5.17(typescript@5.8.3)))(naive-ui@2.41.0(patch_hash=49bf3c64798ecec75e2db2083f9545519a457918d4ab337d74a86205f2c9d660)(vue@3.5.17(typescript@5.8.3)))(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
       '@airalogy/aimd-renderer':
         specifier: 'catalog:'
-        version: 2.16.0(vue@3.5.17(typescript@5.8.3))
+        version: 2.17.1(vue@3.5.17(typescript@5.8.3))
       '@airalogy/components':
         specifier: workspace:*
         version: link:../../packages/components
@@ -1016,13 +1016,13 @@ importers:
     dependencies:
       '@airalogy/aimd-core':
         specifier: 'catalog:'
-        version: 2.18.1
+        version: 2.19.0
       '@airalogy/aimd-recorder':
         specifier: 'catalog:'
-        version: 1.31.3(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(@vueuse/core@13.5.0(vue@3.5.17(typescript@5.8.3)))(naive-ui@2.41.0(patch_hash=49bf3c64798ecec75e2db2083f9545519a457918d4ab337d74a86205f2c9d660)(vue@3.5.17(typescript@5.8.3)))(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
+        version: 1.32.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(@vueuse/core@13.5.0(vue@3.5.17(typescript@5.8.3)))(naive-ui@2.41.0(patch_hash=49bf3c64798ecec75e2db2083f9545519a457918d4ab337d74a86205f2c9d660)(vue@3.5.17(typescript@5.8.3)))(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.6)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
       '@airalogy/aimd-renderer':
         specifier: 'catalog:'
-        version: 2.16.0(vue@3.5.17(typescript@5.8.3))
+        version: 2.17.1(vue@3.5.17(typescript@5.8.3))
       '@airalogy/composables':
         specifier: workspace:*
         version: link:../composables
@@ -1299,10 +1299,10 @@ importers:
     dependencies:
       '@airalogy/aimd-core':
         specifier: 'catalog:'
-        version: 2.18.1
+        version: 2.19.0
       '@airalogy/aimd-editor':
         specifier: 'catalog:'
-        version: 1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.6)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
+        version: 1.16.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.6)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
       '@airalogy/shared':
         specifier: workspace:*
         version: link:../shared
@@ -1454,10 +1454,10 @@ importers:
     dependencies:
       '@airalogy/aimd-core':
         specifier: 'catalog:'
-        version: 2.18.1
+        version: 2.19.0
       '@airalogy/aimd-renderer':
         specifier: 'catalog:'
-        version: 2.16.0(vue@3.5.17(typescript@5.9.3))
+        version: 2.17.1(vue@3.5.17(typescript@5.9.3))
       '@monaco-editor/loader':
         specifier: 'catalog:'
         version: 1.4.0(monaco-editor@0.52.2)
@@ -1613,11 +1613,11 @@ packages:
     resolution: {integrity: sha512-1Yjs2SvM8TflER/OD3cOjhWWOZb58A2t7wpE2S9XfBYTiIl+XFhQG2bjy4Pu1I+EAlCNUzRDYDdFwFYUKvXcIA==}
     engines: {node: '>=0.10.0'}
 
-  '@airalogy/aimd-core@2.18.1':
-    resolution: {integrity: sha512-hR38PjbFPGmJzgwoJ2J70Wd8grCKzobtL/M/15cEhC735gcml5YhjJs38WUADczEiydFjYJLyg2//BN4TyIdSQ==}
+  '@airalogy/aimd-core@2.19.0':
+    resolution: {integrity: sha512-chNx0tHe1FeWzyeC90Qvax59H+9lfndv7rPDKMUBo3ovHDf5tdDhSsJftUAR/HlWi4Khwo5JkyF0OzbRdJT8Yg==}
 
-  '@airalogy/aimd-editor@1.14.1':
-    resolution: {integrity: sha512-rmsBUSSBfDtHn2GcQhafZ1ZB1JlWvOZYOafYtsXHnGKyOwcKaCDYdbOnnghuJcBWgAdQsA/TkzFD7cy/ccETjQ==}
+  '@airalogy/aimd-editor@1.16.0':
+    resolution: {integrity: sha512-k3yLSZa/0xcV/Gi7bkUGCO5B5sSIok5dRJb/ZUcn4ER2dyvunqeiRdnSPQ/oxs32+bsqqlmmBpitefFbvC+8WQ==}
     peerDependencies:
       monaco-editor: '>=0.50.0'
       vue: '>=3.3.0'
@@ -1625,15 +1625,15 @@ packages:
       monaco-editor:
         optional: true
 
-  '@airalogy/aimd-recorder@1.31.3':
-    resolution: {integrity: sha512-xD/pC2YPC4fxE/insVQpfONEPXvodz5BuzzcGb7ONrp1Zk47hU5oI963qlGugIQwP3zFIKx5KTbR2D+U1c7cFg==}
+  '@airalogy/aimd-recorder@1.32.1':
+    resolution: {integrity: sha512-VR9DR7y7EeRQjGMnPOmBTQcm2Kdfya88/c57TqonyXHEyiMLqBm5uIJUhzpNkstpDusJK2EurZjvKMszEDzy3Q==}
     peerDependencies:
       '@vueuse/core': ^13.5.0
       naive-ui: 2.41.0
       vue: ^3.5.17
 
-  '@airalogy/aimd-renderer@2.16.0':
-    resolution: {integrity: sha512-4k2WqKUeKZtj5xgSbfgHFbIVu9CKzEgYIkW+Qk0HyZ72j94JpXIP5rckLX959C/ZQnuYGOaXYbM0+r9Wu0YWDw==}
+  '@airalogy/aimd-renderer@2.17.1':
+    resolution: {integrity: sha512-NIW0JuqVwzqVF0ulDGpdCafq4BuMuDx47oFe2DbFvAtPQnHxt6o5S6m3gjcpWAtljUPV+xo5qo5DnsKGTr6D5A==}
     peerDependencies:
       vue: ^3.5.17
 
@@ -10562,7 +10562,7 @@ snapshots:
 
   '@aashutoshrathi/word-wrap@1.2.6': {}
 
-  '@airalogy/aimd-core@2.18.1':
+  '@airalogy/aimd-core@2.19.0':
     dependencies:
       '@types/hast': 3.0.4
       '@types/mdast': 4.0.4
@@ -10581,10 +10581,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@airalogy/aimd-editor@1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
+  '@airalogy/aimd-editor@1.16.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
     dependencies:
-      '@airalogy/aimd-core': 2.18.1
-      '@airalogy/aimd-renderer': 2.16.0(vue@3.5.17(typescript@5.8.3))
+      '@airalogy/aimd-core': 2.19.0
+      '@airalogy/aimd-renderer': 2.17.1(vue@3.5.17(typescript@5.8.3))
       '@codingame/monaco-vscode-editor-api': 20.5.0
       '@codingame/monaco-vscode-standalone-languages': 20.5.0
       '@floating-ui/dom': 1.8.0
@@ -10605,10 +10605,10 @@ snapshots:
       - supports-color
       - typescript
 
-  '@airalogy/aimd-editor@1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.6)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
+  '@airalogy/aimd-editor@1.16.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.6)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
     dependencies:
-      '@airalogy/aimd-core': 2.18.1
-      '@airalogy/aimd-renderer': 2.16.0(vue@3.5.17(typescript@5.8.3))
+      '@airalogy/aimd-core': 2.19.0
+      '@airalogy/aimd-renderer': 2.17.1(vue@3.5.17(typescript@5.8.3))
       '@codingame/monaco-vscode-editor-api': 20.5.0
       '@codingame/monaco-vscode-standalone-languages': 20.5.0
       '@floating-ui/dom': 1.8.0
@@ -10629,35 +10629,11 @@ snapshots:
       - supports-color
       - typescript
 
-  '@airalogy/aimd-editor@1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
+  '@airalogy/aimd-recorder@1.32.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(@vueuse/core@13.5.0(vue@3.5.17(typescript@5.8.3)))(naive-ui@2.41.0(patch_hash=49bf3c64798ecec75e2db2083f9545519a457918d4ab337d74a86205f2c9d660)(vue@3.5.17(typescript@5.8.3)))(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
     dependencies:
-      '@airalogy/aimd-core': 2.18.1
-      '@airalogy/aimd-renderer': 2.16.0(vue@3.5.17(typescript@5.8.3))
-      '@codingame/monaco-vscode-editor-api': 20.5.0
-      '@codingame/monaco-vscode-standalone-languages': 20.5.0
-      '@floating-ui/dom': 1.8.0
-      '@lucide/vue': 1.67.0(vue@3.5.17(typescript@5.8.3))
-      '@milkdown/kit': 7.18.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(typescript@5.8.3)
-      '@milkdown/theme-nord': 7.18.0
-      '@milkdown/vue': 7.18.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
-      vue: 3.5.17(typescript@5.8.3)
-    optionalDependencies:
-      monaco-editor: 0.52.2
-    transitivePeerDependencies:
-      - '@codemirror/language'
-      - '@codemirror/state'
-      - '@codemirror/view'
-      - prosemirror-model
-      - prosemirror-state
-      - prosemirror-view
-      - supports-color
-      - typescript
-
-  '@airalogy/aimd-recorder@1.31.3(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(@vueuse/core@13.5.0(vue@3.5.17(typescript@5.8.3)))(naive-ui@2.41.0(patch_hash=49bf3c64798ecec75e2db2083f9545519a457918d4ab337d74a86205f2c9d660)(vue@3.5.17(typescript@5.8.3)))(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
-    dependencies:
-      '@airalogy/aimd-core': 2.18.1
-      '@airalogy/aimd-editor': 1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
-      '@airalogy/aimd-renderer': 2.16.0(vue@3.5.17(typescript@5.8.3))
+      '@airalogy/aimd-core': 2.19.0
+      '@airalogy/aimd-editor': 1.16.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.24.1)(prosemirror-state@1.4.3)(prosemirror-view@1.38.1)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
+      '@airalogy/aimd-renderer': 2.17.1(vue@3.5.17(typescript@5.8.3))
       '@milkdown/kit': 7.18.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(typescript@5.8.3)
       '@types/react': 19.2.17
       '@types/react-dom': 19.2.3(@types/react@19.2.17)
@@ -10682,11 +10658,11 @@ snapshots:
       - supports-color
       - typescript
 
-  '@airalogy/aimd-recorder@1.31.3(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(@vueuse/core@13.5.0(vue@3.5.17(typescript@5.8.3)))(naive-ui@2.41.0(patch_hash=49bf3c64798ecec75e2db2083f9545519a457918d4ab337d74a86205f2c9d660)(vue@3.5.17(typescript@5.8.3)))(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
+  '@airalogy/aimd-recorder@1.32.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(@vueuse/core@13.5.0(vue@3.5.17(typescript@5.8.3)))(naive-ui@2.41.0(patch_hash=49bf3c64798ecec75e2db2083f9545519a457918d4ab337d74a86205f2c9d660)(vue@3.5.17(typescript@5.8.3)))(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.6)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
     dependencies:
-      '@airalogy/aimd-core': 2.18.1
-      '@airalogy/aimd-editor': 1.14.1(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
-      '@airalogy/aimd-renderer': 2.16.0(vue@3.5.17(typescript@5.8.3))
+      '@airalogy/aimd-core': 2.19.0
+      '@airalogy/aimd-editor': 1.16.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(monaco-editor@0.52.2)(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.6)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))
+      '@airalogy/aimd-renderer': 2.17.1(vue@3.5.17(typescript@5.8.3))
       '@milkdown/kit': 7.18.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(typescript@5.8.3)
       '@types/react': 19.2.17
       '@types/react-dom': 19.2.3(@types/react@19.2.17)
@@ -10711,9 +10687,9 @@ snapshots:
       - supports-color
       - typescript
 
-  '@airalogy/aimd-renderer@2.16.0(vue@3.5.17(typescript@5.8.3))':
+  '@airalogy/aimd-renderer@2.17.1(vue@3.5.17(typescript@5.8.3))':
     dependencies:
-      '@airalogy/aimd-core': 2.18.1
+      '@airalogy/aimd-core': 2.19.0
       '@types/hast': 3.0.4
       hast-util-to-html: 9.0.5
       katex: 0.16.45
@@ -10732,9 +10708,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@airalogy/aimd-renderer@2.16.0(vue@3.5.17(typescript@5.9.3))':
+  '@airalogy/aimd-renderer@2.17.1(vue@3.5.17(typescript@5.9.3))':
     dependencies:
-      '@airalogy/aimd-core': 2.18.1
+      '@airalogy/aimd-core': 2.19.0
       '@types/hast': 3.0.4
       hast-util-to-html: 9.0.5
       katex: 0.16.45
@@ -13232,31 +13208,6 @@ snapshots:
       - supports-color
       - typescript
 
-  '@milkdown/crepe@7.18.0(typescript@5.8.3)':
-    dependencies:
-      '@codemirror/commands': 6.10.2
-      '@codemirror/language': 6.12.1
-      '@codemirror/language-data': 6.5.2
-      '@codemirror/state': 6.5.4
-      '@codemirror/theme-one-dark': 6.1.3
-      '@codemirror/view': 6.39.13
-      '@milkdown/kit': 7.18.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(typescript@5.8.3)
-      '@types/lodash-es': 4.17.12
-      clsx: 2.1.1
-      codemirror: 6.0.2
-      katex: 0.16.45
-      lodash-es: 4.17.21
-      prosemirror-virtual-cursor: 0.4.2(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.6)
-      remark-math: 6.0.0
-      unist-util-visit: 5.0.0
-      vue: 3.5.28(typescript@5.8.3)
-    transitivePeerDependencies:
-      - prosemirror-model
-      - prosemirror-state
-      - prosemirror-view
-      - supports-color
-      - typescript
-
   '@milkdown/ctx@7.18.0':
     dependencies:
       '@milkdown/exception': 7.18.0
@@ -13479,21 +13430,6 @@ snapshots:
   '@milkdown/vue@7.18.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.6)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
     dependencies:
       '@milkdown/crepe': 7.18.0(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.6)(typescript@5.8.3)
-      '@milkdown/kit': 7.18.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(typescript@5.8.3)
-      vue: 3.5.17(typescript@5.8.3)
-    transitivePeerDependencies:
-      - '@codemirror/language'
-      - '@codemirror/state'
-      - '@codemirror/view'
-      - prosemirror-model
-      - prosemirror-state
-      - prosemirror-view
-      - supports-color
-      - typescript
-
-  '@milkdown/vue@7.18.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(typescript@5.8.3)(vue@3.5.17(typescript@5.8.3))':
-    dependencies:
-      '@milkdown/crepe': 7.18.0(typescript@5.8.3)
       '@milkdown/kit': 7.18.0(@codemirror/language@6.12.1)(@codemirror/state@6.5.4)(@codemirror/view@6.39.13)(typescript@5.8.3)
       vue: 3.5.17(typescript@5.8.3)
     transitivePeerDependencies:
