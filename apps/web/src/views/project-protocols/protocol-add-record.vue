@@ -96,7 +96,7 @@
         <aira-action-button v-if="aira?.context.value && !loading" data-testid="record-assist" :aria-expanded="aira.expanded.value" @click="formRef?.assistWithFields($event.currentTarget)">
           {{ $t("page.airaActions.fillRecord") }}
         </aira-action-button>
-        <n-button data-testid="record-save-draft" size="medium" secondary :disabled="loading || submissionLoading" @click="handleManualSave">
+        <n-button data-testid="record-save-draft" size="medium" secondary :disabled="loading || submissionLoading || !draftReady" @click="handleManualSave">
           {{ $t("page.protocol.draft.saveButton") }}
         </n-button>
         <n-button

@@ -65,7 +65,7 @@ function save() {
     <pre v-if="status" role="status">{{ status }}</pre>
     <div class="columns">
       <section aria-label="Protocol editor">
-        <aimd-editor v-model="source" v-model:mode="mode" :locale="locale" />
+        <aimd-editor v-model="source" v-model:mode="mode" :keep-inactive-editors-mounted="false" :locale="locale" />
       </section>
       <section aria-label="Recorder preview">
         <aimd-recorder ref="recorder" v-model="values" :content="source" :locale="locale" :show-search="false" :request-collector-permission="() => false" />
