@@ -157,7 +157,7 @@ test("Chinese read-only member can inspect R&D work without write controls", asy
   const project = await projectResponse.json()
   const created = await page.request.post("/api/project-work", {
     headers,
-    data: { id: crypto.randomUUID(), project_id: project.id, title: `Synthetic prototype reader ${Date.now()}` },
+    data: { id: crypto.randomUUID(), project_id: project.id, title: `Synthetic prototype reader ${Date.now()}`, deadline_note: "下次会议前" },
   })
   expect(created.ok(), await created.text()).toBeTruthy()
   const item = await created.json()
@@ -170,9 +170,13 @@ test("Chinese read-only member can inspect R&D work without write controls", asy
   await expect(editor.getByTestId("work-save")).toHaveCount(0)
   await expect(editor.getByTestId("work-activity-save")).toHaveCount(0)
   await expect(page.locator(".n-drawer .n-spin-body")).toBeHidden()
-  for (const width of [1440, 390]) {
+  const reader = editor.getByTestId("work-reader")
+  await expect(reader.getByText("时间要求", { exact: true })).toBeVisible()
+  await expect(reader).toContainText("下次会议前")
+  for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 980 })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
+    await expect.poll(() => reader.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     await page.screenshot({ path: testInfo.outputPath(`work-reader-zh-${width}.png`), fullPage: true, animations: "disabled" })
   }
 })
