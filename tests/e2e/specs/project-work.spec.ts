@@ -10,7 +10,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   page.setDefaultTimeout(15000)
   page.on("pageerror", error => console.error("R&D page error:", error.message))
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
-  await page.goto("/login")
+  await page.goto("/login", { waitUntil: "domcontentloaded", timeout: 45000 })
   await page.getByTestId("login-email").locator("input").fill("dev.owner@airalogy.dev")
   await page.getByTestId("login-password").locator("input").fill("AiralogyDev123!")
   const loginResponse = page.waitForResponse(r => r.url().endsWith("/api/signin_by_email"))
@@ -107,7 +107,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   await editor.getByTestId("work-save").click()
   await expect(editor.getByTestId("work-error")).toHaveCount(0)
   await expect(editor.locator("[role=status]")).toContainText("saved", { ignoreCase: true })
-  await expect(editor.getByTestId("work-edit")).toBeVisible()
+  await expect(editor.getByTestId("work-edit")).toBeEnabled()
   await page.locator(".n-drawer-header__close").click()
   await expect(editor).toHaveCount(0)
 

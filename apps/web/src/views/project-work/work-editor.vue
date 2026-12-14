@@ -352,17 +352,22 @@ async function save() {
     savedContent.value = JSON.stringify(form.value)
     reason.value = ""
     storeDraft()
-    notice.value = t("page.projectWork.saved", { name: props.projectName })
     const current = await getProjectWork(id.value)
     currentItem.value = current
     revision.value = current.revision
-    editing.value = false
     form.value = workContent(current)
     savedContent.value = JSON.stringify(form.value)
     canWrite.value = Boolean(current.can_write)
     canApprove.value = Boolean(current.can_approve)
-    await history(true)
-    emit("saved", id.value)
+    try {
+      await history(true)
+    }
+    finally {
+      // Expose the reader and its close action together once the save has settled.
+      editing.value = false
+      notice.value = t("page.projectWork.saved", { name: props.projectName })
+      emit("saved", id.value)
+    }
   }
   catch (err) {
     error.value = templateError(err, t("page.projectWork.failed"))
