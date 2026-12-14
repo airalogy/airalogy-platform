@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Project actions move above narrow tab bars, leaving more space for the current section and the More menu.
+
 - Task details use a short timing label on narrow screens. The example remains available when editing.
 
 - Internal deployment planning identifies build inputs and migration gates. Git hooks, CI and internal builds check for private deployment files and common key formats.
