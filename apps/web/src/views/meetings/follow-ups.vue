@@ -137,7 +137,7 @@ defineExpose({ fromSelection })
     <p v-else-if="loaded && !tasks.length" class="aira-type-meta">{{ tr("noMeetingTasks") }}</p>
     <ul v-if="tasks.length" class="task-list">
       <li v-for="item in tasks" :key="item.id">
-        <router-link :to="item.href || { name: 'my-work', query: { task: item.id } }">
+        <span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span><router-link :to="item.href || { name: 'my-work', query: { task: item.id } }">
           {{
             item.title
           }}

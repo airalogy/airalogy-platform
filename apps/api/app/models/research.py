@@ -134,6 +134,8 @@ class ResearchTask(Base):
             "budget_currency = upper(budget_currency)))",
             name="ck_research_tasks_budget_pair",
         ),
+        UniqueConstraint("project_id", "work_number", name="uq_task_work_number"),
+        CheckConstraint("work_number > 0", name="ck_task_work_number_positive"),
         Index("ix_research_tasks_project_status", "project_id", "status"),
         Index("ix_research_tasks_owner_status", "owner_user_id", "status"),
     )
@@ -147,6 +149,7 @@ class ResearchTask(Base):
     project_id: Mapped[UUID] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    work_number: Mapped[int | None]
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     goal: Mapped[str] = mapped_column(Text, nullable=False)
     success_criteria: Mapped[list] = mapped_column(JSON, nullable=False, default=list)

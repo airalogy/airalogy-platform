@@ -141,6 +141,12 @@ def test_manual_lifecycle_permissions_revision_and_idempotency():
                 assert item["state"] == "pending" and item["revision"] == 1
                 again = await http.post("/project-work", json=data, headers=owner)
                 assert again.json()["id"] == item["id"]
+                assert item["work_number"] == again.json()["work_number"] == 1
+                for query, total in [("#1", 1), (f"{seed.project.uid}#1", 1), ("outside#1", 0), ("#9999999999", 0)]:
+                    results = await http.get("/project-work", params={"project_id": str(seed.project.id), "q": query}, headers=owner)
+                    assert results.json()["total"] == total, results.text
+                    if total:
+                        assert results.json()["items"][0]["id"] == item["id"]
                 assert (
                     await http.post(
                         "/project-work",
@@ -154,6 +160,7 @@ def test_manual_lifecycle_permissions_revision_and_idempotency():
                 body = update(item, state="in_progress")
                 changed = await http.put(path, json=body, headers=owner)
                 assert changed.status_code == 200, changed.text
+                assert changed.json()['work_number'] == 1
                 assert (await http.put(path, json=body, headers=owner)).json()[
                     "revision"
                 ] == 2
@@ -233,6 +240,8 @@ def test_dependency_cycles_parallel_retries_and_private_sources():
                         headers=headers,
                     )
                 ).json()
+                assert {r.json()["work_number"] for r in responses} == {1}
+                assert second["work_number"] == 2
                 cycle = await http.put(
                     f"/project-work/{first['id']}",
                     json=update(first, dependency_ids=[second["id"]]),

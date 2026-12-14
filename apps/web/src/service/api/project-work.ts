@@ -52,6 +52,7 @@ export interface WorkContent {
   evidence: WorkEvidence[]
 }
 export interface ProjectWork extends WorkContent {
+  work_number?: number | null
   assignee_name?: string | null
   next_work_title?: string
   recordings?: WorkEvidence[]

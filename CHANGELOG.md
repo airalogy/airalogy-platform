@@ -14,6 +14,10 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Internal deployment planning identifies build inputs and migration gates. Git hooks, CI and internal builds check for private deployment files and common key formats.
+
+- Saved project tasks open in a reading view. Use Edit to change details or Follow up for feedback and status updates. Migration 0115 assigns stable project-local numbers. Use #12 in search, meeting notes, feedback or project Aira questions.
+
 - The development server shares one editor runtime for visual edits and document fields. Preview loads the source editor on demand. Manual draft saving waits for draft initialization.
 
 - Meeting actions now group by planned week, long-term work and unscheduled items. Filter by assignee, review completion separately from cancellation, and follow the same task in Meetings, Project Work or My Work.

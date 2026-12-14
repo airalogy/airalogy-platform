@@ -168,7 +168,7 @@ function kindLabel(kind: string) {
             <div class="todo-head">
               <div>
                 <action-status class="status" :state="entry.status">{{ statusLabel(entry.kind, entry.status) }}</action-status>
-                <router-link :to="entry.href" class="font-semibold hover:underline">{{ entry.title }}</router-link>
+                <span v-if="entry.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ entry.work_number }}</span><router-link :to="entry.href" class="font-semibold hover:underline">{{ entry.title }}</router-link>
               </div>
               <n-button v-if="!['manual', 'approval', 'research'].includes(entry.kind)" secondary type="primary" size="small" @click="active = { id: entry.id, restricted: entry.kind === 'followup' }">
                 <template #icon><message-icon /></template>

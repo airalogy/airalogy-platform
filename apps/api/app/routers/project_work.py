@@ -1,14 +1,16 @@
 """Revisioned manual R&D work. No Protocol, AI or execution Run is required."""
 
+import re
 from datetime import UTC, datetime
 from uuid import UUID, uuid4, uuid5
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import case, func, select
+from sqlalchemy.dialects.postgresql import insert
 
 from app.database import DBSession
 from app.models.lab import Lab
-from app.models.project_work import PlannedRecord, ProjectWork
+from app.models.project_work import PlannedRecord, ProjectWork, WorkCounter
 from app.models.research import ResearchEvent, ResearchTask
 from app.models.user import User
 from app.routers.depends import CurrentUser
@@ -451,7 +453,15 @@ async def list_work(
         conditions.append(ResearchTask.status.not_in(["completed", "cancelled"]))
     if state:
         conditions.append(ResearchTask.status == STORED_STATES[state])
-    if q.strip():
+    reference = re.fullmatch(r"([\w-]+)?#([1-9][0-9]{0,9})", q.strip())
+    if reference:
+        uid, number = reference.groups()
+        conditions.append(ResearchTask.work_number == int(number) if int(number) <= 2147483647 else False)
+        if uid:
+            from app.models.project import Project
+
+            conditions.append(ResearchTask.project_id.in_(select(Project.id).where(Project.uid == uid)))
+    elif q.strip():
         conditions.append(ResearchTask.title.icontains(q.strip(), autoescape=True))
     base_query = (
         select(ResearchTask, ProjectWork)
@@ -529,6 +539,7 @@ async def get_work(task_id: UUID, current_user: CurrentUser, db_session: DBSessi
     result = await visible_snapshot(
         db_session, current_user, project, work_snapshot(task, detail)
     )
+    result["project_uid"] = project.uid
     if detail.assignee_user_id:
         names = await organization_names(db_session, project.lab_id, [detail.assignee_user_id])
         result["assignee_name"] = names.get(detail.assignee_user_id)
@@ -784,7 +795,18 @@ async def create_work_impl(
         if parent_work.next_work_id or parent.revision != data.source_revision or data.state != "pending":
             raise HTTPException(409, "Reopen the source before linking a pending follow-up")
     await validate_content(db_session, current_user, project, data, data.id)
+    # Allocate only after authorization and replay detection, in the creation transaction.
+    number = await db_session.scalar(
+        insert(WorkCounter)
+        .values(project_id=project.id, last_number=1)
+        .on_conflict_do_update(
+            index_elements=[WorkCounter.project_id],
+            set_={"last_number": WorkCounter.last_number + 1},
+        )
+        .returning(WorkCounter.last_number)
+    )
     task = ResearchTask(
+        work_number=number,
         id=data.id,
         lab_id=project.lab_id,
         project_id=project.id,

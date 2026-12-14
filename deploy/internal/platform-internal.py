@@ -21,6 +21,9 @@ INPUTS = {
     "api": ["apps/api", "packages/masterbrain", ".dockerignore"],
     "web": [
         "apps/web",
+        "apps/api/app/aira_skills.json",
+        ".dockerignore",
+        "patches",
         "packages",
         "docs",
         "package.json",
@@ -81,7 +84,8 @@ def source_identity():
         raise ValueError("Commit all candidate changes before preparing deployment")
     commit = output(["git", "rev-parse", "HEAD"])
     version = (ROOT / "VERSION").read_text().strip()
-    run(["node", "scripts/check-version.mjs"], cwd=ROOT)
+    run(["node", "scripts/check-version.mjs"], cwd=ROOT, stdout=subprocess.DEVNULL)
+    run([sys.executable, "scripts/check-private-data.py"], cwd=ROOT)
     return commit, version
 
 
@@ -89,6 +93,44 @@ def fingerprint(commit, paths):
     return hashlib.sha256(
         output(["git", "ls-tree", "-r", commit, "--", *paths]).encode()
     ).hexdigest()
+
+
+def classify(changes):
+    """Classify the deployment without authorizing a protected change."""
+    paths = []
+    migration = False
+    for status, path in changes:
+        paths.append(path)
+        if status == "A" and re.fullmatch(r"apps/api/migrations/versions/[a-zA-Z0-9_]+\.py", path):
+            migration = True
+        elif status == "M" and path == "apps/api/migrations/model_registry.py":
+            migration = True
+        elif any(path == root or path.startswith(root + "/") for root in PROTECTED):
+            return "manual"
+    if migration:
+        return "migration"
+    if not paths:
+        return "unchanged"
+    if all(p.startswith(("apps/web/", "packages/shared/", "packages/components/", "packages/composables/")) for p in paths):
+        return "web"
+    return "application"
+
+
+def plan_update(base, target):
+    if not re.fullmatch(r"[a-f0-9]{40}", base):
+        raise ValueError("Expected a full deployed commit SHA")
+    run(["git", "merge-base", "--is-ancestor", base, target], cwd=ROOT)
+    paths = output(["git", "diff", "--no-renames", "--name-status", base, target]).splitlines()
+    lane = classify(line.split("\t", 1) for line in paths)
+    return {
+        "base_commit": base,
+        "target_commit": target,
+        "lane": lane,
+        "changed_files": len(paths),
+        "changed_inputs": [role for role, files in INPUTS.items()
+                           if fingerprint(base, files) != fingerprint(target, files)],
+        "checks": sorted(REQUIRED_CHECKS | ({"migration"} if lane == "migration" else set())),
+    }
 
 
 def assert_fast_path(base, target, migration_plan=None):
@@ -202,6 +244,11 @@ def validate_archive(path):
 def prepare(args):
     commit, version = source_identity()
     migration_plan = assert_fast_path(args.base, commit, args.migration_plan)
+    assemble(args, commit, version, migration_plan)
+
+
+def assemble(args, commit, version, migration_plan):
+    """Build immutable artifacts after the selected lane verifies its inputs."""
     target = Path(args.output).resolve()
     target.mkdir(parents=True, exist_ok=False, mode=0o700)
     architecture = args.platform.split("/")[1]
@@ -511,6 +558,8 @@ def pull_ghcr(directory, repository):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    plan = commands.add_parser("plan")
+    plan.add_argument("--base", required=True)
     build = commands.add_parser("prepare")
     build.add_argument("--base", required=True)
     build.add_argument(
@@ -541,7 +590,10 @@ def main():
         command.add_argument("--repository", default=DEFAULT_INTERNAL_REPOSITORY, type=ghcr_repository)
     args = parser.parse_args()
     os.umask(0o077)
-    if args.action == "prepare":
+    if args.action == "plan":
+        commit, _ = source_identity()
+        print(json.dumps(plan_update(args.base, commit), indent=2))
+    elif args.action == "prepare":
         prepare(args)
     elif args.action == "check":
         check(args)

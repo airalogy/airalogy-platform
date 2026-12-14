@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Meeting } from "@/service/api/meetings"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
+import WorkReferences from "@/views/project-work/work-references.vue"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import DownloadIcon from "~icons/tabler/download"
 import FileIcon from "~icons/tabler/file-text"
@@ -91,6 +92,7 @@ const repeatsTitle = computed(() => {
         <p v-else class="aira-type-meta">
           {{ t("page.meetings.noMinutes") }}
         </p>
+        <work-references :body="meeting.body" />
       </div>
       <div v-show="sources && meeting.can_read_sources" class="source-content">
         <slot name="sources" />

@@ -11,6 +11,7 @@ export interface AgendaEntry extends WorkEntry {
   open_count: number
 }
 export interface TodoEntry extends WorkEntry {
+  work_number?: number | null
   plan_week?: string | null
   long_term?: boolean
   due: string | null

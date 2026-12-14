@@ -6,8 +6,8 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
 })
 
-test("global New separates creation from navigation and opens private document templates at every width", async ({ page }, testInfo) => {
-  for (const width of [390, 820, 1440]) {
+for (const width of [390, 820, 1440]) {
+  test(`global New separates creation from navigation and opens private document templates at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 984 })
     await page.goto("/home")
     const trigger = page.getByTestId("global-create-trigger")
@@ -40,7 +40,10 @@ test("global New separates creation from navigation and opens private document t
     await page.reload()
     await expect(page.getByTestId("research-documents-list")).toBeVisible()
     await expect(dialog).toHaveCount(0)
-  }
+  })
+}
+
+test("global New saves a private document from Home", async ({ page }) => {
   await page.goto("/home")
   await page.getByTestId("global-create-trigger").click()
   await page.getByRole("button", { name: "New document", exact: true }).click()

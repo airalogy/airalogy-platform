@@ -33,11 +33,11 @@ test("researcher starts from project overview, creates a minimal item and distin
   expect(created.ok(), await created.text()).toBeTruthy()
   const item = await created.json()
   await expect(page).toHaveURL(new RegExp(`item=${item.id}`))
-  await expect(input).toHaveValue(title)
+  await expect(editor.getByTestId("work-reader")).toContainText(title)
   await expect(editor.getByTestId("work-editor-footer")).toContainText("版本 1")
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    const save = await editor.getByTestId("work-save").boundingBox()
+    const save = await editor.getByTestId("work-follow").boundingBox()
     expect(save).not.toBeNull()
     expect(save!.y + save!.height).toBeLessThanOrEqual(900)
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
@@ -96,6 +96,7 @@ test("activity date and outcome survive reload before body text is entered", asy
   await expect(editor.getByTestId("work-activity-save")).toBeDisabled()
   // Switching panels must retain both kinds of unsaved input.
   await editor.getByTestId("work-details-tab").click()
+  await editor.getByTestId("work-edit").click()
   await editor.getByTestId("work-title").locator("input").fill("Synthetic detail edit retained")
   await editor.getByTestId("work-activity-tab").click()
   await expect(editor).toContainText(labels.saveFirst)

@@ -17,6 +17,26 @@ SPEC.loader.exec_module(internal)
 
 
 class InternalDeploymentTests(unittest.TestCase):
+    def test_plan_routes_and_protected_precedence(self):
+        self.assertEqual(internal.classify([]), "unchanged")
+        view = ("M", "apps/web/entry.vue")
+        self.assertEqual(internal.classify([view]), "web")
+        self.assertEqual(internal.classify([view, ("M", "apps/api/app/index.py")]), "application")
+        schema = "apps/api/migrations/versions/0123_feature.py"
+        self.assertEqual(internal.classify([view, ("A", schema)]), "migration")
+        for change in [("D", schema), ("M", schema), ("M", "deploy/single-lab/compose.yml")]:
+            self.assertEqual(internal.classify([("A", schema), change]), "manual")
+
+    def test_privacy_guard_covers_nested_secrets_and_keeps_public_examples(self):
+        import runpy
+
+        forbidden = runpy.run_path(str(internal.ROOT / "scripts/check-private-data.py"))["forbidden"]
+        for path in [".env", "deploy/dev.env", "db/.env.local", "apps/.private/ops/config",
+                     "id_rsa", "deploy/cert.PEM", "db/backups/manifest.json", "db/backup.dump"]:
+            self.assertTrue(forbidden(path), path)
+        for path in ["apps/api/.env.example", "deploy/object-storage/sources.env", "docs/guide.md"]:
+            self.assertFalse(forbidden(path), path)
+
     def test_same_schema_fast_path_rejects_changed_migration_bytes(self):
         with (
             patch.object(internal, "run"),
