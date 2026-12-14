@@ -42,6 +42,8 @@ pnpm prepush:full --plan
 pnpm prepush:full
 ```
 
+开发时可先运行 `node scripts/e2e-quick.mjs --plan` 查看本地测试范围，去掉 `--plan` 后执行。默认比较与 `origin/main` 的共同基线及本地未提交文件。也可指定单个文件，例如 `node scripts/e2e-quick.mjs tests/e2e/specs/project-navigation.spec.ts`。已知页面和测试文件只运行相关用例，按需要启动不同部署模式，遇到首个错误立即停止。共享代码或无法判断范围时回到完整浏览器测试。快速复测不替代合并或发布检查。
+
 `ci:tools:install` 下载官方 actionlint 1.7.12，核对归档和可执行文件 SHA-256，存入被忽略的 `.cache/actionlint/`；后续每次执行重新核对字节。支持 Linux/macOS 的 x64 和 arm64。推送检查不会偷偷安装工具、联网升级或修改系统权限；缺少工具或缓存校验失败会明确阻止对应检查。actionlint 检查工作流结构和表达式，不等于 ShellCheck、全部 Shell 命令兼容性或远端权限验证。
 
 `prepush:affected` 显式执行待推送差异涉及的扩展检查。`prepush:full` 不依赖文件差异，执行注册的完整本地检查：版本、公共服务镜像可获取性、Python 锁文件、lint、类型、API、Gateway、真实 `gh` 离线拒绝测试、Compute Runner、仪器契约、模拟浏览器与演练、发布清单及部署身份、科研数据库集成、文档、生产构建和完整浏览器 E2E。macOS 额外编译原生辅助程序；Linux 不宣称通过 macOS 编译。完整 E2E 已包含定向 AI 用例，不重复执行子集。
