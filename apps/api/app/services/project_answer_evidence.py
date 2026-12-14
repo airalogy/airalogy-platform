@@ -221,7 +221,7 @@ class ProjectEvidence:
             risks=[text[:400] for text in data.get("risks", entry.risks)[:5]],
         )
 
-    async def collect(self, plan, meeting_id):
+    async def collect(self, plan, meeting_id, *, numbers=None):
         lab = await self.db.get(Lab, self.project.lab_id)
         self.base = project_browser_path(lab.uid, self.project.uid)
         start, end = date_bounds(plan.date_from, plan.date_to, self.zone.key)
@@ -289,6 +289,11 @@ class ProjectEvidence:
         historical = plan.as_known_then
         if historical and not end:
             self.coverage["missing_historical_cutoff"] = True
+            return
+        if numbers is not None:
+            # Explicit issue references must never fall back to unrelated project data.
+            self.coverage["work_numbers"] = numbers
+            await self.work(plan.model_copy(update={"terms": []}), start, end, numbers=numbers)
             return
         if anchor:
             if historical and anchor[0].updated_at >= end:
@@ -417,10 +422,12 @@ class ProjectEvidence:
                 }
             )
 
-    async def work(self, plan, start, end):
+    async def work(self, plan, start, end, *, numbers=None):
         base = work_query(self.project.id)
+        if numbers is not None:
+            base = base.where(ResearchTask.work_number.in_(numbers))
         if not plan.as_known_then:
-            if not plan.terms:
+            if not plan.terms and numbers is None:
                 counts = await self.db.execute(
                     base.with_only_columns(ResearchTask.status, func.count()).group_by(
                         ResearchTask.status
@@ -510,6 +517,7 @@ class ProjectEvidence:
                     None,
                     task.title,
                     f"{self.base}/work?item={task.id}",
+                    work_number=task.work_number,
                     type=work.kind,
                     id=str(task.id),
                     goal=task.goal[:600],
@@ -541,6 +549,7 @@ class ProjectEvidence:
                         "work.created",
                         "work.updated",
                         "work.progress",
+                        "work.comment",
                         "work.decision",
                         "work.test",
                         "work.acceptance",

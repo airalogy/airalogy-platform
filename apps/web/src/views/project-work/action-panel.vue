@@ -4,6 +4,7 @@ import type { ProjectWork, WorkEvent, WorkState } from "@/service/api/project-wo
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
 import { workspaceGet, workspaceSave } from "@/service/api/meeting-workspace"
 import { addWorkActivity, getProjectWork, moveProjectWork, projectWorkHistory, scheduleProjectWork, workStates } from "@/service/api/project-work"
+import WorkReferences from "@/views/project-work/work-references.vue"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import CheckIcon from "~icons/tabler/circle-check"
 import CommentIcon from "~icons/tabler/message-circle"
@@ -195,7 +196,7 @@ function planText(plan: Timing) {
         <n-skeleton v-else-if="!item" text :repeat="5" />
         <template v-else>
           <header>
-            <h2>{{ item.title }}</h2>
+            <h2><span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span>{{ item.title }}</h2>
             <div class="meta">
               <action-status :state="item.state" />
               <span>{{ item.assignee_name || (project?.assignee_person_id || project?.assignee_user_id || ('assignee_id' in item && item.assignee_id) ? t("page.projectWork.formerMember") : t("page.projectWork.unassigned")) }}</span>
@@ -245,6 +246,7 @@ function planText(plan: Timing) {
                   <time>{{ new Date(event.created_at).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) }}</time>
                 </div>
                 <p v-if="event.payload.body || event.payload.reason">{{ event.payload.body || event.payload.reason }}</p>
+                <work-references v-if="project && event.payload.body" :body="event.payload.body" :project-uid="project.project_uid" />
                 <small v-if="event.payload.schedule_changed">
                   <template v-if="event.payload.previous_plan">{{ planText(event.payload.previous_plan) }} → </template>
                   {{ planText(event.payload.snapshot || event.payload) }}

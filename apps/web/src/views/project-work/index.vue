@@ -55,6 +55,30 @@ function owner(item: ProjectWork) {
     || members.value.find(m => m.id === item.assignee_user_id)?.name
     || (item.assignee_user_id ? t("page.projectWork.formerMember") : t("page.projectWork.unassigned"))
 }
+// Resolve human references only through the project-scoped, authorized list.
+watch([() => route.query.workNumber, () => projectInfo.value?.id], async ([number, projectId], _, onCleanup) => {
+  if (!projectId || typeof number !== "string" || !/^[1-9]\d{0,9}$/.test(number))
+    return
+  let current = true
+  onCleanup(() => {
+    current = false
+  })
+  try {
+    const result = await listProjectWork({ project_id: projectId, q: `#${number}` })
+    if (!current)
+      return
+    const item = result.items.find(row => String(row.work_number) === number)
+    if (!item) {
+      q.value = `#${number}`
+      search()
+    }
+    await router.replace({ name: "project-work", params: route.params, query: { item: item?.id } })
+  }
+  catch (err) {
+    if (current)
+      error.value = templateError(err, t("page.projectWork.failed"))
+  }
+}, { immediate: true })
 let sequence = 0
 async function load() {
   const ticket = ++sequence
@@ -270,7 +294,7 @@ onBeforeUnmount(() => sequence++)
               <div class="flex flex-wrap items-baseline gap-2">
                 <span class="text-xs text-gray-500">{{
                   t(`page.projectWork.kinds.${item.kind}`)
-                }}</span><strong class="break-words">{{ item.title }}</strong>
+                }}</span><strong class="break-words"><span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span>{{ item.title }}</strong>
               </div><p
                 v-if="item.blocker && item.state === 'blocked'"
                 class="mb-0 mt-1 text-sm text-amber-700"

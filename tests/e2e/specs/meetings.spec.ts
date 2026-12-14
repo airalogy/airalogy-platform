@@ -317,6 +317,7 @@ test("meeting and two detailed actions save together, and an administrator links
   await expect(page.getByTestId("meeting-reading")).toContainText(title)
   await page.getByTestId("meeting-work").getByRole("link", { name: `${title} first`, exact: true }).click()
   const editor = page.getByTestId("work-editor")
+  await editor.getByTestId("work-edit").click()
   await editor.getByTestId("work-assignee").getByRole("button", { name: "添加姓名 / 关联账号", exact: true }).click()
   const personRow = page.locator(".n-modal").filter({ hasText: "人员名单在项目内共享" }).locator("div.mt-3.border-t").filter({ hasText: personName })
   await personRow.getByTestId("project-person-account").click()

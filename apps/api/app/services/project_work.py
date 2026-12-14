@@ -173,6 +173,7 @@ async def safe_evidence(db, user, project, links):
 def work_snapshot(task, detail):
     return {
         "id": str(task.id),
+        "work_number": task.work_number,
         "project_id": str(task.project_id),
         "title": task.title,
         "goal": task.goal,

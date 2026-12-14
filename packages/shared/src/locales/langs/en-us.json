@@ -6236,7 +6236,7 @@
       "documentCreated": "Document created. Save the work item to keep the reference; continue editing in Project Documents.",
       "more": "Load more history",
       "reload": "Reload",
-      "search": "Search work titles",
+      "search": "Search by title or number, e.g. #12",
       "mine": "Assigned to me",
       "view": "View",
       "count": "{count} items",

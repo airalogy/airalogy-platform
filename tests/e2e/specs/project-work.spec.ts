@@ -43,6 +43,14 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   expect(created.ok(), await created.text()).toBeTruthy()
   const item = await created.json()
   await expect(page).toHaveURL(new RegExp(`item=${item.id}`))
+  await expect(editor.getByTestId("work-reader")).toContainText(title)
+  await expect(editor.getByTestId("work-reader")).toContainText(`#${item.work_number}`)
+  await expect(editor.getByTestId("work-title")).toHaveCount(0)
+  await editor.getByTestId("work-edit").click()
+  await editor.getByTestId("work-title").locator("input").fill("Discard this edit")
+  await editor.getByTestId("work-cancel-edit").click()
+  await expect(editor.getByTestId("work-reader")).toContainText(title)
+  await editor.getByTestId("work-edit").click()
   await expect(editor.getByTestId("work-title").locator("input")).toHaveValue(title)
   await expect(editor.locator("[role=status]")).toHaveCount(0) // saved item reopens with its persisted version
 
@@ -74,6 +82,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   const payload = updated.request().postDataJSON()
   const concurrent = await page.request.put(url, { headers: { "Auth-Token": auth }, data: { ...payload, title: "Concurrent synthetic change", expected_revision: current.revision, request_id: crypto.randomUUID(), change_reason: "Another colleague updated the plan" } })
   expect(concurrent.ok(), await concurrent.text()).toBeTruthy()
+  await editor.getByTestId("work-edit").click()
   await editor.getByTestId("work-title").locator("input").fill(`${title} retained`)
   await editor.getByTestId("work-change-reason").locator("input").fill("Keep local wording after review")
   await editor.getByTestId("work-save").click()
@@ -88,6 +97,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   await expect(editor.locator("[role=status]")).toContainText("saved", { ignoreCase: true })
 
   // Local input recovery is explicit; it is never mistaken for a saved revision.
+  await editor.getByTestId("work-edit").click()
   await editor.getByTestId("work-title").locator("input").fill(`${title} unfinished`)
   page.once("dialog", dialog => dialog.accept())
   await page.reload()
@@ -97,7 +107,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   await editor.getByTestId("work-save").click()
   await expect(editor.getByTestId("work-error")).toHaveCount(0)
   await expect(editor.locator("[role=status]")).toContainText("saved", { ignoreCase: true })
-  await expect(editor.getByTestId("work-save")).not.toHaveClass(/n-button--loading/)
+  await expect(editor.getByTestId("work-edit")).toBeVisible()
   await page.locator(".n-drawer-header__close").click()
   await expect(editor).toHaveCount(0)
 

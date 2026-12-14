@@ -22,6 +22,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 from .base import Base
 
 
+class WorkCounter(Base):
+    """High-water mark survives removal of an individual task."""
+
+    __tablename__ = "project_work_counters"
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    last_number: Mapped[int]
+
+
 class ProjectWork(Base):
     __tablename__ = "project_work"
 

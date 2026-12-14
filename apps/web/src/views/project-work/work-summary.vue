@@ -102,7 +102,7 @@ watch(() => props.projectId, () => load(), { immediate: true })
           }"
           class="min-w-0 break-words text-primary"
         >
-          <span v-if="!projectId" class="mr-2 text-gray-500">{{ item.project_name }}</span>{{ item.title }}<small v-if="item.blocker || item.next_step || item.goal" class="block text-gray-600">{{ item.blocker || item.next_step || item.goal }}</small>
+          <span v-if="!projectId" class="mr-2 text-gray-500">{{ item.project_name }}</span><span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span>{{ item.title }}<small v-if="item.blocker || item.next_step || item.goal" class="block text-gray-600">{{ item.blocker || item.next_step || item.goal }}</small>
         </router-link>
         <div v-if="projectId" class="ml-auto flex flex-wrap gap-2 text-sm">
           <router-link :to="{ name: 'project-work', params: { labUid: item.lab_uid, projectUid: item.project_uid }, query: { view: 'team', who: ownerFilter(item) } }" class="text-primary">

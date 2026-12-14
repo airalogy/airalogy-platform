@@ -193,6 +193,16 @@ def test_project_questions_scope_chronology_citations_replay_and_revocation(
                         f"/meetings/aira/conversations/{saved['id']}", headers=owner
                     )
                 ).status_code == 404
+                plan.clear()
+                plan.update(focus="progress", terms=["unrelated search"])
+                response, _ = await ask(f"What is the status of #{task['work_number']}?")
+                assert response.status_code == 200, response.text
+                assert any(i.get("work_number") == task["work_number"] for i in packets[-1]["evidence"])
+                assert "Weekly review" not in str(packets[-1]["evidence"])
+                reply_parts.append({"kind": "clarification", "text": "No visible matches", "sources": []})
+                response, _ = await ask("What is the status of #999?")
+                reply_parts.clear()
+                assert response.status_code == 200 and packets[-1]["evidence"] == []
                 for focus in ("blockers", "next"):
                     plan.clear()
                     plan["focus"] = focus
@@ -337,3 +347,12 @@ def test_project_questions_scope_chronology_citations_replay_and_revocation(
                 assert len(requests) == count
 
     asyncio.run(run())
+
+
+def test_project_work_references():
+    refs = project_answers.referenced_work
+    assert refs("比较 #12 和 demo#2，还有#12。", "demo") == [2, 12]
+    assert refs("outside#4", "demo") == []
+    assert refs("#9999999999", "demo") == []
+    assert refs("https://example.test/doc#2", "demo") is None
+    assert refs("普通问题", "demo") is None

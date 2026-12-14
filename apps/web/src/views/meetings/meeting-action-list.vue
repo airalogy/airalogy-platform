@@ -81,7 +81,7 @@ function saved(item: ProjectWork | Task) {
             <div class="info">
               <div class="title">
                 <action-status class="badge" :state="item.state" />
-                <router-link :to="{ name: 'project-work', params: route.params, query: { item: item.id } }">{{ item.title }}</router-link>
+                <span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span><router-link :to="{ name: 'project-work', params: route.params, query: { item: item.id } }">{{ item.title }}</router-link>
               </div>
               <div class="metadata">
                 <span><user-icon />{{ name }}</span>

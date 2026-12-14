@@ -399,6 +399,7 @@ async def list_actions(identity: UUID, user: CurrentUser, db: DBSession):
                 title=task.title,
                 state=PUBLIC_STATES.get(task.status, task.status),
                 audience="project",
+                work_number=task.work_number,
                 assignee_id=detail.assignee_user_id,
                 due=detail.planned_end,
                 plan_week=detail.plan_week,

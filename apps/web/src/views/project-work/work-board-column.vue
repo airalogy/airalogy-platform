@@ -49,7 +49,7 @@ watch(() => props.enabled, enabled => sortable.option("disabled", !enabled))
       <article v-for="item in items" :key="item.id" :data-work-card="item.id" class="border border-gray-200 rounded bg-white text-sm hover:border-primary">
         <button type="button" class="board-card-main w-full p-2 text-left" :class="{ 'cursor-grab': enabled }" @click="emit('open', item.id)">
           <small>{{ t(`page.projectWork.kinds.${item.kind}`) }}</small>
-          <strong class="my-1 block break-words">{{ item.title }}</strong>
+          <strong class="my-1 block break-words"><span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span>{{ item.title }}</strong>
           <span class="text-gray-500">{{ owner(item) }}</span>
           <time v-if="item.planned_end" class="mt-1 block text-xs">{{ item.planned_end }}</time>
         </button>

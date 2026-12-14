@@ -389,6 +389,9 @@ def test_initial_revision_excludes_tables_owned_by_later_revisions():
     actions = import_module("migrations.versions.0114_action_planning")
     assert actions.down_revision == rooms.revision
     later_tables.add("meeting_follow_up_events")
+    numbers = import_module("migrations.versions.0115_work_numbers")
+    assert numbers.down_revision == actions.revision
+    later_tables.add("project_work_counters")
     expected_initial_tables = set(Base.metadata.tables) - later_tables
 
     assert set(initial_revision.INITIAL_TABLE_NAMES) == expected_initial_tables

@@ -21,6 +21,11 @@ const props = defineProps<{
   refreshKey: number
 }>()
 const emit = defineEmits<{ open: [id: string], saved: [] }>()
+const route = useRoute()
+function rowTitle(row: ScheduleRow) {
+  return row.work_number ? `#${row.work_number} ${row.title}` : row.title
+}
+
 const { t, locale } = useI18n()
 const auth = useAuthStore()
 const rows = ref<ScheduleRow[]>([])
@@ -74,7 +79,7 @@ const visible = computed(() =>
     const person = props.person?.split(":")
     const uid = String(auth.userInfo.id)
     return (
-      (!props.q || r.title.toLowerCase().includes(props.q.toLowerCase()))
+      (!props.q || (/^[\w-]*#\d+$/.test(props.q) ? [`#${r.work_number}`, `${route.params.projectUid}#${r.work_number}`].includes(props.q) : r.title.toLowerCase().includes(props.q.toLowerCase())))
       && (!props.mine || r.assignee_user_id === uid || props.people.some(p => p.user_id === uid && p.id === r.assignee_person_id))
       && (!person || (person[0] === "user"
         ? r.assignee_user_id === person[1] || props.people.some(p => p.user_id === person[1] && p.id === r.assignee_person_id)
@@ -90,7 +95,7 @@ const tasks = computed(() => {
   const ids = new Set(dated.map(r => r.id))
   return dated.map(r => ({
     id: r.id,
-    name: r.title
+    name: rowTitle(r)
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")
@@ -402,7 +407,7 @@ const groups = computed(() => {
                 class="block py-1 text-left text-primary"
                 @click="emit('open', row.id)"
               >
-                {{ row.title }} · {{ t(`page.projectWork.states.${row.state}`) }} →
+                {{ rowTitle(row) }} · {{ t(`page.projectWork.states.${row.state}`) }} →
               </button>
             </details>
           </div>
@@ -465,11 +470,11 @@ const groups = computed(() => {
         :value="selected"
         clearable
         filterable
-        :options="visible.map(r => ({ label: r.title, value: r.id }))"
+        :options="visible.map(r => ({ label: rowTitle(r), value: r.id }))"
         @update:value="selectItem"
       /></label>
       <div v-if="edit && selectedRow" class="border border-blue-200 rounded p-3 space-y-3">
-        <strong>{{ selectedRow.title }}</strong>
+        <strong>{{ rowTitle(selectedRow) }}</strong>
         <n-button text type="primary" @click="emit('open', selectedRow.id)">
           {{ t("page.workPlanning.open") }} →
         </n-button>
@@ -487,7 +492,7 @@ const groups = computed(() => {
             filterable
             :disabled="!canWrite || busy || !!preview"
             :options="
-              rows.filter(r => r.id !== selected).map(r => ({ label: r.title, value: r.id }))
+              rows.filter(r => r.id !== selected).map(r => ({ label: rowTitle(r), value: r.id }))
             "
           /></label>
         </fieldset>

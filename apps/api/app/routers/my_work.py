@@ -6,7 +6,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import Boolean, Date, case, cast, func, literal, or_, select, union_all
+from sqlalchemy import Boolean, Date, Integer, case, cast, func, literal, or_, select, union_all
 
 from app.database import DBSession
 from app.models.group import GroupProject
@@ -291,6 +291,7 @@ async def todo_rows(
             assignee.label("assignee"),
             work.plan_week,
             work.long_term,
+            task.work_number,
         )
         .join(work, work.task_id == task.id)
         .outerjoin(ProjectPerson, ProjectPerson.id == work.assignee_person_id)
@@ -311,7 +312,7 @@ async def todo_rows(
             literal("research"),
             task.status,
             local_day(task.deadline_at),
-            owner, literal(None, Date), literal(False, Boolean),
+            owner, literal(None, Date), literal(False, Boolean), literal(None, Integer),
         )
         .join(User, User.id == task.owner_user_id)
         .where(*active, ~select(work.task_id).where(work.task_id == task.id).exists())
@@ -332,7 +333,7 @@ async def todo_rows(
                 literal(kind),
                 model.status,
                 local_day(due),
-                owner, literal(None, Date), literal(False, Boolean),
+                owner, literal(None, Date), literal(False, Boolean), literal(None, Integer),
             )
             .select_from(model)
             .join(ResearchAction, ResearchAction.id == model.action_id)
@@ -373,6 +374,7 @@ async def todo_rows(
             User.name,
             f.plan_week,
             f.long_term,
+            literal(None, Integer),
         )
         .outerjoin(User, User.id == f.assignee_id)
         .where(f.state.in_(("done", "cancelled")) if closed else f.state.not_in(("done", "cancelled")))
