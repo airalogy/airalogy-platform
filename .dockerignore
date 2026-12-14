@@ -37,3 +37,8 @@ apps/api/log
 apps/api/protocols
 
 **/protocol_executor.log*
+**/*.p12
+**/*.pfx
+**/*.dump
+**/*.tar.enc
+**/backups

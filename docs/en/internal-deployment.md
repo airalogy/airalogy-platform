@@ -1,5 +1,9 @@
 # Internal application deployment
 
+Use one public source repository. Keep each instance's access, targets, backups and acceptance evidence in an ignored, access-restricted private directory with a separate encrypted backup. Never pass instance secrets to frontend builds. Configure `git config --local airalogy.privatePatterns /absolute/private/patterns` with one literal per line for local-only host and path checks. The built-in checks cover common files and key formats. Review every diff as these checks cannot identify all private information.
+
+Run `python3 deploy/internal/platform-internal.py plan --base FULL_DEPLOYED_SHA` on the clean reviewed main commit. The web and application routes can reuse cached build layers. Reuse an executor only if its inputs and image identity verify. Migration requires a verified restore and a rehearsal from the deployed revision. Manual changes require separate review. Always qualify the exact artifacts before private cutover. Pushing source alone never updates an instance.
+
 Frequent internal deployments can share a development version such as `0.5.0-beta.1`. Identify each by its full committed SHA, immutable image IDs and source/image archive hashes. Image tags include the full version and SHA; never overwrite them. This path does not push release tags or create GitHub Releases. Public product publication retains the [formal release gates](./release-and-deployment-identity.md).
 
 The initial fast path supports healthy, existing, same-schema installations. Build API and Web for the target architecture; retain the existing database, Redis and object storage. Reuse the executor only when its labeled source commit is available and its Dockerfile, dependencies and mounted execution code match exactly. API and Web are rebuilt so diagnostics identify the candidate. Changed migrations, database images, storage or base Compose definitions block this path and require a separate source-to-target migration/recovery plan.

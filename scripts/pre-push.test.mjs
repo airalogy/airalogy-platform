@@ -263,8 +263,8 @@ test("CI invokes shared check IDs instead of duplicating their commands", () => 
     for (const id of required)
       assert.ok(commands.split("\n").includes(`node scripts/pre-push.mjs --check ${id}`), `${file}: missing shared ${id}`)
   }
-  assert.equal(readFileSync(".husky/pre-commit", "utf8").trim(), "corepack pnpm lint-staged")
-  assert.equal(readFileSync(".husky/pre-push", "utf8").trim(), "node scripts/pre-push.mjs")
+  assert.equal(readFileSync(".husky/pre-commit", "utf8").trim(), "corepack pnpm lint-staged\npython3 scripts/check-private-data.py --staged")
+  assert.equal(readFileSync(".husky/pre-push", "utf8").trim(), "python3 scripts/check-private-data.py\nnode scripts/pre-push.mjs")
 })
 
 test("unknown check IDs and misspelled flags cannot silently pass", () => {

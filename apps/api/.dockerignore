@@ -18,3 +18,13 @@ protocols/
 .env.*
 !.env.example
 app/build-info.json
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.dump
+**/*.tar.enc
+**/backups
