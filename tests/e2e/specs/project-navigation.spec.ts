@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test"
 import { loadFixtures } from "./fixtures"
 
 test("members configure their project navigation, managers edit defaults separately", async ({ page, browser, request }, testInfo) => {
+  // Multiple full app loads across navigation modes and viewport changes.
+  test.setTimeout(150_000)
   const fixtures = await loadFixtures()
   const api = process.env.E2E_API_URL || "http://127.0.0.1:4100"
   const login = await request.post(`${api}/signin_by_email`, { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })

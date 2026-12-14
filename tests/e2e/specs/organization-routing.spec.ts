@@ -45,6 +45,8 @@ async function openProject(page: Page, mode: typeof deploymentModes[number]) {
 
 for (const mode of deploymentModes) {
   test(`${mode}: old project bookmarks, generated links, reload and management preserve context`, async ({ page }, testInfo) => {
+    // Multiple full app loads across navigation modes and viewport changes.
+    test.setTimeout(150_000)
     const { base, projectName, failures } = await openProject(page, mode)
     const single = mode !== "community"
     const visit = async (navigate: () => Promise<unknown>, section: string) => {
