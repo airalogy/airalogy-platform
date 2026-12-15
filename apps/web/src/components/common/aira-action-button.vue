@@ -1,7 +1,9 @@
 <template>
   <n-button attr-type="button" secondary type="primary" size="small" class="aira-action">
     <template #icon>
-      <n-icon aria-hidden="true"><icon-shared-airalogy-chat /></n-icon>
+      <n-icon aria-hidden="true">
+        <slot name="icon"><icon-shared-airalogy-chat /></slot>
+      </n-icon>
     </template>
     <slot />
   </n-button>

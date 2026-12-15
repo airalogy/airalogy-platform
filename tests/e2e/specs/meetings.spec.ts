@@ -22,6 +22,74 @@ async function meetingProject(api: APIRequestContext) {
   return (await createMeetingProject(api)).path
 }
 
+test("project meeting list links the whole row, preserves booking and clears a combined search", async ({ page }, info) => {
+  const { path, projectId, headers } = await createMeetingProject(page.request)
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  const rows = [
+    { title: "组会 · 研究进展与下周安排", date: "2026-12-14T16:00:00Z", names: ["陈晨", "周宁", "林岚"] },
+    { title: "显微成像数据复核", date: "2026-12-11T06:00:00Z", names: ["周宁", "林岚"] },
+    { title: "项目协作讨论", date: "2026-12-08T02:00:00Z", names: [] },
+  ]
+  for (const [index, row] of rows.entries()) {
+    const result = await page.request.post("/api/meetings", { headers, data: {
+      id: crypto.randomUUID(),
+      project_id: projectId,
+      title: row.title,
+      body: "会议纪要",
+      body_format: "md",
+      occurred_at: row.date,
+      status: "held",
+      time_precision: index === 0 ? "date" : "datetime",
+      time_zone: "Asia/Shanghai",
+      visibility: index === 1 ? "selected" : "project",
+      participants: row.names.map(name => ({ name, organization: "", attendance: "attended" })),
+      access: [],
+    } })
+    expect(result.ok(), await result.text()).toBeTruthy()
+  }
+  await page.goto(`${path}/meetings`)
+  const items = page.getByTestId("meeting-list-item")
+  await expect(items).toHaveCount(3)
+  const first = items.filter({ hasText: rows[0].title }).getByRole("link")
+  await expect(first.locator("time")).toContainText("15")
+  await expect(first).not.toContainText(/\d{2}:\d{2}/)
+  await expect(first).toContainText("陈晨")
+  await expect(first).toContainText("项目成员可见")
+  await expect(items.filter({ hasText: rows[1].title })).toContainText("仅指定成员可见")
+  await expect(items.filter({ hasText: rows[1].title })).toContainText("14:00")
+  await expect(items.filter({ hasText: rows[2].title })).toContainText("参会人员待补充")
+  const timeline = page.getByTestId("meetings-page").getByRole("link", { name: "会议时间线", exact: true })
+  await expect(timeline).toHaveAttribute("href", new RegExp(`project=${projectId}`))
+  for (const width of [1440, 848, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByTestId("meeting-book")).toBeVisible()
+    await expect(page.getByTestId("meeting-new")).toBeVisible()
+    await expect(timeline).toBeVisible()
+    await expect(first).toBeVisible()
+    const month = first.locator("time span")
+    expect(await month.evaluate(el => el.clientHeight <= Number.parseFloat(getComputedStyle(el).lineHeight) + 1)).toBeTruthy()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
+    await page.screenshot({ path: info.outputPath(`meeting-list-${width}.png`) })
+  }
+  const query = page.getByTestId("meeting-search").locator("input")
+  await query.fill("组会")
+  await query.press("Enter")
+  await expect(items).toHaveCount(1)
+  await page.getByTestId("meeting-filters-toggle").click()
+  const start = page.getByLabel("开始日期")
+  await start.fill("2099-01-01")
+  const reset = page.getByRole("button", { name: "清除搜索和筛选" })
+  await expect(reset).toBeVisible()
+  await page.screenshot({ path: info.outputPath("meeting-empty-320.png") })
+  await reset.click()
+  await expect(query).toHaveValue("")
+  await expect(start).toHaveValue("")
+  await expect(items).toHaveCount(3)
+  await first.focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("meeting-reading").getByRole("heading", { name: rows[0].title, exact: true })).toBeVisible()
+})
+
 test("meeting follow-ups omit an empty project filter and persist a personal task", async ({ page }, testInfo) => {
   const { path, projectId, headers } = await createMeetingProject(page.request)
   const meetingId = crypto.randomUUID()

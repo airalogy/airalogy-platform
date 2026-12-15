@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Open a project meeting from anywhere on its row, visit the timeline from the header or clear an empty search and its filters in one step. Transcript review and Aira drafting controls wrap on small screens.
+
 - Internal deployment checks can verify disk headroom and both recovery archives. Retention now honors revoked receipts and skips cleanup during backups.
 - Internal deployments can preview or remove archived API and Web images and verified transfer files. The cleanup tool protects running and rollback versions, mounted paths and pending candidates.
 

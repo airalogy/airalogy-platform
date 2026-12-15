@@ -13,7 +13,9 @@ import {
 import { downloadBlob } from "@/utils/downloadBlob"
 import ChevronIcon from "~icons/tabler/chevron-right"
 import DownloadIcon from "~icons/tabler/download"
+import PencilIcon from "~icons/tabler/pencil"
 import PlayIcon from "~icons/tabler/player-play"
+import SparklesIcon from "~icons/tabler/sparkles"
 import UploadIcon from "~icons/tabler/upload"
 import { isAxiosError } from "axios"
 import { useId } from "vue"
@@ -241,15 +243,21 @@ defineExpose({ locate })
     <n-skeleton v-if="!source && !problem" text :repeat="3" />
     <template v-if="source">
       <header class="meeting-section-head">
-        <div class="meeting-tools">
+        <div class="meeting-tools source-heading">
           <h2 class="aira-type-section-title m-0">{{ tr(source.transcript ? "transcriptTitle" : "sources") }}</h2>
           <span v-if="source.transcript" class="segment-count">
             {{ t("page.meetingSpace.segmentCount", { count: source.transcript.cues.length }) }}
           </span>
         </div>
-        <div v-if="source.transcript && manage && !editing" class="meeting-tools">
-          <n-button size="small" :disabled="busy" @click="run(() => edit())">{{ tr("correct") }}</n-button>
-          <aira-action-button :disabled="busy" :loading="activeAction === draft" @click="run(draft)">{{ tr("draft") }}</aira-action-button>
+        <div v-if="source.transcript && manage && !editing" class="meeting-tools source-actions">
+          <n-button size="small" :disabled="busy" @click="run(() => edit())">
+            <template #icon><n-icon aria-hidden="true"><pencil-icon /></n-icon></template>
+            {{ tr("correct") }}
+          </n-button>
+          <aira-action-button :disabled="busy" :loading="activeAction === draft" @click="run(draft)">
+            <template #icon><sparkles-icon /></template>
+            {{ tr("draft") }}
+          </aira-action-button>
         </div>
       </header>
       <div v-if="manage || source.audio || source.transcript" class="source-tools">
@@ -386,9 +394,15 @@ defineExpose({ locate })
 .source-tool[aria-expanded="true"] .source-chevron { transform: rotate(90deg); }
 .source-original { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
 @media (pointer: coarse) {
-  .source-tool { min-height: 44px; }
+  .source-tool, .source-actions .n-button { min-height: 44px; }
 }
-.segment-count { color: var(--aira-text-secondary); font-size: .8125rem; }
+.source-heading { align-items: baseline; column-gap: .5rem; }
+.segment-count { color: var(--aira-text-secondary); font-size: .8125rem; white-space: nowrap; }
+.source-actions { gap: .5rem; }
+@media (max-width: 520px) {
+  .source-actions { width: 100%; }
+  .source-actions .n-button { flex: 1 0 auto; }
+}
 .transcript-cue {
   display: grid;
   grid-template-columns: minmax(5rem, max-content) minmax(0, 1fr);
