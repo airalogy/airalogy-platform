@@ -6359,7 +6359,7 @@
       "from": "From",
       "to": "To",
       "filter": "Filter",
-      "empty": "No matching meetings. Create a meeting note or adjust the filters.",
+      "empty": "No meetings to show yet.",
       "timeUnknown": "Time to be confirmed",
       "noParticipants": "Participants not yet recorded",
       "saved": "Saved to project",

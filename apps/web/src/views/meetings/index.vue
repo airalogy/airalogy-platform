@@ -29,7 +29,11 @@ import { preserveVisualFenceMetadata } from "@/utils/recorderMarkdown"
 import { restoreAimdInlineTemplates } from "@airalogy/aimd-core"
 import { AimdEditor } from "@airalogy/aimd-editor/vue"
 import ArrowLeftIcon from "~icons/tabler/arrow-left"
+import CalendarIcon from "~icons/tabler/calendar-event"
+import CalendarPlusIcon from "~icons/tabler/calendar-plus"
+import CalendarTimeIcon from "~icons/tabler/calendar-time"
 import FilterIcon from "~icons/tabler/filter"
+import NotesIcon from "~icons/tabler/notes"
 import EditIcon from "~icons/tabler/pencil"
 import SearchIcon from "~icons/tabler/search"
 import { useDialog } from "naive-ui"
@@ -48,6 +52,7 @@ import { captureSourceEditor, captureTextarea, captureVisualEditor, clickedCitat
 import MinutesDocumentTools from "./minutes-document-tools.vue"
 import PreviousMeetingWork from "./previous-meeting-work.vue"
 import ProjectMeetingReader from "./project-meeting-reader.vue"
+import ProjectMeetingRow from "./project-meeting-row.vue"
 import SourcePanel from "./source-panel.vue"
 import SpeechCitationPicker from "./speech-citation-picker.vue"
 
@@ -356,6 +361,11 @@ function filterList() {
 function searchMeetings(value = q.value) {
   appliedQuery.value = value.trim()
   filterList()
+}
+function resetMeetingSearch() {
+  q.value = ""
+  appliedQuery.value = ""
+  clearMeetingFilters()
 }
 function clearMeetingFilters() {
   participantFilter.value = null
@@ -730,12 +740,20 @@ watch(page, loadList)
 
 <template>
   <section class="min-w-0 space-y-5" :class="{ 'reading-page': selected && !editing }" data-testid="meetings-page">
-    <header class="flex flex-wrap items-center justify-between gap-3">
+    <header class="flex flex-wrap items-center justify-between gap-3" :class="{ 'meeting-list-heading': !form }">
       <h1 v-if="!selected || editing" class="aira-type-page-title">
         {{ !selected && form?.booking ? t("page.booking.schedule") : t("page.meetings.title") }}
       </h1>
-      <div v-if="!form && canCreate" class="flex flex-wrap items-center gap-2">
+      <router-link
+        v-if="!form && projectId" class="timeline-link"
+        :to="{ name: 'my-work', query: { view: 'meetings', scope: 'visible', project: projectId, period: 'past' } }"
+        :title="t('page.meetingSpace.linkedTimeline')"
+      >
+        <calendar-time-icon aria-hidden="true" />{{ t("page.myWork.meetings") }}
+      </router-link>
+      <div v-if="!form && canCreate" class="meeting-list-actions">
         <n-button type="primary" data-testid="meeting-book" @click="router.push({ name: 'project-meetings', params: route.params, query: { meeting: 'book' } })">
+          <template #icon><calendar-plus-icon aria-hidden="true" /></template>
           {{ t("page.booking.schedule") }}
         </n-button>
         <n-button
@@ -748,6 +766,7 @@ watch(page, loadList)
             })
           "
         >
+          <template #icon><notes-icon aria-hidden="true" /></template>
           {{ t("page.booking.record") }}
         </n-button>
       </div>
@@ -777,10 +796,7 @@ watch(page, loadList)
     <n-alert v-if="notice" type="success" role="status" :data-testid="!editing && notice === t('page.meetings.saved') ? 'meeting-save-state' : undefined">
       {{ notice }}
     </n-alert>
-    <template v-if="!form">
-      <router-link v-if="projectId" :to="{ name: 'my-work', query: { view: 'meetings', scope: 'visible', project: projectId, period: 'past' } }">
-        {{ t("page.meetingSpace.linkedTimeline") }}
-      </router-link>
+    <div v-if="!form" class="meeting-list-panel">
       <div class="meeting-filters">
         <form class="meeting-search-row" role="search" @submit.prevent="searchMeetings()">
           <n-input
@@ -820,42 +836,22 @@ watch(page, loadList)
         </div>
       </div>
       <n-spin :show="loading">
-        <p v-if="!loading && !items.length" class="py-8 text-gray-500">
-          {{ t("page.meetings.empty") }}
-        </p>
-        <ul class="m-0 list-none p-0 divide-y">
-          <li v-for="item in items" :key="item.id" class="py-4" data-testid="meeting-list-item">
-            <router-link
-              class="text-lg text-primary"
-              :to="{
-                name: 'project-meetings',
-                params: route.params,
-                query: { ...route.query, meeting: item.id },
-              }"
-            >
-              {{ item.title }}
-            </router-link>
-            <p class="mb-1 text-sm text-gray-500">
-              {{
-                item.occurred_at
-                  ? dateValue(item.occurred_at, item.time_precision).replace("T", " ")
-                  : item.scheduled_at
-                    ? dateValue(item.scheduled_at, "datetime").replace("T", " ")
-                    : t("page.meetings.timeUnknown")
-              }}
-              · {{ t(`page.meetings.${item.status}`) }} ·
-              {{ t(`page.meetings.visibility.${item.visibility}`) }}
-            </p>
-            <p class="text-sm">
-              {{
-                item.participants.map(p => p.name).join("、") || t("page.meetings.noParticipants")
-              }}
-            </p>
-          </li>
+        <ul v-if="items.length" class="m-0 list-none p-0">
+          <project-meeting-row v-for="item in items" :key="item.id" :meeting="item" />
         </ul>
+        <div v-else-if="!loading && !error && projectId" class="meeting-empty" role="status">
+          <calendar-icon aria-hidden="true" />
+          <template v-if="appliedQuery || filterSummary">
+            <span>{{ t("page.myWork.emptyMeetings") }}</span>
+            <n-button text type="primary" @click="resetMeetingSearch">
+              {{ t("page.documentUx.resetSearch") }}
+            </n-button>
+          </template>
+          <span v-else>{{ t("page.meetings.empty") }}</span>
+        </div>
       </n-spin>
-      <n-pagination v-if="total > 20" v-model:page="page" :item-count="total" :page-size="20" />
-    </template>
+      <n-pagination v-if="total > 20" v-model:page="page" class="meeting-pages" :item-count="total" :page-size="20" :page-slot="5" />
+    </div>
     <template v-else>
       <div
         v-if="editing"
@@ -1198,9 +1194,25 @@ watch(page, loadList)
 .work-tool[open], .work-tools :deep(.follow-up[open]) { flex: 1 0 100%; padding-bottom: .8rem; }
 .work-tool summary:hover, .work-tools :deep(.follow-up summary:hover) { color: var(--aira-text-primary); }
 
-.meeting-filters { display: grid; gap: 8px; }
+.meeting-list-heading h1 { margin: 0 auto 0 0; }
+.meeting-list-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.timeline-link { display: inline-flex; align-items: center; gap: .375rem; min-height: 2.5rem; color: #265ea8; font-size: .875rem; }
+.timeline-link:hover { text-decoration: underline; text-underline-offset: .2em; }
+.timeline-link:focus-visible { outline: 2px solid #266aba; outline-offset: 2px; }
+.timeline-link svg, .meeting-empty svg { width: 1.1rem; height: 1.1rem; }
+.meeting-list-panel { border: 1px solid #dce3ec; border-radius: .75rem; }
+.meeting-filters { display: grid; gap: .75rem; padding: .75rem clamp(.75rem, 2vw, 1.25rem); border-radius: .75rem .75rem 0 0; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+.meeting-list-panel :deep(.n-spin-content) { min-height: 4rem; }
+.meeting-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; padding: 2rem 1rem; color: var(--aira-text-secondary); }
+.meeting-pages { justify-content: end; padding: .75rem; border-top: 1px solid #e2e8f0; }
+@media (max-width: 680px) {
+  .meeting-list-heading { row-gap: .5rem; }
+  .meeting-list-actions { width: 100%; }
+  .meeting-list-actions .n-button { flex: 1 0 auto; min-height: 40px; }
+  .meeting-pages { justify-content: center; padding-inline: 0; }
+}
 .meeting-search-row { display: flex; align-items: center; gap: 8px; }
-.meeting-search-row .n-input { min-width: 0; max-width: 20rem; }
+.meeting-search-row .n-input { min-width: 0; max-width: 26rem; }
 .meeting-search-row :is(.n-input, .n-button) { --n-height: 34px !important; }
 .meeting-search-submit { display: grid; place-items: center; width: 28px; height: 30px; }
 .meeting-filter-fields { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 12px; }

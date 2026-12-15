@@ -210,6 +210,22 @@ async function verifyTranscript(page: Page, request: APIRequestContext, width: n
   await expect(page.getByRole("heading", { name: "逐字稿", exact: true })).toBeVisible()
   await expect(page.getByText("2 段", { exact: true })).toBeVisible()
   await expect(page.getByText("test.srt", { exact: true })).toBeHidden()
+  const transcript = page.getByRole("region", { name: "录音与逐字稿" })
+  const heading = transcript.getByRole("heading", { name: "逐字稿", exact: true })
+  const count = transcript.getByText("2 段", { exact: true })
+  const headingBox = (await heading.boundingBox())!
+  const countBox = (await count.boundingBox())!
+  expect(countBox.y).toBeLessThan(headingBox.y + headingBox.height)
+  expect(countBox.x).toBeGreaterThanOrEqual(headingBox.x + headingBox.width)
+  for (const name of ["校对逐字稿与说话人", "用 Aira 起草纪要"]) {
+    const action = transcript.getByRole("button", { name, exact: true })
+    await expect(action.locator("svg")).toBeVisible()
+    const box = (await action.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    if (width === 390)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+  }
+  await transcript.screenshot({ path: test.info().outputPath(`transcript-${width}.png`) })
   const toolbarIcons = page.locator(".source-tools svg")
   await expect(toolbarIcons).toHaveCount(3)
   const iconTops = () => toolbarIcons.evaluateAll(icons => icons.map(icon => icon.getBoundingClientRect().top))
