@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.request import urlopen
@@ -215,23 +216,132 @@ def attest(directory):
     }
 
 
+def ledger(path):
+    if not path.exists() and not path.is_symlink():
+        return {}
+    records = read(path)
+    if not isinstance(records, dict) or any(not SHA.fullmatch(k) for k in records):
+        raise ValueError("Invalid retention ledger")
+    return records
+
+
+def write_ledger(path, records):
+    # Persist the veto before updating the active index. An interrupted run
+    # cannot leave a stale per-candidate receipt eligible for cleanup.
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        out.write(json.dumps(records, sort_keys=True).encode())
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(out.name, path)
+    fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def proof_for(directory, proofs, revoked):
+    key = directory.name
+    if key in revoked:
+        return None
+    proof = proofs.get(key)
+    path = directory / "retention-archive.json"
+    if path.exists() or path.is_symlink():
+        local = read(path)
+        if proof and any(proof.get(k) != local.get(k) for k in ("manifest", "archive")):
+            raise ValueError("Conflicting archive receipts")
+        if not proof:
+            proof = local
+    return proof
+
+
+def revoke(ops, candidates, revisions, keep, apply):
+    index = ops / "retention-archives.json"
+    veto = ops / "retention-revoked.json"
+    proofs, revoked = ledger(index), ledger(veto)
+    removed = []
+    for key in sorted(set(revisions)):
+        if not SHA.fullmatch(key) or key in keep:
+            raise ValueError("Invalid or protected revision")
+        directory = candidates / key
+        m = manifest(directory)
+        if (directory / ".retain").exists():
+            raise ValueError("Pinned revision")
+        if key not in revoked:
+            proof = proof_for(directory, proofs, revoked)
+            if (
+                not proof
+                or proof.get("manifest") != digest(directory / "manifest.json")
+                or proof.get("archive") != m["images_archive_sha256"]
+            ):
+                raise ValueError("Cannot revoke unknown or mismatched receipt")
+            revoked[key] = {
+                "receipt": proof,
+                "revoked_at": datetime.now(UTC).isoformat(),
+            }
+            removed.append(key)
+        proofs.pop(key, None)
+    if apply:
+        if removed:
+            write_ledger(veto, revoked)
+        if proofs != ledger(index):
+            write_ledger(index, proofs)
+    print(json.dumps({"revoke": removed, "apply": apply, "revoked": sorted(revoked)}))
+
+
+def locked(path):
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BaseException:
+        os.close(fd)
+        raise
+    return os.fdopen(fd, "r+")
+
+
+def check_storage(root, current, warn_gib):
+    for revision in (current["commit"], current["base_commit"]):
+        directory = root / "candidates" / revision
+        path = directory / "images.tar.gz"
+        m = manifest(directory)
+        expected = m.get("uncompressed_images_sha256", m["images_archive_sha256"])
+        if path.is_symlink() or not path.is_file() or digest(path, True) != expected:
+            raise ValueError("Missing or damaged live or rollback image archive")
+    free = shutil.disk_usage(root).free
+    print(
+        json.dumps(
+            {
+                "live": current["commit"],
+                "rollback": current["base_commit"],
+                "free_bytes": free,
+                "low_space": free < warn_gib * GIB,
+            }
+        )
+    )
+    if free < warn_gib * GIB:
+        raise SystemExit("Not enough free space for deployment")
+
+
 def collect(args):
     root = args.root.resolve(strict=True)
     ops = root / "ops"
     candidates = root / "candidates"
     if ops.is_symlink() or candidates.is_symlink():
         raise ValueError("Refusing linked operations or candidates directory")
-    with (ops / "internal-deploy.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with locked(root / "backup.lock"), locked(ops / "internal-deploy.lock"):
         current, keep, used = protected(root, args.port, args.keep)
+        expected = getattr(args, "expect_live", None)
+        if expected and current["commit"] != expected:
+            raise ValueError("Live revision changed")
+        if getattr(args, "check_space", False):
+            return check_storage(root, current, args.warn_gib)
         keep.update(mounted_candidates(candidates))
+        if getattr(args, "revoke", None):
+            return revoke(ops, candidates, args.revoke, keep, args.apply)
         cutoff = datetime.now(UTC) - timedelta(days=args.days)
         available = shutil.disk_usage(root).free
-        proofs = (
-            read(ops / "retention-archives.json")
-            if (ops / "retention-archives.json").exists()
-            else {}
-        )
+        proofs = ledger(ops / "retention-archives.json")
+        revoked = ledger(ops / "retention-revoked.json")
         inventory = {}
         for line in docker(
             "image", "ls", "--no-trunc", "--format", "{{.Repository}}:{{.Tag}} {{.ID}}"
@@ -261,10 +371,9 @@ def collect(args):
             sha = m["commit"]
             if not eligible(m, current, keep, used, cutoff):
                 continue
-            proof = proofs.get(sha)
-            receipt = directory / "retention-archive.json"
-            if not proof and receipt.exists():
-                proof = read(receipt)
+            if sha in revoked:
+                continue
+            proof = proof_for(directory, proofs, revoked)
             if not proof:
                 missing.append(sha)
                 continue
@@ -278,9 +387,9 @@ def collect(args):
             ]
             images = list(application_images(m, inventory, used))
             if images or files:
-                work.append((m, files, images))
+                work.append((m, files, images, proof))
 
-        for m, files, images in work:
+        for m, files, images, proof in work:
             print(
                 json.dumps(
                     {
@@ -296,6 +405,17 @@ def collect(args):
                 continue
             check_live(args.port, current["commit"])
             candidate = candidates / m["commit"]
+            if (
+                candidate.is_symlink()
+                or digest(candidate / "manifest.json") != proof["manifest"]
+                or proof_for(
+                    candidate,
+                    ledger(ops / "retention-archives.json"),
+                    ledger(ops / "retention-revoked.json"),
+                )
+                != proof
+            ):
+                raise ValueError("Archive receipt changed after preview")
             if (
                 (candidate / ".retain").exists()
                 or m["commit"] in mounted_candidates(candidates)
@@ -332,6 +452,7 @@ def collect(args):
             "live": current["commit"],
             "protected": sorted(keep),
             "missing_receipts": missing,
+            "revoked": sorted(revoked),
             "candidates": len(work),
             "files": sum(len(x[1]) for x in work),
             "images": sum(len(x[2]) for x in work),
@@ -358,17 +479,42 @@ def main():
     parser.add_argument("--warn-gib", type=int, default=15)
     parser.add_argument("--keep", action="append", default=[])
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--expect-live", help="Require this exact live commit")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--check-space",
+        action="store_true",
+        help="Check free space and verify active and rollback archives",
+    )
+    mode.add_argument(
+        "--revoke",
+        action="append",
+        metavar="COMMIT",
+        help="Invalidate an obsolete receipt without collecting artifacts",
+    )
     args = parser.parse_args()
     if args.attest:
-        if args.apply or args.root or args.port:
+        if (
+            args.apply
+            or args.root
+            or args.port
+            or args.revoke
+            or args.check_space
+            or args.expect_live
+        ):
             parser.error("Attestation must run separately")
         print(json.dumps(attest(args.attest)))
         return
+    if args.check_space and args.apply:
+        parser.error("--check-space is read-only")
     if not args.root or not args.port or not 0 < args.port <= 65535:
         parser.error("--root and a valid --port are required")
     if args.days < 1 or args.warn_gib < 1:
         parser.error("Positive retention and warning thresholds are required")
-    collect(args)
+    try:
+        collect(args)
+    except BlockingIOError:
+        parser.exit(75, "Backup or deployment in progress. Skipping retention.\n")
 
 
 if __name__ == "__main__":

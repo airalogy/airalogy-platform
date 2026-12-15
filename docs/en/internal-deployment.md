@@ -80,3 +80,19 @@ python3 deploy/internal/retention.py --root "$INSTANCE_ROOT" --port "$LOCAL_PORT
 ```
 
 Review the preview before adding `--apply`. Schedule outside backup windows. The default minimum age is seven days. Collect stderr for low storage warnings below 15 GiB. Live and rollback revisions, API and Web images used by any container, bind mounts and newer candidates remain protected. Pin additional candidates with a `.retain` file or `--keep <commit>`. The tool leaves databases, volumes, business backups, source, receipts and executors intact. Lock contention, health failures, identity drift or verification failures stop processing. Investigate the last completed operation and preview again before resuming.
+
+## Receipt retirement and storage checks
+
+Before staging an update, verify the active and rollback archives and available disk space. Supply the full live commit. A failed check blocks deployment. Repeat the check with the new live commit after acceptance.
+
+```bash
+python3 deploy/internal/retention.py --root "$INSTANCE_ROOT" --port "$LOCAL_PORT" --expect-live "$LIVE_SHA" --check-space
+```
+
+Before retiring an archive, check every incremental recipe and its base. Verify replacement copies or revoke all affected receipts, including transitive dependents. Preview the list first. Repeat the command with `--apply` only after review. Repeat `--revoke` for more commits.
+
+```bash
+python3 deploy/internal/retention.py --root "$INSTANCE_ROOT" --port "$LOCAL_PORT" --expect-live "$LIVE_SHA" --revoke "$RETIRED_SHA"
+```
+
+Revocation never collects artifacts. It records the old receipt in `ops/retention-revoked.json` before removing the active index entry. That record overrides candidate receipts and stale restored indexes. Keep it with the instance. The tool takes the backup and deployment locks itself. Do not pre-lock those files in a scheduler. Exit code 75 indicates lock contention.

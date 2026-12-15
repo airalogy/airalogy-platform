@@ -94,3 +94,19 @@ python3 deploy/internal/retention.py --root "$INSTANCE_ROOT" --port "$LOCAL_PORT
 ```
 
 默认只预览。检查清单后附加 `--apply` 执行，可在备份窗口外安排定时运行。默认至少保留七天，剩余空间低于 15 GiB 时向标准错误输出告警，运维端应收集日志并接入告警。运行版、上一个回退版、所有容器引用的 API 和网页镜像、挂载目录、比运行版新的候选始终保留。需长期保留其他候选时，在相应目录建立 `.retain` 文件或传入 `--keep <完整提交>`。不会删除数据库、数据卷、业务备份、源码、回执或执行器镜像。脚本遇到锁冲突、健康异常、身份变化或校验失败会退出。查明原因后再次预览，核对最后一条成功日志再继续。
+
+## 归档回执撤销与磁盘检查
+
+暂存更新前，核对运行版和回退版的镜像归档以及磁盘余量。传入完整的线上提交 SHA。检查未通过时停止部署。切换验收后，用新的线上提交再次核对。
+
+```bash
+python3 deploy/internal/retention.py --root "$INSTANCE_ROOT" --port "$LOCAL_PORT" --expect-live "$LIVE_SHA" --check-space
+```
+
+淘汰旧归档前，逐一检查基础包和增量包的依赖。验证替代副本，或撤销所有受影响的回执，包括间接依赖。先预览，核对后再加 `--apply`。可以重复指定 `--revoke`。
+
+```bash
+python3 deploy/internal/retention.py --root "$INSTANCE_ROOT" --port "$LOCAL_PORT" --expect-live "$LIVE_SHA" --revoke "$RETIRED_SHA"
+```
+
+撤销操作不清理产物。工具先将原回执写入 `ops/retention-revoked.json`，再从活动索引移除该条目。撤销记录优先于单版本回执和重新恢复的旧索引，须随实例保留。工具自行获取备份锁和部署锁，调度脚本不要重复加锁。退出码 75 表示锁被占用。

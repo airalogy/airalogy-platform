@@ -32,6 +32,7 @@
 
 ## Deployment identity
 
+- Before performing deployment or maintenance, consult the applicable private operational instructions when available (`.private/ops/AGENTS.md` and `.private/ops/<instance>/README.md` in the primary checkout).
 - Deploy production from a clean, committed revision and record both the Platform version and Git SHA.
 - Treat an emergency server fix as temporary until the corresponding source change is committed and deployed reproducibly.
 - Tag deployable images with the Platform version and an immutable Git SHA. `latest` may be a convenience alias, but must not be the only deployment identity.

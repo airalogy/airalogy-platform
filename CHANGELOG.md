@@ -14,6 +14,7 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Internal deployment checks can verify disk headroom and both recovery archives. Retention now honors revoked receipts and skips cleanup during backups.
 - Internal deployments can preview or remove archived API and Web images and verified transfer files. The cleanup tool protects running and rollback versions, mounted paths and pending candidates.
 - Preview release downloads and database revisions with `platformctl upgrade --plan`. Prefetch and verify images while services run, then use `--no-pull` during maintenance.
 - Release builds reuse unchanged API dependencies, Protocol Executor and object storage layers. CI reports compressed upgrade sizes for Intel/AMD and Arm hosts.

@@ -200,3 +200,94 @@ class RetentionTests(unittest.TestCase):
         self.run_gc()
         self.assertTrue((self.old / "images.tar.gz").exists())
         self.assertFalse(self.actions)
+
+    def test_revocation_precedence_and_idempotence(self):
+        proof = retention.attest(self.old)
+        index = self.ops / "retention-archives.json"
+        index.write_text(json.dumps({self.old.name: proof}))
+        veto = self.ops / "retention-revoked.json"
+        self.args.revoke = [self.old.name]
+        self.args.apply = False
+        self.run_gc()
+        self.assertFalse(veto.exists())
+        self.assertIn(self.old.name, retention.read(index))
+        self.args.apply = True
+        self.run_gc()
+        self.assertEqual(retention.read(index), {})
+        original = veto.read_bytes()
+        self.assertEqual(retention.read(veto)[self.old.name]["receipt"], proof)
+        self.run_gc()
+        self.assertEqual(veto.read_bytes(), original)
+        # Even a stale restored index and per-candidate receipt cannot authorize removal.
+        index.write_text(json.dumps({self.old.name: proof}))
+        self.args.revoke = []
+        self.run_gc()
+        self.assertTrue((self.old / "images.tar.gz").exists())
+        self.assertFalse(self.actions)
+
+    def test_revocation_does_not_collect_other_candidates(self):
+        self.args.revoke = [self.pending.name]
+        self.run_gc()
+        self.assertTrue((self.old / "images.tar.gz").exists())
+        self.assertFalse(self.actions)
+
+    def test_reject_partial_batch_on_protected_or_invalid_revision(self):
+        for sha in [self.previous.name, self.live.name, "../outside", "abc"]:
+            self.args.revoke = [self.old.name, sha]
+            with self.assertRaises(ValueError):
+                self.run_gc()
+        self.assertFalse((self.ops / "retention-revoked.json").exists())
+
+    def test_receipt_conflict_and_symlink_fail_closed(self):
+        index = self.ops / "retention-archives.json"
+        index.write_text(json.dumps({self.old.name: {"archive": "changed"}}))
+        with self.assertRaisesRegex(ValueError, "Conflicting"):
+            self.run_gc()
+        index.unlink()
+        (self.ops / "retention-revoked.json").symlink_to(index)
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            self.run_gc()
+        self.assertFalse(self.actions)
+
+    def test_locks_and_expected_live(self):
+        for path in (self.root / "backup.lock", self.ops / "internal-deploy.lock"):
+            with retention.locked(path), self.assertRaises(BlockingIOError):
+                self.run_gc()
+        self.args.expect_live = self.previous.name
+        with self.assertRaisesRegex(ValueError, "revision changed"):
+            self.run_gc()
+        self.assertFalse(self.actions)
+
+    def test_space_checks_never_collect_and_check_both_archives(self):
+        self.args.check_space = True
+        self.args.apply = False
+        with patch.object(retention.shutil, "disk_usage") as usage:
+            usage.return_value.free = 2 * retention.GIB
+            self.run_gc()
+            usage.return_value.free = 0
+            with self.assertRaisesRegex(SystemExit, "free space"):
+                self.run_gc()
+        for directory in [self.previous, self.live]:
+            path = directory / "images.tar.gz"
+            data = path.read_bytes()
+            path.write_bytes(gzip.compress(b"wrong"))
+            with self.assertRaisesRegex(ValueError, "archive"):
+                self.run_gc()
+            path.write_bytes(data)
+        self.assertFalse(self.actions)
+
+    def test_changed_receipt_prevents_removal(self):
+        original = retention.proof_for
+
+        def changed(directory, proofs, revoked):
+            proof = original(directory, proofs, revoked)
+            if directory.name == self.old.name and proof:
+                (directory / "retention-archive.json").unlink()
+            return proof
+
+        with (
+            patch.object(retention, "proof_for", side_effect=changed),
+            self.assertRaisesRegex(ValueError, "changed after preview"),
+        ):
+            self.run_gc()
+        self.assertFalse(self.actions)
