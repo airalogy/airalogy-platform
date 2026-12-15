@@ -29,6 +29,8 @@ export interface WorkEvidence {
   available?: boolean
 }
 export interface WorkContent {
+  plan_week?: string | null
+  long_term?: boolean
   title: string
   kind: (typeof workKinds)[number]
   state: WorkState
@@ -50,6 +52,8 @@ export interface WorkContent {
   evidence: WorkEvidence[]
 }
 export interface ProjectWork extends WorkContent {
+  work_number?: number | null
+  assignee_name?: string | null
   next_work_title?: string
   recordings?: WorkEvidence[]
   meetings?: MeetingLink[]
@@ -80,6 +84,13 @@ export interface WorkEvent {
     occurred_at?: string | null
     supersedes?: string
     reason?: string
+    state?: WorkState
+    state_changed?: boolean
+    schedule_changed?: boolean
+    previous_plan?: Pick<WorkContent, "plan_week" | "long_term" | "planned_end">
+    planned_end?: string | null
+    plan_week?: string | null
+    long_term?: boolean
     source_revision?: number
     snapshot?: ProjectWork
     evidence?: WorkEvidence[]
@@ -98,6 +109,8 @@ export function blankWork(): WorkContent {
     assignee_person_id: null,
     collaborator_person_ids: [],
     deadline_note: "",
+    plan_week: null,
+    long_term: false,
     planned_start: null,
     planned_end: null,
     blocker: "",
@@ -166,6 +179,17 @@ export function saveProjectWork(
     },
   })
 }
+export function scheduleProjectWork(id: string, data: {
+  expected_revision: number
+  request_id: string
+  change_reason: string
+  planned_end: string | null
+  plan_week: string | null
+  long_term: boolean
+}) {
+  return documentRequest<ProjectWork>({ url: `/project-work/${id}/schedule`, method: 'PATCH', data })
+}
+
 export function moveProjectWork(id: string, data: {
   state: WorkState
   expected_revision: number

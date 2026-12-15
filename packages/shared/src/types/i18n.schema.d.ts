@@ -633,6 +633,20 @@ declare namespace I18n {
     }
     page: {
       activityReview: {
+        periodView: string
+        week: string
+        month: string
+        year: string
+        custom: string
+        currentPeriod: string
+        yearLegend: string
+        viewMonth: string
+        monthEvents: string
+        interpretQuestion: string
+        interpretFailed: string
+        scopeChanged: string
+        reviewForbidden: string
+        modelUnavailable: string
         crossProject: string
         heatmap: string
         selectCalendar: string
@@ -651,6 +665,7 @@ declare namespace I18n {
         invalidDates: string
         unavailable: string
         selectMember: string
+        currentProjectOnly: string
         selectScope: string
         aiDisabled: string
         analysisFailed: string
@@ -1318,6 +1333,7 @@ declare namespace I18n {
             editor: string
           }
           section: {
+            literature: string
             overview: string
             protocols: string
             documents: string
@@ -2151,6 +2167,15 @@ declare namespace I18n {
         myKnowledge: string
         labKnowledge: string
         projectKnowledge: string
+        literature: string
+        projectLibrary: string
+        libraryHint: string
+        projectItemsHint: string
+        findPaper: string
+        itemSearch: string
+        sourcePaper: string
+        sourcePaperNumber: string
+        paperUnavailable: string
         eyebrow: string
         description: string
         papers: string
@@ -3742,13 +3767,17 @@ declare namespace I18n {
           diaryCreateFailed: string
           createSuccess: string
           createSuccessWithDiary: string
+          projectIdTaken: string
           projectIdAvailable: string
           labCreateSuccess: string
           advanced: string
+          submit: string
           idHint: string
         }
       }
       protocol: {
+        findProtocols: string
+        noMatchingProtocols: string
         exportAira: string
         exportZip: string
         exportFailed: string
@@ -4390,6 +4419,8 @@ declare namespace I18n {
         access: {
           title: string
           organization: string
+          peopleAndTeams: string
+          peopleDirectory: string
           organizationalUnits: string
           unitCount: string
           createUnit: string
@@ -4964,6 +4995,7 @@ declare namespace I18n {
         saved: string
       }
       workspaceHelp: {
+        literature: string
         project: string
         documents: string
         materials: string
@@ -6038,6 +6070,66 @@ declare namespace I18n {
         details: string
         teamHelp: string
       }
+      actions: {
+        plan: string
+        this: string
+        next: string
+        long: string
+        auto: string
+        pick: string
+        startWeek: string
+        weekOf: string
+        unscheduled: string
+        earlier: string
+        later: string
+        overdue: string
+        follow: string
+        pending: string
+        in_progress: string
+        blocked: string
+        in_review: string
+        done: string
+        cancelled: string
+        comment: string
+        schedule: string
+        status: string
+        deadline: string
+        timingHint: string
+        reason: string
+        commentHint: string
+        scheduleHint: string
+        pendingHint: string
+        in_progressHint: string
+        blockedHint: string
+        in_reviewHint: string
+        doneHint: string
+        cancelledHint: string
+        private: string
+        shared: string
+        send: string
+        savePlan: string
+        history: string
+        empty: string
+        more: string
+        saved: string
+        loadError: string
+        conflict: string
+        invalid: string
+        saveError: string
+        refresh: string
+        progress: string
+        dropped: string
+        all: string
+        open: string
+        closed: string
+        owners: string
+        statusFilter: string
+        nothing: string
+        allPlans: string
+        separate: string
+        planChange: string
+        discard: string
+      }
       projectWork: {
         moveTo: string
         moveItem: string
@@ -6647,6 +6739,9 @@ declare namespace I18n {
         until: string
         singleUseLink: string
         linkInviteHint: string
+        linkReady: string
+        replaceLink: string
+        replaceLinkPrompt: string
         shareLink: string
         inviteHint: string
         create: string
@@ -6674,6 +6769,9 @@ declare namespace I18n {
         projectList: string
       }
       projectTeam: {
+        views: string
+        roster: string
+        backToMembers: string
         organizationMembers: string
         searchDirectory: string
         selection: string
@@ -7154,6 +7252,9 @@ declare namespace I18n {
       newChatTitle: string
       clearDeviceHistory: string
       clearDeviceConfirm: string
+      workspaceGreeting: string
+      workspaceGuides: string
+      shortcuts: string
       accountHistory: string
       changedOnServer: string
       sendUnconfirmed: string
@@ -7176,6 +7277,27 @@ declare namespace I18n {
       addToChat: string
       dropzoneHint: string
       examples: {
+        workspace: {
+          overview: string
+          protocolGuide: string
+          protocolHint: string
+          recordsGuide: string
+          recordsHint: string
+          docs: string
+          startGuide: string
+          startHint: string
+          manageGuide: string
+          manageHint: string
+          firstProtocol: string
+          createGuide: string
+          createHint: string
+          analysis: string
+          analysisGuide: string
+          analysisHint: string
+          collaborate: string
+          collabGuide: string
+          collabHint: string
+        }
         protocol: {
           brief: string
           criticalPoints: string

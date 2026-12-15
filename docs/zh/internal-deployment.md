@@ -1,5 +1,9 @@
 # 内部应用部署
 
+通用代码在同一公开仓库维护。每个实例的连接信息、部署目标、备份及验收记录放在受限、已忽略的私有目录并另做加密备份。前端构建参数不可包含凭证。用 `git config --local airalogy.privatePatterns /absolute/private/patterns` 配置仅本地可见的检查清单，每行一个主机名或路径。内置检查覆盖常见文件和密钥格式，仍需逐项审查差异。
+
+在已审核的干净 main 提交上运行 `python3 deploy/internal/platform-internal.py plan --base FULL_DEPLOYED_SHA`。前端与应用更新可利用构建缓存，复用执行器前校验输入和镜像身份。数据库变更要求验证备份恢复并从在用版本演练迁移。manual 表示需要另行审查。所有路径都应先验收具体制品，再由私有流程切换。推送代码不会自动更改实例。
+
 内部可以连续部署多次，再汇总为一次对外版本。`VERSION` 可沿用开发版本（例如 `0.5.0-beta.1`）；每次部署以完整 Git SHA、镜像 ID、源文件及镜像归档摘要唯一识别。镜像标签包含完整版本与完整 SHA，不覆盖旧标签，不推送 `v*` Tag，也不创建 GitHub Release。公开发行仍遵循[正式发布门槛](./release-and-deployment-identity.md)。
 
 ## 第一版范围

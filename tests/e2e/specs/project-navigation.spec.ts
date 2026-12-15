@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test"
 import { loadFixtures } from "./fixtures"
 
 test("members configure their project navigation, managers edit defaults separately", async ({ page, browser, request }, testInfo) => {
+  // Multiple full app loads across navigation modes and viewport changes.
+  test.setTimeout(150_000)
   const fixtures = await loadFixtures()
   const api = process.env.E2E_API_URL || "http://127.0.0.1:4100"
   const login = await request.post(`${api}/signin_by_email`, { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })
@@ -78,8 +80,34 @@ test("members configure their project navigation, managers edit defaults separat
     await page.goto(`${path}/scenarios`)
     await expect(page.locator('.n-tabs-tab[data-name="project-scenarios"]')).toHaveClass(/n-tabs-tab--active/)
     await expect(documents).toHaveCount(0)
+    // The visible tabs depend on font metrics and which tab the strip scrolled into view.
     await more.click()
-    await page.getByRole("link", { name: "Documents", exact: true }).click()
+    const overflow = page.locator(".more-list .more-row")
+      .filter({ has: page.getByRole("button", { name: /^Unpin / }) })
+      .locator("a:not([aria-current])")
+      .first()
+    await expect(overflow).toBeVisible()
+    const overflowURL = await overflow.getAttribute("href")
+    expect(overflowURL).toContain(`/${uid}/`)
+    await overflow.click({ timeout: 10_000 })
+    await expect(page).toHaveURL(overflowURL!)
+    if (!overflowURL!.endsWith("/documents")) {
+      const tab = page.locator('.n-tabs-tab[data-name="project-documents"]')
+      await expect(tab).toBeVisible()
+      const fits = await tab.evaluate((el) => {
+        const viewport = el.closest(".n-tabs-nav-scroll-wrapper")!.getBoundingClientRect()
+        const bounds = el.getBoundingClientRect()
+        return bounds.left >= viewport.left && bounds.right <= viewport.right
+      })
+      if (fits) {
+        await tab.click({ timeout: 10_000 })
+      }
+      else {
+        await more.click()
+        await expect(documents).toBeVisible()
+        await documents.click({ timeout: 10_000 })
+      }
+    }
     await expect(page).toHaveURL(new RegExp(`${uid}/documents$`))
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
 

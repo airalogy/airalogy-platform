@@ -63,6 +63,8 @@ jobs:
           corepack pnpm ci:tools:install
       - name: Shared local and CI preflight
         run: node scripts/pre-push.mjs --check ci-config
+      - name: Check repository privacy
+        run: python3 scripts/check-private-data.py
       - name: Internal deployment and artifact identity regression tests
         run: corepack pnpm deployment:identity:test
       - name: Prepare disposable hosted executables

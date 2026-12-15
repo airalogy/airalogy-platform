@@ -55,11 +55,11 @@ export const labInfoRoute: CustomRoute<LabInfoNameKey> = {
       path: "members",
       name: "lab-members",
       meta: {
-        i18nKey: "page.labs.members",
+        i18nKey: "page.labs.access.peopleAndTeams",
         title: "Lab Members",
         breadcrumbI18nKey: "breadcrumb.allMembers",
       },
-      component: () => import("@/views/labs/members.vue"),
+      component: () => import("@/views/labs/people.vue"),
     },
     {
       meta: {
@@ -69,13 +69,13 @@ export const labInfoRoute: CustomRoute<LabInfoNameKey> = {
       },
       path: "groups",
       name: "lab-groups",
-      component: () => import("@/views/labs/groups.vue"),
+      component: () => import("@/views/labs/people.vue"),
     },
     {
       path: "organization",
       name: "lab-organization",
-      meta: { title: "Lab Organization" },
-      component: () => import("@/views/labs/organization.vue"),
+      meta: { title: "Departments and teams", i18nKey: "page.labs.access.organizationalUnits" },
+      component: () => import("@/views/labs/people.vue"),
     },
     {
       path: "teams",

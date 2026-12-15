@@ -7,7 +7,7 @@ import { localizeMemoryTitle } from "@airalogy/components/chat/utils/memory-hist
 const emit = defineEmits<{ opened: [] }>()
 const store = useChatStore()
 const router = useRouter()
-const { loading: responding } = useChatInfoStore()!
+const { loading: responding, chatId, session } = useChatInfoStore()!
 const items = ref<AccountChatSummary[]>([])
 const displayItems = computed(() => items.value.map(item => ({
   ...item,
@@ -74,12 +74,23 @@ onBeforeUnmount(() => sequence++)
 
 <template>
   <section data-testid="account-chat-history" class="min-h-0 flex flex-col gap-1 overflow-auto px-2">
-    <n-button v-for="item in displayItems" :key="item.id" :data-chat-id="item.id" :disabled="responding" :class="{ '!h-auto py-1': item.kind === 'meeting' || item.kind === 'project' }" quaternary class="!justify-start" :title="item.title" @click="select(item)">
-      <span class="min-w-0 text-left">
-        <span class="block truncate">{{ item.title || $t('chat.newChatButton') }}</span>
-        <small v-if="item.kind === 'meeting' || item.kind === 'project'" class="block truncate color-text-secondary">{{ $t(item.kind === 'project' ? 'page.projectAira.question' : 'page.meetings.title') }} · {{ item.project_name }}</small>
+    <button
+      v-for="item in displayItems" :key="item.id" type="button" class="history-row"
+      :data-chat-id="item.id" :disabled="responding" :title="item.title"
+      :aria-current="item.id === (session?.serverId || chatId) ? 'page' : undefined" @click="select(item)"
+    >
+      <span class="history-row__icon" aria-hidden="true">
+        <icon-tabler-calendar-event v-if="item.kind === 'meeting'" />
+        <icon-tabler-folder v-else-if="item.kind === 'project'" />
+        <icon-tabler-message-circle v-else />
       </span>
-    </n-button>
+      <span class="history-row__text">
+        <span class="history-row__title">{{ item.title || $t('chat.newChatButton') }}</span>
+        <small v-if="item.kind === 'meeting' || item.kind === 'project'" class="history-row__source">
+          {{ $t(item.kind === 'project' ? 'common.project' : 'page.meetings.title') }}<template v-if="item.project_name"> · {{ item.project_name }}</template>
+        </small>
+      </span>
+    </button>
     <p v-if="openError" role="alert">
       {{ $t("chat.historyUnavailable") }}
     </p>
@@ -95,3 +106,35 @@ onBeforeUnmount(() => sequence++)
     </p>
   </section>
 </template>
+
+<style scoped>
+.history-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .65rem;
+  width: 100%;
+  min-height: 42px;
+  padding: .5rem .625rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--aira-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.history-row:hover:enabled { background: #f2f5f9; }
+.history-row[aria-current="page"] { background: #eaf2ff; color: #174e92; }
+.history-row:focus-visible { outline: 2px solid #2563bf; outline-offset: -2px; }
+.history-row:disabled { cursor: default; opacity: .55; }
+.history-row__icon { display: grid; flex: none; place-items: center; color: var(--aira-text-secondary); }
+.history-row__icon svg { width: 1rem; height: 1rem; }
+.history-row__text { display: grid; flex: 1; min-width: 0; gap: .18rem; }
+.history-row__title, .history-row__source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-row__title { font-size: .875rem; line-height: 1.45; }
+.history-row__source { color: var(--aira-text-secondary); font-size: .75rem; line-height: 1.35; }
+@media (pointer: coarse) {
+  .history-row { min-height: 44px; }
+}
+</style>

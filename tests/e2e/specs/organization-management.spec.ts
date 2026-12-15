@@ -17,6 +17,65 @@ async function login(page: Page, account: "owner" | "viewer") {
   await expect(page).not.toHaveURL(/\/login/)
 }
 
+test("people directory and departments share one management tab and preserve bookmarks", async ({ page }, testInfo) => {
+  await login(page, "owner")
+  let withTeam = false
+  const team = { id: 7, parent_unit_id: null, name: "验收研发组", uid: "qa_research", unit_type: "research_group", members: [] }
+  await page.route("**/api/access/labs/*/organizational-units", route => route.fulfill({
+    json: { organizational_units: withTeam ? [team] : [] },
+  }))
+
+  for (const width of [1440, 390]) {
+    withTeam = false
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/organization")
+    await expect(page).toHaveURL(/\/organization\/members$/)
+    const active = page.locator(".n-tabs-tab--active")
+    await expect(active).toContainText("人员与团队")
+    const views = page.getByRole("navigation", { name: "人员与团队" })
+    const directory = views.getByRole("link", { name: "人员名单" })
+    const teams = views.getByRole("link", { name: "部门与团队" })
+    await expect(directory).toHaveAttribute("aria-current", "page")
+    await page.getByRole("radiogroup").getByText("外部协作者", { exact: true }).click()
+    await page.getByRole("radiogroup").getByText("全部", { exact: true }).click()
+    await expect(page.getByRole("button", { name: "邀请成员", exact: true })).toBeVisible()
+
+    await teams.click()
+    await expect(page.getByText("还没有部门或团队")).toBeVisible()
+    await expect(active).toContainText("人员与团队")
+    await expect(teams).toHaveAttribute("aria-current", "page")
+    await expect(page.getByText("选择部门或团队以查看成员")).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "邀请成员", exact: true })).toHaveCount(0)
+    const create = page.getByRole("button", { name: "创建部门或团队", exact: true })
+    await expect(create).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath(`people-teams-${width}.png`), animations: "disabled" })
+    await create.click()
+    await expect(page.getByRole("dialog")).toContainText("创建部门或团队")
+    await page.getByRole("button", { name: "取消", exact: true }).click()
+    withTeam = true
+    await page.goto("/organization/teams")
+    await expect(page).toHaveURL(/\/organization\/organization$/)
+    await page.getByText("验收研发组 · 课题组", { exact: true }).click()
+    await expect(page.getByRole("heading", { name: "验收研发组" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "添加成员", exact: true })).toBeVisible()
+    await directory.click()
+    await page.goBack()
+    await expect(teams).toHaveAttribute("aria-current", "page")
+  }
+})
+
+test("an ordinary member can browse departments without a create action", async ({ page }) => {
+  await login(page, "viewer")
+  await page.route("**/api/access/labs/*/organizational-units", route => route.fulfill({ json: { organizational_units: [] } }))
+  await page.goto("/organization/organization")
+  await expect(page.getByText("还没有部门或团队")).toBeVisible()
+  await expect(page.getByRole("button", { name: "创建部门或团队" })).toHaveCount(0)
+  await page.getByRole("link", { name: "人员名单", exact: true }).click()
+  await expect(page.getByRole("link", { name: "人员名单", exact: true })).toHaveAttribute("aria-current", "page")
+  await expect(page.getByRole("button", { name: "邀请成员" })).toHaveCount(0)
+})
+
 test("owner can reach management directly and save a one-character name without changing its UID", async ({ page }, testInfo) => {
   await login(page, "owner")
   const status = await (await page.request.get("/api/instance")).json()

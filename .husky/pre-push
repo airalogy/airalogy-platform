@@ -1,1 +1,2 @@
+python3 scripts/check-private-data.py
 node scripts/pre-push.mjs

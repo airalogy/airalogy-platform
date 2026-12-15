@@ -10,7 +10,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   page.setDefaultTimeout(15000)
   page.on("pageerror", error => console.error("R&D page error:", error.message))
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
-  await page.goto("/login")
+  await page.goto("/login", { waitUntil: "domcontentloaded", timeout: 45000 })
   await page.getByTestId("login-email").locator("input").fill("dev.owner@airalogy.dev")
   await page.getByTestId("login-password").locator("input").fill("AiralogyDev123!")
   const loginResponse = page.waitForResponse(r => r.url().endsWith("/api/signin_by_email"))
@@ -43,6 +43,14 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   expect(created.ok(), await created.text()).toBeTruthy()
   const item = await created.json()
   await expect(page).toHaveURL(new RegExp(`item=${item.id}`))
+  await expect(editor.getByTestId("work-reader")).toContainText(title)
+  await expect(editor.getByTestId("work-reader")).toContainText(`#${item.work_number}`)
+  await expect(editor.getByTestId("work-title")).toHaveCount(0)
+  await editor.getByTestId("work-edit").click()
+  await editor.getByTestId("work-title").locator("input").fill("Discard this edit")
+  await editor.getByTestId("work-cancel-edit").click()
+  await expect(editor.getByTestId("work-reader")).toContainText(title)
+  await editor.getByTestId("work-edit").click()
   await expect(editor.getByTestId("work-title").locator("input")).toHaveValue(title)
   await expect(editor.locator("[role=status]")).toHaveCount(0) // saved item reopens with its persisted version
 
@@ -74,6 +82,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   const payload = updated.request().postDataJSON()
   const concurrent = await page.request.put(url, { headers: { "Auth-Token": auth }, data: { ...payload, title: "Concurrent synthetic change", expected_revision: current.revision, request_id: crypto.randomUUID(), change_reason: "Another colleague updated the plan" } })
   expect(concurrent.ok(), await concurrent.text()).toBeTruthy()
+  await editor.getByTestId("work-edit").click()
   await editor.getByTestId("work-title").locator("input").fill(`${title} retained`)
   await editor.getByTestId("work-change-reason").locator("input").fill("Keep local wording after review")
   await editor.getByTestId("work-save").click()
@@ -88,6 +97,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   await expect(editor.locator("[role=status]")).toContainText("saved", { ignoreCase: true })
 
   // Local input recovery is explicit; it is never mistaken for a saved revision.
+  await editor.getByTestId("work-edit").click()
   await editor.getByTestId("work-title").locator("input").fill(`${title} unfinished`)
   page.once("dialog", dialog => dialog.accept())
   await page.reload()
@@ -97,7 +107,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   await editor.getByTestId("work-save").click()
   await expect(editor.getByTestId("work-error")).toHaveCount(0)
   await expect(editor.locator("[role=status]")).toContainText("saved", { ignoreCase: true })
-  await expect(editor.getByTestId("work-save")).not.toHaveClass(/n-button--loading/)
+  await expect(editor.getByTestId("work-edit")).toBeEnabled()
   await page.locator(".n-drawer-header__close").click()
   await expect(editor).toHaveCount(0)
 
@@ -147,7 +157,7 @@ test("Chinese read-only member can inspect R&D work without write controls", asy
   const project = await projectResponse.json()
   const created = await page.request.post("/api/project-work", {
     headers,
-    data: { id: crypto.randomUUID(), project_id: project.id, title: `Synthetic prototype reader ${Date.now()}` },
+    data: { id: crypto.randomUUID(), project_id: project.id, title: `Synthetic prototype reader ${Date.now()}`, deadline_note: "下次会议前" },
   })
   expect(created.ok(), await created.text()).toBeTruthy()
   const item = await created.json()
@@ -160,9 +170,13 @@ test("Chinese read-only member can inspect R&D work without write controls", asy
   await expect(editor.getByTestId("work-save")).toHaveCount(0)
   await expect(editor.getByTestId("work-activity-save")).toHaveCount(0)
   await expect(page.locator(".n-drawer .n-spin-body")).toBeHidden()
-  for (const width of [1440, 390]) {
+  const reader = editor.getByTestId("work-reader")
+  await expect(reader.getByText("时间要求", { exact: true })).toBeVisible()
+  await expect(reader).toContainText("下次会议前")
+  for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 980 })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
+    await expect.poll(() => reader.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     await page.screenshot({ path: testInfo.outputPath(`work-reader-zh-${width}.png`), fullPage: true, animations: "disabled" })
   }
 })

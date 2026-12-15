@@ -134,6 +134,8 @@ test("Aira resizes its drawer and dock and shows the selected server model", asy
 })
 
 test("Home Aira account history opens the same conversation on a fresh phone", async ({ page, browser }) => {
+  // Exercise the owner, a second account, a popup and a fresh mobile context.
+  test.setTimeout(150_000)
   await mockAIEnabled(page.context(), () => true)
   await page.goto("/home")
   await page.getByTestId("home-aira").click()
@@ -167,7 +169,8 @@ test("Home Aira account history opens the same conversation on a fresh phone", a
   const popupPromise = page.waitForEvent("popup")
   await link.click()
   const popup = await popupPromise
-  await expect(popup.getByTestId("account-chat-history")).toBeVisible()
+  await popup.waitForURL(new URL(href, page.url()).href, { waitUntil: "load", timeout: 45_000 })
+  await expect(popup.getByTestId("account-chat-history")).toBeVisible({ timeout: 30_000 })
   await expect(popup.getByText("个人记忆请求", { exact: true }).last()).toBeVisible()
   const desktopTitle = popup.getByTestId("account-chat-history").locator(`[data-chat-id="${id}"]`)
   await expect(desktopTitle).toHaveText("个人记忆请求")

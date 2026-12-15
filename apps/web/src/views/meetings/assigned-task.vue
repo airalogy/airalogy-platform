@@ -1,62 +1,47 @@
 <script setup lang="ts">
-import { type Task, workspaceGet, workspaceSave } from "@/service/api/meeting-workspace"
+import { type Task, workspaceGet } from "@/service/api/meeting-workspace"
+import ActionPanel from "@/views/project-work/action-panel.vue"
+import ActionStatus from "@/views/project-work/action-status.vue"
 import { useI18n } from "vue-i18n"
 
 const props = defineProps<{ id?: string }>()
 const { t } = useI18n()
 const rows = ref<Task[]>([])
-const error = ref("")
-const busy = ref(false)
+const failed = ref(false)
+const active = ref("")
 async function load() {
-  rows.value = props.id
-    ? [await workspaceGet<Task>(`/meeting-workspace/tasks/${props.id}`)]
-    : await workspaceGet<Task[]>("/meeting-workspace/tasks")
-}
-onMounted(() =>
-  load().catch((e) => {
-    error.value = e.message
-  }),
-)
-async function update(task: Task, value: string) {
-  if (busy.value)
-    return
-  busy.value = true
+  failed.value = false
   try {
-    await workspaceSave(`/meeting-workspace/tasks/${task.id}`, "PATCH", {
-      state: value,
-      expected_revision: task.revision,
-    })
-    await load()
+    rows.value = props.id
+      ? [await workspaceGet<Task>(`/meeting-workspace/tasks/${props.id}`)]
+      : await workspaceGet<Task[]>("/meeting-workspace/tasks")
   }
-  catch (e) {
-    error.value = (e as Error).message
-  }
-  finally {
-    busy.value = false
+  catch {
+    failed.value = true
   }
 }
+onMounted(load)
 </script>
 
 <template>
   <section class="space-y-3">
-    <p v-if="error" role="alert">
-      {{ error }}
+    <p v-if="failed" role="alert">
+      {{ t("page.actions.loadError") }} <n-button text @click="load">{{ t("common.retry") }}</n-button>
     </p>
-    <article v-for="task in rows" :key="task.id" class="border rounded p-3">
-      <h3>{{ task.title }}</h3><p>{{ task.description }}</p><time>{{ task.due }}</time>
-      <select
-        v-if="task.can_update"
-        :value="task.state"
-        :aria-label="t('page.meetingSpace.status')"
-        :disabled="busy"
-        @change="update(task, ($event.target as HTMLSelectElement).value)"
-      >
-        <option v-for="s in ['pending', 'in_progress', 'done']" :key="s" :value="s">
-          {{
-            t(`page.meetingSpace.${s}`)
-          }}
-        </option>
-      </select><span v-else>{{ t(`page.meetingSpace.${task.state}`) }}</span>
+    <article v-for="task in rows" :key="task.id" class="border rounded-lg p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="m-0 font-semibold [overflow-wrap:anywhere]">{{ task.title }}</h3>
+        <n-button type="primary" secondary @click="active = task.id">{{ t("page.actions.follow") }}</n-button>
+      </div>
+      <div class="aira-type-meta mt-2 flex flex-wrap items-center gap-3">
+        <action-status :state="task.state" />
+        <span v-if="task.assignee_name">{{ task.assignee_name }}</span>
+        <span v-if="task.long_term">{{ t("page.actions.long") }}</span>
+        <span v-if="task.plan_week">{{ t("page.actions.weekOf", { date: task.plan_week }) }}</span>
+        <time v-if="task.due">{{ t("page.myWork.due", { day: task.due }) }}</time>
+      </div>
+      <p v-if="task.description" class="whitespace-pre-line [overflow-wrap:anywhere]">{{ task.description }}</p>
     </article>
+    <action-panel v-if="active" :id="active" :key="active" restricted @close="active = ''" @saved="load" />
   </section>
 </template>

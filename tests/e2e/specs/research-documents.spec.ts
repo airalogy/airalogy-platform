@@ -79,8 +79,10 @@ test("researcher writes without a Protocol, adds a field and submits a revisione
   await page.getByRole("button", { name: "Submitted results", exact: true }).click()
   await expect(page.getByRole("dialog")).toContainText("Synthetic observation value")
   await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
   await page.setViewportSize({ width: 390, height: 844 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  // Wait for the responsive toolbar to reflow before measuring the document.
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1)
   await page.getByTestId("document-more").click()
   await page.getByRole("button", { name: "Repeat this experiment", exact: true }).click()
   await expect(value).toHaveValue("")

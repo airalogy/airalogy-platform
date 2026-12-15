@@ -1,18 +1,11 @@
 <template>
   <ul v-if="compact" class="overview-events" data-testid="overview-events">
     <li v-for="item in items" :key="item.id">
-      <router-link v-if="entryRoute(item)" :to="entryRoute(item)!" class="event-title" :title="item.title">
-        {{ item.title }}
-      </router-link>
-      <span v-else class="event-title">{{ item.title }}</span>
-      <div class="event-meta">
+      <activity-source-row :to="entryRoute(item)" :title="item.title" :category="eventLabel(item)">
         <span v-if="showProject && item.project">{{ item.project.name }}</span>
-        <span>{{ eventLabel(item) }}</span>
         <span v-if="item.author">{{ item.author.name || item.author.username }}</span>
-        <time :datetime="item.occurred_at" :title="formatDate(item.occurred_at, dateOnly(item) ? 'date' : 'date-time')">
-          {{ shortDate(item) }}
-        </time>
-      </div>
+        <time :datetime="item.occurred_at" :title="formatDate(item.occurred_at, dateOnly(item) ? 'date' : 'date-time')">{{ shortDate(item) }}</time>
+      </activity-source-row>
     </li>
   </ul>
   <n-timeline v-else size="large" class="research-log-timeline">
@@ -113,6 +106,7 @@ import type {
   ResearchLogTimelineItem,
 } from "@/service/api/research-log"
 import type { RouteLocationRaw } from "vue-router"
+import ActivitySourceRow from "@/components/common/activity-source-row.vue"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { markdownSummary } from "@/utils/markdown-summary"
 import { formatDate } from "@airalogy/shared/utils"
@@ -231,33 +225,8 @@ function assetRoute(item: ResearchLogSystemEvent): RouteLocationRaw | null {
   padding: 0
   margin: 0
 
-  li
-    padding: 7px 0
-
   li + li
     border-top: 1px solid #edf0f3
-
-  .event-meta
-    display: flex
-    align-items: baseline
-    flex-wrap: wrap
-    gap: 0 8px
-    font-size: 12px
-    color: #596579
-
-  .event-title
-    display: block
-    overflow: hidden
-    text-overflow: ellipsis
-    white-space: nowrap
-    font-size: 14px
-
-  a.event-title
-    color: #245392
-    font-weight: 500
-
-  a:hover, a:focus-visible
-    text-decoration: underline
 
 .research-log-timeline
   min-width: 0

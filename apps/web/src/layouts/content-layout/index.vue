@@ -152,7 +152,10 @@ watch(
   async (key) => {
     await nextTick()
     const routeName = key as App.Global.TabKey
-    if (key === "protocol-discussion-detail") {
+    if (key === "lab-organization" || key === "lab-groups") {
+      activeTab.value = "lab-members"
+    }
+    else if (key === "protocol-discussion-detail") {
       activeTab.value = "protocol-discussions"
     }
     else if (key === "project-research") {

@@ -28,6 +28,7 @@ from app.models.attachment import Attachment
 from app.models.group import Group, GroupProject, GroupUser
 from app.models.lab import Lab, LabUser
 from app.models.project import (
+    PROTOCOL_COLLABORATION,
     PermissionType,
     Project,
     ProjectRole,
@@ -43,7 +44,6 @@ from app.models.protocol import Protocol
 from app.models.record import Record
 from app.models.user import User
 from app.routers.depends import CurrentUser, create_access_token, get_current_user
-from app.routers.permission import get_user_project_role, get_user_protocol_role
 from app.routers.utils import UidStr, check_sms_verify_code, send_sms_verify_code
 from app.services.account_security import bump_auth_version
 from app.services.document_browse import date_bounds
@@ -1597,7 +1597,6 @@ def create_activity_dict(row, include_context=False):
     return activity
 
 
-# Add this after the UserProjectQueryParams class
 class UserProtocolQueryParams(BaseModel):
     name: (
         Annotated[
@@ -1616,65 +1615,85 @@ async def get_user_protocols(
     page_size: PositiveInt = Query(10),
     sorted_by: SortByOption | None = Query(None),
     params=Depends(UserProtocolQueryParams),
+    project_id: UUID | None = None,
+    offset: int | None = Query(None, ge=0),
+    exclude_id: list[UUID] | None = Query(None, max_length=10),
+    include_projects: bool = False,
 ):
-    """
-    获取指定用户的协议列表
-
-    - 如果指定用户就是当前用户，返回所有协议（不需要权限检查）
-    - 如果指定用户不是当前用户，只返回当前用户有权限访问的协议
-    """
-    where_conditions = [
-        Protocol.deleted_at.is_(None),
-    ]
-
-    if params and params.name:
-        where_conditions.append(Protocol.name.ilike(f"%{params.name}%"))
-
     if user_id == current_user.id:
-        # 当前用户查看自己的协议，返回所有协议
-        user_projects_query = _get_user_own_project_ids(user_id)
+        projects = _get_user_own_project_ids(user_id)
     else:
-        # 当前用户查看其他用户的协议，需要权限过滤
-        user_projects_query = _get_user_accessible_project_ids(user_id, current_user)
+        projects = _get_user_accessible_project_ids(user_id, current_user)
 
-    # 计算总数
-    count_query = (
-        select(func.count())
-        .select_from(Protocol)
-        .where(
-            and_(
-                Protocol.project_id.in_(user_projects_query),
-                *where_conditions,
-            )
-        )
+    project_roles = union_all(
+        select(ProjectUser.project_id, ProjectUser.role).where(
+            ProjectUser.user_id == current_user.id
+        ),
+        select(GroupProject.project_id, GroupProject.role)
+        .join(GroupUser, GroupUser.group_id == GroupProject.group_id)
+        .where(GroupUser.user_id == current_user.id),
+    ).subquery()
+    strongest_roles = (
+        select(project_roles.c.project_id, func.min(project_roles.c.role).label("role"))
+        .group_by(project_roles.c.project_id)
+        .cte("viewer_project_roles")
     )
-    total_count: int = await db_session.scalar(count_query)
-
+    grants = union_all(
+        select(ProtocolUser.protocol_id).where(ProtocolUser.user_id == current_user.id),
+        select(ProjectGroupProtocol.protocol_id)
+        .join(ProjectGroupUser, ProjectGroupUser.project_group_id == ProjectGroupProtocol.project_group_id)
+        .where(ProjectGroupUser.user_id == current_user.id),
+    )
+    visible = [
+        Protocol.deleted_at.is_(None),
+        Project.deleted_at.is_(None),
+        Protocol.project_id.in_(projects),
+        or_(
+            and_(
+                Project.permission_type != PermissionType.PROTOCOL_LEVEL,
+                or_(
+                    Protocol.inherit_permissions,
+                    strongest_roles.c.role.is_(None),
+                    strongest_roles.c.role.notin_(list(PROTOCOL_COLLABORATION)),
+                ),
+            ),
+            Protocol.user_id == current_user.id,
+            strongest_roles.c.role <= ProjectRole.MANAGER,
+            Protocol.id.in_(grants),
+        ),
+    ]
+    # Share permissions across the list, its count and its project options.
+    scope = Protocol.__table__.join(Project, Project.id == Protocol.project_id).outerjoin(
+        strongest_roles, strongest_roles.c.project_id == Project.id
+    )
+    filters = visible.copy()
+    if project_id:
+        filters.append(Protocol.project_id == project_id)
+    if params.name:
+        filters.append(Protocol.name.icontains(params.name, autoescape=True))
+    if exclude_id:
+        filters.append(Protocol.id.notin_(exclude_id))
+    total_count = await db_session.scalar(
+        select(func.count()).select_from(scope).where(*filters)
+    )
     # Build the main query
     query = (
         select(
             Protocol,
             Project.name.label("project_name"),
             Project.uid.label("project_uid"),
-            Project.permission_type.label("permission_type"),
             Lab.name.label("lab_name"),
             Lab.uid.label("lab_uid"),
             func.count(distinct(Record.id)).label("records_count"),
         )
-        .outerjoin(Project, Project.id == Protocol.project_id)
+        .select_from(scope)
         .outerjoin(Lab, Lab.id == Project.lab_id)
         .outerjoin(Record, Record.protocol_id == Protocol.id)
-        .where(
-            and_(
-                Protocol.project_id.in_(user_projects_query),
-                *where_conditions,
-            )
-        )
+        .where(*filters)
         .group_by(
             Protocol.id,
             Project.name,
             Project.uid,
-            Project.permission_type,
             Lab.name,
             Lab.uid,
         )
@@ -1682,38 +1701,13 @@ async def get_user_protocols(
     sort_clause = _resolve_sort_clause(Protocol, sorted_by)
     if sort_clause is None:
         sort_clause = Protocol.id.desc()
-    query = query.order_by(sort_clause).offset((page - 1) * page_size).limit(page_size)
+    query = query.order_by(sort_clause, Protocol.id.desc()).offset(
+        offset if offset is not None else (page - 1) * page_size
+    ).limit(page_size)
 
     result = await db_session.execute(query)
-
-    # Filter protocols based on permission_type
-    # For permission_type=2 projects, check if current_user has protocol-level access
     protocols = []
     for row in result:
-        # Check if current user should see this protocol
-        should_include = True
-
-        if (
-            row.permission_type == PermissionType.PROTOCOL_LEVEL
-            and row.Protocol.user_id != current_user.id
-        ):
-            project_role = await get_user_project_role(
-                db_session, current_user.id, row.Protocol.project_id
-            )
-
-            # Project owners and managers see all protocols
-            if project_role is None or project_role > ProjectRole.MANAGER:
-                # Check protocol-level access
-                protocol_role = await get_user_protocol_role(
-                    db_session, current_user.id, row.Protocol.id
-                )
-
-                should_include = protocol_role is not None
-
-        if not should_include:
-            total_count -= 1
-            continue
-
         row.Protocol.lab_uid = row.lab_uid
         row.Protocol.project_uid = row.project_uid
         protocol_dict = row.Protocol.as_dict(
@@ -1729,4 +1723,15 @@ async def get_user_protocols(
         )
         protocols.append(protocol_dict)
 
-    return {"protocols": protocols, "total_count": total_count}
+    response = {"protocols": protocols, "total_count": total_count}
+    if include_projects:
+        options = await db_session.execute(
+            select(Project.id, Project.uid, Project.name, Lab.name.label("lab_name"))
+            .select_from(scope)
+            .join(Lab, Lab.id == Project.lab_id)
+            .where(*visible)
+            .distinct()
+            .order_by(Lab.name, Project.name, Project.id)
+        )
+        response["projects"] = [dict(row) for row in options.mappings()]
+    return response

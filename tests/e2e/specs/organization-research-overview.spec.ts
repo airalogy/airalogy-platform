@@ -66,6 +66,6 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy()
     await card.getByRole("link", { name: "Waiting for fixture" }).click()
     await expect(page).toHaveURL(new RegExp(`/projects/${uid}/work\\?item=${blockerId}`))
-    await expect(page.getByTestId("work-title").locator("input")).toHaveValue("Fixture delivery")
+    await expect(page.getByTestId("work-reader")).toContainText("Fixture delivery")
   })
 }

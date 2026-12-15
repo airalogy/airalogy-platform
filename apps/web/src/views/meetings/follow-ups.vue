@@ -8,6 +8,9 @@ import {
   workspaceSave,
 } from "@/service/api/meeting-workspace"
 import { createResearchDocumentId } from "@/utils/research-document-id"
+import ActionPanel from "@/views/project-work/action-panel.vue"
+import ActionStatus from "@/views/project-work/action-status.vue"
+import PlanPicker from "@/views/project-work/plan-picker.vue"
 import { useI18n } from "vue-i18n"
 
 const props = defineProps<{
@@ -17,6 +20,7 @@ const props = defineProps<{
   revision: number
   manage: boolean
   suggestions?: string[]
+  personalOnly?: boolean
 }>()
 const { t } = useI18n()
 const tr = (key: string) => t(`page.meetingSpace.${key}`)
@@ -29,6 +33,9 @@ const readers = ref<string[]>([])
 const title = ref("")
 const description = ref("")
 const due = ref("")
+const week = ref<string | null>(null)
+const long = ref(false)
+const active = ref<Task>()
 const busy = ref(false)
 const listError = ref(false)
 const optionsError = ref(false)
@@ -86,6 +93,8 @@ async function save() {
       title: title.value,
       description: description.value,
       due: due.value || null,
+      plan_week: week.value,
+      long_term: long.value,
       audience: audience.value,
       project_id: project.value || null,
       assignee_id: audience.value === "personal" ? null : assignee.value,
@@ -93,6 +102,8 @@ async function save() {
     })
     key = createResearchDocumentId()
     title.value = description.value = due.value = ""
+    week.value = null
+    long.value = false
     expanded.value = false
     await load()
   }
@@ -117,6 +128,8 @@ defineExpose({ fromSelection })
       <h2 class="aira-type-section-title">{{ tr("actions") }}</h2>
       <n-button v-if="manage && !expanded" size="small" @click="expanded = true">{{ tr("addTask") }}</n-button>
     </header>
+    <p v-if="personalOnly" class="aira-type-meta">{{ t("page.actions.separate") }}</p>
+    <action-panel v-if="active" :id="active.id" :key="active.id" :restricted="active.audience !== 'project'" @saved="load" @close="active = undefined" />
     <div v-if="listError" class="task-error" role="alert">
       {{ tr("taskListFailed") }}
       <n-button text @click="load">{{ t("common.retry") }}</n-button>
@@ -124,13 +137,16 @@ defineExpose({ fromSelection })
     <p v-else-if="loaded && !tasks.length" class="aira-type-meta">{{ tr("noMeetingTasks") }}</p>
     <ul v-if="tasks.length" class="task-list">
       <li v-for="item in tasks" :key="item.id">
-        <router-link :to="item.href || { name: 'my-work', query: { task: item.id } }">
+        <span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span><router-link :to="item.href || { name: 'my-work', query: { task: item.id } }">
           {{
             item.title
           }}
         </router-link>
-        <span class="task-state">{{ item.audience === "project" ? t(`page.projectWork.states.${item.state}`) : tr(item.state) }}</span>
-        <time v-if="item.due" :datetime="item.due">{{ item.due }}</time>
+        <span v-if="item.assignee_name" class="task-state">{{ item.assignee_name }}</span>
+        <action-status :state="item.state" />
+        <span v-if="item.plan_week || item.long_term" class="task-state">{{ item.long_term ? t("page.actions.long") : t("page.actions.weekOf", { date: item.plan_week }) }}</span>
+        <time v-if="item.due" :datetime="item.due">{{ t("page.myWork.due", { day: item.due }) }}</time>
+        <n-button size="small" secondary type="primary" @click="active = item">{{ t("page.actions.follow") }}</n-button>
       </li>
     </ul>
     <div v-if="manage && suggestions?.length" class="flex flex-wrap items-center gap-2">
@@ -153,7 +169,7 @@ defineExpose({ fromSelection })
       <label>{{ tr("taskTitle") }}<n-input v-model:value="title" required maxlength="255" /></label>
       <label>{{ tr("taskDescription") }}<n-input v-model:value="description" type="textarea" /></label>
       <label>{{ tr("audience") }}
-        <select v-model="audience"><option value="personal">{{ tr("personal") }}</option><option value="selected">{{ tr("selected") }}</option><option v-if="projects.length" value="project">{{ tr("project") }}</option></select></label>
+        <select v-model="audience"><option value="personal">{{ tr("personal") }}</option><option value="selected">{{ tr("selected") }}</option><option v-if="projects.length && !personalOnly" value="project">{{ tr("project") }}</option></select></label>
       <label v-if="projects.length">{{ tr("projectLink") }}
         <select v-model="project" :required="audience === 'project'"><option value="">—</option><option
           v-for="p in options.projects.filter(p => projects.includes(p.id))"
@@ -178,6 +194,7 @@ defineExpose({ fromSelection })
         value-field="id"
         label-field="name"
       /></label>
+      <div>{{ t("page.actions.plan") }}<plan-picker v-model:week="week" v-model:long-term="long" :disabled="busy" /></div>
       <label>{{ tr("due") }} <input v-model="due" type="date"></label>
       <p v-if="audience === 'project'">
         {{ tr("projectAudience") }}

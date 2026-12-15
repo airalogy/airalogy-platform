@@ -5,13 +5,25 @@ test("a Protocol selection opens the same Aira panel and follows the reader into
   const fx = await loadFixtures()
   await mockAIEnabled(page, () => true)
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
-  await page.route("**/chats/qa/message", route => route.fulfill({
-    contentType: "text/event-stream",
-    body: `data: ${JSON.stringify({ type: "message", data: { index: 0, message: { role: "assistant", content: "Synthetic reading reply." } } })}\n\ndata: [DONE]\n\n`,
-  }))
+  let sent = 0
+  await page.route("**/chats/qa/message", (route) => {
+    sent++
+    return route.fulfill({
+      contentType: "text/event-stream",
+      body: `data: ${JSON.stringify({ type: "message", data: { index: 0, message: { role: "assistant", content: "Synthetic reading reply." } } })}\n\ndata: [DONE]\n\n`,
+    })
+  })
   await page.goto(`/orgs/${fx.lab.uid}/projects/${fx.project.uid}/protocols/${fx.analysis.protocol_uid}/protocol`)
   await page.getByTestId("protocol-ask-aira").click()
   await expect(page.getByTestId("context-aira").getByTestId("chat-input")).toBeVisible()
+  const initialPanel = page.getByTestId("context-aira")
+  const firstInput = initialPanel.getByTestId("chat-input").locator("[contenteditable=true]")
+  await firstInput.fill("My own note.")
+  await initialPanel.getByRole("button", { name: "Explain this protocol briefly." }).click()
+  await expect(firstInput).toContainText("My own note.")
+  await expect(firstInput).toContainText("Explain this protocol briefly.")
+  expect(sent).toBe(0)
+  await firstInput.fill("")
   await page.getByTestId("context-aira-close").click()
   const heading = page.locator(".markdown-body h1").first()
   await heading.click({ clickCount: 3 })

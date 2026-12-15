@@ -1,6 +1,7 @@
 """Read-only, evidence-grounded answers in the project assistant."""
 
 import json
+import re
 from datetime import date, datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
@@ -45,6 +46,15 @@ class ProjectAnswer(BaseModel):
     parts: list[AnswerPart] = Field(min_length=1, max_length=10)
 
 
+def referenced_work(message: str, project_uid: str) -> list[int] | None:
+    """Only explicit references in this turn, scoped to this project."""
+    message = re.sub(r"https?://\S+|`[^`]*`", " ", message)
+    refs = re.findall(r"(?<![a-zA-Z0-9_/])([a-zA-Z0-9_-]+)?#([1-9][0-9]{0,9})(?![a-zA-Z0-9_])", message)
+    if not refs:
+        return None
+    return sorted({int(n) for uid, n in refs if (not uid or uid == project_uid) and int(n) <= 2147483647})[:12]
+
+
 async def answer_project(
     db, project, user, message, history, time_zone, meeting_id, model, usage
 ):
@@ -83,7 +93,11 @@ async def answer_project(
         )
     )
     evidence = ProjectEvidence(db, project, user, time_zone)
-    await evidence.collect(plan, meeting_id)
+    numbers = referenced_work(message, project.uid)
+    if numbers is None:
+        await evidence.collect(plan, meeting_id)
+    else:
+        await evidence.collect(plan, meeting_id, numbers=numbers)
     await require_research_capability(
         db, user=user, project=project, capability="research.read"
     )
@@ -95,6 +109,7 @@ async def answer_project(
     prompt = (
         "Answer the current question in the user's language using ONLY the authorized evidence below. "
         "Return JSON {parts:[{kind:'finding'|'suggestion'|'clarification',text:string,sources:[1-based source numbers]}]}. "
+        "When no evidence matches, respond with a clarification with empty sources. "
         "Each factual finding and each suggested next action needs supporting sources. State recorded "
         "commitments separately from your own explicitly labelled recommendations. Cite scope and dates, "
         "match reasons and candidates for ambiguous records. Ask for clarification on absent evidence. "

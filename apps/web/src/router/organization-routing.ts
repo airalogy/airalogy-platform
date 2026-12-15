@@ -82,7 +82,7 @@ export function organizationRoutes<T extends RouteRecordRaw>(routes: T[], contex
       ...route,
       path,
       meta,
-      ...(context.single && route.path === organizationPrefix ? { redirect: { name: "lab-settings" } } : {}),
+      ...(context.single && route.path === organizationPrefix ? { redirect: { name: "lab-members" } } : {}),
       ...(context.single && route.name === "lab-research-overview" ? { redirect: { name: "projects-research-overview", params: {} } } : {}),
       ...(children ? { children } : {}),
     } as T
@@ -138,6 +138,11 @@ export function installOrganizationRouting(router: Router, context = scope) {
     const path = canonicalOrganizationPath(to.path, context)
     if (path !== to.path)
       return { path, query: to.query, hash: to.hash, replace: true }
+    if (to.name === "project-knowledge" && to.query.view === "papers") {
+      const query = { ...to.query }
+      delete query.view
+      return { name: "project-literature", params: to.params, query, hash: to.hash, replace: true }
+    }
     addContext(to)
   })
 }

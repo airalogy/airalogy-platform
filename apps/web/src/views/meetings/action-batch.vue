@@ -3,6 +3,7 @@ import type { Meeting, MeetingActionDraft, MeetingMember } from "@/service/api/m
 import PeoplePicker from "@/components/project/people-picker.vue"
 import { saveMeetingActions } from "@/service/api/meetings"
 import { blankWork } from "@/service/api/project-work"
+import PlanPicker from "@/views/project-work/plan-picker.vue"
 import { useI18n } from "vue-i18n"
 
 const props = withDefaults(defineProps<{ meeting: Meeting, members: MeetingMember[], disabled: boolean, draft?: boolean, showHeading?: boolean, initialTitles?: string[] }>(), { showHeading: true })
@@ -87,6 +88,10 @@ async function save() {
       <div class="grid gap-3 sm:grid-cols-2">
         <label>{{ t("page.projectWork.assignee") }}<people-picker :model-value="row.assignee_person_id ? `person:${row.assignee_person_id}` : row.assignee_user_id ? `user:${row.assignee_user_id}` : null" :project-id="meeting.project_id" :members="members.filter(m => m.can_write)" :disabled="busy || disabled" @update:model-value="choose(row, $event)" /></label>
         <label>{{ t("page.projectWork.end") }}<input v-model="row.planned_end" type="date" class="w-full border rounded p-2" :disabled="busy || disabled"></label>
+        <div class="sm:col-span-2">
+          <span class="mb-1 block text-sm">{{ t("page.actions.plan") }}</span>
+          <plan-picker v-model:week="row.plan_week" v-model:long-term="row.long_term" :disabled="busy || disabled" />
+        </div>
         <label class="sm:col-span-2">{{ t("page.projectWork.deadlineNote") }}<n-input v-model:value="row.deadline_note" :maxlength="1000" :disabled="busy || disabled" /></label>
       </div>
       <details>

@@ -101,7 +101,7 @@ async function readSource() {
             <label class="follow-row">
               <input v-model="checked" type="checkbox" :value="item.id" :disabled="disabled || linked?.includes(item.id) || (checked.length >= 50 && !checked.includes(item.id))">
               <span>
-                <strong>{{ item.title }}</strong>
+                <strong><span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span>{{ item.title }}</strong>
                 <small v-if="linked?.includes(item.id)"> · {{ t('page.meetings.alreadyLinked') }}</small>
                 <work-follow-up-details :item="item" :members="members" :people="people" show-empty />
               </span>

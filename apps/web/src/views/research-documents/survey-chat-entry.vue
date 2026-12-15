@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiraShortcut from "@/components/common/aira-shortcut.vue"
 import { useWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { useInstanceStore } from "@/store/modules/instance"
 import { useI18n } from "vue-i18n"
@@ -29,8 +30,8 @@ async function openDocument(doc: { id: string }) {
 </script>
 
 <template>
-  <n-button v-if="instance.aiEnabled" text :disabled="disabled" data-testid="survey-from-chat" @click="open">
+  <aira-shortcut v-if="instance.aiEnabled" action="survey" :disabled="disabled" data-testid="survey-from-chat" @click="open">
     {{ t(turns.length ? "page.survey.create" : "page.survey.start") }}
-  </n-button>
+  </aira-shortcut>
   <survey-note-dialog v-if="opened" :transcript="transcript" :references="references" :project-id="projectId" @close="opened = false" @saved="openDocument" />
 </template>

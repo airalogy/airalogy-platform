@@ -6,8 +6,11 @@ Airalogy connects research plans, observations, documents and data with permissi
 
 ## How are you arriving?
 
+Use a **Document** to write down what you did and what you observed. When the team follows the same method and collects the same measurements, put the steps and fields in a **Protocol**. Fill in one **Record** under that Protocol for each run.
+
 | Your situation | First step | Demo |
 | --- | --- | --- |
+| Writing up today’s experiment and keeping the original images with it | Start in the project’s Documents tab and choose Experiment note | [Use a project as your lab notebook](./lab-notebook) |
 | Invited to a project | Accept the invitation and open the project’s existing Protocol | [First Record](./first-record) |
 | Sent a Protocol link | Sign in, read the instructions and version; contact the administrator if access is missing | [First Record](./first-record) |
 | Planning a new experiment | Draft with Aira or create/reuse a Protocol in the project | [Aira Protocol](./aira-protocol) · [From a template](./first-protocol) |

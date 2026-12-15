@@ -9,6 +9,7 @@ const guides = {
     title: "page.workspaceHelp.project",
     entries: [
       ["page.documentUx.documents", "page.workspaceHelp.documents"],
+      ["page.knowledge.literature", "page.workspaceHelp.literature"],
       ["page.researchDocuments.materials", "page.workspaceHelp.materials"],
       ["page.knowledge.title", "page.workspaceHelp.knowledge"],
     ],

@@ -20,7 +20,7 @@ from app.models.research_log import ResearchLogEntry, ResearchLogRevision
 from app.routers.permission import check_user_permission
 from app.services.browser_paths import project_browser_path
 from app.services.knowledge import authorize_research_file
-from app.services.project_work_contracts import PUBLIC_STATES, EvidenceLink
+from app.services.project_work_contracts import PUBLIC_STATES, EvidenceLink, plan_snapshot
 from app.services.record_analyses import authorize_snapshot
 from app.services.research_runtime import require_research_capability
 
@@ -173,6 +173,7 @@ async def safe_evidence(db, user, project, links):
 def work_snapshot(task, detail):
     return {
         "id": str(task.id),
+        "work_number": task.work_number,
         "project_id": str(task.project_id),
         "title": task.title,
         "goal": task.goal,
@@ -195,10 +196,10 @@ def work_snapshot(task, detail):
         "collaborator_person_ids": detail.collaborator_person_ids,
         "people_snapshot": detail.people_snapshot,
         "deadline_note": detail.deadline_note,
+        **plan_snapshot(detail.plan_week, detail.long_term, detail.planned_end),
         "planned_start": detail.planned_start.isoformat()
         if detail.planned_start
         else None,
-        "planned_end": detail.planned_end.isoformat() if detail.planned_end else None,
         "blocker": detail.blocker,
         "next_step": detail.next_step,
         "next_work_id": str(detail.next_work_id) if detail.next_work_id else None,

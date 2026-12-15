@@ -9,10 +9,8 @@ export const singleLabManagementRoutes = new Set(["lab-members", "lab-organizati
 
 export function singleLabManagementEntries(structured: boolean, canManageLab: boolean) {
   return [
-    { name: "lab-members", label: "page.labs.members" },
-    ...(structured
-      ? [{ name: "lab-organization", label: "page.labs.access.organization" }, { name: "lab-access", label: "page.labs.access.title" }]
-      : [{ name: "lab-groups", label: "page.labs.groups" }]),
+    { name: "lab-members", label: "page.labs.access.peopleAndTeams" },
+    ...(structured ? [{ name: "lab-access", label: "page.labs.access.title" }] : []),
     ...(canManageLab ? [{ name: "lab-settings", label: "page.labs.settings" }] : []),
   ] as { name: App.Global.RouteNameKey, label: I18n.I18nKey }[]
 }

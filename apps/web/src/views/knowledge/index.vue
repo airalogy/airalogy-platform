@@ -6,7 +6,7 @@
           {{ pageTitle }}
         </h1>
         <p class="aira-type-body aira-text-secondary mb-0 mt-2 max-w-3xl">
-          {{ $t("page.knowledge.description") }}
+          {{ description }}
         </p>
       </div>
       <div class="flex shrink-0 flex-wrap items-center gap-2">
@@ -19,24 +19,32 @@
         <knowledge-editor-modal
           v-if="contextReady"
           ref="editorRef"
+          :show-trigger="projectView !== 'papers'"
           :scope="scope"
           :scope-label="scopeLabel"
           @saved="handleKnowledgeSaved"
         />
+        <router-link
+          v-if="projectView === 'items'"
+          class="text-primary"
+          :to="{ name: 'project-literature', params: route.params }"
+        >
+          {{ $t("page.knowledge.findPaper") }}
+        </router-link>
         <import-paper-modal
-          v-if="contextReady"
+          v-if="contextReady && projectView !== 'items'"
           :scope="scope"
           :scope-label="scopeLabel"
           @imported="handlePaperImported"
         />
         <template v-if="!contextReady">
-          <n-button disabled>{{ $t("page.knowledge.newKnowledge") }}</n-button>
-          <n-button type="primary" disabled>{{ $t("page.knowledge.importPaper") }}</n-button>
+          <n-button v-if="projectView !== 'papers'" disabled>{{ $t("page.knowledge.newKnowledge") }}</n-button>
+          <n-button v-if="projectView !== 'items'" type="primary" disabled>{{ $t("page.knowledge.importPaper") }}</n-button>
         </template>
       </div>
     </header>
 
-    <n-alert class="mt-5" type="info" :title="$t('page.knowledge.privateByDesign')">
+    <n-alert v-if="!projectView" class="mt-5" type="info" :title="$t('page.knowledge.privateByDesign')">
       {{ $t("page.knowledge.privateHint") }}
     </n-alert>
 
@@ -61,7 +69,7 @@
         clearable
         :disabled="!contextReady"
         class="min-w-56 flex-[2]"
-        :placeholder="$t('page.knowledge.searchPlaceholder')"
+        :placeholder="activeView === 'items' ? $t('page.knowledge.itemSearch') : $t('page.knowledge.searchPlaceholder')"
         @keyup.enter="() => loadCurrentView()"
         @clear="() => loadCurrentView()"
       >
@@ -77,7 +85,7 @@
       </n-button>
     </n-alert>
 
-    <n-tabs v-model:value="activeView" type="line" animated class="mt-6" @update:value="() => loadCurrentView()">
+    <n-tabs v-if="!projectView" v-model:value="activeView" type="line" animated class="mt-6" @update:value="() => loadCurrentView()">
       <n-tab name="papers" :disabled="!contextReady">
         {{ $t("page.knowledge.papers") }}
       </n-tab>
@@ -126,7 +134,7 @@
             :key="entry.id"
             type="button"
             class="knowledge-card"
-            @click="openPaper(entry.id)"
+            @click="selectPaper(entry.id)"
           >
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0">
@@ -188,6 +196,16 @@
             <p class="aira-type-body aira-text-secondary line-clamp-5 mb-0 mt-3 whitespace-pre-wrap">
               {{ item.body }}
             </p>
+            <div v-if="projectView === 'items' && item.paper_library_entry_ids?.length" class="mt-3 flex flex-wrap gap-3">
+              <router-link
+                v-for="(id, index) in item.paper_library_entry_ids"
+                :key="id"
+                :to="{ name: 'project-literature', params: route.params, query: { paper: id } }"
+                class="text-primary"
+              >
+                {{ item.paper_library_entry_ids.length === 1 ? $t("page.knowledge.sourcePaper") : $t("page.knowledge.sourcePaperNumber", { number: index + 1 }) }}
+              </router-link>
+            </div>
             <n-collapse v-if="item.evidence_sources.length" class="mt-3">
               <n-collapse-item
                 name="evidence-provenance"
@@ -273,10 +291,14 @@
       </n-button>
     </div>
 
-    <n-drawer v-model:show="paperDrawerVisible" :width="paperDrawerWidth" placement="right">
+    <n-drawer :show="paperDrawerVisible" :width="paperDrawerWidth" placement="right" @update:show="setPaperDrawerVisible">
       <n-drawer-content :title="$t('page.knowledge.paperDetails')" closable>
         <n-spin :show="paperLoading">
-          <template v-if="selectedPaper">
+          <n-alert v-if="paperLoadError" type="warning">
+            {{ $t("page.knowledge.paperUnavailable") }}
+            <n-button size="small" @click="openPaper(paperLoadError)">{{ $t("common.retry") }}</n-button>
+          </n-alert>
+          <template v-else-if="selectedPaper">
             <div class="flex flex-wrap items-center gap-2">
               <n-tag :type="selectedPaper.visibility === 'restricted' ? 'warning' : 'info'" round>
                 {{ visibilityLabel(selectedPaper.visibility) }}
@@ -519,7 +541,7 @@ import { fetchUserProjects } from "@/service/api/users"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { knowledgeViewFromQuery, researchArtifactTypeKey, researchArtifactVersionLabel } from "@/utils/knowledge-presentation"
-import { useRoute } from "vue-router"
+import { useRoute, useRouter } from "vue-router"
 import ImportPaperModal from "./components/import-paper-modal.vue"
 import KnowledgeEditorModal from "./components/knowledge-editor-modal.vue"
 
@@ -540,7 +562,15 @@ const authStore = useAuthStore()
 const instanceStore = useInstanceStore()
 const { routerPushByKey } = useRouterPush()
 const editorRef = ref<KnowledgeEditorHandle | null>(null)
-const activeView = ref(knowledgeViewFromQuery(route.query.view))
+const router = useRouter()
+const projectView = computed(() => {
+  if (route.name === "project-literature")
+    return "papers"
+  if (route.name === "project-knowledge")
+    return "items"
+  return null
+})
+const activeView = ref(projectView.value ?? knowledgeViewFromQuery(route.query.view))
 const loading = ref(true)
 const contextsLoading = ref(true)
 const loadError = ref(false)
@@ -560,6 +590,8 @@ const stateFilter = ref<KnowledgeState | null>(null)
 
 const paperDrawerVisible = ref(false)
 const paperLoading = ref(false)
+const paperLoadError = ref("")
+let paperSequence = 0
 const paperSaving = ref(false)
 const fileLoading = ref(false)
 const airaDraftLoading = ref(false)
@@ -581,7 +613,7 @@ const protocolDraftModalVisible = ref(false)
 const protocolDraftItem = ref<KnowledgeItem | null>(null)
 const protocolTargetProjectId = ref("")
 
-const contextLocked = computed(() => route.name === "lab-knowledge" || route.name === "project-knowledge")
+const contextLocked = computed(() => route.name === "lab-knowledge" || !!projectView.value)
 const contextKey = computed(() => `${String(route.name)}:${route.params.labUid || ""}:${route.params.projectUid || ""}`)
 const resolvedContextKey = ref("")
 const contextReady = computed(() => resolvedContextKey.value === contextKey.value && !contextsLoading.value)
@@ -655,7 +687,16 @@ const scopeLabel = computed(() => {
     return selectedLab.value.name
   return $t("page.knowledge.myKnowledge")
 })
+const description = computed(() => {
+  if (projectView.value === "papers")
+    return $t("page.knowledge.libraryHint")
+  if (projectView.value === "items")
+    return $t("page.knowledge.projectItemsHint")
+  return $t("page.knowledge.description")
+})
 const pageTitle = computed(() => {
+  if (projectView.value === "papers")
+    return $t("page.knowledge.projectLibrary")
   if (route.name === "project-knowledge" || (!contextLocked.value && selectedScopeKey.value.startsWith("project:")))
     return $t("page.knowledge.projectKnowledge")
   if (route.name === "lab-knowledge" || (!contextLocked.value && selectedScopeKey.value.startsWith("lab:")))
@@ -724,7 +765,7 @@ async function loadContexts() {
   publishModalVisible.value = false
   protocolDraftModalVisible.value = false
   try {
-    if (name === "project-knowledge") {
+    if (projectView.value) {
       const project = await getProjectInfo({ labUid, projectUid })
       if (ticket !== contextSequence || key !== contextKey.value)
         return false
@@ -833,17 +874,50 @@ async function loadMore() {
   await loadCurrentView(true)
 }
 
+function selectPaper(entryId: string) {
+  if (projectView.value === "papers")
+    return router.push({ path: route.path, query: { ...route.query, paper: entryId }, hash: route.hash })
+  return openPaper(entryId)
+}
+
+function setPaperDrawerVisible(visible: boolean) {
+  paperDrawerVisible.value = visible
+  if (!visible && projectView.value === "papers" && route.query.paper) {
+    const query = { ...route.query }
+    delete query.paper
+    void router.replace({ path: route.path, query, hash: route.hash })
+  }
+}
+
 async function openPaper(entryId: string) {
+  const ticket = ++paperSequence
+  const key = contextKey.value
+  const scopeKey = selectedScopeKey.value
+  const current = () => ticket === paperSequence && key === contextKey.value && scopeKey === selectedScopeKey.value && paperDrawerVisible.value
+  selectedPaper.value = null
+  paperLoadError.value = ""
   paperDrawerVisible.value = true
   paperLoading.value = true
   try {
-    selectedPaper.value = await fetchPaper(entryId)
-    paperNotes.value = selectedPaper.value.notes || ""
-    paperTags.value = [...selectedPaper.value.tags]
-    paperCollectionIds.value = [...(selectedPaper.value.collection_ids || [])]
+    const entry = await fetchPaper(entryId)
+    if (!current())
+      return
+    if (projectView.value && (entry.scope_type !== "project" || entry.project_id !== scope.value.project_id)) {
+      paperLoadError.value = entryId
+      return
+    }
+    selectedPaper.value = entry
+    paperNotes.value = entry.notes || ""
+    paperTags.value = [...entry.tags]
+    paperCollectionIds.value = [...(entry.collection_ids || [])]
+  }
+  catch {
+    if (current())
+      paperLoadError.value = entryId
   }
   finally {
-    paperLoading.value = false
+    if (ticket === paperSequence)
+      paperLoading.value = false
   }
 }
 
@@ -915,7 +989,7 @@ async function downloadExport(format: "bibtex" | "ris") {
 function createKnowledgeFromPaper() {
   if (!selectedPaper.value)
     return
-  paperDrawerVisible.value = false
+  setPaperDrawerVisible(false)
   editorRef.value?.open({
     paperId: selectedPaper.value.id,
     paperTitle: selectedPaper.value.paper.title,
@@ -939,7 +1013,9 @@ async function runAiraKnowledgeDraft(confirmRestrictedProcessing = false) {
       "",
       confirmRestrictedProcessing,
     )
-    paperDrawerVisible.value = false
+    if (selectedPaper.value?.id !== paper.id || !paperDrawerVisible.value)
+      return
+    setPaperDrawerVisible(false)
     editorRef.value?.open({
       paperId: paper.id,
       paperTitle: paper.paper.title,
@@ -1099,10 +1175,15 @@ async function confirmPublish() {
 
 function handlePaperImported(entry: PaperLibraryEntry) {
   activeView.value = "papers"
-  void loadCurrentView().then(() => openPaper(entry.id))
+  void loadCurrentView()
+  void selectPaper(entry.id)
 }
 
 function handleKnowledgeSaved() {
+  if (projectView.value === "papers") {
+    void router.push({ name: "project-knowledge", params: route.params })
+    return
+  }
   activeView.value = "items"
   void loadCurrentView()
 }
@@ -1139,14 +1220,26 @@ function stateType(value: KnowledgeState): TagProps["type"] {
 }
 
 watch(contextKey, async () => {
-  if (!["knowledge-home", "project-knowledge", "lab-knowledge"].includes(String(route.name)))
+  if (!projectView.value && !["knowledge-home", "lab-knowledge"].includes(String(route.name)))
     return
-  activeView.value = knowledgeViewFromQuery(route.query.view)
+  activeView.value = projectView.value ?? knowledgeViewFromQuery(route.query.view)
+  search.value = ""
+  kindFilter.value = null
+  stateFilter.value = null
   if (await loadContexts())
     await loadCurrentView()
 }, { immediate: true })
 
+watch(() => contextReady.value && projectView.value === "papers" && typeof route.query.paper === "string" ? route.query.paper : null, (id) => {
+  if (id)
+    void openPaper(id)
+  else
+    paperDrawerVisible.value = false
+}, { immediate: true })
+
 watch(() => route.query.view, () => {
+  if (projectView.value)
+    return
   activeView.value = knowledgeViewFromQuery(route.query.view)
   if (contextReady.value)
     void loadCurrentView()

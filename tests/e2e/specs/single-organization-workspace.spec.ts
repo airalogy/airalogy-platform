@@ -266,24 +266,38 @@ test("workspace help explains neighboring tabs without changing the active view"
   await expect(overview).toBeVisible()
   const tabs = page.locator('.n-tabs-tab[data-name^="project-"]')
   const names = await tabs.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-name")))
-  expect(names.slice(0, 8)).toEqual([
+  expect(names.slice(0, 9)).toEqual([
     "project-overview",
     "project-protocols",
+    "project-documents",
+    "project-literature",
     "project-work",
     "project-meetings",
     "project-members",
-    "project-documents",
     "project-materials",
     "project-knowledge",
   ])
 
-  const help = page.getByRole("button", { name: "文档、资料和知识怎么选？" })
+  const help = page.getByRole("button", { name: "文档、文献、资料和知识怎么选？" })
   await help.focus()
   const explanation = page.getByRole("tooltip").filter({ hasText: "显微镜" })
-  await expect(explanation.locator("dt")).toHaveText(["文档", "资料", "知识"])
+  await expect(explanation.locator("dt")).toHaveText(["文档", "文献", "资料", "知识"])
   await page.keyboard.press("Escape")
   await expect(explanation).toHaveCount(0)
   await expect(page).toHaveURL(projectUrl)
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const documents = page.locator('.n-tabs-tab[data-name="project-documents"]')
+    await documents.click()
+    await expect(page).toHaveURL(projectUrl.replace(/\/overview$/, "/documents"))
+    await expect(page.getByTestId("research-documents-list")).toBeVisible()
+    await page.locator('.n-tabs-tab[data-name="project-literature"]').click()
+    await expect(page).toHaveURL(projectUrl.replace(/\/overview$/, "/literature"))
+    await expect(page.getByRole("heading", { name: "项目文献库" })).toBeVisible()
+    await overview.click()
+    await expect(page).toHaveURL(projectUrl)
+  }
 
   await page.goto("/organization/resources/inventory")
   const stockHelp = page.getByRole("button", { name: "资源和库存有什么区别？" })

@@ -3,6 +3,7 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from datetime import date
 from uuid import uuid4
 
 import httpx
@@ -140,6 +141,12 @@ def test_manual_lifecycle_permissions_revision_and_idempotency():
                 assert item["state"] == "pending" and item["revision"] == 1
                 again = await http.post("/project-work", json=data, headers=owner)
                 assert again.json()["id"] == item["id"]
+                assert item["work_number"] == again.json()["work_number"] == 1
+                for query, total in [("#1", 1), (f"{seed.project.uid}#1", 1), ("outside#1", 0), ("#9999999999", 0)]:
+                    results = await http.get("/project-work", params={"project_id": str(seed.project.id), "q": query}, headers=owner)
+                    assert results.json()["total"] == total, results.text
+                    if total:
+                        assert results.json()["items"][0]["id"] == item["id"]
                 assert (
                     await http.post(
                         "/project-work",
@@ -153,6 +160,7 @@ def test_manual_lifecycle_permissions_revision_and_idempotency():
                 body = update(item, state="in_progress")
                 changed = await http.put(path, json=body, headers=owner)
                 assert changed.status_code == 200, changed.text
+                assert changed.json()['work_number'] == 1
                 assert (await http.put(path, json=body, headers=owner)).json()[
                     "revision"
                 ] == 2
@@ -232,6 +240,8 @@ def test_dependency_cycles_parallel_retries_and_private_sources():
                         headers=headers,
                     )
                 ).json()
+                assert {r.json()["work_number"] for r in responses} == {1}
+                assert second["work_number"] == 2
                 cycle = await http.put(
                     f"/project-work/{first['id']}",
                     json=update(first, dependency_ids=[second["id"]]),
@@ -708,5 +718,100 @@ def test_board_moves_preserve_content_and_enforce_revision_permissions_and_depen
                     )
                 ).json()["events"]
                 assert len(events) == 4
+
+    asyncio.run(run())
+
+
+@integration
+def test_focus_uses_local_monday_and_explicit_plan_before_paging():
+    from app.routers.my_work import readable_projects, todo_rows
+
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            owner = {"Auth-Token": create_access_token(seed.owner)}
+            async with client(sessions) as http:
+                for title, timing in [
+                    ("Earlier", dict(plan_week="2026-12-21")),
+                    ("Due Sunday", dict(planned_end="2027-01-03")),
+                    ("Move to Monday", dict(plan_week="2027-01-04", planned_end="2026-12-31")),
+                    ("Future", dict(plan_week="2027-01-11")),
+                    ("Long", dict(long_term=True, planned_end="2027-01-02")),
+                    ("No date", dict(deadline_note="Review later")),
+                ]:
+                    data = draft(seed.project, title=title, assignee_user_id=str(seed.owner.id), **timing)
+                    response = await http.post("/project-work", json=data, headers=owner)
+                    assert response.status_code == 200, response.text
+
+            async with sessions() as db:
+                projects = await readable_projects(db, seed.owner, "mine", seed.project.id)
+
+                async def titles(focus, limit=10):
+                    rows = await todo_rows(
+                        db, seed.owner, projects, "mine", "Asia/Shanghai",
+                        date(2027, 1, 3), 0, limit, project_filter=seed.project.id, focus=focus,
+                    )
+                    return [row["title"] for row in rows]
+
+                assert await titles("this", 1) == ["Due Sunday"]
+                assert await titles("next") == ["Move to Monday"]
+                assert await titles("earlier") == ["Earlier"]
+                assert await titles("later") == ["Future"]
+                assert await titles("long") == ["Long"]
+                assert await titles("unscheduled") == ["No date"]
+                assert await titles("overdue") == ["Move to Monday", "Long"]
+
+    asyncio.run(run())
+
+
+@integration
+def test_schedule_only_change_keeps_status_assignee_and_evidence():
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions, public=True)
+            owner = {"Auth-Token": create_access_token(seed.owner)}
+            outsider = {"Auth-Token": create_access_token(seed.outsider)}
+            async with client(sessions) as http:
+                data = draft(seed.project, assignee_user_id=str(seed.owner.id), state="in_progress")
+                item = (await http.post("/project-work", json=data, headers=owner)).json()
+                path = f"/project-work/{item['id']}"
+                move = dict(request_id=str(uuid4()), expected_revision=1, plan_week="2026-12-14",
+                            long_term=False, planned_end=None, change_reason="Pending feedback")
+                async def send(code, who=owner, **overrides):
+                    result = await http.patch(path + "/schedule", json={**move, **overrides}, headers=who)
+                    assert result.status_code == code, result.text
+                    return result.json()
+
+                await send(403, outsider)
+                await send(422, long_term=True)
+                await send(422, plan_week="2026-12-15")
+                await send(422, change_reason="  ")
+                saved = await send(200)
+                assert await send(200) == saved
+                await send(409, request_id=str(uuid4()))
+                await send(409, planned_end="2026-12-16")
+                for key in ("state", "assignee_user_id", "evidence", "goal"):
+                    assert item[key] == saved[key]
+                assert saved["plan_week"] == "2026-12-14" and not saved["planned_end"]
+                history = (await http.get(path + "/activity", headers=owner)).json()
+                change = history["events"][0]["payload"]
+                assert change["reason"] == "Pending feedback" and change["schedule_changed"]
+                assert change["previous_plan"]["plan_week"] is None
+                assert history["total"] == 2
+
+                # A legacy editor omits planning fields. It must preserve the explicit week.
+                old = update(saved, title="Revised title")
+                old.pop("plan_week")
+                old.pop("long_term")
+                kept = await http.put(path, json=old, headers=owner)
+                assert kept.status_code == 200, kept.text
+                assert kept.json()["plan_week"] == "2026-12-14"
+                cleared = await send(200, plan_week=None, request_id=str(uuid4()), expected_revision=3)
+                assert not cleared["plan_week"] and not cleared["long_term"]
+                closed = await http.patch(path + "/state", headers=owner, json=dict(
+                    expected_revision=4, request_id=str(uuid4()), state="cancelled", change_reason="Duplicate"
+                ))
+                assert closed.status_code == 200, closed.text
+                await send(422, expected_revision=5, request_id=str(uuid4()))
 
     asyncio.run(run())

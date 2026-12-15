@@ -1,6 +1,7 @@
 import type { TabPaneProps } from "naive-ui/es/tabs"
 import type { Component } from "vue"
 import KnowledgeIcon from "~icons/tabler/book"
+import LiteratureIcon from "~icons/tabler/books"
 import OrganizationIcon from "~icons/tabler/building-community"
 import OperationsIcon from "~icons/tabler/calculator"
 import AnalysisIcon from "~icons/tabler/chart-bar"
@@ -50,6 +51,7 @@ const icons = new Map<string, Component>([
   ["protocol-settings", SettingsIcon],
   ["lab-knowledge", KnowledgeIcon],
   ["project-knowledge", KnowledgeIcon],
+  ["project-literature", LiteratureIcon],
   ["knowledge-home", KnowledgeIcon],
   ["lab-resources", ResourcesIcon],
   ["lab-records", DiaryIcon],

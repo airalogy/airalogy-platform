@@ -22,6 +22,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 from .base import Base
 
 
+class WorkCounter(Base):
+    """High-water mark survives removal of an individual task."""
+
+    __tablename__ = "project_work_counters"
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    last_number: Mapped[int]
+
+
 class ProjectWork(Base):
     __tablename__ = "project_work"
 
@@ -42,6 +52,8 @@ class ProjectWork(Base):
     )
     people_snapshot: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     deadline_note: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    plan_week: Mapped[date | None]
+    long_term: Mapped[bool] = mapped_column(default=False, server_default="false")
     planned_start: Mapped[date | None] = mapped_column(Date)
     planned_end: Mapped[date | None] = mapped_column(Date)
     blocker: Mapped[str] = mapped_column(Text, nullable=False, default="")

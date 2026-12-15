@@ -137,6 +137,7 @@ def test_discovery_checks_project_and_only_offers_authorized_entries():
                     "activity-heatmap",
                     "project-question",
                     "project-conversation",
+                    "project-question",
                     "protocol-draft",
                     "research-task-draft",
                 }

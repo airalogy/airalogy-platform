@@ -1,10 +1,11 @@
+import type { APIRequestContext, Page } from "@playwright/test"
 import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 import { loadFixtures, selectVisibleOption } from "./fixtures"
 
 for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
-  test(`project external AI onboarding and connection management (${locale})`, async ({ page, request }, testInfo) => {
+  async function prepareAccess(page: Page, request: APIRequestContext) {
     const fixtures = await loadFixtures()
     const language = JSON.parse(await readFile(new URL(`../../../packages/shared/src/locales/langs/${locale === "zh-CN" ? "zh-cn" : "en-us"}.json`, import.meta.url), "utf8"))
     const api = process.env.E2E_API_URL || "http://127.0.0.1:4100"
@@ -16,6 +17,11 @@ for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
     expect((await request.put(`${api}/external-access/labs/${fixtures.lab.id}/policy`, { headers, data: { enabled: true, blocked_fields: [], expected_revision: previousPolicy.revision } })).ok()).toBeTruthy()
     await page.addInitScript(lang => localStorage.setItem("lang", JSON.stringify({ data: lang, expire: null })), locale)
     await page.setViewportSize({ width, height: 900 })
+    return { fixtures, language, api, headers }
+  }
+
+  test(`project external AI onboarding and connection management (${locale})`, async ({ page, request }, testInfo) => {
+    const { fixtures, language, api, headers } = await prepareAccess(page, request)
     const orgPath = process.env.E2E_DEPLOYMENT_MODE?.startsWith("single_") ? "" : `/orgs/${fixtures.lab.uid}`
     const project = `${orgPath}/projects/${fixtures.project.uid}`
     await page.goto(`${project}/protocols`)
@@ -74,12 +80,16 @@ for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
     finally {
       await request.delete(`${api}/external-access/grants/${grant.id}`, { headers })
     }
+  })
+
+  test(`project OAuth scopes and meeting access (${locale})`, async ({ page, request, baseURL }) => {
+    const { fixtures, language, api, headers } = await prepareAccess(page, request)
     const callback = "http://127.0.0.1:8765/callback"
     const client = await request.post(`${api}/external-access/oauth/clients`, { headers, data: { name: "Synthetic meeting connection", redirect_uris: [callback] } })
     expect(client.ok()).toBeTruthy()
     const clientId = (await client.json()).client_id
     const verifier = "v".repeat(64)
-    const resource = `${new URL(page.url()).origin}/api/mcp`
+    const resource = `${new URL(baseURL!).origin}/api/mcp`
     const query = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: callback, state: randomUUID(), code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256", resource, scope: "collaboration:read" })
     try {
       await page.route(`${callback}*`, route => route.fulfill({ contentType: "text/plain", body: "Callback received" }))

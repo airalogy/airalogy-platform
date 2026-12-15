@@ -25,7 +25,7 @@ export function projectVisitForRoute(route: RouteContext): ProjectVisitInput | n
   if (name === "project-work" && text(route.query.item))
     return { ...base, kind: "project", section: "work", resource_id: text(route.query.item) }
   const section = name.replace("project-", "")
-  if (["overview", "protocols", "documents", "materials", "knowledge", "work", "meetings", "records"].includes(section))
+  if (["overview", "protocols", "documents", "materials", "literature", "knowledge", "work", "meetings", "records"].includes(section))
     return { ...base, kind: "project", section: section as ProjectVisitInput["section"] }
   const protocol_uid = text(route.params.protocolUid)
   if (!protocol_uid)

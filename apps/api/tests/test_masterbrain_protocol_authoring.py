@@ -129,3 +129,11 @@ def test_platform_code_edit_preference_survives_http_validation(
     assert result["changed_files"] == []
     assert "prefer_client_assigners=true" in captured[0]
     assert "prefer_client_assigners" not in payload
+
+
+def test_chat_history_keeps_reasoning_markup_inside_code_examples():
+    code = '\n```html\n<think>example</think>\n```'
+    message = {"role": "assistant", "content": "<think>reasoning</think>" + code}
+
+    assert masterbrain.remove_think_from_message(message)["content"] == code
+    assert masterbrain.remove_think_from_message({"role": "user", "content": code})["content"] == code

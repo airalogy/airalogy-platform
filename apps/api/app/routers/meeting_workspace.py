@@ -1,18 +1,19 @@
 """Participant-only cross-project meetings, confirmed minutes and scoped follow-up."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from app.services.meeting_rooms import check_scope, reserve, scoped_labs
 from app.database import DBSession
 from app.models.lab import Lab, LabUser
 from app.models.meeting_workspace import (
     MeetingFollowUp,
+    MeetingFollowUpEvent,
     MeetingFollowUpReader,
     MeetingMinutesShare,
     MeetingSpace,
@@ -38,7 +39,7 @@ from app.services.meeting_workspace import (
 )
 from app.services.project_people import organization_accounts
 from app.services.project_work import project_context
-from app.services.project_work_contracts import PUBLIC_STATES, WorkCreate
+from app.services.project_work_contracts import PUBLIC_STATES, WorkCreate, WorkPlan, WorkState, plan_snapshot
 
 router = APIRouter(prefix="/meeting-workspace", tags=["meetings"])
 
@@ -84,7 +85,7 @@ class Share(Strict):
     users: list[UUID] = Field(max_length=200)
 
 
-class Action(Strict):
+class Action(WorkPlan):
     id: UUID
     expected_revision: int = Field(ge=1)
     audience: Literal["personal", "selected", "project"] = "personal"
@@ -96,9 +97,22 @@ class Action(Strict):
     readers: list[UUID] = Field(default_factory=list, max_length=100)
 
 
-class State(Strict):
+class State(WorkPlan):
     expected_revision: int = Field(ge=1)
-    state: Literal["pending", "in_progress", "done"]
+    request_id: UUID | None = None
+    state: WorkState | None = None
+    note: str = Field(default="", max_length=4000)
+    due: date | None = None
+
+    @model_validator(mode="after")
+    def validate_change(self):
+        self.note = self.note.strip()
+        schedule = {"due", "plan_week", "long_term"} & self.model_fields_set
+        if schedule and (len(schedule) != 3 or self.state is not None):
+            raise ValueError("Supply a complete plan separately from a status change")
+        if not self.note and self.state not in ("pending", "in_progress", "done"):
+            raise ValueError("Add an explanation")
+        return self
 
 
 @router.get("/organizations")
@@ -243,6 +257,8 @@ def task_view(task):
             "title",
             "description",
             "due",
+            "plan_week",
+            "long_term",
             "assignee_id",
             "state",
             "audience",
@@ -299,6 +315,8 @@ async def add_action(identity: UUID, data: Action, user: CurrentUser, db: DBSess
                 goal=data.description,
                 assignee_user_id=assignee,
                 planned_end=data.due,
+                plan_week=data.plan_week,
+                long_term=data.long_term,
             ),
             user,
             db,
@@ -325,6 +343,8 @@ async def add_action(identity: UUID, data: Action, user: CurrentUser, db: DBSess
         title="" if project_wide else data.title,
         description="" if project_wide else data.description,
         due=None if project_wide else data.due,
+        plan_week=None if project_wide else data.plan_week,
+        long_term=False if project_wide else data.long_term,
         state="pending",
         audience=data.audience,
         revision=1,
@@ -335,6 +355,18 @@ async def add_action(identity: UUID, data: Action, user: CurrentUser, db: DBSess
     db.add_all([MeetingFollowUpReader(task_id=data.id, user_id=uid) for uid in readers])
     await db.commit()
     return {"id": task.id}
+
+
+async def display_assignees(db, items):
+    ids = {item["assignee_id"] for item in items if item["assignee_id"]}
+    if ids:
+        names = dict((await db.execute(
+            select(User.id, func.coalesce(func.nullif(User.name, ""), User.username))
+            .where(User.id.in_(ids))
+        )).all())
+        for item in items:
+            item["assignee_name"] = names.get(item["assignee_id"])
+    return items
 
 
 @router.get("/rooms/{identity}/actions")
@@ -367,12 +399,15 @@ async def list_actions(identity: UUID, user: CurrentUser, db: DBSession):
                 title=task.title,
                 state=PUBLIC_STATES.get(task.status, task.status),
                 audience="project",
+                work_number=task.work_number,
                 assignee_id=detail.assignee_user_id,
                 due=detail.planned_end,
+                plan_week=detail.plan_week,
+                long_term=detail.long_term,
                 href=f"{projects[task.project_id]['path']}/work?item={task.id}",
             )
         )
-    return result
+    return await display_assignees(db, result)
 
 
 @router.get("/tasks")
@@ -383,10 +418,10 @@ async def assigned_tasks(user: CurrentUser, db: DBSession):
             MeetingFollowUp.due.asc().nulls_last(), MeetingFollowUp.id
         )
     )
-    return [
+    return await display_assignees(db, [
         {**task_view(row), "can_update": user.id in {row.owner_id, row.assignee_id}}
         for row in rows
-    ]
+    ])
 
 
 @router.get("/tasks/{identity}")
@@ -397,7 +432,32 @@ async def one_task(identity: UUID, user: CurrentUser, db: DBSession):
     )
     if not row:
         raise unavailable()
-    return {**task_view(row), "can_update": user.id in {row.owner_id, row.assignee_id}}
+    item = {**task_view(row), "can_update": user.id in {row.owner_id, row.assignee_id}}
+    await display_assignees(db, [item])
+    return item
+
+
+@router.get("/tasks/{identity}/activity")
+@guest_endpoint
+async def task_activity(identity: UUID, user: CurrentUser, db: DBSession, page: int = Query(1, ge=1)):
+    task = await db.scalar(restricted_tasks(user.id).where(MeetingFollowUp.id == identity))
+    if not task:
+        raise unavailable()
+    event = MeetingFollowUpEvent
+    rows = await db.execute(
+        select(event, User.name, User.username)
+        .join(User, User.id == event.actor_id)
+        .where(event.task_id == task.id)
+        .order_by(event.revision.desc()).offset((page - 1) * 30).limit(30)
+    )
+    return {
+        "total": await db.scalar(select(func.count()).select_from(event).where(event.task_id == task.id)),
+        "events": [
+            dict(id=str(e.revision), actor=name or username, created_at=e.created_at,
+                 kind=e.payload["kind"], payload=e.payload)
+            for e, name, username in rows
+        ],
+    }
 
 
 @router.patch("/tasks/{identity}")
@@ -410,8 +470,42 @@ async def change_state(identity: UUID, data: State, user: CurrentUser, db: DBSes
     )
     if not row or user.id not in {row.owner_id, row.assignee_id}:
         raise unavailable()
+    digest = canonical_digest({
+        "operation": "schedule" if "due" in data.model_fields_set else "feedback",
+        **data.model_dump(mode="json"),
+    })
+    if data.request_id:
+        previous = await db.scalar(select(MeetingFollowUpEvent).where(
+            MeetingFollowUpEvent.task_id == identity,
+            MeetingFollowUpEvent.request_id == data.request_id,
+        ))
+        if previous:
+            if previous.digest != digest or previous.actor_id != user.id:
+                raise HTTPException(409, "Request already used")
+            return task_view(row)
     if row.revision != data.expected_revision:
         raise HTTPException(409, "Task changed")
-    row.state, row.revision = data.state, row.revision + 1
+    previous_state = row.state
+    previous_plan = None
+    if "due" in data.model_fields_set:
+        if row.state in ("done", "cancelled"):
+            raise HTTPException(422, "Reopen the task before scheduling")
+        previous_plan = plan_snapshot(row.plan_week, row.long_term, row.due)
+        row.due, row.plan_week, row.long_term = data.due, data.plan_week, data.long_term
+    elif data.state:
+        row.state = data.state
+    row.revision += 1
+    db.add(MeetingFollowUpEvent(
+        task_id=row.id, actor_id=user.id, created_at=datetime.now(UTC),
+        revision=row.revision, request_id=data.request_id, digest=digest,
+        payload=dict(
+            kind="updated" if data.state or "due" in data.model_fields_set else "comment",
+            body=data.note, state_changed=previous_state != row.state,
+            schedule_changed="due" in data.model_fields_set,
+            state=row.state, previous_state=previous_state,
+            previous_plan=previous_plan,
+            **plan_snapshot(row.plan_week, row.long_term, row.due),
+        ),
+    ))
     await db.commit()
     return task_view(row)

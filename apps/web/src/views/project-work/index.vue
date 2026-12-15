@@ -6,6 +6,7 @@ import { listProjectPeople } from "@/service/api/project-people"
 import { listProjectWork, projectWorkMembers, workStates } from "@/service/api/project-work"
 import { useProjectInfoStore } from "@/views/project-protocols/hooks/useProjectInfoStore"
 import { useI18n } from "vue-i18n"
+import ActionPanel from "./action-panel.vue"
 import ProjectWorkNavigation from "./project-work-navigation.vue"
 import WorkBoard from "./work-board.vue"
 import WorkEditor from "./work-editor.vue"
@@ -13,6 +14,7 @@ import WorkPlan from "./work-plan.vue"
 
 const { projectInfo } = useProjectInfoStore()
 const route = useRoute()
+const tracking = ref("")
 const router = useRouter()
 const { t } = useI18n()
 const items = ref<ProjectWork[]>([])
@@ -53,6 +55,30 @@ function owner(item: ProjectWork) {
     || members.value.find(m => m.id === item.assignee_user_id)?.name
     || (item.assignee_user_id ? t("page.projectWork.formerMember") : t("page.projectWork.unassigned"))
 }
+// Resolve human references only through the project-scoped, authorized list.
+watch([() => route.query.workNumber, () => projectInfo.value?.id], async ([number, projectId], _, onCleanup) => {
+  if (!projectId || typeof number !== "string" || !/^[1-9]\d{0,9}$/.test(number))
+    return
+  let current = true
+  onCleanup(() => {
+    current = false
+  })
+  try {
+    const result = await listProjectWork({ project_id: projectId, q: `#${number}` })
+    if (!current)
+      return
+    const item = result.items.find(row => String(row.work_number) === number)
+    if (!item) {
+      q.value = `#${number}`
+      search()
+    }
+    await router.replace({ name: "project-work", params: route.params, query: { item: item?.id } })
+  }
+  catch (err) {
+    if (current)
+      error.value = templateError(err, t("page.projectWork.failed"))
+  }
+}, { immediate: true })
 let sequence = 0
 async function load() {
   const ticket = ++sequence
@@ -259,40 +285,41 @@ onBeforeUnmount(() => sequence++)
         </n-button>
       </div>
       <div v-else-if="view === 'list'" class="space-y-2">
-        <button
-          v-for="item in items"
-          :key="item.id"
-          type="button"
-          class="work-row"
-          @click="open(item.id)"
-        >
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-baseline gap-2">
-              <span class="text-xs text-gray-500">{{
-                t(`page.projectWork.kinds.${item.kind}`)
-              }}</span><strong class="break-words">{{ item.title }}</strong>
-            </div><p
-              v-if="item.blocker && item.state === 'blocked'"
-              class="mb-0 mt-1 text-sm text-amber-700"
-            >
-              {{ item.blocker }}
-            </p><p v-else-if="item.next_step" class="mb-0 mt-1 text-sm text-gray-500">
-              {{
-                item.next_step
-              }}
-            </p>
-          </div>
-          <span class="text-sm text-gray-500">{{ owner(item) }}</span>
-          <time v-if="item.planned_end" class="text-sm text-gray-500">{{ item.planned_end }}</time>
-          <n-tag
-            size="small"
-            :type="
-              item.state === 'blocked' ? 'warning' : item.state === 'done' ? 'success' : 'default'
-            "
+        <div v-for="item in items" :key="item.id" class="work-entry">
+          <button type="button"
+                  class="work-row"
+                  @click="open(item.id)"
           >
-            {{ t(`page.projectWork.states.${item.state}`) }}
-          </n-tag>
-        </button>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-baseline gap-2">
+                <span class="text-xs text-gray-500">{{
+                  t(`page.projectWork.kinds.${item.kind}`)
+                }}</span><strong class="break-words"><span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span>{{ item.title }}</strong>
+              </div><p
+                v-if="item.blocker && item.state === 'blocked'"
+                class="mb-0 mt-1 text-sm text-amber-700"
+              >
+                {{ item.blocker }}
+              </p><p v-else-if="item.next_step" class="mb-0 mt-1 text-sm text-gray-500">
+                {{
+                  item.next_step
+                }}
+              </p>
+            </div>
+            <span class="text-sm text-gray-500">{{ owner(item) }}</span>
+            <span v-if="item.plan_week || item.long_term" class="text-sm text-gray-500">{{ item.long_term ? t("page.actions.long") : t("page.actions.weekOf", { date: item.plan_week }) }}</span>
+            <time v-if="item.planned_end" class="text-sm text-gray-500">{{ item.planned_end }}</time>
+            <n-tag
+              size="small"
+              :type="
+                item.state === 'blocked' ? 'warning' : item.state === 'done' ? 'success' : 'default'
+              "
+            >
+              {{ t(`page.projectWork.states.${item.state}`) }}
+            </n-tag>
+          </button>
+          <n-button size="small" type="primary" secondary @click="tracking = item.id">{{ t("page.actions.follow") }}</n-button>
+        </div>
       </div>
       <work-board
         v-else-if="view === 'board' && projectInfo"
@@ -313,6 +340,7 @@ onBeforeUnmount(() => sequence++)
       :item-count="total"
       @update:page="load"
     />
+    <action-panel v-if="tracking" :id="tracking" :key="tracking" @close="tracking = ''" @saved="load()" />
     <work-editor
       v-if="(showNew || selectedId) && projectInfo"
       :key="selectedId || 'new'"
@@ -351,18 +379,27 @@ onBeforeUnmount(() => sequence++)
   background: #f3f4f6;
   color: #6b7280;
 }
+.work-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #e5e7eb;
+  padding-right: 12px;
+  border-radius: 8px;
+}
 .work-row {
   display: flex;
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   align-items: center;
   gap: 16px;
-  border: 1px solid #e5e7eb;
+  overflow-wrap: anywhere;
   border-radius: 8px;
   padding: 16px;
   text-align: left;
   background: white;
 }
-.work-row:hover {
+.work-entry:hover {
   border-color: #91caff;
   background: #fafcff;
 }

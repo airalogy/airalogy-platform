@@ -2,6 +2,7 @@
 import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork } from "@/service/api/project-work"
 import { useI18n } from "vue-i18n"
+import ActionStatus from "./action-status.vue"
 import EvidenceLinks from "./evidence-links.vue"
 
 const props = defineProps<{
@@ -21,17 +22,15 @@ function personName(id: string | null) {
     || props.item.people_snapshot?.find(p => p.id === id)?.name
 }
 const fields = computed(() => [
-  ["titleLabel", props.item.title],
-  ["kind", t(`page.projectWork.kinds.${props.item.kind}`)],
-  ["state", t(`page.projectWork.states.${props.item.state}`)],
   ["priority", t(`page.projectWork.priorities.${props.item.priority}`)],
-  ["assignee", personName(props.item.assignee_person_id) || person(props.item.assignee_user_id)],
+  ["assignee", props.item.assignee_name || personName(props.item.assignee_person_id) || person(props.item.assignee_user_id)],
   ["collaborators", [...props.item.collaborator_ids.map(person), ...(props.item.collaborator_person_ids || []).map(id => personName(id) || "")].join(" · ")],
+  ["planProtocol", props.item.planned_protocol?.label],
   ["goal", props.item.goal],
   ["acceptance", props.item.acceptance],
   ["start", props.item.planned_start],
   ["end", props.item.planned_end],
-  ["deadlineNote", props.item.deadline_note],
+  ["timing", [props.item.plan_week ? t("page.actions.weekOf", { date: props.item.plan_week }) : props.item.long_term ? t("page.actions.long") : "", props.item.deadline_note].filter(Boolean).join(" · ")],
   ["blocker", props.item.blocker],
   ["nextStep", props.item.next_step],
   ["dependencies", props.item.dependency_ids.map(id => props.items.find(item => item.id === id)?.title || t("page.projectWork.linkedWork")).join(" · ")],
@@ -39,11 +38,17 @@ const fields = computed(() => [
 </script>
 
 <template>
-  <section class="rounded bg-gray-50 p-3">
-    <dl class="m-0 space-y-2">
+  <section class="snapshot">
+    <div class="flex flex-wrap items-center gap-2 text-sm text-gray-500">
+      <action-status :state="item.state" />
+      {{ t(`page.projectWork.kinds.${item.kind}`) }}
+      <span v-if="item.work_number" class="ml-auto select-all font-mono text-sm">{{ item.project_uid }}#{{ item.work_number }}</span>
+    </div>
+    <h2 class="my-3 text-xl font-semibold">{{ item.title }}</h2>
+    <dl class="m-0">
       <template v-for="[key, value] in fields" :key="key!">
-        <div v-if="value" class="grid grid-cols-1 gap-1 sm:grid-cols-[8rem_1fr]">
-          <dt class="text-sm text-gray-500">{{ t(`page.projectWork.${key}`) }}</dt>
+        <div v-if="value" class="row">
+          <dt class="text-sm text-gray-500">{{ t(key === "planProtocol" ? "page.workPlanning.planProtocol" : `page.projectWork.${key}`) }}</dt>
           <dd class="m-0 whitespace-pre-wrap break-words">{{ value }}</dd>
         </div>
       </template>
@@ -51,3 +56,9 @@ const fields = computed(() => [
     <evidence-links v-if="item.evidence.length" class="mt-3" :model-value="item.evidence" :project-id="projectId" />
   </section>
 </template>
+
+<style scoped>
+.snapshot { min-width:0; overflow-wrap:anywhere; }
+.row { display:grid; grid-template-columns:minmax(6rem, 23%) minmax(0,1fr); gap:.75rem; border-top:1px solid var(--n-border-color, #e8eef5); padding:.72rem 0; line-height:1.55; }
+@media (max-width:480px) { .row { grid-template-columns:minmax(0,1fr); gap:.2rem; } }
+</style>

@@ -69,8 +69,19 @@ async function edit(page: Page, title: string, fields: Input, reason: string) {
   await detail(page).getByRole("button", { name: labels.edit, exact: true }).click()
   return save(page, fields, reason)
 }
+// Reopen the real book after another user writes. Full reloads below still
+// check persisted filters, saved payments and both mobile and desktop layouts.
+async function reopenBook(page: Page) {
+  const book = page.getByTestId("operations-book")
+  await expect(book).toBeVisible()
+  await page.locator('.n-tabs-tab[data-name="project-overview"]').click()
+  await expect(book).toHaveCount(0)
+  await expect(page).toHaveURL(/\/overview(?:\?|$)/)
+  await page.goBack({ waitUntil: "domcontentloaded" })
+  await expect(book).toBeVisible()
+}
 async function verify(page: Page, title: string) {
-  await page.reload({ waitUntil: "domcontentloaded" })
+  await reopenBook(page)
   await page.getByLabel(labels.filter, { exact: true }).selectOption("")
   await entry(page, title).click()
   await detail(page).getByRole("button", { name: labels.verify, exact: true }).click()
@@ -130,10 +141,12 @@ test("the instrument project goes from its first purchase to management review a
   const org = single ? "/organization" : `/orgs/${fixture.lab.uid}`
   const book = `${single ? "" : org}/projects/${uid}/operations`
   const overview = `${org}/operations`
-  const lead = await accountPage(browser, account("owner"))
-  const finance = await accountPage(browser, account("collaborator"))
-  const ceo = await accountPage(browser, account("viewer"), true)
-  const client = await accountPage(browser, guest)
+  const [lead, finance, ceo, client] = await Promise.all([
+    accountPage(browser, account("owner")),
+    accountPage(browser, account("collaborator")),
+    accountPage(browser, account("viewer"), true),
+    accountPage(browser, guest),
+  ])
   try {
     const settings = lead.getByTestId("ops-settings")
     async function openSettings() {
@@ -173,9 +186,9 @@ test("the instrument project goes from its first purchase to management review a
       await create(lead, "contract", contract)
       await edit(lead, equipment, { contract_id: contract.title }, "签约前投入归入 A")
       await create(lead, "forecast", { day: "2026-11-09", remaining: "34000", basis: "剩余实施投入" })
-      await finance.reload({ waitUntil: "domcontentloaded" })
+      await reopenBook(finance)
       await create(finance, "closing", { day: "2026-11-11", basis: "财务已核实当期成本" })
-      await lead.reload({ waitUntil: "domcontentloaded" })
+      await reopenBook(lead)
       await amounts(lead, { direct: 6000, profit: 60000 })
       await lead.getByLabel(labels.filter, { exact: true }).selectOption("cost")
       await entry(lead, equipment).click()
@@ -185,7 +198,7 @@ test("the instrument project goes from its first purchase to management review a
     await test.step("3. 匹配实际回款并按日计算逾期", async () => {
       await create(lead, "installment", { contract_id: contract.title, title: "首期", amount: "50000", due: "2026-11-10" })
       await create(lead, "installment", { contract_id: contract.title, title: "尾款", amount: "56000", condition: "客户签回验收单后 30 天" })
-      await finance.reload({ waitUntil: "domcontentloaded" })
+      await reopenBook(finance)
       receiptRequest = await create(finance, "cash", { title: "首期回款", direction: "in", receipt_purpose: "customer_receipt", day: "2026-11-09", amount: "30000" })
       await amounts(finance, { unmatched: 30000, received: 30000 })
       await edit(finance, "首期回款", { contract_id: contract.title, installment_id: "首期" }, "核销到首期")
@@ -214,7 +227,7 @@ test("the instrument project goes from its first purchase to management review a
       await create(lead, "contract", { ...contract, title: "合同 B", gross: "10000", net: "10000" })
       await create(lead, "cost", { ...cost, title: "共用耗材", day: "2026-11-10", direct: "1000", payable: "1000" })
       await verify(finance, "共用耗材")
-      await finance.reload({ waitUntil: "domcontentloaded" })
+      await reopenBook(finance)
       await amounts(finance, { gross: 116000, direct: 7000, shared: 1000, net_cash: 24000, profit: 69000 })
     })
     await test.step("6. 管理层追溯，普通成员和撤权后访问受限", async () => {
@@ -241,8 +254,7 @@ test("the instrument project goes from its first purchase to management review a
         await expect(page.getByTestId("ops-coverage")).toBeVisible()
         await expect(page.getByRole("button", { name: new RegExp(uid) })).toHaveCount(0)
       }
-      await denied(client)
-      await openSettings()
+      await Promise.all([denied(client), openSettings()])
       await settings.getByLabel(/@dev_viewer/).selectOption("")
       await saveGrants()
       await denied(ceo)
@@ -268,6 +280,7 @@ test("the instrument project goes from its first purchase to management review a
       await finance.getByTestId("project-more").click()
       await finance.getByRole("link", { name: zh.page.project.tab.operations, exact: true }).click()
       await expect(finance.getByRole("button", { name: labels.addCash })).toBeVisible()
+      await finance.unroute("**/project-operations/projects/*/access")
       await create(finance, "cash", { title: "押金退回", direction: "in", receipt_purpose: "other_income", day: "2026-11-13", amount: "125" })
       await finance.reload({ waitUntil: "domcontentloaded" })
       await amounts(finance, { received: 35125, unmatched: 0 })

@@ -45,6 +45,10 @@ export interface Room {
   can_read_sources: boolean
 }
 export interface Task {
+  work_number?: number | null
+  assignee_name?: string | null
+  plan_week?: string | null
+  long_term?: boolean
   id: string
   title: string
   description: string

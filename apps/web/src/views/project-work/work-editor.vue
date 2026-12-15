@@ -19,9 +19,12 @@ import {
 } from "@/service/api/project-work"
 import { createResearchDocument } from "@/service/api/research-documents"
 import { useAuthStore } from "@/store/modules/auth"
+import WorkReferences from "@/views/project-work/work-references.vue"
 import { useDialog } from "naive-ui"
 import { useI18n } from "vue-i18n"
+import ActionPanel from "./action-panel.vue"
 import EvidenceLinks from "./evidence-links.vue"
+import PlanPicker from "./plan-picker.vue"
 import WorkSnapshot from "./work-snapshot.vue"
 
 const props = defineProps<{
@@ -42,6 +45,9 @@ const dialog = useDialog()
 const comparison = ref<ProjectWork>()
 const form = ref<WorkContent>(blankWork())
 const currentItem = ref<ProjectWork>()
+const editing = ref(!props.itemId)
+const tracking = ref(false)
+
 const id = ref(props.itemId || crypto.randomUUID())
 const revision = ref(0)
 const canWrite = ref(false)
@@ -116,7 +122,7 @@ const dependencyOptions = computed(() =>
     .filter(item => item.id !== id.value)
     .map(item => ({
       value: item.id,
-      label: `${item.title} · ${t(`page.projectWork.states.${item.state}`)}`,
+      label: `${item.work_number ? `#${item.work_number} ` : ""}${item.title} · ${t(`page.projectWork.states.${item.state}`)}`,
     })),
 )
 const protocolChoices = ref<WorkContent["evidence"]>([])
@@ -156,6 +162,35 @@ let documentId: string | undefined
 const showDocument = ref(false)
 const documentTitle = ref("")
 
+function cancelEdit() {
+  if (busy.value || !currentItem.value)
+    return
+  form.value = workContent(currentItem.value)
+  revision.value = currentItem.value.revision
+  savedContent.value = JSON.stringify(form.value)
+  reason.value = error.value = notice.value = ""
+  editing.value = false
+  storeDraft()
+}
+
+async function followed(item: ProjectWork | { id: string }) {
+  if (!("project_id" in item) || item.id !== id.value)
+    return
+  currentItem.value = item
+  revision.value = item.revision
+  form.value = workContent(item)
+  savedContent.value = JSON.stringify(form.value)
+  canWrite.value = !!item.can_write
+  canApprove.value = !!item.can_approve
+  emit("saved", item.id)
+  try {
+    await history(true)
+  }
+  catch {
+    error.value = t("page.projectWork.failed")
+  }
+}
+
 function storeDraft() {
   if (loading.value || !canWrite.value)
     return
@@ -171,7 +206,7 @@ function storeDraft() {
         }),
       )
     }
-    else {
+    else if (!recovered.value) {
       localStorage.removeItem(draftKey.value)
     }
     if (activityDirty.value)
@@ -185,6 +220,8 @@ function storeDraft() {
 function restoreDraft() {
   try {
     const draft = JSON.parse(recovered.value!)
+    editing.value = true
+    panel.value = "details"
     form.value = { ...blankWork(), ...draft.form }
     revision.value = draft.revision
     id.value = draft.id
@@ -270,7 +307,7 @@ async function load() {
   }
 }
 async function save() {
-  if (busy.value || !canWrite.value)
+  if (!editing.value || busy.value || !canWrite.value)
     return
   error.value = ""
   notice.value = ""
@@ -315,15 +352,22 @@ async function save() {
     savedContent.value = JSON.stringify(form.value)
     reason.value = ""
     storeDraft()
-    notice.value = t("page.projectWork.saved", { name: props.projectName })
     const current = await getProjectWork(id.value)
     currentItem.value = current
+    revision.value = current.revision
     form.value = workContent(current)
     savedContent.value = JSON.stringify(form.value)
     canWrite.value = Boolean(current.can_write)
     canApprove.value = Boolean(current.can_approve)
-    await history(true)
-    emit("saved", id.value)
+    try {
+      await history(true)
+    }
+    finally {
+      // Expose the reader and its close action together once the save has settled.
+      editing.value = false
+      notice.value = t("page.projectWork.saved", { name: props.projectName })
+      emit("saved", id.value)
+    }
   }
   catch (err) {
     error.value = templateError(err, t("page.projectWork.failed"))
@@ -358,6 +402,8 @@ async function postActivity() {
       evidence: activity.evidence,
     })
     revision.value = result.revision
+    if (currentItem.value)
+      currentItem.value.revision = result.revision
     Object.assign(activity, {
       body: "",
       rationale: "",
@@ -390,6 +436,7 @@ async function reloadRevision() {
   }
 }
 function acceptComparison() {
+  currentItem.value = comparison.value
   revision.value = comparison.value!.revision
   comparison.value = undefined
   notice.value = t("page.projectWork.compareAccepted")
@@ -488,7 +535,7 @@ async function createPlan() {
   >
     <n-drawer-content
       data-testid="work-editor"
-      :title="itemId ? t('page.projectWork.detail') : t('page.projectWork.new')"
+      :title="itemId ? t('page.projectWork.detail') + (currentItem?.work_number ? ` #${currentItem.work_number}` : '') : t('page.projectWork.new')"
       closable
     >
       <n-spin :show="loading">
@@ -533,8 +580,33 @@ async function createPlan() {
               {{ t(meeting.relation === 'created' ? 'page.myWork.created' : 'page.myWork.discussed') }} · {{ meeting.title }}
             </router-link>
           </div>
-          <work-snapshot v-if="!loading && !canWrite && currentItem" v-show="panel === 'details'" :item="currentItem" :members="members" :people="people" :items="items" :project-id="projectId" />
-          <form v-if="canWrite" v-show="panel === 'details'" class="space-y-4" @submit.prevent="save">
+          <section v-if="!loading && !editing && currentItem" v-show="panel === 'details'" class="space-y-4" data-testid="work-reader">
+            <work-snapshot :item="currentItem" :members="members" :people="people" :items="items" :project-id="projectId" />
+            <div class="space-y-3">
+              <div v-if="revision && !dirty" class="flex flex-wrap gap-4">
+                <router-link v-if="currentItem?.next_work_id && currentItem.next_work_title" :to="{ name: 'project-work', params: route.params, query: { ...route.query, item: currentItem.next_work_id } }" class="text-primary">
+                  {{ currentItem.next_work_title }} →
+                </router-link>
+                <n-button v-else-if="canWrite" size="small" @click="router.push({ name: 'project-work', params: route.params, query: { create: '1', from: id } })">
+                  {{ t('page.workPlanning.newFollow') }}
+                </n-button>
+                <n-button v-if="canWrite" size="small" @click="router.push({ name: 'project-work', params: route.params, query: { create: '1', copy: id } })">
+                  {{ t('page.workPlanning.copyWork') }}
+                </n-button>
+              </div>
+              <router-link v-if="currentItem?.planned_protocol?.protocol_uid && canWrite && !dirty" class="text-primary" :to="{ name: 'add-protocol-record', params: { labUid: route.params.labUid, projectUid: route.params.projectUid, protocolUid: currentItem.planned_protocol.protocol_uid }, query: { projectWork: currentItem.id } }">
+                {{ t('page.workPlanning.record') }} →
+              </router-link>
+              <section v-if="currentItem?.recordings?.length">
+                <strong>{{ t('page.workPlanning.records') }}</strong><div v-for="(rec, index) in currentItem.recordings" :key="rec.id || index">
+                  <router-link v-if="rec.href" :to="rec.href" class="text-primary">
+                    {{ rec.label }}
+                  </router-link><span v-else>—</span>
+                </div>
+              </section>
+            </div>
+          </section>
+          <form v-if="editing && canWrite" v-show="panel === 'details'" class="space-y-4" @submit.prevent="save">
             <fieldset :disabled="!canWrite || busy" class="m-0 min-w-0 border-0 p-0 space-y-4">
               <label class="block">{{ t("page.projectWork.titleLabel") }} *<n-input
                 v-model:value="form.title"
@@ -575,6 +647,10 @@ async function createPlan() {
                 }}<input v-model="form.planned_end" type="date" class="work-date"></label>
               </div>
 
+              <div>
+                <span class="mb-1 block text-sm">{{ t("page.actions.plan") }}</span>
+                <plan-picker v-model:week="form.plan_week" v-model:long-term="form.long_term" :disabled="!canWrite || busy" />
+              </div>
               <label v-if="form.state === 'blocked' || form.blocker" class="block">{{ t("page.projectWork.blocker") }} *<n-input
                 v-model:value="form.blocker"
                 :disabled="!canWrite || busy"
@@ -606,30 +682,9 @@ async function createPlan() {
               <label>{{ t("page.workPlanning.nextWork") }}
                 <n-select v-model:value="form.next_work_id" :disabled="!canWrite || busy" clearable remote filterable :options="nextOptions" @search="searchDependencies" @focus="searchDependencies()" />
               </label>
-              <div v-if="revision && !dirty" class="flex flex-wrap gap-4">
-                <router-link v-if="currentItem?.next_work_id && currentItem.next_work_title" :to="{ name: 'project-work', params: route.params, query: { ...route.query, item: currentItem.next_work_id } }" class="text-primary">
-                  {{ currentItem.next_work_title }} →
-                </router-link>
-                <n-button v-else-if="canWrite" size="small" @click="router.push({ name: 'project-work', params: route.params, query: { create: '1', from: id } })">
-                  {{ t('page.workPlanning.newFollow') }}
-                </n-button>
-                <n-button v-if="canWrite" size="small" @click="router.push({ name: 'project-work', params: route.params, query: { create: '1', copy: id } })">
-                  {{ t('page.workPlanning.copyWork') }}
-                </n-button>
-              </div>
               <label>{{ t("page.workPlanning.planProtocol") }}
                 <n-select v-model:value="plannedKey" :disabled="!canWrite || busy" clearable filterable remote :options="protocols.map(p => ({ label: `${p.label} · v${p.version}`, value: `${p.id}@${p.version}` }))" @focus="searchProtocols()" @search="searchProtocols" />
               </label>
-              <router-link v-if="currentItem?.planned_protocol?.protocol_uid && canWrite && !dirty" class="text-primary" :to="{ name: 'add-protocol-record', params: { labUid: route.params.labUid, projectUid: route.params.projectUid, protocolUid: currentItem.planned_protocol.protocol_uid }, query: { projectWork: currentItem.id } }">
-                {{ t('page.workPlanning.record') }} →
-              </router-link>
-              <section v-if="currentItem?.recordings?.length">
-                <strong>{{ t('page.workPlanning.records') }}</strong><div v-for="(rec, index) in currentItem.recordings" :key="rec.id || index">
-                  <router-link v-if="rec.href" :to="rec.href" class="text-primary">
-                    {{ rec.label }}
-                  </router-link><span v-else>—</span>
-                </div>
-              </section>
               <section class="border border-gray-200 rounded p-3">
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <strong>{{ t("page.projectWork.evidence") }}</strong><n-button size="small" @click="showDocument = true">
@@ -775,6 +830,7 @@ async function createPlan() {
                     event.payload.body
                   }}
                 </p>
+                <work-references v-if="event.payload.body" :body="event.payload.body" />
                 <p v-if="event.payload.occurred_at" class="text-sm text-gray-500">
                   {{ t("page.projectWork.occurredAt") }}:
                   {{ new Date(event.payload.occurred_at).toLocaleString() }}
@@ -820,9 +876,22 @@ async function createPlan() {
           <span class="text-sm text-gray-500">{{
             !revision ? t("page.projectWork.notCreated") : unsaved ? t("page.projectWork.unsaved") : t("page.projectWork.version", { revision })
           }}</span>
-          <n-button v-if="panel === 'details'" type="primary" :loading="busy" data-testid="work-save" @click="save">
-            {{ t(revision ? "common.save" : "page.projectWork.newSave") }}
-          </n-button>
+          <div v-if="panel === 'details' && !editing" class="flex flex-wrap gap-2">
+            <n-button :disabled="busy" data-testid="work-edit" @click="editing = true; notice = ''">
+              {{ t("common.edit") }}
+            </n-button>
+            <n-button type="primary" :disabled="busy" data-testid="work-follow" @click="tracking = true">
+              {{ t("page.actions.follow") }}
+            </n-button>
+          </div>
+          <div v-else-if="panel === 'details'" class="flex gap-2">
+            <n-button v-if="revision" :disabled="busy" data-testid="work-cancel-edit" @click="cancelEdit">
+              {{ t("common.cancel") }}
+            </n-button>
+            <n-button type="primary" :loading="busy" data-testid="work-save" @click="save">
+              {{ t(revision ? "common.save" : "page.projectWork.newSave") }}
+            </n-button>
+          </div>
           <n-button v-else type="primary" :disabled="dirty || !activity.body.trim()" :loading="busy" data-testid="work-activity-save" @click="postActivity">
             {{ t("page.projectWork.post") }}
           </n-button>
@@ -830,6 +899,7 @@ async function createPlan() {
       </template>
     </n-drawer-content>
   </n-drawer>
+  <action-panel v-if="tracking" :id="id" @close="tracking = false" @saved="followed" />
   <n-modal
     :show="Boolean(comparison)"
     preset="card"

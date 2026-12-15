@@ -200,7 +200,7 @@ async def text_embeddings(
 
 def remove_think_from_message(message: dict) -> dict:
     # remove <think> body </think> body from content
-    pattern = re.compile(r"<think>.*?</think>", re.DOTALL)
+    pattern = re.compile(r"^<think>.*?</think>", re.DOTALL)
     if message["role"] == "assistant" and message["content"].startswith("<think>"):
         content = pattern.sub("", message["content"])
         return {"role": message["role"], "content": content}

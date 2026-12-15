@@ -9,7 +9,7 @@ declare global {
     export type EventBus = UseEventBusReturn<any, any>
     export type ChatSource = "discussion" | "record" | "protocol" | "global" | "editor" | "hub"
 
-    export type Example = string | { text: string, presetResponse?: string }
+    export type Example = string | { text: string, links: { title: string, description: string, link: string }[] }
 
     export type ComboBoxItemType =
       | "contextProvider"

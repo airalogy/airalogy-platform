@@ -14,21 +14,27 @@
     <n-modal
       :show="isShown"
       preset="card"
-      size="huge"
-      :class="instanceStore.isSingleLab ? 'max-w-[calc(100vw-32px)] w-180' : 'w-70vw'"
-      header-class="border-b !py-5 !px-6"
-      content-class="!px-6 !py-6"
+      class="project-create"
+      content-class="project-create__content"
+      :aria-label="$t('page.project.createProjectModal.title')"
       :mask-closable="false"
+      :closable="!loadingState.submit"
+      :close-on-esc="!loadingState.submit"
       @update:show="setModalStatus"
     >
       <template #header>
-        {{ $t("page.project.createProjectModal.title") }}
+        <div class="project-create__header">
+          <span class="project-create__icon" aria-hidden="true"><folder-plus /></span>
+          <div>
+            <h2>{{ $t("page.project.createProjectModal.title") }}</h2>
+            <p v-if="instanceStore.isSingleLab && instanceStore.lab?.name">
+              {{ $t('page.singleLabWorkspace.saveLocation', { name: instanceStore.lab.name }) }}
+            </p>
+          </div>
+        </div>
       </template>
-      <n-form ref="formRef" :model="model" :rules="rules" size="large" label-placement="top">
-        <p v-if="instanceStore.isSingleLab" class="mb-4 text-sm text-gray-500">
-          {{ $t('page.singleLabWorkspace.saveLocation', { name: instanceStore.lab?.name || '' }) }}
-        </p>
-        <n-form-item v-else :label="$t('page.project.createProjectModal.labLabel')" path="labId">
+      <n-form ref="formRef" :model="model" :rules="rules" label-placement="top" @submit.prevent="handleConfirm">
+        <n-form-item v-if="!instanceStore.isSingleLab" :label="$t('page.project.createProjectModal.labLabel')" path="labId">
           <n-select
             v-model:value="model.labId"
             :options="options"
@@ -36,7 +42,7 @@
             required
             remote
             clearable
-            placement="top"
+            placement="bottom-start"
             :disabled="!props.showSelect"
             @update-show="fetchLabs"
           >
@@ -49,55 +55,37 @@
             </template>
           </n-select>
         </n-form-item>
-        <n-form-item :label="$t('page.project.createProjectModal.displayNameLabel')" path="displayName">
-          <n-tooltip trigger="focus" placement="top-start" class="max-w-70%">
-            <template #trigger>
-              <n-input
-                v-model:value="model.displayName"
-                type="text"
-                :maxlength="30"
-                show-count
-                required
-                :placeholder="$t('page.project.createProjectModal.displayNamePlaceholder')"
-                @update:value="handleUpdateDisplayName"
-              />
-            </template>
-            {{ $t("page.project.createProjectModal.displayNameTip") }}
-          </n-tooltip>
+        <n-form-item :label="$t('page.project.createProjectModal.displayNameLabel')" :label-props="{ for: nameInputId }" path="displayName">
+          <n-input
+            v-model:value="model.displayName"
+            :input-props="{ 'id': nameInputId, 'aria-required': 'true' }"
+            :maxlength="30"
+            show-count
+            :placeholder="$t('page.project.createProjectModal.displayNamePlaceholder')"
+            @update:value="handleUpdateDisplayName"
+          />
         </n-form-item>
-        <details :open="showAdvanced" class="mb-4" @toggle="showAdvanced = ($event.target as HTMLDetailsElement).open">
-          <summary class="cursor-pointer text-sm">{{ $t('page.project.createProjectModal.advanced') }}</summary>
-          <p class="text-sm text-gray-500">{{ $t('page.project.createProjectModal.idHint') }}</p>
-          <n-form-item :label="$t('page.project.createProjectModal.projectIdLabel')" path="uid">
-            <common-id-input
-              v-model="model.uid"
-              type="project"
-              :lab-uid="selectedLabUid"
-              :show-prefix="!instanceStore.isSingleLab"
-              :check-loading="checkLoading"
-              :disabled="!selectedLabUid"
-              @update:value="handleUpdateName"
-              @check="handleValidateUid"
-            />
-          </n-form-item>
-          <n-form-item :label="$t('page.project.createProjectModal.parentProjectLabel')" path="parentProjectId">
-            <div class="w-full">
-              <n-select
-                v-model:value="model.parentProjectId"
-                :options="parentProjectOptions"
-                :loading="loadingState.parentProjects"
-                clearable
-                filterable
-                :disabled="!selectedLabUid || isParentProjectFixed"
-                :placeholder="$t('page.project.createProjectModal.parentProjectPlaceholder')"
+        <n-form-item ref="uidItem" :label="$t('page.project.createProjectModal.projectIdLabel')" :label-props="{ for: uidInputId }" path="uid">
+          <div class="project-create__field">
+            <div class="project-create__id-row">
+              <n-input
+                v-model:value="model.uid"
+                :input-props="{ 'id': uidInputId, 'aria-describedby': uidHintId, 'aria-required': 'true', 'autocapitalize': 'none', 'spellcheck': false }"
+                :maxlength="40"
+                placeholder="project_id"
+                @update:value="handleUpdateName"
+                @keydown.enter.prevent="handleValidateUid"
               />
-              <div class="mt-2 text-sm text-gray-500">
-                {{ isParentProjectFixed ? $t("page.project.createProjectModal.parentProjectFixedHint") : $t("page.project.createProjectModal.parentProjectHint") }}
-              </div>
+              <n-button :disabled="!model.uid || !selectedLabUid" :loading="checkLoading" @click="handleValidateUid">
+                {{ $t("common.idInput.check") }}
+              </n-button>
             </div>
-          </n-form-item>
-        </details>
-        <p v-if="model.uid" class="mb-4 break-all text-xs text-gray-500">{{ projectLink }}</p>
+            <p :id="uidHintId" class="project-create__hint">
+              {{ $t("page.project.createProjectModal.idHint") }}
+            </p>
+            <code v-if="projectLink" class="project-create__link">{{ projectLink }}</code>
+          </div>
+        </n-form-item>
         <n-form-item :label="$t('common.description')" path="description">
           <n-input
             v-model:value="model.description"
@@ -107,72 +95,100 @@
           />
         </n-form-item>
 
-        <n-checkbox v-model:checked="openScenarioWorkbench" class="mb-4">
-          {{ $t("page.scenarioKits.openAfterCreate") }}
-        </n-checkbox>
-        <n-form-item v-if="openScenarioWorkbench && model.labId" :label="$t('page.scenarioKits.title')">
-          <n-select v-model:value="chosenKitId" data-testid="create-project-scenario-kit" :aria-label="$t('page.scenarioKits.title')" :options="kitOptions" :loading="loadingKits" clearable :placeholder="$t('page.scenarioKits.chooseLater')" />
-        </n-form-item>
-        <n-alert v-if="openScenarioWorkbench && kitLoadFailed" type="warning" class="mb-3">
-          {{ $t("page.scenarioKits.directoryUnavailable") }}
-        </n-alert>
         <n-form-item v-if="instanceStore.isSingleLab" :label="$t('sharing.audience')">
-          <n-radio-group v-model:value="model.readAudience">
-            <n-radio value="members">{{ $t('sharing.members') }}</n-radio>
-            <n-radio value="organization">{{ $t('sharing.organization') }}</n-radio>
-          </n-radio-group>
-        </n-form-item>
-        <n-form-item v-else :label="$t('page.project.settingsPage.visibilityLabel')" path="type" label-placement="left" required :show-feedback="false">
-          <n-radio-group v-model:value="model.type">
-            <n-radio
-              v-for="item in labTypeList"
-              :key="item.value"
-              :value="item.value"
-              size="small"
-              class="capitalize first:mr-4"
-              :disabled="Boolean(model.parentProjectId)"
-            >
-              {{ item.label }}
+          <n-radio-group v-model:value="model.readAudience" class="project-create__choices">
+            <n-radio value="members">
+              {{ $t('sharing.members') }}
+            </n-radio>
+            <n-radio value="organization">
+              {{ $t('sharing.organization') }}
             </n-radio>
           </n-radio-group>
-          <div v-if="model.parentProjectId" class="mt-2 text-sm text-gray-500">
-            {{ $t("page.project.createProjectModal.subprojectVisibilityHint") }}
-          </div>
         </n-form-item>
-
-        <n-form-item v-if="model.parentProjectId" :label="$t('page.project.createProjectModal.accessSetupLabel')" label-placement="top" :show-feedback="false">
-          <div class="w-full">
-            <n-checkbox v-model:checked="model.copyMembers">
-              {{ $t("page.project.createProjectModal.copyMembersOption") }}
-            </n-checkbox>
-            <div class="mt-2 text-sm text-gray-500">
-              {{ $t("page.project.createProjectModal.copyMembersHint") }}
+        <n-form-item v-else :label="$t('page.project.settingsPage.visibilityLabel')" path="type" required :show-feedback="false">
+          <div class="project-create__field">
+            <n-radio-group v-model:value="model.type" class="project-create__choices">
+              <n-radio
+                v-for="item in labTypeList"
+                :key="item.value"
+                :value="item.value"
+                size="small"
+                class="capitalize"
+                :disabled="Boolean(model.parentProjectId)"
+              >
+                {{ item.label }}
+              </n-radio>
+            </n-radio-group>
+            <div v-if="model.parentProjectId" class="mt-2 text-sm text-gray-500">
+              {{ $t("page.project.createProjectModal.subprojectVisibilityHint") }}
             </div>
           </div>
         </n-form-item>
+
+        <details class="project-create__options" :open="isParentProjectFixed">
+          <summary>
+            <chevron-right aria-hidden="true" />
+            {{ $t("page.project.createProjectModal.advanced") }}
+          </summary>
+          <div class="project-create__options-body">
+            <n-form-item :label="$t('page.project.createProjectModal.parentProjectLabel')" path="parentProjectId">
+              <div class="w-full">
+                <n-select
+                  v-model:value="model.parentProjectId"
+                  :options="parentProjectOptions"
+                  :loading="loadingState.parentProjects"
+                  clearable
+                  filterable
+                  :disabled="!selectedLabUid || isParentProjectFixed"
+                  :placeholder="$t('page.project.createProjectModal.parentProjectPlaceholder')"
+                />
+                <div class="mt-2 text-sm text-gray-500">
+                  {{ isParentProjectFixed ? $t("page.project.createProjectModal.parentProjectFixedHint") : $t("page.project.createProjectModal.parentProjectHint") }}
+                </div>
+              </div>
+            </n-form-item>
+            <n-form-item v-if="model.parentProjectId" :label="$t('page.project.createProjectModal.accessSetupLabel')" label-placement="top" :show-feedback="false">
+              <div class="w-full">
+                <n-checkbox v-model:checked="model.copyMembers">
+                  {{ $t("page.project.createProjectModal.copyMembersOption") }}
+                </n-checkbox>
+                <div class="mt-2 text-sm text-gray-500">
+                  {{ $t("page.project.createProjectModal.copyMembersHint") }}
+                </div>
+              </div>
+            </n-form-item>
+            <n-checkbox v-model:checked="openScenarioWorkbench">
+              {{ $t("page.scenarioKits.openAfterCreate") }}
+            </n-checkbox>
+            <n-form-item v-if="openScenarioWorkbench && model.labId" :label="$t('page.scenarioKits.title')">
+              <n-select v-model:value="chosenKitId" data-testid="create-project-scenario-kit" :aria-label="$t('page.scenarioKits.title')" :options="kitOptions" :loading="loadingKits" clearable :placeholder="$t('page.scenarioKits.chooseLater')" />
+            </n-form-item>
+            <n-alert v-if="openScenarioWorkbench && kitLoadFailed" type="warning" class="mb-3">
+              {{ $t("page.scenarioKits.directoryUnavailable") }}
+            </n-alert>
+          </div>
+        </details>
       </n-form>
-      <div class="flex items-center justify-end">
-        <n-button size="medium" class="mr-4" :disabled="loadingState.submit" @click="handleCancel">
-          {{ $t("common.cancel") }}
-        </n-button>
-        <n-button
-          size="medium"
-          type="primary"
-          :disabled="loadingKeys.length !== 0"
-          :loading="loadingState.submit"
-          @click="handleConfirm"
-        >
-          {{ $t("common.confirm") }}
-        </n-button>
-      </div>
+      <template #action>
+        <div class="project-create__actions">
+          <n-button :disabled="loadingState.submit" @click="handleCancel">
+            {{ $t("common.cancel") }}
+          </n-button>
+          <n-button type="primary" :disabled="loadingKeys.length !== 0" :loading="loadingState.submit" @click="handleConfirm">
+            {{ $t("page.project.createProjectModal.submit") }}
+          </n-button>
+        </div>
+      </template>
     </n-modal>
   </div>
 </template>
 
 <script setup lang="ts">
+import type { FormItemInst } from "naive-ui"
 import type { SelectOption } from "naive-ui/es/select"
 import { createDisplayNameValidator, useBoolean, useFormRules, useLoading, useNaiveForm, useShowModal } from "@/composables"
 import { createUidValidator } from "@/composables/useForm"
+import { projectBrowserPath } from "@/router/organization-routing"
 import { checkProjectUid, fetchProjectList, postNewProject } from "@/service/api/projects"
 import { fetchKitDirectory, type ScenarioKit } from "@/service/api/scenario-kits"
 import { fetchUserLabs } from "@/service/api/users"
@@ -180,12 +196,14 @@ import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { convertDisplayname } from "@/utils/convertDisplayname"
 import CreateLabModal from "@/views/labs/modules/lab/create-lab-modal.vue"
-import CommonIdInput from "@airalogy/components/common/common-id-input.vue"
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
 import AddCircleOutline from "~icons/ion/add-circle-outline"
-import { useDialog } from "naive-ui"
+import ChevronRight from "~icons/tabler/chevron-right"
+import FolderPlus from "~icons/tabler/folder-plus"
+import { isAxiosError } from "axios"
 import { type ButtonProps, NButton } from "naive-ui/es/button"
+import { useId } from "vue"
 import { useI18n } from "vue-i18n"
 
 const props = withDefaults(defineProps<IProps>(), {
@@ -231,7 +249,7 @@ interface FormModel {
   description: string | null
   labId: string | null
   parentProjectId: string | null
-  readAudience: 'members' | 'organization'
+  readAudience: "members" | "organization"
   type: 1 | 2
   copyMembers: boolean
 }
@@ -257,7 +275,7 @@ const model = ref<FormModel>({
   displayName: null,
   labId: props.labInfo?.id ?? null,
   parentProjectId: props.parentProject?.id ?? null,
-  readAudience: 'members',
+  readAudience: "members",
   type: 1,
   copyMembers: true,
 })
@@ -312,14 +330,29 @@ const {
 
 const rules: Partial<Record<keyof FormModel, App.Global.FormRule[]>> = {
   displayName: createDisplayNameValidator($t("page.project.createProjectModal.displayNameLabel")),
-  uid: createUidValidator({ fieldName: $t("page.project.createProjectModal.projectIdLabel"), checkDuplicate: checkProjectUid, duplicateCheckArgs: () => ({ labUid: selectedLabUid.value }), payloadKey: "uid" }),
+  uid: createUidValidator({
+    fieldName: () => $t("page.project.createProjectModal.projectIdLabel"),
+    duplicateCheckArgs: () => ({ labUid: selectedLabUid.value }),
+    checkDuplicate: async (payload: { labUid: string, uid: string }) => {
+      if (!payload.labUid)
+        return {}
+      try {
+        return await checkProjectUid(payload)
+      }
+      catch (error) {
+        if (isAxiosError(error) && error.response?.data?.detail === "Project UID already exists in this lab")
+          return { data: { valid: false, message: $t("page.project.createProjectModal.projectIdTaken") } }
+        throw error
+      }
+    },
+  }),
   labId: [defaultRequiredRule],
 }
 
-const labTypeList: { label: string, value: FormModel["type"] }[] = [
+const labTypeList = computed(() => [
   { label: $t("page.project.settingsPage.visibility.privateLabel"), value: 1 },
   { label: $t("page.project.settingsPage.visibility.publicLabel"), value: 2 },
-]
+])
 
 const options = computed((): SelectOption[] => {
   const list = labList.value
@@ -409,8 +442,13 @@ watch(
   { immediate: true },
 )
 
-const showAdvanced = ref(false)
-const projectLink = computed(() => `${window.location.origin}${instanceStore.isSingleLab ? "" : `/orgs/${selectedLabUid.value}`}/projects/${model.value.uid}/overview`)
+const uidItem = ref<FormItemInst | null>(null)
+const nameInputId = useId()
+const uidInputId = useId()
+const uidHintId = useId()
+const projectLink = computed(() => model.value.uid && selectedLabUid.value
+  ? `${projectBrowserPath(selectedLabUid.value, model.value.uid)}/overview`
+  : "")
 
 function handleAddLab(info: Api.Lab.LabInfo) {
   const { id, name } = info
@@ -454,36 +492,37 @@ async function loadParentProjects() {
 const { bool: syncUid, setTrue: startSyncUid, setFalse: endSyncUid } = useBoolean(true)
 
 async function handleConfirm() {
-  if (syncUid.value)
-    await handleUpdateDisplayName(model.value.displayName || "")
-  try {
-    await validate()
-  }
-  catch {
-    showAdvanced.value = true
+  if (loadingState.value.submit)
     return
-  }
-
-  const { uid: rawUid, displayName, labId, description, parentProjectId, copyMembers, type } = model.value
-  if (!labId) {
-    message.error($t("page.project.createProjectModal.labRequired"))
-    return
-  }
-  if (!rawUid) {
-    message.error($t("page.project.createProjectModal.projectIdRequired"))
-    return
-  }
-  if (!displayName) {
-    message.error($t("page.project.createProjectModal.displayNameRequired"))
-    return
-  }
-
   startTargetLoading("submit")
   try {
+    if (syncUid.value)
+      await handleUpdateDisplayName(model.value.displayName || "")
+    try {
+      await validate()
+    }
+    catch {
+      return
+    }
+
+    const { uid: rawUid, displayName, labId, description, parentProjectId, copyMembers, type } = model.value
+    if (!labId) {
+      message.error($t("page.project.createProjectModal.labRequired"))
+      return
+    }
+    if (!rawUid) {
+      message.error($t("page.project.createProjectModal.projectIdRequired"))
+      return
+    }
+    if (!displayName) {
+      message.error($t("page.project.createProjectModal.displayNameRequired"))
+      return
+    }
+
     const { data } = await postNewProject({
       labId,
       parentProjectId: parentProjectId || undefined,
-      organizationReadable: instanceStore.isSingleLab && model.value.readAudience === 'organization',
+      organizationReadable: instanceStore.isSingleLab && model.value.readAudience === "organization",
       copyMembers: parentProjectId ? copyMembers : undefined,
       uid: rawUid,
       displayName,
@@ -580,21 +619,19 @@ watch(
 )
 
 async function handleValidateUid() {
-  if (!model.value.uid)
+  const { uid } = model.value
+  const labUid = selectedLabUid.value
+  if (!uid || !labUid || checkLoading.value || !uidItem.value)
     return
 
   startCheckLoading()
   try {
-    await validate(
-      (errors) => {
-        if (!errors) {
-          message.success($t("page.project.createProjectModal.projectIdAvailable"))
-        }
-      },
-      (rule) => {
-        return Boolean(rule?.required || rule?.key?.startsWith("check:"))
-      },
-    )
+    await uidItem.value.validate()
+    if (uid === model.value.uid && labUid === selectedLabUid.value)
+      message.success($t("page.project.createProjectModal.projectIdAvailable"))
+  }
+  catch {
+    // The field displays its format or availability error inline.
   }
   finally {
     endCheckLoading()
@@ -610,3 +647,56 @@ function handleUpdateName(val: string) {
   }
 }
 </script>
+
+<style>
+.project-create.n-card {
+  --n-padding-left: clamp(16px, 4vw, 28px);
+  --n-padding-bottom: 18px;
+  width: min(570px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.project-create .n-card-header {
+  flex: none;
+  align-items: flex-start;
+  padding-block: 20px 16px;
+  border-bottom: 1px solid var(--n-border-color);
+}
+.project-create__header { display: flex; align-items: center; gap: 12px; }
+.project-create__header h2 { margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; }
+.project-create__header p, .project-create__hint {
+  margin: 0; font-size: 13px; line-height: 1.5; color: var(--aira-text-secondary, #59677a);
+}
+.project-create__header p { margin-top: 2px; font-weight: 400; }
+.project-create__icon {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px;
+  border-radius: 10px; background: var(--aira-surface-subtle, #edf4ff); color: var(--primary-color, #2865ae);
+}
+.project-create__icon svg { width: 22px; height: 22px; }
+.project-create.n-card > .project-create__content {
+  min-height: 0; overflow-y: auto; padding-block: 19px;
+  overscroll-behavior: contain;
+}
+.project-create__field { width: 100%; min-width: 0; }
+.project-create__id-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.project-create__id-row input, .project-create__link { font-family: var(--n-font-family-mono, ui-monospace, monospace); }
+.project-create__hint { margin-top: 6px; }
+.project-create__link { display: block; overflow-wrap: anywhere; margin-top: 4px; font-size: 12px; color: var(--aira-text-secondary, #59677a); }
+.project-create__choices { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.project-create__options { margin-top: 6px; border: 1px solid var(--n-border-color); border-radius: 8px; }
+.project-create__options summary { display: flex; align-items: center; gap: 8px; padding: 11px 13px; cursor: pointer; font-weight: 500; list-style: none; }
+.project-create__options summary::-webkit-details-marker { display: none; }
+.project-create__options summary:focus-visible { outline: 2px solid var(--primary-color, #2865ae); outline-offset: -2px; border-radius: 7px; }
+.project-create__options summary svg { width: 16px; height: 16px; }
+.project-create__options[open] summary svg { transform: rotate(90deg); }
+.project-create__options-body { display: grid; gap: 8px; padding: 4px 14px 14px; }
+.project-create.n-card > .n-card__action { flex: none; padding-block: 12px; border-top: 1px solid var(--n-border-color); }
+.project-create__actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 600px) {
+  .project-create.n-card { max-height: calc(100dvh - 16px); }
+  .project-create .n-card-header { padding-block: 14px; }
+  .project-create.n-card > .project-create__content { padding-block: 14px; }
+  .project-create .n-form-item-feedback-wrapper { min-height: 14px; }
+}
+</style>

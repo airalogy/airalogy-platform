@@ -4,6 +4,10 @@ set -euo pipefail
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 compose_file="$repository_root/tests/e2e/compose.yml"
 compose_project="airalogy-platform-e2e"
+if [[ "${E2E_LOCAL_QUICK:-0}" == "1" ]]; then
+  # Never reuse or remove a developer's retained full-suite fixtures.
+  compose_project="airalogy-platform-e2e-quick"
+fi
 local_no_proxy="127.0.0.1,localhost,::1"
 
 export NO_PROXY="${NO_PROXY:+$NO_PROXY,}$local_no_proxy"

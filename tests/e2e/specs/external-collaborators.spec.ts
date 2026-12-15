@@ -61,22 +61,44 @@ test("project manager shares a single-use invitation without knowing an email", 
   const owner = await post(request, "/signin_by_email", { email: ownerEmail, password: ownerPassword })
   const { lab } = await (await request.get("/api/instance")).json()
   const uid = `guest_link_${randomUUID().slice(0, 8)}`
-  await post(request, "/projects", { lab_id: lab.id, uid, name: uid }, owner.token)
+  const project = await post(request, "/projects", { lab_id: lab.id, uid, name: uid }, owner.token)
   await page.goto(`/projects/${uid}/members`)
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(page.url()).origin })
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await page.getByRole("button", { name: zh.page.guests.invite }).click()
     const dialog = page.getByRole("dialog")
     await expect(dialog.getByLabel(zh.page.guests.email)).toHaveValue("")
-    await dialog.getByLabel(zh.common.labAliasLabel).fill(`Invited partner ${width}`)
+    const name = `Invited partner ${width}`
+    await dialog.getByLabel(zh.common.labAliasLabel).fill(name)
     const issuing = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/invitations"))
+    const refreshed = page.waitForResponse(r => r.url().endsWith(`/${project.id}/team`))
     await dialog.getByRole("button", { name: zh.page.guests.create }).click()
     const issued = await issuing
     expect(issued.ok()).toBeTruthy()
-    const { url, delivery } = await issued.json()
+    const { id, url, delivery } = await issued.json()
     expect(delivery).toBe("link")
+    await (await refreshed).finished()
     await expect(dialog.getByText(zh.page.guests.shareLink)).toBeVisible()
     await expect(dialog.locator("input[readonly]")).toHaveValue(url)
+    await dialog.getByRole("button", { name: zh.page.guests.copy }).click()
+    await expect(dialog.getByText(zh.sharing.copied)).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url)
+    await dialog.getByRole("button", { name: zh.common.close, exact: true }).last().click()
+    await page.reload()
+    const row = page.getByTestId("pending-guest-invitation").filter({ hasText: name })
+    await row.getByRole("button", { name: zh.page.guests.replaceLink }).click()
+    await expect(page.getByText(zh.page.guests.replaceLinkPrompt)).toBeVisible()
+    const lookup = (link: string) => request.get(`/api/instance/invitations/${new URL(link).searchParams.get("token")}`)
+    const before = await (await lookup(url)).json()
+    const replacing = page.waitForResponse(r => r.url().endsWith(`/${id}/replace-link`))
+    await page.locator(".n-popconfirm").getByRole("button", { name: zh.page.guests.replaceLink }).click()
+    const replacement = await replacing
+    expect(replacement.ok()).toBeTruthy()
+    const newLink = await dialog.getByLabel(zh.page.guests.singleUseLink).inputValue()
+    expect(newLink).not.toBe(url)
+    expect((await lookup(url)).status()).toBe(404)
+    expect(await (await lookup(newLink)).json()).toEqual(before)
     await page.keyboard.press("Escape")
   }
 })
@@ -365,6 +387,14 @@ test("a project owner can invite independently and must transfer ownership befor
   }
   const issued = await post(request, path, { email, display_name: "Project visitor" }, owner.token)
   expect(["sent", "link"]).toContain(issued.delivery)
+  const replace = `/api${path}/${issued.id}/replace-link`
+  expect((await request.post(replace, { headers: { "Auth-Token": colleague.token } })).status()).toBe(403)
+  const ownerHeaders = { "Auth-Token": owner.token }
+  const rotations = await Promise.all([request.post(replace, { headers: ownerHeaders }), request.post(replace, { headers: ownerHeaders })])
+  expect(rotations.map(r => r.status()).sort()).toEqual([200, 404])
+  const updated = await rotations.find(r => r.ok())!.json()
+  const pending = await (await request.get(`/api/project-guests/projects/${project.id}/team`, { headers: ownerHeaders })).json()
+  expect(pending.pending).toEqual([{ id: updated.id, email, name: "Project visitor", role: "reader", access_until: null }])
   await post(request, `/project-guests/conversion/${colleague.user.id}`, { projects: [], confirm: true, keep_none: true }, admin.token)
   const projectOwnerHeaders = { "Auth-Token": owner.token }
   expect((await request.post("/api/instance/password-reset-links", { headers: projectOwnerHeaders, data: { user_id: colleague.user.id } })).status()).toBe(403)

@@ -42,6 +42,8 @@ pnpm prepush:full --plan
 pnpm prepush:full
 ```
 
+Preview a local rerun with `node scripts/e2e-quick.mjs --plan` and remove `--plan` to execute it. By default it compares against the merge base with `origin/main` and includes uncommitted files. To retest one file, use `node scripts/e2e-quick.mjs tests/e2e/specs/project-navigation.spec.ts`. Known views and specs select matching tests and deployment modes, stopping on the first failure. Shared or unknown paths use the full browser suite. A quick run cannot qualify a merge or a release.
+
 `ci:tools:install` downloads official actionlint 1.7.12, verifies archive and executable SHA-256 hashes and stores it in ignored `.cache/actionlint/`. Every execution rechecks the bytes. Linux/macOS x64 and arm64 are supported. Checks never implicitly install or upgrade tools or change system permissions; missing tools and corrupt caches block the affected gate with an error. actionlint validates workflow structure and expressions, not ShellCheck, every shell command's portability or remote permissions.
 
 `prepush:affected` explicitly runs the extended gates selected by the outgoing diff. `prepush:full` runs all registered local gates regardless of the diff: versions, public service-image availability, Python locks, lint, types, API, Gateway, real offline `gh` rejection, Compute Runner, instrument contracts, synthetic browser/rehearsal, release metadata and deployment identity, research database integration, docs, production build and full browser E2E. macOS additionally compiles native helpers; Linux does not claim macOS compilation coverage. Full E2E includes the focused AI subset without running it twice.

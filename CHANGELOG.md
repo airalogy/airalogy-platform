@@ -16,8 +16,35 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 - Internal deployment checks can verify disk headroom and both recovery archives. Retention now honors revoked receipts and skips cleanup during backups.
 - Internal deployments can preview or remove archived API and Web images and verified transfer files. The cleanup tool protects running and rollback versions, mounted paths and pending candidates.
+
+- Task details use a short timing label on narrow screens. The example remains available when editing.
+
+- Internal deployment planning identifies build inputs and migration gates. Git hooks, CI and internal builds check for private deployment files and common key formats.
+
+- Saved project tasks open in a reading view. Use Edit to change details or Follow up for feedback and status updates. Migration 0115 assigns stable project-local numbers. Use #12 in search, meeting notes, feedback or project Aira questions.
+
+- The development server shares one editor runtime for visual edits and document fields. Preview loads the source editor on demand. Manual draft saving waits for draft initialization.
+
+- Meeting actions now group by planned week, long-term work and unscheduled items. Filter by assignee, review completion separately from cancellation, and follow the same task in Meetings, Project Work or My Work.
+- Post feedback, explain a change of plan, close or reopen a task and review its history. Personal and selected-recipient tasks keep their own access-controlled history. Migration 0114 adds optional planning fields and a follow-up event table.
+
 - Preview release downloads and database revisions with `platformctl upgrade --plan`. Prefetch and verify images while services run, then use `--no-pull` during maintenance.
 - Release builds reuse unchanged API dependencies, Protocol Executor and object storage layers. CI reports compressed upgrade sizes for Intel/AMD and Arm hosts.
+
+- Aira renders fenced code in project and meeting replies and preserves literal reasoning tags inside code examples.
+- Aira chat shortcuts have labeled icon buttons. History distinguishes meeting, project and general conversations, and guide links follow the interface language. Opening guides displays documentation links. Sample prompts in contextual chat fill the input for editing before sending. The first request waits for organization AI settings before selecting a skill.
+- Documents and Literature follow Protocols in each project. Literature opens the existing project library, and knowledge items link back to their source papers.
+- My Protocols supports searching by name within a project. Filters apply across all pages and keep matching pins first.
+- Project teams can switch between the member list and the activity heatmap within the Team tab.
+- Team activity and member reviews open within the project’s Team tab. They share the workspace heatmap and keep dates, members, and source drill-downs scoped to the current project.
+- Project managers can copy a guest invitation link after the team list refreshes and replace a lost link from the pending invitation.
+- Work reviews offer calendar weeks, months, years and custom ranges. Monthly totals open the corresponding sources.
+- Managers can analyze the selected team or individual. Reviews and project activity lists share source rows.
+- The AIMD editor collapses embedded Base64 image URLs in Markdown and figure blocks and lets authors expand or copy the complete data.
+- Recorder 1.32.1 uses the shared AIMD editor in visual mode. Embedded images can be expanded or copied there as well.
+- Organization management opens the people directory under People and teams. Departments and teams share this entry and offer a single creation action when empty.
+- Activity review shows the current scope above a responsive daily heatmap. Selecting a day highlights it and opens its sources alongside the counts.
+- Project creation shows the required ID beside its link preview, with optional parent and scenario settings in a separate section.
 
 ## [0.7.0] - 2026-12-11
 

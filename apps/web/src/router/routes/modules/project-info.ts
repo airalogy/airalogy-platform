@@ -60,6 +60,12 @@ export const projectInfoRoute: CustomRoute<ProjectInfoNameKey> = {
       component: () => import("@/views/record-diary/index.vue"),
     },
     {
+      path: "literature",
+      name: "project-literature",
+      meta: { ...createProjectMeta("Project Literature Library", "page.knowledge.projectLibrary"), allowGuest: false },
+      component: () => import("@/views/knowledge/index.vue"),
+    },
+    {
       path: "knowledge",
       name: "project-knowledge",
       meta: { ...createProjectMeta("Project Knowledge", "page.knowledge.projectKnowledge"), allowGuest: false },
