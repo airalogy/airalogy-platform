@@ -68,3 +68,35 @@ Keep recoverable source, artifacts and configuration in an independent encrypted
 For a reviewed additive schema upgrade, pass `--migration-plan /private/ops/migration-plan.json` to `prepare`. This is a separate migration lane, not a relaxation of the same-schema path. The private JSON identifies exact `base_commit` and `target_commit`, `source_revision` and `target_revision`, the complete `changed_paths`, and concrete `backup_plan`, `migration_validation`, `rollback_policy` and `write_impact`. Only newly added migration files and model registration changes are supported; edits to prior migrations or infrastructure still require another procedure.
 
 The plan is embedded in the immutable candidate manifest and requires an additional exact-artifact `check --name migration` receipt. Restore the source database independently, verify its revision and existing data, run the target migration using the candidate image/source, and compare data and permission behavior. Readiness rejects missing migration evidence. Recovery must consider application-level permissions as well as SQL compatibility: a pre-meeting application cannot safely serve a database after restricted meetings have been created. Never automatically downgrade populated meeting tables or restore over writes after cutover.
+
+## Retaining internal artifacts
+
+The Linux host needs Python 3.11+, Docker CLI access, local readiness and version endpoints, `ops/identity.json`, `candidates/<commit>/manifest.json` and the deployment lock at `ops/internal-deploy.lock`. Retain the accepted image archive on the build host and back it up independently. Verify its bytes there and produce a receipt bound to the exact manifest.
+
+```bash
+python3 deploy/internal/retention.py --attest "$BUNDLE" > retention-archive.json
+```
+
+Send this receipt alongside the other checks to the corresponding server candidate directory over the trusted operations channel. Keep the receipt only as long as the archive exists. It proves integrity at verification time. An instance adapter may maintain independently verified receipts keyed by full commit in `ops/retention-archives.json`. Legacy transfers also require verified reconstruction, layer hashes and delta digests. Missing receipts cause candidates to be skipped.
+
+```bash
+python3 deploy/internal/retention.py --root "$INSTANCE_ROOT" --port "$LOCAL_PORT"
+```
+
+Review the preview before adding `--apply`. Schedule outside backup windows. The default minimum age is seven days. Collect stderr for low storage warnings below 15 GiB. Live and rollback revisions, API and Web images used by any container, bind mounts and newer candidates remain protected. Pin additional candidates with a `.retain` file or `--keep <commit>`. The tool leaves databases, volumes, business backups, source, receipts and executors intact. Lock contention, health failures, identity drift or verification failures stop processing. Investigate the last completed operation and preview again before resuming.
+
+## Receipt retirement and storage checks
+
+Before staging an update, verify the active and rollback archives and available disk space. Supply the full live commit. A failed check blocks deployment. Repeat the check with the new live commit after acceptance.
+
+```bash
+python3 deploy/internal/retention.py --root "$INSTANCE_ROOT" --port "$LOCAL_PORT" --expect-live "$LIVE_SHA" --check-space
+```
+
+Before retiring an archive, check every incremental recipe and its base. Verify replacement copies or revoke all affected receipts, including transitive dependents. Preview the list first. Repeat the command with `--apply` only after review. Repeat `--revoke` for more commits.
+
+```bash
+python3 deploy/internal/retention.py --root "$INSTANCE_ROOT" --port "$LOCAL_PORT" --expect-live "$LIVE_SHA" --revoke "$RETIRED_SHA"
+```
+
+Revocation never collects artifacts. It records the old receipt in `ops/retention-revoked.json` before removing the active index entry. That record overrides candidate receipts and stale restored indexes. Keep it with the instance. The tool takes the backup and deployment locks itself. Do not pre-lock those files in a scheduler. Exit code 75 indicates lock contention.

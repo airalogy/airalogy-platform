@@ -14,6 +14,9 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Internal deployment checks can verify disk headroom and both recovery archives. Retention now honors revoked receipts and skips cleanup during backups.
+- Internal deployments can preview or remove archived API and Web images and verified transfer files. The cleanup tool protects running and rollback versions, mounted paths and pending candidates.
+
 - Task details use a short timing label on narrow screens. The example remains available when editing.
 
 - Internal deployment planning identifies build inputs and migration gates. Git hooks, CI and internal builds check for private deployment files and common key formats.
