@@ -81,7 +81,7 @@
       <protocol-title-section
         v-if="protocolInfo"
         :protocol-info="protocolInfo"
-        class="mx-2 min-w-0 flex-1 justify-center overflow-hidden"
+        class="editor-title mx-2 min-w-0 flex-1 justify-center overflow-hidden"
         content-class="!flex-grow-0 flex-basis-auto"
         size="tiny"
         is-protocol-link
@@ -1219,6 +1219,16 @@ watch([protocolModel, liveProtocolContent, liveTomlContent, isPreviewMode], asyn
 
 <style scoped lang="sass">
 @use "@styles/sass/list.sass" as *
+
+@media (max-width: 760px)
+  .editor-title
+    order: 1
+    flex-basis: 100%
+    padding-bottom: 4px
+
+  :deep(.aimd-editor-toolbar)
+    max-height: min(24dvh, 130px)
+    overflow-y: auto
 
 :deep(.n-form-item)
   position: relative

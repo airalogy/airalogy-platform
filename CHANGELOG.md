@@ -14,6 +14,7 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- On narrow screens, switch between the Protocol editor and preview to keep the source visible when opening a draft.
 - Browse Protocol releases, inspect accessible Records, export sources, start a local draft from an older version and add release notes. Compare fields, calculations and source changes in either direction.
 - All Protocol versions now reuse identical source files within a Project and generate ZIPs on download. Editors can open storage details from the version history menu. Before migration `0116`, back up the database and object storage together and follow the [offline upgrade and recovery guide](docs/en/product/protocol-releases.md). Original ZIP cleanup requires a separate verified restore and a seven-day wait.
 

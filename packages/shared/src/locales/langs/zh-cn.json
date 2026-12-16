@@ -7887,6 +7887,7 @@
     },
     "characters": "字数",
     "previewTabs": {
+      "editor": "编辑器",
       "form": "填写预览",
       "document": "正文预览",
       "expand": "展开预览",

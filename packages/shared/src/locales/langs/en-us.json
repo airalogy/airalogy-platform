@@ -7887,6 +7887,7 @@
     },
     "characters": "Characters",
     "previewTabs": {
+      "editor": "Editor",
       "form": "Form preview",
       "document": "Document preview",
       "expand": "Expand preview",

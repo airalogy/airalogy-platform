@@ -7840,6 +7840,7 @@ declare namespace I18n {
       }
       characters: string
       previewTabs: {
+        editor: string
         form: string
         document: string
         expand: string
