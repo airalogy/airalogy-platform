@@ -84,8 +84,8 @@ async function submit() {
     <p v-if="message" class="my-1 text-sm" role="status">
       {{ message }}
     </p>
-    <div class="max-w-full overflow-x-auto pb-4" tabindex="0" :aria-label="t('page.projectWork.views.board')">
-      <div class="grid grid-cols-6 min-w-300 gap-3">
+    <div class="max-w-full snap-x overflow-x-auto pb-4" tabindex="0" :aria-label="t('page.projectWork.views.board')">
+      <div class="board-columns grid grid-cols-6 min-w-300 gap-3">
         <work-board-column
           v-for="state in workStates" :key="state" :state="state" :items="items.filter(item => item.state === state)"
           :group="`project-work-${projectId}`" :enabled="enabled" :owner="owner"
@@ -118,3 +118,10 @@ async function submit() {
     </n-modal>
   </div>
 </template>
+
+<style scoped>
+.board-columns > :deep(section) { scroll-snap-align: start; }
+@media (max-width: 540px) {
+  .board-columns { min-width: max(1020px, calc(300% + 24px)); }
+}
+</style>

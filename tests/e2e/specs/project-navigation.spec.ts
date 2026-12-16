@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
-import { loadFixtures } from "./fixtures"
+import { loadFixtures, mockAIEnabled } from "./fixtures"
 
 test("members configure their project navigation, managers edit defaults separately", async ({ page, browser, request }, testInfo) => {
   // Multiple full app loads across navigation modes and viewport changes.
@@ -59,7 +59,19 @@ test("members configure their project navigation, managers edit defaults separat
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto("/users/dev_owner/settings")
     await page.getByRole("button", { name: "Choose a project" }).click()
-    await dialog.getByRole("link", { name: new RegExp(uid) }).click()
+    // Older projects may fill the first pages when the fixture is reused.
+    const projects = dialog.getByRole("link")
+    const targetProject = dialog.getByRole("link", { name: new RegExp(uid) })
+    const next = dialog.locator(".n-pagination-item--button").last()
+    await expect(projects.first()).toBeVisible()
+    while (!await targetProject.count() && await next.count() && !await next.evaluate(el => el.classList.contains("n-pagination-item--disabled"))) {
+      const previous = await projects.first().getAttribute("href")
+      await next.click()
+      await expect(projects.first()).not.toHaveAttribute("href", previous!)
+      await expect(projects.first()).toBeVisible()
+    }
+    await expect(targetProject).toBeVisible()
+    await targetProject.click()
     await expect(page).toHaveURL(new RegExp(`${uid}/overview.*navigation=personal`))
     await dialog.getByRole("button", { name: "Use project default" }).click()
     const failedSave = "**/api/projects/*/navigation/personal"
@@ -79,6 +91,7 @@ test("members configure their project navigation, managers edit defaults separat
     await expect(more).toBeFocused()
     await page.goto(`${path}/scenarios`)
     await expect(page.locator('.n-tabs-tab[data-name="project-scenarios"]')).toHaveClass(/n-tabs-tab--active/)
+    await expect(page.locator('.n-tabs-tab[data-name="project-scenarios"] .n-tabs-tab__label')).toBeInViewport({ ratio: 0.99 })
     await expect(documents).toHaveCount(0)
     // The visible tabs depend on font metrics and which tab the strip scrolled into view.
     await more.click()
@@ -167,4 +180,39 @@ test("members configure their project navigation, managers edit defaults separat
   finally {
     await request.delete(`${api}/projects/${project.id}`, { headers })
   }
+})
+
+test("narrow project navigation keeps meeting actions and the selected tab accessible", async ({ page }, testInfo) => {
+  const { project } = await loadFixtures()
+  const single = process.env.E2E_DEPLOYMENT_MODE?.startsWith("single")
+  const path = single ? `/projects/${project.uid}` : `/orgs/${project.lab_uid}/projects/${project.uid}`
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${path}/meetings`)
+  const more = page.getByTestId("project-more")
+  const aira = page.getByTestId("project-aira")
+  const nav = page.locator(".project-tabs > .n-tabs-nav")
+  const selected = nav.locator('.n-tabs-tab--active[data-name="project-meetings"] .n-tabs-tab__label')
+  await expect(aira).toBeVisible()
+  for (const width of [390, 320, 733, 1440, 375]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(more).toBeInViewport({ ratio: 1 })
+    await expect(aira).toBeInViewport({ ratio: 1 })
+    await expect(selected).toBeVisible()
+    await expect(selected).toBeInViewport({ ratio: 0.99 })
+    await expect(nav.locator(".workspace-help-trigger")).toBeInViewport({ ratio: 1 })
+    if (single)
+      await expect(nav.getByRole("button", { name: "分享", exact: true })).toBeInViewport({ ratio: 1 })
+    const tab = (await selected.boundingBox())!
+    const menu = (await more.boundingBox())!
+    const action = (await aira.boundingBox())!
+    expect(Math.abs(tab.y + tab.height / 2 - menu.y - menu.height / 2)).toBeLessThan(2)
+    expect(action.y + action.height <= menu.y).toBe(width < 1440)
+    expect(await nav.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
+    await nav.screenshot({ animations: "disabled", path: testInfo.outputPath(`nav-${width}.png`) })
+  }
+  await more.click()
+  await page.getByRole("link", { name: "概览", exact: true }).click()
+  await expect(nav.locator('.n-tabs-tab--active[data-name="project-overview"] .n-tabs-tab__label')).toBeInViewport({ ratio: 0.99 })
 })

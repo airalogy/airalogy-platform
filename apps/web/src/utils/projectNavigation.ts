@@ -5,8 +5,9 @@ export const projectSections = [
   ["project-overview", "page.researchDocuments.overview"],
   ["project-protocols", "page.project.tab.protocols"],
   ["project-documents", "page.documentUx.documents"],
-  ["project-literature", "page.knowledge.literature"],
   ["project-work", "page.project.tab.work"],
+  ["project-research", "page.research.projectTitle"],
+  ["project-literature", "page.knowledge.literature"],
   ["project-meetings", "page.meetings.title"],
   ["project-members", "page.project.members"],
   ["project-materials", "page.researchDocuments.materials"],
@@ -31,9 +32,6 @@ const initiallyInMore = new Set<Section>(["project-operations", "project-workflo
 export const platformLayout = projectSections.map(([id]) => id).filter(id => !initiallyInMore.has(id))
 export function pinnedSections(settings?: NavigationSettings | null) {
   return settings?.personal ?? settings?.default ?? platformLayout
-}
-export function routeSection(name: unknown) {
-  return name === "project-research" ? "project-work" : name
 }
 
 export const defaultNavigationKey: InjectionKey<{

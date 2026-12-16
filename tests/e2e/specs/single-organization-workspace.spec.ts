@@ -212,7 +212,7 @@ test("organization display names can be cleared and personal notes stay secondar
   }
 })
 
-test("project work opens research automation with the current project selected", async ({ page }) => {
+test("issues and research automation open independently in the current project", async ({ page }) => {
   await page.goto("/home")
   await page.getByTestId("home-project-card").first().locator('a[href$="/overview"]').first().click()
   await expect(page).toHaveURL(/\/projects\/[^/]+\/overview$/)
@@ -220,11 +220,12 @@ test("project work opens research automation with the current project selected",
   const projectName = (await page.getByTestId("project-header").getByRole("heading").textContent())!.trim()
   expect(projectName).toBeTruthy()
   const workTab = page.locator('.n-tabs-tab[data-name="project-work"]')
-  await expect(workTab).toHaveText("工作")
+  await expect(workTab).toHaveText("事项")
   await workTab.click()
-  const nav = page.getByTestId("project-work-navigation")
-  const link = nav.getByRole("link", { name: "科研自动化" })
-  await expect(link).toHaveAttribute("href", `${projectBase}/research`)
+  await expect(page.getByTestId("project-work")).toBeVisible()
+  await expect(page.getByTestId("project-work-navigation")).toHaveCount(0)
+  const link = page.locator('.n-tabs-tab[data-name="project-research"]')
+  await expect(link).toHaveText("科研自动化")
   const scopedList = page.waitForResponse((response) => {
     const url = new URL(response.url())
     return url.pathname === "/api/research-tasks" && Boolean(url.searchParams.get("project_id"))
@@ -232,14 +233,69 @@ test("project work opens research automation with the current project selected",
   await link.click()
   expect((await scopedList).ok()).toBeTruthy()
   await expect(page.getByRole("heading", { name: "科研自动化", exact: true })).toBeVisible()
-  await expect(link).toHaveAttribute("aria-current", "page")
-  await expect(workTab).toHaveClass(/n-tabs-tab--active/)
+  await expect(page).toHaveURL(`${projectBase}/research`)
+  await expect(link).toHaveClass(/n-tabs-tab--active/)
+  await expect(workTab).not.toHaveClass(/n-tabs-tab--active/)
   await page.getByRole("button", { name: "新建科研任务" }).first().click()
   const projectSelect = page.getByRole("dialog").locator(".n-base-selection--disabled").first()
   await expect(projectSelect).toContainText(projectName)
   await page.keyboard.press("Escape")
-  await nav.getByRole("link", { name: "研发事项" }).click()
+  await expect(page.getByRole("dialog")).toBeHidden()
+  await workTab.click()
+  await expect(workTab).toHaveClass(/n-tabs-tab--active/)
   await expect(page).toHaveURL(`${projectBase}/work`)
+})
+
+test("project research can be searched by goal and state and returns to the same project", async ({ page }) => {
+  const { project } = await loadFixtures()
+  const path = `/projects/${project.uid}/research`
+  const key = randomUUID().slice(0, 8)
+  const title = `研究资料复核 ${key}`
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(path)
+  for (const name of ["project-work", "project-research"]) {
+    const tab = page.locator(`.n-tabs-tab[data-name="${name}"] .n-tabs-tab__label`)
+    await expect(tab).toBeVisible()
+    await expect(tab).toBeInViewport({ ratio: 0.99 })
+  }
+  await page.getByRole("button", { name: "新建科研任务", exact: true }).first().click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByTestId("research-task-title").locator("input").fill(title)
+  await dialog.getByTestId("research-task-goal").locator("textarea").fill(`复核清单 ${key}`)
+  await dialog.getByTestId("research-task-success-criteria").locator("textarea").fill("每条记录都有来源。")
+  await dialog.getByRole("button", { name: "预览任务" }).click()
+  await dialog.getByRole("button", { name: "确认并创建" }).click()
+  await expect(page.getByRole("heading", { name: title })).toBeVisible()
+  for (const [label, id] of [["执行记录", "execution"], ["结果与证据", "results"], ["任务设置", "settings"]]) {
+    await page.locator(".task-jumps").getByRole("button", { name: label }).click()
+    await expect(page.locator(`#research-${id}`)).toBeFocused()
+  }
+  await page.getByRole("button", { name: "返回科研自动化" }).click()
+  await expect(page).toHaveURL(path)
+  const search = page.getByPlaceholder("搜索任务名称或研究目标")
+  const row = page.getByTestId("research-task-row").filter({ hasText: title })
+  for (const term of [title, `复核清单 ${key}`, `复核% ${key}`]) {
+    const loaded = page.waitForResponse((res) => {
+      const url = new URL(res.url())
+      return url.pathname === "/api/research-tasks" && url.searchParams.get("q") === term && url.searchParams.get("project_id") === project.id
+    })
+    await search.fill(term)
+    await search.press("Enter")
+    expect((await loaded).ok()).toBeTruthy()
+    if (term.includes("%"))
+      await expect(page.getByText("没有符合条件的科研任务")).toBeVisible()
+    else
+      await expect(row).toBeVisible()
+  }
+  await page.getByRole("search").getByRole("button", { name: "清除筛选" }).click()
+  await expect(row).toBeVisible()
+  await page.getByTestId("research-status-filter").click()
+  await page.locator(".n-base-select-option").filter({ hasText: "已暂停" }).click()
+  await expect(row).toHaveCount(0)
+  await page.getByTestId("research-status-filter").click()
+  await page.locator(".n-base-select-option").filter({ hasText: "草稿" }).click()
+  await expect(row).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
 })
 
 test("home links a pending research review to its task and labels the project", async ({ page }) => {
@@ -266,12 +322,13 @@ test("workspace help explains neighboring tabs without changing the active view"
   await expect(overview).toBeVisible()
   const tabs = page.locator('.n-tabs-tab[data-name^="project-"]')
   const names = await tabs.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-name")))
-  expect(names.slice(0, 9)).toEqual([
+  expect(names.slice(0, 10)).toEqual([
     "project-overview",
     "project-protocols",
     "project-documents",
-    "project-literature",
     "project-work",
+    "project-research",
+    "project-literature",
     "project-meetings",
     "project-members",
     "project-materials",

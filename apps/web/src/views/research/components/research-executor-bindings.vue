@@ -1,5 +1,5 @@
 <template>
-  <n-button secondary @click="open">
+  <n-button quaternary @click="open">
     <template #icon><n-icon><icon-tabler-settings /></n-icon></template>
     {{ $t("page.research.executorBindings") }}
   </n-button>

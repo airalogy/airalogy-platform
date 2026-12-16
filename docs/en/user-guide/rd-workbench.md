@@ -1,6 +1,6 @@
 # Coordinate R&D in a Project
 
-Open **Project → Work items** to create requirements, tasks, issues and milestones. A Protocol, automated Run or AI service is not required. Protocols remain a prominent Project entry and can be linked when repeatable execution is useful.
+Open **Project → Issues** to create requirements, tasks, issues and milestones. A Protocol, automated Run or AI service is not required. Protocols remain a prominent Project entry and can be linked when repeatable execution is useful.
 
 Under **Organization management → Members**, owners and authorized administrators can set an organization display name. Clearing it restores the member’s profile name. Personal notes are visible only to their author. Meeting and work-item pickers show the organization display name and store the account ID. Renaming a member preserves existing assignments and the participant names recorded in earlier meetings.
 
@@ -42,7 +42,7 @@ This guide covers work items, assignments, planned Protocols and the project Gan
 
 ## Daily navigation
 
-Open R&D work directly from a Home project card, or create an item from Project overview. A title is enough to create a pending item; add owners, dates and evidence later. The drawer footer keeps the save action and persistence state visible. Missing required fields receive specific feedback and focus.
+Open Issues directly from a Home project card, or create an item from Project overview. A title is enough to create a pending item; add owners, dates and evidence later. The drawer footer keeps the save action and persistence state visible. Missing required fields receive specific feedback and focus.
 
 Saved items separate details from discussion and progress. Switching between these areas preserves input. Save changed details before posting activity so the activity references the current item revision. Activity recovery includes dates, outcomes and evidence even before body text is entered.
 

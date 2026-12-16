@@ -158,9 +158,6 @@ watch(
     else if (key === "protocol-discussion-detail") {
       activeTab.value = "protocol-discussions"
     }
-    else if (key === "project-research") {
-      activeTab.value = "project-work"
-    }
     else if (key === "protocol-info-apply-protocol") {
       activeTab.value = "protocol-detail" as any
     }

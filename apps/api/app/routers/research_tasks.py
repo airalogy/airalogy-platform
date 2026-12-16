@@ -2547,8 +2547,14 @@ async def list_research_tasks(
     status: list[str] | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    q: str | None = Query(default=None, max_length=200),
 ):
     conditions = [ResearchTask.archived_at.is_(None), ~select(ProjectWork.task_id).where(ProjectWork.task_id == ResearchTask.id).exists()]
+    if q and (text := q.strip()):
+        conditions.append(or_(
+            ResearchTask.title.icontains(text, autoescape=True),
+            ResearchTask.goal.icontains(text, autoescape=True),
+        ))
     if status:
         conditions.append(ResearchTask.status.in_(status))
     if project_id is not None:

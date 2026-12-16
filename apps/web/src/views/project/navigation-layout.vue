@@ -1,12 +1,15 @@
 <template>
-  <content-layout :title="title" :tabs="tabs" show-tab-icons compact-header>
+  <content-layout :title="title" :tabs="tabs" show-tab-icons compact-header wrapper-class="project-tabs size-full min-w-0 flex-1">
     <template #title><slot name="title" /></template>
     <template v-if="signedIn" #suffix>
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        <slot name="actions" />
-        <n-popover v-model:show="menu" trigger="click" placement="bottom-end" :show-arrow="false" @update:show="measure" @keydown.esc="dismissMenu">
+      <div class="project-nav-tools flex items-center gap-2">
+        <div class="project-nav-actions flex flex-wrap items-center justify-end gap-2">
+          <slot name="actions" />
+          <slot name="after" />
+        </div>
+        <n-popover v-model:show="menu" trigger="click" placement="bottom-end" :show-arrow="false" @keydown.esc="dismissMenu">
           <template #trigger>
-            <n-button ref="trigger" data-testid="project-more" :aria-expanded="menu" @keydown.esc="dismissMenu">{{ $t('common.more') }}</n-button>
+            <n-button ref="trigger" class="project-nav-more" size="small" data-testid="project-more" :aria-expanded="menu" @keydown.esc="dismissMenu">{{ $t('common.more') }}</n-button>
           </template>
           <div ref="menuBody" class="more-list" @keydown.esc.stop="dismissMenu">
             <div class="more-sections">
@@ -24,7 +27,6 @@
             <p v-if="error && !editor" role="alert" class="mt-2 text-sm text-error">{{ error }}</p>
           </div>
         </n-popover>
-        <slot name="after" />
       </div>
     </template>
   </content-layout>
@@ -36,7 +38,7 @@ import type { Layout, NavigationSettings, Scope, Section } from "@/utils/project
 import { WorkspaceNavIcon } from "@/components/common/workspace-navigation-icons"
 import ContentLayout from "@/layouts/content-layout/index.vue"
 import { getNavigation, saveNavigation } from "@/service/api/project-navigation"
-import { defaultNavigationKey, pinnedSections, platformLayout, projectSections, routeSection } from "@/utils/projectNavigation"
+import { defaultNavigationKey, pinnedSections, platformLayout, projectSections } from "@/utils/projectNavigation"
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
 import AdjustmentsIcon from "~icons/tabler/adjustments-horizontal"
@@ -57,7 +59,7 @@ const editor = ref<Scope | null>(null)
 const previous = shallowRef<Layout>(null)
 const busy = ref(false)
 const error = ref("")
-const active = computed(() => routeSection(route.name))
+const active = computed(() => route.name)
 function allowed(id: Section) {
   if (!router.hasRoute(id))
     return false
@@ -90,19 +92,6 @@ const moreItems = computed(() => {
 function destination(name: Section | "project-settings") {
   return { name, params: { labUid: props.project.lab_uid, projectUid: props.project.uid } }
 }
-function measure() {
-  const viewport = trigger.value?.$el.closest(".n-tabs-nav")?.querySelector(".n-tabs-nav-scroll-wrapper")
-  if (!viewport)
-    return
-  const bounds = viewport.getBoundingClientRect()
-  const hidden = new Set<string>()
-  for (const tab of viewport.querySelectorAll<HTMLElement>(".n-tabs-tab[data-name]")) {
-    const rect = tab.getBoundingClientRect()
-    if (rect.left < bounds.left - 1 || rect.right > bounds.right + 1)
-      hidden.add(tab.dataset.name!)
-  }
-  clipped.value = hidden
-}
 watch(menu, async (open) => {
   if (open) {
     await nextTick()
@@ -113,22 +102,53 @@ function dismissMenu() {
   menu.value = false
   trigger.value?.$el.focus()
 }
-watchEffect((cleanup) => {
-  const nav = trigger.value?.$el.closest(".n-tabs-nav")
-  if (!nav || !menu.value)
+// Aira and the project permissions can arrive after the tab bar first renders.
+// Keep the selection in view on layout changes without fighting manual scrolling.
+watch([trigger, active, tabs], ([button, current], _, cleanup) => {
+  const nav = button?.$el.closest(".n-tabs-nav")
+  const content = nav?.querySelector<HTMLElement>(".n-tabs-nav-scroll-content")
+  const scroll = content?.parentElement
+  if (!content || !scroll)
     return
-  const observer = new ResizeObserver(measure)
-  observer.observe(nav)
-  const viewport = nav.querySelector(".n-tabs-nav-scroll-wrapper")
-  if (viewport)
-    observer.observe(viewport)
-  nav.addEventListener("scroll", measure, true)
-  nextTick(measure)
+
+  const sections = Array.from(content.querySelectorAll<HTMLElement>(".n-tabs-tab[data-name]"))
+  const selected = sections.find(tab => tab.dataset.name === current)
+  const reveal = () => {
+    if (!selected)
+      return
+    const bounds = scroll.getBoundingClientRect()
+    const rect = selected.getBoundingClientRect()
+    if (rect.left >= bounds.left && rect.right <= bounds.right)
+      return
+    // Start on a whole label, keeping as many preceding sections as fit.
+    const first = sections.find(tab => tab.getBoundingClientRect().left >= rect.right - bounds.width) ?? selected
+    scroll.scrollLeft += first.getBoundingClientRect().left - bounds.left
+  }
+  const resize = new ResizeObserver(reveal)
+  resize.observe(scroll)
+  resize.observe(content)
+  reveal()
+
+  // Use the same visibility boundary for the strip and the More menu.
+  const overflow = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const tab = entry.target as HTMLElement
+      const id = tab.dataset.name!
+      const hidden = entry.intersectionRatio < 0.99
+      tab.toggleAttribute("data-clipped", hidden)
+      if (hidden)
+        clipped.value.add(id)
+      else
+        clipped.value.delete(id)
+    }
+  }, { root: scroll, threshold: 0.99 })
+  for (const tab of sections)
+    overflow.observe(tab)
   cleanup(() => {
-    nav.removeEventListener("scroll", measure, true)
-    observer.disconnect()
+    resize.disconnect()
+    overflow.disconnect()
   })
-})
+}, { flush: "post" })
 let mounted = true
 onUnmounted(() => {
   mounted = false
@@ -227,4 +247,51 @@ function quickPin(id: Section) {
 .more-row a:hover, .customize:hover { background: var(--n-action-color, rgba(110,130,160,.1)); }
 .more-row a[aria-current=page] { color: var(--primary-color); }
 .customize { width: 100%; }
+</style>
+
+<style>
+/* Target only the outer project strip, leaving tabs inside each page alone. */
+.project-tabs {
+  container: project-tabs / inline-size;
+}
+@container project-tabs (max-width: 460px) {
+  .project-tabs > .n-tabs-nav .n-tabs-tab__label svg { display: none; }
+}
+@container project-tabs (max-width: 760px) {
+  .project-tabs > .n-tabs-nav:has(.project-nav-actions > :nth-child(2)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 10px;
+    > .n-tabs-nav__suffix, .project-nav-tools {
+      display: contents;
+    }
+  }
+  .project-nav-actions {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding-block: 4px;
+  }
+  .project-tabs > .n-tabs-nav > .n-tabs-nav-scroll-wrapper {
+    grid-row: 2;
+    grid-column: 1;
+    min-width: 0;
+    --n-tab-font-size: 14px;
+    --n-tab-gap: 11px;
+    &::before, &::after { opacity: .4; }
+  }
+  .project-nav-more {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  @media (pointer: coarse) {
+    .project-nav-tools .n-button {
+      min-height: 40px;
+    }
+  }
+  .project-tabs > .n-tabs-nav .n-tabs-tab[data-clipped]:not(.n-tabs-tab--active) {
+    pointer-events: none;
+    .n-tabs-tab__label { visibility: hidden; }
+  }
+}
 </style>

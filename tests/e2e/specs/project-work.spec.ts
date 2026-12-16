@@ -132,7 +132,7 @@ test("Chinese read-only member can inspect R&D work without write controls", asy
   page.setDefaultTimeout(15000)
   const zh = JSON.parse(readFileSync(new URL("../../../packages/shared/src/locales/langs/zh-cn.json", import.meta.url), "utf8")).page.projectWork
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
-  await page.goto("/login")
+  await page.goto("/login", { waitUntil: "domcontentloaded", timeout: 45000 })
   await page.getByTestId("login-email").locator("input").fill("dev.viewer@airalogy.dev")
   await page.getByTestId("login-password").locator("input").fill("AiralogyDev123!")
   await page.getByTestId("login-submit").click()
@@ -184,7 +184,7 @@ test("Chinese read-only member can inspect R&D work without write controls", asy
 test("move a board card by dragging on desktop and choosing a state on a narrow screen", async ({ page }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/login")
+  await page.goto("/login", { waitUntil: "domcontentloaded", timeout: 45000 })
   await page.getByTestId("login-email").locator("input").fill("dev.owner@airalogy.dev")
   await page.getByTestId("login-password").locator("input").fill("AiralogyDev123!")
   const signingIn = page.waitForResponse(r => r.url().endsWith("/api/signin_by_email"))

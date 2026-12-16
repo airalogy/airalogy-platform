@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { loadFixtures, selectVisibleOption } from "./fixtures"
+import { loadFixtures, mockAIEnabled, selectVisibleOption } from "./fixtures"
 
 function useChinese(page: import("@playwright/test").Page) {
   return page.addInitScript(() => {
@@ -9,6 +9,7 @@ function useChinese(page: import("@playwright/test").Page) {
 
 test("Aira turns a research question into an editable Task draft without creating it", async ({ page }) => {
   await useChinese(page)
+  await mockAIEnabled(page, () => true, { 1: "e2e-model" })
   const fixtures = await loadFixtures()
   let draftRequests = 0
   await page.route("**/api/research-tasks/draft-with-aira", async (route) => {
@@ -52,7 +53,9 @@ test("Aira turns a research question into an editable Task draft without creatin
   })
 
   await page.goto("/research/tasks")
-  await page.getByRole("button", { name: "新建科研任务", exact: true }).first().click()
+  await page.getByRole("button", { name: "用 Aira 起草", exact: true }).first().click()
+  await expect(page.getByTestId("research-task-aira-question").locator("textarea")).toBeFocused()
+  expect(draftRequests).toBe(0)
   // Archive round-trip coverage creates other Projects. Select the intended
   // context explicitly instead of assuming the account has exactly one.
   await page.getByRole("dialog").locator(".n-select").first().click()
@@ -107,5 +110,5 @@ test("AI-disabled instances keep manual Research Task creation available", async
 
   await expect(page.getByTestId("research-task-aira")).toHaveCount(0)
   await expect(page.getByTestId("research-task-title")).toBeVisible()
-  await expect(page.getByText("当前 AI 不可用", { exact: false })).toBeVisible()
+  await expect(page.getByText("当前未启用 Aira", { exact: false })).toBeVisible()
 })

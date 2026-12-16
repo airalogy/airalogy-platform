@@ -1,0 +1,55 @@
+.task-page {
+  width: 100%;
+  max-width: 1380px;
+  margin-inline: auto;
+  padding-block: 16px 32px;
+  overflow-wrap: anywhere;
+}
+.task-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid #d7e4f5;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #f2f7ff, #fff);
+}
+.task-heading > :first-child {
+  flex: 1 1 360px;
+}
+.task-heading h1 {
+  line-height: 1.4;
+  font-size: clamp(1.25rem, 2vw, 1.55rem);
+}
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.task-panel {
+  min-width: 0;
+  border: 1px solid #e1e7ef;
+  border-radius: 12px;
+  background: white;
+  padding: clamp(1rem, 2vw, 1.25rem);
+}
+@media (max-width: 640px) {
+  .task-page {
+    padding-top: 6px;
+  }
+  .task-heading > :first-child {
+    flex-basis: 100%;
+  }
+  .task-page :deep(.n-button:not(.n-button--circle-type)) {
+    white-space: normal;
+    height: auto;
+    min-height: var(--n-height);
+    max-width: 100%;
+  }
+  .task-page :deep(.n-button__content) {
+    white-space: normal;
+    line-height: 1.4;
+  }
+}

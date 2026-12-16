@@ -4,7 +4,9 @@ Research automation in Airalogy starts from a bounded `Research Task`, not from 
 
 ## Start a Research Task
 
-1. Open the project, then choose **Work → Research automation → New Research Task**. The form uses that project.
+To find an existing task, search by title or goal and filter by status. Open a task to jump to execution history or inspect its results and evidence.
+
+1. Open the project, then choose **Research Automation → New Research Task**. The form uses that project.
 2. State a testable goal, success criteria, and stop conditions. Add a deadline and one-currency budget ceiling when the Task must operate inside hard time or cost boundaries.
 3. Select any Protocol versions, digital tools, reviewed Knowledge, Lab resource types, approved external research services, and governed Compute Environments that may guide or constrain the work. A Protocol is optional when the research path only needs governed digital tools or an external result.
 4. Preview the destination and captured environment, then confirm creation.

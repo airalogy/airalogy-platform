@@ -540,20 +540,21 @@ async function createPlan() {
       closable
     >
       <n-spin :show="loading">
-        <div ref="editorElement" class="space-y-4">
-          <p class="m-0 text-sm text-gray-500">
+        <div ref="editorElement" class="issue-editor space-y-4">
+          <p class="issue-location m-0 text-sm text-gray-500">
+            <icon-tabler-folder aria-hidden="true" />
             {{
               t("page.projectWork.destination", { name: projectName })
             }}
           </p>
-          <p v-if="!revision && !loading" class="m-0 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
+          <p v-if="!revision && !loading" class="m-0 text-sm text-gray-500">
             {{ t("page.projectWork.quickStartHint") }}
           </p>
-          <div v-if="revision" class="flex gap-2 border-b border-gray-200 pb-3" role="group" :aria-label="t('page.projectWork.detail')">
-            <n-button :type="panel === 'details' ? 'primary' : 'default'" :aria-pressed="panel === 'details'" data-testid="work-details-tab" @click="panel = 'details'">
+          <div v-if="revision" class="issue-panels" role="group" :aria-label="t('page.projectWork.detail')">
+            <n-button quaternary :aria-pressed="panel === 'details'" data-testid="work-details-tab" @click="panel = 'details'">
               {{ t("page.projectWork.detailsTab") }}
             </n-button>
-            <n-button :type="panel === 'activity' ? 'primary' : 'default'" :aria-pressed="panel === 'activity'" data-testid="work-activity-tab" @click="panel = 'activity'">
+            <n-button quaternary :aria-pressed="panel === 'activity'" data-testid="work-activity-tab" @click="panel = 'activity'">
               {{ t("page.projectWork.activityTab") }}
             </n-button>
           </div>
@@ -614,6 +615,7 @@ async function createPlan() {
                 v-model:value="form.title"
                 :disabled="!canWrite || busy"
                 data-testid="work-title"
+                :placeholder="t('page.projectWork.titleHint')"
                 :maxlength="255"
               /></label>
               <label>{{ t("page.projectWork.state")
@@ -638,6 +640,7 @@ async function createPlan() {
                 type="textarea"
                 :autosize="{ minRows: 2, maxRows: 6 }"
               /></label>
+              <h3 class="issue-section"><icon-tabler-users aria-hidden="true" />{{ t("page.projectWork.peopleSchedule") }}</h3>
               <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label>{{ t("page.projectWork.assignee")
                 }}<people-picker v-model="assignee" :project-id="projectId" :members="members" :disabled="!canWrite || busy" data-testid="work-assignee" /><n-button v-if="!assignee && canWrite" text type="primary" @click="assignee = `user:${auth.userInfo.id}`; if (revision && !reason) reason = t('page.workPlanning.claim')">{{ t('page.workPlanning.claim') }}</n-button></label>
@@ -659,6 +662,7 @@ async function createPlan() {
                 data-testid="work-blocker"
                 type="textarea"
               /></label>
+              <h3 class="issue-section"><icon-tabler-link aria-hidden="true" />{{ t("page.projectWork.nextSteps") }}</h3>
               <label>{{ t("page.workPlanning.suggest") }}
                 <n-select clearable :value="null" :disabled="!canWrite || busy" :options="['analyse', 'review', 'repeat'].map(k => ({ label: t(`page.workPlanning.${k}`), value: t(`page.workPlanning.${k}`) }))" @update:value="v => { if (v) form.next_step = form.next_step ? `${form.next_step} · ${v}` : v }" />
               </label>
@@ -936,6 +940,23 @@ async function createPlan() {
 </template>
 
 <style scoped>
+.issue-editor { overflow-wrap: anywhere; }
+.issue-location, .issue-section { display: flex; align-items: center; gap: 7px; }
+.issue-location svg, .issue-section svg { flex: none; width: 17px; height: 17px; }
+.issue-section { border-top: 1px solid #e6ebf2; padding-top: 18px; color: #233654; font-size: 1rem; font-weight: 600; }
+.issue-section svg { color: #246fc5; }
+.issue-panels { display: flex; border-bottom: 1px solid #e0e6ef; gap: 8px; }
+.issue-panels :deep(.n-button) { padding: 0 10px 8px; min-height: 38px; white-space: normal; line-height: 1.25; }
+.issue-panels [aria-pressed="true"] { color: #1262ca; box-shadow: inset 0 -2px #1677ff; border-radius: 0; font-weight: 600; }
+.issue-editor fieldset label { display: block; min-width: 0; font-size: .94rem; color: #40516a; line-height: 1.7; }
+.issue-editor fieldset label :deep(.n-input), .issue-editor fieldset label :deep(.n-select), .work-date { margin-top: 4px; }
+.issue-editor fieldset > label :deep(.n-input), .work-date { border-radius: 7px; }
+.work-links { border-top: 1px solid #e6ebf2; padding-top: 16px; }
+@media (max-width: 480px) {
+  .issue-panels :deep(.n-button) { flex: 1; height: auto; min-height: 44px; padding: 6px; }
+  .issue-panels :deep(.n-button__content) { white-space: normal; text-align: center; }
+}
+
 @media (max-width: 480px) { .work-links :deep(.n-button) { min-height: 40px; } }
 .work-date {
   display: block;
