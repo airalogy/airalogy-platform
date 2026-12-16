@@ -5,7 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
@@ -2544,10 +2544,10 @@ async def list_research_tasks(
     current_user: CurrentUser,
     db_session: DBSession,
     project_id: UUID | None = None,
-    status: list[str] | None = Query(default=None),
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
-    q: str | None = Query(default=None, max_length=200),
+    status: Annotated[list[str] | None, Query()] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    q: Annotated[str | None, Query(max_length=200)] = None,
 ):
     conditions = [ResearchTask.archived_at.is_(None), ~select(ProjectWork.task_id).where(ProjectWork.task_id == ResearchTask.id).exists()]
     if q and (text := q.strip()):

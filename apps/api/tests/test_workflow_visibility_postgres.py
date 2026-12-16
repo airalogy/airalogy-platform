@@ -120,6 +120,17 @@ def test_task_list_detail_approval_and_work_item_keep_status_but_hide_private_va
                 )
                 assert listing["tasks"][0]["workflow_data_restricted"] is True
                 assert "8173.125" not in http_json(listing)
+                filtered = await http_payload(
+                    tasks.list_research_tasks,
+                    scope.recorder,
+                    db,
+                    project_id=scope.project.id,
+                    q=restricted["title"],
+                    status=["active"],
+                )
+                assert filtered["tasks"][0]["id"] == str(task_id)
+                assert filtered["tasks"][0]["workflow_data_restricted"] is True
+                assert "8173.125" not in http_json(filtered)
 
     asyncio.run(exercise())
 

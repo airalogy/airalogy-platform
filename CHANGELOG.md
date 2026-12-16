@@ -14,7 +14,7 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
-- Open Issues and Research Automation directly from the project navigation. Switch between list, board, Gantt and people views, search research tasks by title or goal and status, and jump to execution history and results. Saved navigation layouts and existing links still work.
+- Open Issues and Research Automation directly from the project navigation. Switch between list, board, Gantt and people views, search research tasks by title or goal and status, and jump to execution history and results. Saved navigation layouts and existing links still work. The list also works without a search term when called from other Platform features.
 
 - Continue from a meeting, work item or external analysis report in a prefilled local Codex chat. MCP clients can read item history, append notes and submit work for review or completion without replacing its details.
 
