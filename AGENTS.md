@@ -6,6 +6,14 @@
 - Read the relevant objective, specification, and nearby documentation before changing a subsystem.
 - Preserve unrelated user changes. Stage and commit only the files that belong to the accepted change.
 
+## Branches and worktrees
+
+- Inspect existing branches, worktrees and local changes before starting. When a task needs isolation, create a dedicated `codex/<task>` branch and worktree. Keep track of which ones this task created.
+- After the task is merged into `main` and all relevant CI checks pass, fetch the latest `origin/main`. Return the primary working directory to `main` and fast-forward it when safe. For a bare repository, use the designated `main` worktree.
+- Before cleanup, verify that `main` contains all changes through the current task branch tip, including any commits made after review. For squash or rebase merges, verify equivalent changes. Check for staged, unstaged, untracked and valuable ignored files, active use and open pull requests that depend on the branch.
+- Promptly remove only the temporary local worktrees and branches created for this task once those checks pass. If work is uncommitted, unmerged or still in use, or verification or fast-forward fails, preserve it and report what remains and why. Never force cleanup or reset local changes.
+- Do not delete remote branches, another task’s branches or worktrees, or production data or backups without explicit authorization.
+
 ## Versioning
 
 - `VERSION` is the canonical Airalogy Platform product release version.
