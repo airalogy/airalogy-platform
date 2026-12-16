@@ -35,6 +35,18 @@ Before changing a Protocol that already has Records:
 
 AI assistance can draft or explain changes, but the responsible researcher remains accountable for scientific correctness, safety, and the final field definitions.
 
+## Version history and comparison
+
+Open **Version history** in the Protocol details. Each row shows the version, release summary, publisher and date. Select a Record count to see the Records you can access for that release. Each Record counts once across revisions. Counts stay hidden without read access.
+
+Expand a row to view the release or download its source. If there are multiple versions, select **Compare versions** in the header or the expanded row. Choose a base and a target, or swap the direction. Review the changes to fields and calculations before opening the file differences. Green additions and red removals show what changed in the target. Large and binary files show sizes. Editors can expand their checksums. If a source package is unavailable, you can still review the stored field definitions.
+
+Editors can select **Create draft from version** to copy the selected files into the current browser. For example, if v1.3.0 is live, you can start with v1.1.0, check what changed since then and publish under a higher version number. Add release notes when saving. Drafts stay on this device and can be lost if browser storage is cleared. Existing Records keep their original version.
+
+Identical files are automatically shared within a Project, even after renaming. Reusing a Protocol in another Project creates an independent copy there. Downloads package the selected version’s files into a ZIP on demand.
+
+Editors can open **… → Storage details** in the version history header. Expand a file to see which versions use it, then open its checksum if needed. Estimates use uncompressed sizes and exclude runtime caches and backups.
+
 ## Calculated fields: client or server
 
 Small deterministic calculations can stay in one `protocol.aimd` file:

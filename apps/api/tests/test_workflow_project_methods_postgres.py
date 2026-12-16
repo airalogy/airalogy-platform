@@ -29,6 +29,7 @@ from app.routers import analyses
 from app.routers import workflow_analysis_methods as api
 from app.services import workflow_analysis_methods as service
 from tests import test_project_analyses_postgres as project_tests
+from tests.protocol_fixtures import fixture_manifest
 from tests.test_project_analyses_postgres import (
     computed_project,
     project_scope,
@@ -343,6 +344,7 @@ def test_project_method_explicit_compatible_version_extension_rejects_unit_redef
                     schema["vars"]["properties"]["unreferenced"] = {"type": "boolean"}
                     version = ProtocolVersion(
                         id=uuid4(),
+                        source_manifest=fixture_manifest(f.scope.protocol.project_id),
                         protocol_id=f.scope.protocol.id,
                         version=f"1.0.{index}",
                         json_schema=schema,

@@ -415,7 +415,7 @@ def test_protocol_candidate_validates_confirms_and_publishes_exact_source(monkey
 
         from app.config import config
         from app.models.protocol_version import ProtocolVersion
-        from app.services.external_protocols import archive_bytes
+        from app.services.protocol_sources import store_files
 
         async with database() as sessions:
             scope = await seed(sessions)
@@ -424,8 +424,8 @@ def test_protocol_candidate_validates_confirms_and_publishes_exact_source(monkey
             files = {p.name: p.read_text() for p in root.iterdir() if p.is_file()}
             async with sessions() as db:
                 version = await db.get(ProtocolVersion, scope.version.id)
-                raw = archive_bytes(files)
-                await version.upload_package(BytesIO(raw), length=len(raw))
+                version.source_manifest = await store_files(db, scope.protocol.project_id, files)
+                await db.commit()
             async with client(sessions) as http:
                 token = (await grant(http, scope))["token"]
                 source = await call(

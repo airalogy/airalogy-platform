@@ -39,6 +39,7 @@ from app.services.workflow_conversions import (
     LegacyConversionDraft,
 )
 from app.services.workflow_definitions import WorkflowDraft
+from tests.protocol_fixtures import fixture_manifest
 from tests.test_record_analysis_postgres import add_record, database, seed_analysis
 from tests.test_workflow_definitions_postgres import publish
 
@@ -61,6 +62,7 @@ async def seed_legacy(sessions, *, public=False, owner_name="owner", edges=None)
     async with sessions() as db:
         second = ProtocolVersion(
             id=uuid4(),
+            source_manifest=fixture_manifest(scope.protocol.project_id),
             protocol_id=scope.protocol.id,
             version="2.0.0",
             json_schema=copy.deepcopy(scope.version.json_schema),

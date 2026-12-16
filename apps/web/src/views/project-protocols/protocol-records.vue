@@ -277,6 +277,7 @@ const selectThemeOverrides = {
 // Search functionality variables
 const searchInputVal = ref("")
 const protocolVersionOption = ref<string>("all")
+const recordRoute = useRoute()
 const selectedUserId = ref<string | null>(null)
 const recordNumberInput = ref<number | null>(null)
 const recordVersionInput = ref<number | null>(null)
@@ -643,12 +644,17 @@ function handleRemoveFromChat(item: ITimelineItem) {
 }
 
 watch(
-  () => protocolInfo.value?.id,
-  async (id) => {
+  [() => protocolInfo.value?.id, () => recordRoute.query.protocol_version],
+  async ([id, version]) => {
     appliedFilters.value = null
     recordList.value = []
     total.value = 0
     recordsRequestSequence += 1
+    protocolVersionOption.value = typeof version === "string" && /^\d+\.\d+\.\d+$/.test(version) ? version : "all"
+    if (protocolVersionOption.value !== "all") {
+      showAdvancedSearch.value = true
+      protocolVersions.value = [protocolVersionOption.value]
+    }
     if (!id) {
       return
     }

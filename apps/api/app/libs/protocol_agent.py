@@ -1,28 +1,28 @@
 import asyncio
+import errno
 import json
 import logging
 import os
-import queue
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
-import zipfile
 from dataclasses import dataclass
 from ipaddress import IPv4Network, ip_address, ip_network
 from pathlib import Path
+from weakref import WeakValueDictionary
 
 from airalogy_engine import AiralogyEngine
-from protocol_assigners import add_client_assigners
 
 from app.config import config
 from app.models.protocol_version import ProtocolVersion
+from app.services.protocol_exports import inline_assigner_source
+from app.services.protocol_sources import restore_directory
+from protocol_assigners import add_client_assigners
 
-# 创建线程安全的队列
-package_download_queue = queue.Queue()
-is_downloading = False
+_package_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 logger = logging.getLogger("app")
 
 PROTOCOL_ENGINE_IDLE_SECONDS = 120
@@ -63,53 +63,6 @@ _protocol_engine_pool: dict[str, _ProtocolEnginePoolEntry] = {}
 _protocol_engine_pool_lock = asyncio.Lock()
 
 
-def unzip_file(zip_file, dest_dir: str | Path):
-    """
-    Unzip a zip file to a destination dir path.
-    note:
-    1. if the zip file contains a top-level directory, it will remove the top-level directory.
-    2. if the dest_dir exists, it will be removed before extracting the zip file.
-    """
-    dest_path = Path(dest_dir)
-    dest_path.parent.mkdir(parents=True, exist_ok=True)
-
-    with zipfile.ZipFile(zip_file, "r") as zip_ref:
-        wrap_dir = None
-        for name in zip_ref.namelist():
-            path = Path(name)
-            if path.is_dir():
-                continue
-            if path.name == "protocol.aimd":
-                if len(path.parts) > 1:
-                    wrap_dir = path.parent
-                break
-
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            zip_ref.extractall(tmp_dir)
-            protocol_root_path = f"{tmp_dir}/{wrap_dir}" if wrap_dir else tmp_dir
-            if dest_path.exists():
-                shutil.rmtree(dest_path)
-            shutil.move(protocol_root_path, dest_path)
-
-    return str(dest_path)
-
-
-def zip_dir(directory, zip_file_path):
-    """zip a directory to a zip file"""
-    if zip_file_path.endswith(".zip"):
-        zip_file_path = zip_file_path[:-4]
-    if directory.endswith("/"):
-        directory = directory[:-1]
-    root_dir = os.path.dirname(directory)
-    base_dir = os.path.basename(directory)
-    shutil.make_archive(
-        base_name=zip_file_path,
-        format="zip",
-        root_dir=root_dir,
-        base_dir=base_dir,
-    )
-
-
 def remove_exclude_files(directory):
     """remove exclude files and dirs from a directory"""
     exclude_dirs = {"__pycache__"}
@@ -124,34 +77,36 @@ def remove_exclude_files(directory):
 
 
 async def prepare_protocol_package(protocol_version: ProtocolVersion):
-    # add protocol to download queue
-    package_download_queue.put(protocol_version)
-    global is_downloading
-    if is_downloading:
-        return
-    is_downloading = True
-    try:
-        while not package_download_queue.empty():
-            protocol_version = package_download_queue.get()
-            await download_package(protocol_version)
-    finally:
-        is_downloading = False
+    # Concurrent callers must wait for their own complete source, even on a cold cache.
+    lock = _package_locks.setdefault(protocol_version.package_name, asyncio.Lock())
+    async with lock:
+        await download_package(protocol_version)
 
 
 async def download_package(protocol_version: ProtocolVersion):
-    # download package from file server if protocol is not in protocols directory
+    if not protocol_version.source_manifest:
+        raise ValueError("Protocol source manifest missing")
     package_name = protocol_version.package_name
     protocol_dir = config.PROTOCOL_DIR
     protocol_path = f"{protocol_dir}/{package_name}"
     if os.path.exists(protocol_path):
         return
 
-    # donwload protocol package and unzip it to protocol path
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        pkg_path = f"{tmp_dir}/tmp_{package_name}.zip"
-        await protocol_version.download_package(pkg_path)
-        unzip_file(pkg_path, protocol_path)
-    remove_exclude_files(protocol_path)
+    # Publish a complete directory in one rename, including across API workers.
+    Path(protocol_dir).mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=protocol_dir) as tmp_dir:
+        staged = Path(tmp_dir) / "source"
+        await restore_directory(protocol_version.source_manifest, staged)
+        assigner = staged / "assigner.py"
+        if not assigner.exists():
+            generated = inline_assigner_source((staged / "protocol.aimd").read_text(encoding="utf-8"))
+            if generated.strip():
+                assigner.write_text(generated, encoding="utf-8")
+        try:
+            staged.rename(protocol_path)
+        except OSError as exc:
+            if exc.errno not in (errno.EEXIST, errno.ENOTEMPTY) or not Path(protocol_path).is_dir():
+                raise
 
 
 def _protocol_path(package_name: str) -> str:

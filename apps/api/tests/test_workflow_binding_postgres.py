@@ -26,6 +26,7 @@ from app.models.research import (
 from app.models.research_asset import ResearchActionOutputSnapshot
 from app.models.research_execution import ResearchExecutorBinding
 from app.models.workflow_definition import WorkflowNodeResolution
+from tests.protocol_fixtures import fixture_manifest
 from tests.test_workflow_definitions_postgres import (
     actions_by_node,
     add_record,
@@ -347,6 +348,7 @@ async def second_protocol(sessions, scope, *, assignee=None, maximum=None):
         schema["vars"]["properties"]["value"]["maximum"] = maximum
     version = ProtocolVersion(
         id=uuid4(),
+        source_manifest=fixture_manifest(target.project_id),
         protocol_id=target.id,
         version="1.0.0",
         json_schema=schema,

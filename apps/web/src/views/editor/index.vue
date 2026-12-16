@@ -170,7 +170,13 @@
     >
       {{ sourceProtocolImprovementError }}
     </n-alert>
+    <n-alert v-if="route.query.draft_from_release === '1' && protocolInfo" class="mb-3" type="info">
+      {{ $t("protocolReleases.draftOrigin", { version: route.params.protocolVersion, latest: protocolInfo.latest_version }) }}
+    </n-alert>
     <protocol-setup ref="protocolSetupRef" mode="reuse" :skip-upload="true" :protocol-info="protocolInfo" :disable-default="false" />
+    <n-form-item :label="$t('protocolReleases.notes')" class="mt-4">
+      <n-input v-model:value="releaseNotes" :placeholder="$t('protocolReleases.noteHint')" :maxlength="300" show-count />
+    </n-form-item>
     <template #footer>
       <n-button size="medium" :disabled="loading" @click="hideModal">
         {{ $t("common.cancel") }}
@@ -306,6 +312,7 @@ const existingProtocolEntry = computed(() => Boolean(route.params.protocolVersio
 const sourceLoadFailed = ref(false)
 const publishedReady = ref(false)
 const publishedVersion = ref("")
+const releaseNotes = ref("")
 const editBlocked = computed(() => existingProtocolEntry.value && (sourceLoadFailed.value || (!packageId.value && !publishedReady.value)))
 let disposed = false
 onBeforeUnmount(() => {
@@ -364,19 +371,20 @@ const breadcrumbs = computed(() => {
     // Check if we're editing a copy (has package_id but also has protocolInfo from original)
     const packageIdValue = route.query.package_id as string
     const isCopy = !!protocolInfo.value && packageIdValue !== uid
+    const sourceVersion = route.query.draft_from_release === "1" && route.params.protocolVersion
 
     breadcrumbs.push({
       id: packageIdValue,
       text: () => h("div", { class: "flex items-center gap-2" }, [
-        h("span", { class: "text-sm" }, isCopy ? `Copy of ${uid?.split(".").pop() || "Protocol"}` : packageIdValue),
+        h("span", { class: "text-sm" }, sourceVersion ? `v${sourceVersion}` : isCopy ? `Copy of ${uid?.split(".").pop() || "Protocol"}` : packageIdValue),
         h(NTag, {
           size: "small",
           type: "warning",
           class: "ml-1",
-        }, () => "Draft"),
+        }, () => sourceVersion ? $t("protocolReleases.localDraft") : $t("chat.editorCodeEdit.draft")),
       ]),
       visible: true,
-      tooltip: isCopy ? `Editing a copy of "${name || uid}". Changes will not affect the original protocol.` : "Draft protocol (not saved yet)",
+      tooltip: sourceVersion ? $t("protocolReleases.draftHint") : isCopy ? `Editing a copy of "${name || uid}". Changes will not affect the original protocol.` : "Draft protocol (not saved yet)",
     })
   }
   else if (id) {
@@ -600,6 +608,7 @@ async function handleApplyProtocol() {
       updated: true,
     }
     const res = await applyProtocol(undefined, {
+      releaseNotes: releaseNotes.value.trim(),
       ...(sourceKnowledgeReference.value ? { knowledge: sourceKnowledgeReference.value } : {}),
       ...(sourceProtocolImprovementReference.value
         ? { protocolImprovement: sourceProtocolImprovementReference.value }
@@ -756,7 +765,8 @@ async function handleNewProtocol(mode: "empty" | "copy") {
         else {
           await createInitialFileData(id, protocolInfo.value)
         }
-        await routerReplace({ path: route.path, query: { ...route.query, package_id: id } })
+        await routerReplace({ path: route.path, query: { ...route.query, package_id: id, draft_from_release: mode === "copy" ? route.query.draft_from_release : undefined } })
+        releaseNotes.value = ""
         reloadFlag.value = true
         await nextTick()
         reloadFlag.value = false
@@ -824,8 +834,18 @@ async function initializeEditor() {
       uploadFileDataStore.rootPath = archive.rootPath
       if (!getFileById(DEFAULT_FILE_ID_MAP.protocol))
         throw new Error($t("editor.sourcePackageUnavailable"))
-      // Viewing a publication needs no writable browser storage.
-      id = `${protocol.id}-v${version}`
+      // Only an explicit draft action creates a new, independent browser copy.
+      if (route.query.draft_from_release === "1") {
+        id = nanoid()
+        await saveProjectData(id, archive.files, () => Promise.resolve())
+        if (disposed)
+          return
+        await routerReplace({ path: route.path, query: { ...route.query, package_id: id } })
+        isReadOnly.value = false
+      }
+      else {
+        id = `${protocol.id}-v${version}`
+      }
       authorMode.value = "source"
       await editor.handleInit(id)
       publishedReady.value = true
@@ -841,6 +861,11 @@ async function initializeEditor() {
         }
         await createInitialFileData(id, null)
         await router.replace({ path: route.path, query: { ...route.query, package_id: id } })
+      }
+      if (existingProtocolEntry.value && route.query.draft_from_release === "1") {
+        const protocol = await fetchProtocolInfoByUid({ labUid, projectUid, protocolUid, version: protocolVersion }, false, false)
+        if (!protocol)
+          throw new Error($t("editor.sourcePackageUnavailable"))
       }
       if (existingProtocolEntry.value)
         authorMode.value = "source"
