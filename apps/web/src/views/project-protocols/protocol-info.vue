@@ -1,6 +1,7 @@
 <template>
   <split-layout :chat-props="{ source: 'protocol', airalogyId, role: ChatType.NORMAL }">
     <n-tabs
+      v-model:value="tab"
       type="segment"
       animated
       placement="top"
@@ -16,8 +17,8 @@
       <n-tab-pane name="ratings" :tab="$t('page.protocol.rating.title')">
         <protocol-rating-panel v-if="protocolInfo" :protocol-id="String(protocolInfo.id)" :version="protocolInfo.metadata?.version || protocolInfo.latest_version" />
       </n-tab-pane>
-      <n-tab-pane name="history" :tab="$t('common.history')">
-        <protocol-history v-if="protocolInfo" :item="protocolInfo" />
+      <n-tab-pane name="history" :tab="$t('protocolReleases.history')">
+        <protocol-history v-if="protocolInfo" :item="protocolInfo" @view="viewVersion" />
       </n-tab-pane>
       <n-tab-pane name="assigner_graph" :tab="$t('common.assigner')" :disabled="!(protocolInfo as any)?.assigner_graph">
         <assigner-graph />
@@ -39,6 +40,14 @@ import ReportTemplate from "./modules/protocol/report-template.vue"
 defineOptions({ name: "ProtocolProtocols" })
 
 const { protocolInfo, airalogyId } = useProtocolInfoStore()!
+const tab = ref("research_markdown")
+const route = useRoute()
+const router = useRouter()
+
+function viewVersion(version: string) {
+  tab.value = "research_markdown"
+  void router.push({ path: route.path, query: { ...route.query, version } })
+}
 </script>
 
 <style scoped lang="sass">

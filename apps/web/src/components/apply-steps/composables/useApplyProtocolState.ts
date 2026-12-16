@@ -65,6 +65,7 @@ export interface ApplyProtocolState {
   applyProtocol: (
     payload?: FormModel | UploadModel,
     provenance?: {
+      releaseNotes?: string
       knowledge?: { itemId: string, revision: number }
       protocolImprovement?: { proposalId: string, revision: number }
     },
@@ -249,6 +250,7 @@ const [useProvideApplyProtocol, _useApplyProtocol] = createInjectionState(
     async function applyProtocol(
       payload?: FormModel | UploadModel,
       provenance?: {
+        releaseNotes?: string
         knowledge?: { itemId: string, revision: number }
         protocolImprovement?: { proposalId: string, revision: number }
       },
@@ -378,6 +380,7 @@ const [useProvideApplyProtocol, _useApplyProtocol] = createInjectionState(
 
       const response = await postUploadProtocol({
         file: protocolPackage,
+        releaseNotes: provenance?.releaseNotes,
         projectId: targetProjectUUID,
         protocolId: protocolInfo.value?.id,
         env: envVar,

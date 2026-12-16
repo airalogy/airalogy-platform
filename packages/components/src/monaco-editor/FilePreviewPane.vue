@@ -1,6 +1,6 @@
 <template>
   <n-tabs
-    class="preview--light size-full flex flex-col bg-white"
+    class="preview--light size-full flex flex-col bg-white" data-testid="editor-preview-pane"
     :class="[isFullScreen ? 'preview--full-screen' : '']"
     type="segment"
     :theme-overrides="{ tabFontSizeMedium: '14px', tabPaddingMediumSegment: '3px 6px', tabBorderRadius: '6px' }"
@@ -17,7 +17,7 @@
     </template>
     <template #suffix>
       <slot name="suffix" />
-      <n-button quaternary size="tiny" :aria-label="$t(isFullScreen ? 'editor.previewTabs.collapse' : 'editor.previewTabs.expand')" @click="handleExpand">
+      <n-button v-if="!compact" quaternary size="tiny" :aria-label="$t(isFullScreen ? 'editor.previewTabs.collapse' : 'editor.previewTabs.expand')" @click="handleExpand">
         <template #icon>
           <n-icon>
             <icon-ion-arrow-shrink v-if="isFullScreen" />
@@ -48,6 +48,7 @@ import FilePathExplorer from "./FilePathExplorer.vue"
 import { useFilePreviewStore } from "./store/filePreviewStore"
 
 interface Props {
+  compact?: boolean
   isFullScreen?: boolean
   isPreviewMode?: boolean
   disabled?: boolean
@@ -108,4 +109,17 @@ function handleOpenPreviewAsText() {
   width: fit-content!important
   height: 2rem
   padding: 3px
+@media (max-width: 460px)
+  .preview--full-screen
+    :deep(.n-tabs-nav)
+      flex-wrap: wrap
+      height: auto
+      padding-block: 4px
+      gap: 4px
+
+    :deep(.n-tabs-nav__prefix)
+      flex-basis: 100%
+
+    :deep(.n-tabs-rail)
+      width: 100% !important
 </style>

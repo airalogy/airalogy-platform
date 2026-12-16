@@ -1,11 +1,19 @@
 <template>
   <n-layout class="size-screen" content-class="flex flex-col">
     <n-layout-header :theme-overrides="{ headerColor: '#f7fafc' }">
-      <tab-header :protocol-info="null" :save-disabled="props.saveDisabled" @new-file="emit('newFile', $event)" @save="handleSave">
+      <tab-header class="flex-wrap" :protocol-info="null" :save-disabled="props.saveDisabled" @new-file="emit('newFile', $event)" @save="handleSave">
         <template v-if="$slots.title" #title>
           <slot name="title" />
         </template>
-        <template #actions><slot name="header-actions" /></template>
+        <template #actions>
+          <n-button
+            v-if="compact && splitState.some(Boolean)" class="mx-2" size="small" secondary
+            data-testid="editor-preview-toggle" :aria-pressed="isFullScreen" @click="isFullScreen = !isFullScreen"
+          >
+            {{ $t(isFullScreen ? 'editor.previewTabs.editor' : 'common.preview') }}
+          </n-button>
+          <slot name="header-actions" />
+        </template>
       </tab-header>
     </n-layout-header>
 
@@ -79,6 +87,9 @@
             <!-- Editor and terminal panel -->
             <n-split
               v-if="splitState.some(Boolean)" v-model:size="contentSplitSize" class="size-full overflow-y-hidden"
+              :disabled="compact"
+              :pane1-style="compact ? (isFullScreen ? 'display: none' : 'flex: 1') : undefined"
+              :pane2-style="compact && !isFullScreen ? 'display: none' : undefined"
               :theme-overrides="{ resizableTriggerColor: '#cccccc0f' }"
               :resize-trigger-size="2"
             >
@@ -90,6 +101,7 @@
               <!-- <preview /> -->
               <template #2>
                 <file-preview-pane
+                  :compact="compact"
                   v-model:is-full-screen="isFullScreen"
                   v-model:is-preview-mode="isPreviewMode"
                   :disabled="props.disabled"
@@ -129,6 +141,7 @@ import type { ShallowRef } from "vue"
 
 import type { FileInterface, FileSystemItem } from "./types"
 import { useThemeStore } from "@airalogy/composables"
+import { useMediaQuery } from "@vueuse/core"
 
 import IconLock from "~icons/tabler/lock"
 import { NAlert } from "naive-ui"
@@ -206,6 +219,7 @@ interface IProps {
 const { isFullScreen, isPreviewMode, isReadOnly, packageId } = useVModels(props, emit)
 provideLocal("isEditorReadOnly", isReadOnly)
 
+const compact = useMediaQuery("(max-width: 760px)")
 const contentSplitSize = ref(0.5)
 const { undo: undoContentSplitSize } = useRefHistory(contentSplitSize)
 watch(isFullScreen, (val) => {

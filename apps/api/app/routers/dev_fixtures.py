@@ -17,6 +17,7 @@ from app.models.protocol import Protocol
 from app.models.protocol_version import ProtocolVersion
 from app.models.record import Record
 from app.models.user import User
+from app.services.protocol_sources import store_directory, store_files
 
 try:
     from airalogy.examples.protocols import get_protocol_example
@@ -406,7 +407,16 @@ async def ensure_protocols(
                 ProtocolVersion.version == version,
             ],
         )
+        source = protocol_data["source_dir"]
+        if source.startswith("airalogy.examples.protocols:"):
+            from importlib.resources import as_file
+
+            with as_file(get_protocol_example(uid).directory_resource) as root:
+                manifest = await store_directory(db_session, project.id, root)
+        else:
+            manifest = await store_directory(db_session, project.id, Path(source))
         version_payload = {
+            "source_manifest": manifest,
             "json_schema": (
                 resource_definition_json_schema(protocol_data["aimd"])
                 if protocol.kind == "resource_definition"
@@ -516,6 +526,7 @@ async def ensure_schema_governance_fixture(
             ],
         )
         values = {
+            "source_manifest": await fixture_sources(db_session, protocol, version, payload["aimd"]),
             "meta_data": {
                 "id": uid,
                 "version": version,
@@ -569,26 +580,24 @@ async def ensure_schema_governance_fixture(
     return protocol, record
 
 
-async def ensure_analysis_package(db_session, protocol):
-    """Keep the synthetic analysis fixture usable by the real Protocol editor."""
-    from io import BytesIO
-    from zipfile import ZIP_DEFLATED, ZipFile
-
-    version = await ProtocolVersion.find_by(
-        db_session,
-        [ProtocolVersion.protocol_id == protocol.id, ProtocolVersion.version == "1.0.0"],
-    )
-    package = BytesIO()
-    with ZipFile(package, "w", compression=ZIP_DEFLATED) as archive:
-        archive.writestr("protocol.aimd", version.aimd)
-        archive.writestr("protocol.toml", (
+async def fixture_sources(db, protocol, version, aimd, extra=None):
+    return await store_files(db, protocol.project_id, {
+        "protocol.aimd": aimd,
+        "protocol.toml": (
             "[airalogy_protocol]\n"
             f"id = {json.dumps(protocol.uid)}\n"
             f"name = {json.dumps(protocol.name)}\n"
-            'version = "1.0.0"\n'
-        ))
-    package.seek(0)
-    await version.upload_package(package, length=package.getbuffer().nbytes)
+            f"version = {json.dumps(version)}\n"
+        ),
+        **(extra or {}),
+    })
+
+
+async def fixture_version(db, protocol, **values):
+    return ProtocolVersion(
+        source_manifest=await fixture_sources(db, protocol, values["version"], values["aimd"]),
+        **values,
+    )
 
 
 async def ensure_analysis_fixture(
@@ -600,7 +609,6 @@ async def ensure_analysis_fixture(
         db_session, [Protocol.project_id == project.id, Protocol.uid == uid]
     )
     if protocol is not None:
-        await ensure_analysis_package(db_session, protocol)
         return protocol
     protocol = Protocol(
         project_id=project.id,
@@ -613,7 +621,7 @@ async def ensure_analysis_fixture(
     db_session.add(protocol)
     await db_session.flush()
     db_session.add(
-        ProtocolVersion(
+        await fixture_version(db_session, protocol,
             created_by_user_id=owner.id,
             protocol_id=protocol.id,
             version="1.0.0",
@@ -659,7 +667,6 @@ async def ensure_analysis_fixture(
             )
         )
     await db_session.flush()
-    await ensure_analysis_package(db_session, protocol)
     return protocol
 
 
@@ -681,7 +688,7 @@ async def ensure_project_analysis_fixture(db, project, owner):
             )
             db.add(protocol)
             await db.flush()
-            db.add(ProtocolVersion(
+            db.add(await fixture_version(db, protocol,
                 created_by_user_id=owner.id,
                 protocol_id=protocol.id, version="1.0.0",
                 meta_data={"id": uid, "version": "1.0.0", "name": protocol.name},
@@ -988,7 +995,6 @@ async def ensure_workflow_asset_fixture(db, project, owner):
     """Managed synthetic JSON versions; never fabricates Actions or experimental results."""
     import hashlib
     from io import BytesIO
-    from zipfile import ZIP_DEFLATED, ZipFile
 
     from sqlalchemy import select
 
@@ -1018,7 +1024,7 @@ async def ensure_workflow_asset_fixture(db, project, owner):
         db.add(protocol)
         await db.flush()
         db.add(
-            ProtocolVersion(
+            await fixture_version(db, protocol,
                 created_by_user_id=owner.id,
                 protocol_id=protocol.id,
                 version="1.0.0",
@@ -1143,13 +1149,6 @@ async def ensure_workflow_asset_fixture(db, project, owner):
     # The Record form must use the real executor, including when reseeding a
     # development database whose earlier fixture only had a display Schema.
     package_files = {
-        "protocol.aimd": protocol_version.aimd,
-        "protocol.toml": (
-            "[airalogy_protocol]\n"
-            f"id = {json.dumps(uid)}\n"
-            f"name = {json.dumps(protocol.name)}\n"
-            f"version = {json.dumps(protocol_version.version)}\n"
-        ),
         "model.py": (
             "from airalogy.types import FileIdJSON\n"
             "from pydantic import BaseModel, Field\n\n"
@@ -1158,12 +1157,9 @@ async def ensure_workflow_asset_fixture(db, project, owner):
             '    attachment: FileIdJSON = Field(title="JSON attachment")\n'
         ),
     }
-    package = BytesIO()
-    with ZipFile(package, "w", compression=ZIP_DEFLATED) as archive:
-        for filename, content in package_files.items():
-            archive.writestr(filename, content)
-    package.seek(0)
-    await protocol_version.upload_package(package, length=package.getbuffer().nbytes)
+    protocol_version.source_manifest = await fixture_sources(
+        db, protocol, protocol_version.version, protocol_version.aimd, package_files
+    )
     version = await db.scalar(
         select(DataAssetVersion).where(DataAssetVersion.data_asset_id == asset.id, DataAssetVersion.version == 1)
     )
@@ -1212,7 +1208,7 @@ async def ensure_workflow_file_fixture(db, project, owner):
         db.add(protocol)
         await db.flush()
         db.add(
-            ProtocolVersion(
+            await fixture_version(db, protocol,
                 created_by_user_id=owner.id,
                 protocol_id=protocol.id,
                 version="1.0.0",

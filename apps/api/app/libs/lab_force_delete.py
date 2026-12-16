@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import config
 from app.database import sessionmanager
 from app.libs.file_storage import delete_file
-from app.libs.protocol_agent import prepare_protocol_package
 from app.models.airalogy_file import AiralogyFile
 from app.models.answer import Answer
 from app.models.attachment import Attachment
@@ -636,29 +635,9 @@ async def _cleanup_storage_objects(manifest: dict[str, Any] | None) -> list[str]
 
     for protocol_version in manifest["protocol_versions"]:
         package_dir = os.path.join(config.PROTOCOL_DIR, protocol_version.package_name)
-        package_dir_keys: list[str] = []
-        try:
-            await prepare_protocol_package(protocol_version)
-            if os.path.isdir(package_dir):
-                for root, _, files in os.walk(package_dir):
-                    for filename in files:
-                        local_path = os.path.join(root, filename)
-                        relative_path = os.path.relpath(local_path, package_dir).replace("\\", "/")
-                        package_dir_keys.append(
-                            f"{protocol_version.package_dir_object_key}/{relative_path}"
-                        )
-        except Exception as exc:
-            failures.append(
-                f"{protocol_version.package_dir_object_key}: failed to enumerate package files ({exc})"
-            )
-        finally:
-            if os.path.isdir(package_dir):
-                shutil.rmtree(package_dir, ignore_errors=True)
-
-        for object_key in package_dir_keys:
-            await _delete_storage_key(object_key, failures)
-
-        await _delete_storage_key(protocol_version.package_object_key, failures)
+        # Only the executor cache belongs to this version. Shared files are
+        # reclaimed after the last reference disappears.
+        shutil.rmtree(package_dir, ignore_errors=True)
 
     return failures
 

@@ -11,6 +11,9 @@ from zoneinfo import ZoneInfo
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from sqlalchemy import delete, insert, select, text
+from sqlalchemy.ext.asyncio import create_async_engine
+
 from app.config import config
 from app.models.activity_time import activity_instant
 from app.models.knowledge import KnowledgeItem
@@ -19,9 +22,7 @@ from app.models.protocol_version import ProtocolVersion
 from app.models.record import Record
 from app.models.research_log import ResearchLogScope
 from app.routers import research_log, users
-from sqlalchemy import delete, insert, select, text
-from sqlalchemy.ext.asyncio import create_async_engine
-
+from tests.protocol_fixtures import fixture_manifest
 from tests.test_record_analysis_postgres import database, seed_analysis
 
 pytestmark = pytest.mark.skipif(
@@ -352,6 +353,7 @@ def test_personal_log_uses_publisher_reviewer_author_and_current_access(monkeypa
                 # An earlier version has no publisher. Both remain project history.
                 db.add(
                     ProtocolVersion(
+                        source_manifest=fixture_manifest(seed.protocol.project_id),
                         protocol_id=seed.protocol.id,
                         version="1.1.0",
                         created_by_user_id=seed.analyst.id,

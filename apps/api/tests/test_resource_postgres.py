@@ -44,6 +44,7 @@ from app.services.resource_inventory import (
     reserve_inventory,
     set_inventory_on_hand,
 )
+from tests.protocol_fixtures import fixture_manifest
 
 DATABASE_URL = os.environ.get("RESOURCE_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(
@@ -166,6 +167,7 @@ def test_keyword_index_replacement_and_public_retrieval_survive_ai_outages(monke
                     await session.flush()
                     session.add(
                         ProtocolVersion(
+                            source_manifest=fixture_manifest(protocol.project_id),
                             protocol_id=protocol.id,
                             meta_data={"id": protocol.uid},
                             json_schema={},

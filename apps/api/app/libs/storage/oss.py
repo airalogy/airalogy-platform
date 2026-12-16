@@ -128,8 +128,21 @@ class OssStorage(StorageBackend):
         )
 
     async def list_dir(self, prefix: str, recursive: bool = False) -> Any:
-        """TODO: 需要实现"""
-        raise NotImplementedError
+        contents = []
+        token = None
+        while True:
+            page = await self.async_client.list_objects_v2(
+                oss.ListObjectsV2Request(
+                    bucket=self.bucket, prefix=prefix, continuation_token=token,
+                    delimiter=None if recursive else "/",
+                )
+            )
+            contents.extend(page.contents or [])
+            if not page.is_truncated:
+                return contents
+            token = page.next_continuation_token
+            if not token:
+                raise RuntimeError("Incomplete object listing")
 
     async def stat_object(self, object_key: str) -> Any:
         """TODO: 需要实现"""

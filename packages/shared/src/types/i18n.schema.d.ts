@@ -7840,6 +7840,7 @@ declare namespace I18n {
       }
       characters: string
       previewTabs: {
+        editor: string
         form: string
         document: string
         expand: string
@@ -7850,6 +7851,80 @@ declare namespace I18n {
         copyHint: string
         saveHint: string
       }
+    }
+    protocolReleases: {
+      localDraft: string
+      draftHint: string
+      storage: string
+      shortCompare: string
+      moreActions: string
+      usage: string
+      reused: string
+      usageHint: string
+      uses: string
+      requiredAddition: string
+      optionalAddition: string
+      type_number: string
+      type_integer: string
+      type_string: string
+      type_boolean: string
+      type_object: string
+      type_array: string
+      items_changed: string
+      history: string
+      latest: string
+      compare: string
+      view: string
+      draft: string
+      download: string
+      viewRecords: string
+      oneRecord: string
+      unknown: string
+      initial: string
+      noNotes: string
+      unchangedSchema: string
+      modified: string
+      base: string
+      target: string
+      switch: string
+      impact: string
+      compatible: string
+      conditional: string
+      breaking: string
+      unknownImpact: string
+      preserve: string
+      calculations: string
+      steps: string
+      checks: string
+      quizzes: string
+      source: string
+      unchanged: string
+      checksum: string
+      loadFailed: string
+      unavailable: string
+      retry: string
+      empty: string
+      current: string
+      more: string
+      notes: string
+      noteHint: string
+      added: string
+      removed: string
+      field_added: string
+      field_removed: string
+      field_became_required: string
+      field_became_optional: string
+      type_changed: string
+      constraint_changed: string
+      annotation_changed: string
+      enum_narrowed: string
+      enum_expanded: string
+      schema_changed: string
+      noFileChanges: string
+      draftOrigin: string
+      actions: string
+      editor: string
+      total: string
     }
     externalResearch: {
       publishMode: string

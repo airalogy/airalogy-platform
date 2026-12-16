@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import logging
 import tempfile
 from datetime import UTC, datetime, timedelta
-from io import BytesIO
 from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
-from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import HTTPException
 from jose import JWTError, jwt
@@ -20,7 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.build_info import resolve_build_info
 from app.config import config
-from app.libs.file_storage import delete_file
 from app.libs.protocol_agent import protocol_exec
 from app.libs.text_splitter import text_to_chunks, text_to_words
 from app.models.analysis import AnalysisRun
@@ -41,6 +37,7 @@ from app.services.access_control import (
     resolve_resource_access,
     resolve_structured_access,
 )
+from app.services.protocol_sources import store_files
 from app.services.scenario_catalog import (
     availability,
     catalog,
@@ -50,7 +47,6 @@ from app.services.scenario_catalog import (
 )
 
 AUDIENCE = "airalogy.scenario-kit.preview.v1"
-logger = logging.getLogger(__name__)
 
 
 class KitRequest(BaseModel):
@@ -402,7 +398,7 @@ async def preview(db, user, lab_id, project_id, request):
     return payload
 
 
-async def materialize_protocol(db, user, project, component, version, uploaded):
+async def materialize_protocol(db, user, project, component, version):
     uid = f"kit_{component}_{uuid4().hex[:12]}"
     files = template_files(component, uid, version)
     Path(config.PROTOCOL_DIR).mkdir(parents=True, exist_ok=True)
@@ -432,6 +428,7 @@ async def materialize_protocol(db, user, project, component, version, uploaded):
     db.add(protocol)
     await db.flush()
     stored = ProtocolVersion(
+        source_manifest=await store_files(db, project.id, files),
         created_by_user_id=user.id,
         protocol_id=protocol.id,
         version=version,
@@ -444,13 +441,6 @@ async def materialize_protocol(db, user, project, component, version, uploaded):
     )
     db.add(stored)
     await db.flush()
-    stream = BytesIO()
-    with ZipFile(stream, "w", compression=ZIP_DEFLATED) as archive:
-        for name, content in files.items():
-            archive.writestr(name, content)
-    stream.seek(0)
-    uploaded.append(stored.package_object_key)
-    await stored.upload_package(stream, length=len(stream.getvalue()))
     # Local keyword indexing participates in the asset transaction and never
     # depends on a model service. Optional vectors may be rebuilt normally.
     for chunk in text_to_chunks(stored.aimd):
@@ -512,7 +502,6 @@ async def confirm(db, user, lab_id, project_id, params):
         )
     installed = await installation(db, lab_id, request.kit_id)
     app = await application(db, project_id, request.kit_id) if project_id else None
-    uploaded = []
     try:
         if request.action in {"enable", "disable"}:
             if installed is None:
@@ -535,7 +524,7 @@ async def confirm(db, user, lab_id, project_id, params):
             shared = await shared_component(db, lab_id)
             if "sample" in current["create_components"]:
                 definition, version = await materialize_protocol(
-                    db, user, project, "sample", "1.0.0", uploaded
+                    db, user, project, "sample", "1.0.0"
                 )
                 resource_type = ResourceType(
                     lab_id=lab_id,
@@ -574,7 +563,7 @@ async def confirm(db, user, lab_id, project_id, params):
             assets = list(app.assets) if app else []
             if "measurement" in current["create_components"]:
                 protocol, version = await materialize_protocol(
-                    db, user, project, "measurement", request.version, uploaded
+                    db, user, project, "measurement", request.version
                 )
                 assets.append(
                     {
@@ -628,11 +617,6 @@ async def confirm(db, user, lab_id, project_id, params):
         await db.commit()
     except BaseException as exc:
         await db.rollback()
-        for key in uploaded:
-            try:
-                await delete_file(key)
-            except Exception:  # noqa: BLE001 - cleanup must not mask the original failure
-                logger.warning("Unable to remove an uncommitted scenario package")
         if isinstance(exc, IntegrityError):
             raise HTTPException(
                 409, "A kit asset or request changed concurrently; preview again"

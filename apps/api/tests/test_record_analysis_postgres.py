@@ -45,6 +45,7 @@ from app.services.analysis_engine import AnalysisRecipe, canonical_digest
 from app.services.persistent_jobs import claim_job, complete_job
 from app.services.record_analyses import AnalysisPreviewRequest, AnalysisSelection
 from app.services.resource_job_worker import process_persistent_job
+from tests.protocol_fixtures import fixture_manifest
 
 DATABASE_URL = os.environ.get("RESOURCE_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(
@@ -137,6 +138,7 @@ async def seed_analysis(sessions, *, public=False, protocol_level=False):
         }
         version = ProtocolVersion(
             id=uuid4(),
+            source_manifest=fixture_manifest(protocol.project_id),
             protocol_id=protocol.id,
             version="1.0.0",
             json_schema=schema,
@@ -987,6 +989,7 @@ def test_saved_old_schema_method_can_be_revised_and_rerun_after_protocol_upgrade
                 db.add(
                     ProtocolVersion(
                         id=uuid4(),
+                        source_manifest=fixture_manifest(protocol.project_id),
                         protocol_id=protocol.id,
                         version="2.0.0",
                         json_schema={

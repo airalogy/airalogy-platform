@@ -34,6 +34,7 @@ from app.services.project_analyses import (
 )
 from app.services.project_analysis_engine import ProjectAnalysisRecipe
 from app.services.record_analyses import AnalysisSelection
+from tests.protocol_fixtures import fixture_manifest
 from tests.test_record_analysis_postgres import (
     add_record,
     database,
@@ -67,6 +68,7 @@ async def project_scope(sessions, *, public=False):
         await db.flush()
         version = ProtocolVersion(
             id=uuid4(),
+            source_manifest=fixture_manifest(second.project_id),
             protocol_id=second.id,
             version="1.0.0",
             json_schema=deepcopy(scope.version.json_schema),
@@ -524,6 +526,7 @@ def test_project_analysis_exact_selection_is_not_expanded_and_changed_schema_req
                 )
                 version = ProtocolVersion(
                     id=uuid4(),
+                    source_manifest=fixture_manifest(f.scope.protocol.project_id),
                     protocol_id=f.scope.protocol.id,
                     version="2.0.0",
                     json_schema=deepcopy(f.scope.version.json_schema),
