@@ -1,4 +1,4 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -13,12 +13,13 @@ from app.routers.permission import check_user_permission, conceal_read_denial
 router = APIRouter(tags=["projects"])
 
 Tab = Literal[
-    "project-overview", "project-protocols", "project-documents", "project-literature",
-    "project-work", "project-meetings", "project-members", "project-materials", "project-knowledge",
+    "project-overview", "project-protocols", "project-documents", "project-work",
+    "project-research", "project-literature",
+    "project-meetings", "project-members", "project-materials", "project-knowledge",
     "project-inventory", "project-analysis", "project-operations", "project-workflows",
     "project-scenarios", "project-records",
 ]
-Layout = Annotated[list[Tab], Field(max_length=15)]
+Layout = Annotated[list[Tab], Field(max_length=len(get_args(Tab)))]
 
 
 class NavigationChange(BaseModel):

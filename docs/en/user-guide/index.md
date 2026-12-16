@@ -37,11 +37,11 @@ In a project, open **More** to pin a section or choose **Customize navigation** 
 
 The signed-in home page leads with **Your projects**: pinned projects first, followed by your own recent visits. Without visit history, it offers available projects and explains how to start. Another member updating a project does not change your personal recency order.
 
-The desktop header links to Home, Projects, Protocols, Documents, and Knowledge. Open More for your log. To view or create research tasks, open a project and choose Work → Research automation. Use New on the right to create content. Select 中文 or English on the right of the header to switch languages on the current page. On phones, tap the current section to navigate or open the account menu for Aira when enabled.
+The desktop header links to Home, Projects, Protocols, Documents, and Knowledge. Open More for your log. To view or create research tasks, open a project and choose Research Automation. Use New on the right to create content. Select 中文 or English on the right of the header to switch languages on the current page. On phones, tap the current section to navigate or open the account menu for Aira when enabled.
 
 Ask Aira on Home opens a side panel. All chats in the panel opens the dedicated chat page in a new tab, keeping the Home draft in place. Conversation history lists general chats and private meeting drafts saved for your account on this deployment. Meeting conversations show their project and reopen in its Aira panel. Sign in to the same deployment and account on another device to continue. On phones, open Conversation history first. Older conversations with verified server ownership appear here. Legacy browser-only data without an identifiable owner is left unassigned.
 
-- Select a project name to open Overview. Use Protocols to find a method or fill in a Record. Open Work to track R&D work items or use research automation.
+- Select a project name to open Overview. Use Protocols to find a method or fill in a Record. Open Issues to assign and track work. Use Research Automation to plan steps and review results. Both tabs follow Documents by default. If you have a saved layout, open More to find and pin a missing tab.
 - **Continue** opens the last document, Protocol page or Record report. The Protocols and Documents shortcuts retain the project context.
 - A compatible Record draft on this browser offers **Continue Record**, labeled **Saved on this device**. Visit history never uploads draft values. Another device can reopen a recent page, but cannot restore unsynchronized values from the original browser.
 - **My documents** remains separate: personal writing is visible only to you and does not require a Project.

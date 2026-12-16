@@ -1,6 +1,6 @@
 <template>
   <section class="research-assets-panel">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div class="flex flex-col gap-4">
       <div>
         <div class="aira-type-eyebrow">
           {{ $t("page.research.scientificAssets") }}

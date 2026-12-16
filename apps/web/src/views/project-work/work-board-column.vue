@@ -3,6 +3,7 @@ import type { ProjectWork, WorkState } from "@/service/api/project-work"
 import { workStates } from "@/service/api/project-work"
 import { useSortable } from "@airalogy/composables"
 import { useI18n } from "vue-i18n"
+import ActionStatus from "./action-status.vue"
 
 const props = defineProps<{ state: WorkState, items: ProjectWork[], enabled: boolean, group: string, owner: (item: ProjectWork) => string }>()
 const emit = defineEmits<{ open: [id: string], move: [id: string, state: WorkState] }>()
@@ -41,13 +42,13 @@ watch(() => props.enabled, enabled => sortable.option("disabled", !enabled))
 </script>
 
 <template>
-  <section class="min-w-0 flex flex-col rounded-lg bg-gray-50 p-3" :aria-label="t(`page.projectWork.states.${state}`)">
+  <section class="min-w-0 flex flex-col rounded-xl bg-gray-50 p-3" :aria-label="t(`page.projectWork.states.${state}`)">
     <h2 class="m-0 mb-2 text-sm font-semibold">
-      {{ t(`page.projectWork.states.${state}`) }} · {{ items.length }}
+      <action-status :state="state" /><span class="ml-2 text-gray-500">{{ items.length }}</span>
     </h2>
     <div ref="list" class="min-h-18 flex-1 space-y-2" :data-work-state="state">
-      <article v-for="item in items" :key="item.id" :data-work-card="item.id" class="border border-gray-200 rounded bg-white text-sm hover:border-primary">
-        <button type="button" class="board-card-main w-full p-2 text-left" :class="{ 'cursor-grab': enabled }" @click="emit('open', item.id)">
+      <article v-for="item in items" :key="item.id" :data-work-card="item.id" class="overflow-hidden border border-gray-200 rounded-lg bg-white text-sm hover:border-primary">
+        <button type="button" class="board-card-main w-full p-3 text-left" :class="{ 'cursor-grab': enabled }" @click="emit('open', item.id)">
           <small>{{ t(`page.projectWork.kinds.${item.kind}`) }}</small>
           <strong class="my-1 block break-words"><span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span>{{ item.title }}</strong>
           <span class="text-gray-500">{{ owner(item) }}</span>

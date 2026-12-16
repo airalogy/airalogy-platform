@@ -24,6 +24,13 @@ export interface E2EFixtures {
   container: { id: string }
 }
 
+export async function researchApprovalLabels(locale: "en-US" | "zh-CN") {
+  const file = locale === "zh-CN" ? "zh-cn" : "en-us"
+  const messages = JSON.parse(await readFile(new URL(`../../../packages/shared/src/locales/langs/${file}.json`, import.meta.url), "utf8"))
+  const { approveAction, confirmApprove } = messages.page.research
+  return { approveAction, confirmApprove }
+}
+
 export async function loadFixtures(): Promise<E2EFixtures> {
   return JSON.parse(
     await readFile("tests/e2e/.state/fixtures.json", "utf8"),

@@ -2301,6 +2301,21 @@ declare namespace I18n {
         scopeProject: string
       }
       research: {
+        searchTasks: string
+        setupGoal: string
+        setupGoalHint: string
+        setupPlan: string
+        setupPlanHint: string
+        setupReview: string
+        setupReviewHint: string
+        noRun: string
+        jumpTo: string
+        setupTitle: string
+        createWithAira: string
+        automationHint: string
+        noMatches: string
+        resultsLink: string
+        searchState: string
         addAction: string
         addActionHint: string
         nextStep: string
@@ -6131,6 +6146,11 @@ declare namespace I18n {
         discard: string
       }
       projectWork: {
+        findPerson: string
+        peopleView: string
+        peopleSchedule: string
+        nextSteps: string
+        titleHint: string
         moveTo: string
         moveItem: string
         boardTransition: string

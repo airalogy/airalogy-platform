@@ -5,7 +5,7 @@ import type { WorkflowAnalysisPublication, WorkflowAnalysisPublicationPreview } 
 import type { WorkflowContext, WorkflowDefinitionDetail, WorkflowRunPreview, WorkflowSavePreview } from "../../../apps/web/src/service/api/workflow-definitions"
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
-import { loadFixtures, selectVisibleOption } from "./fixtures"
+import { loadFixtures, researchApprovalLabels, selectVisibleOption } from "./fixtures"
 
 interface SyntheticRecord {
   record_id: string
@@ -32,6 +32,7 @@ for (const locale of ["en-US", "zh-CN"] as const) {
     test.setTimeout(300_000)
     page.setDefaultTimeout(15_000)
     const fixtures = await loadFixtures()
+    const approvalLabels = await researchApprovalLabels(locale)
     const sources = fixtures.project_analysis.inputs
     expect(sources).toHaveLength(2)
     const api = process.env.E2E_API_URL || "http://127.0.0.1:4100"
@@ -269,9 +270,9 @@ for (const locale of ["en-US", "zh-CN"] as const) {
     async function approve(action: ResearchAction) {
       expect(action.approval?.status).toBe("pending")
       const card = page.locator("#research-approvals article").filter({ has: page.getByRole("heading", { name: action.title, exact: true }) })
-      await card.getByRole("button", { name: locale === "en-US" ? "Approve Action" : "批准 Action", exact: true }).click()
+      await card.getByRole("button", { name: approvalLabels.approveAction, exact: true }).click()
       const response = page.waitForResponse(response => response.url().endsWith(`/research-approvals/${action.approval!.id}/approve`) && response.request().method() === "POST")
-      await page.getByRole("button", { name: locale === "en-US" ? "Confirm approval" : "确认批准", exact: true }).click()
+      await page.getByRole("button", { name: approvalLabels.confirmApprove, exact: true }).click()
       const http = await response
       expect(http.ok(), await http.text()).toBe(true)
       expect(http.request().postDataJSON().preview_digest).toBe(action.approval!.preview_digest)

@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/modules/auth"
 import { localDay, scheduleImpact, shiftDay } from "@/utils/workSchedule"
 import Gantt from "frappe-gantt"
 import { useI18n } from "vue-i18n"
+import ActionStatus from "./action-status.vue"
 
 const props = defineProps<{
   projectId: string
@@ -58,9 +59,11 @@ const selected = ref<string | null>(null)
 const selectedRow = computed(() => rows.value.find(i => i.id === selected.value))
 const byId = computed(() => new Map(rows.value.map(r => [r.id, r])))
 const endpoint = computed(() => `/project-work/projects/${props.projectId}/schedule`)
+const loading = ref(true)
 let epoch = 0
 async function load() {
   const ticket = ++epoch
+  loading.value = true
   try {
     const result = await documentRequest<{ items: ScheduleRow[] }>({ url: endpoint.value })
     if (ticket === epoch) {
@@ -71,6 +74,10 @@ async function load() {
   catch (e) {
     if (ticket === epoch)
       error.value = templateError(e, t("page.projectWork.failed"))
+  }
+  finally {
+    if (ticket === epoch)
+      loading.value = false
   }
 }
 watch(() => [props.projectId, props.refreshKey], load, { immediate: true })
@@ -376,26 +383,31 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <section class="min-w-0 border border-gray-200 rounded-lg p-4 space-y-3" data-testid="work-plan">
+  <section class="min-w-0 border border-gray-200 rounded-xl p-3 space-y-3 sm:p-4" data-testid="work-plan">
     <n-alert v-if="error" type="error">
       {{ error }} <n-button text @click="load">
         {{ t("page.projectWork.reload") }}
       </n-button>
     </n-alert>
-    <template v-if="team">
-      <p>{{ t("page.workPlanning.teamHelp") }}</p>
+    <n-skeleton v-else-if="loading && !rows.length" text :repeat="3" />
+    <n-empty v-else-if="!visible.length" class="py-8" :description="t(rows.length ? 'page.projectWork.noMatches' : 'page.projectWork.empty')" />
+    <template v-else-if="team">
+      <p class="m-0 text-sm text-gray-500">{{ t("page.workPlanning.teamHelp") }}</p>
       <n-input
         v-model:value="personSearch"
         clearable
-        :placeholder="t('page.projectWork.assignee')"
-        :aria-label="t('page.projectWork.assignee')"
+        :placeholder="t('page.projectWork.findPerson')"
+        :aria-label="t('page.projectWork.findPerson')"
       />
-      <div class="grid gap-3 sm:grid-cols-2">
-        <section v-for="group in groups" :key="group.key" class="border rounded p-3">
-          <h3>{{ group.name }} ({{ group.owned.length + group.participating.length }})</h3>
+      <n-empty v-if="!groups.length" class="py-6" :description="t('page.projectWork.noMatches')" />
+      <div v-else class="grid gap-3 sm:grid-cols-2">
+        <section v-for="group in groups" :key="group.key" class="min-w-0 border border-gray-200 rounded-lg p-3">
+          <h3 class="mb-3 mt-0 flex items-center justify-between gap-2 text-base font-semibold">
+            <span class="break-words">{{ group.name }}</span><span class="text-sm text-gray-500">{{ group.owned.length + group.participating.length }}</span>
+          </h3>
           <div v-for="kind in ['owned', 'participating'] as const" :key="kind">
             <details v-if="group[kind].length" open>
-              <summary>
+              <summary class="my-2 cursor-pointer text-sm text-gray-500" :class="{ hidden: !group.key }">
                 {{
                   t(kind === "owned" ? "page.workPlanning.responsible" : "page.workPlanning.participating")
                 }}
@@ -404,10 +416,11 @@ const groups = computed(() => {
               <button
                 v-for="row in group[kind]"
                 :key="row.id"
-                class="block py-1 text-left text-primary"
+                class="schedule-row"
                 @click="emit('open', row.id)"
               >
-                {{ rowTitle(row) }} · {{ t(`page.projectWork.states.${row.state}`) }} →
+                <span>{{ rowTitle(row) }}</span>
+                <action-status :state="row.state" />
               </button>
             </details>
           </div>
@@ -415,8 +428,8 @@ const groups = computed(() => {
       </div>
     </template>
     <template v-else>
-      <p>{{ t("page.workPlanning.planHelp") }}</p>
-      <div class="flex flex-wrap items-center gap-2">
+      <p class="m-0 text-sm text-gray-500">{{ t(tasks.length ? "page.workPlanning.planHelp" : "page.projectWork.noPlan") }}</p>
+      <div v-if="tasks.length" class="flex flex-wrap items-center justify-between gap-2">
         <n-button-group>
           <n-button
             v-for="m in ['Day', 'Week', 'Month']"
@@ -427,13 +440,15 @@ const groups = computed(() => {
             {{ t(`page.workPlanning.${m.toLowerCase()}`) }}
           </n-button>
         </n-button-group>
-        <n-button @click="navigate(-28)">
-          ← {{ t("page.workPlanning.previous") }}
-        </n-button><n-button @click="navigate(0)">
-          {{ t("page.workPlanning.today") }}
-        </n-button><n-button @click="navigate(28)">
-          {{ t("page.workPlanning.following") }} →
-        </n-button>
+        <div class="flex flex-wrap gap-2">
+          <n-button @click="navigate(-28)">
+            ← {{ t("page.workPlanning.previous") }}
+          </n-button><n-button @click="navigate(0)">
+            {{ t("page.workPlanning.today") }}
+          </n-button><n-button @click="navigate(28)">
+            {{ t("page.workPlanning.following") }} →
+          </n-button>
+        </div>
       </div>
       <p v-if="linkFrom" role="status">
         {{ t("page.workPlanning.chooseSuccessor") }}
@@ -454,25 +469,26 @@ const groups = computed(() => {
           @pointercancel="cancelGesture"
         />
       </details>
-      <p v-else>
-        {{ t("page.projectWork.noPlan") }}
-      </p>
-      <p v-if="unplanned.length">
-        {{ t("page.projectWork.unplanned", { count: unplanned.length }) }}
-        <button v-for="r in unplanned" :key="r.id" class="mr-2 text-primary" @click="selectItem(r.id)">
-          {{
-            r.title
-          }}
-        </button>
-      </p>
-      <label>{{ t("page.workPlanning.details")
-      }}<n-select
-        :value="selected"
-        clearable
-        filterable
-        :options="visible.map(r => ({ label: rowTitle(r), value: r.id }))"
-        @update:value="selectItem"
-      /></label>
+      <details v-if="unplanned.length" open>
+        <summary class="mb-1 cursor-pointer font-medium">
+          {{ t("page.projectWork.unplanned", { count: unplanned.length }) }}
+        </summary>
+        <div class="max-h-60 overflow-auto">
+          <button v-for="row in unplanned" :key="row.id" class="schedule-row" :aria-pressed="selected === row.id" @click="selectItem(row.id)">
+            <span>{{ rowTitle(row) }}</span>
+            <action-status :state="row.state" />
+          </button>
+        </div>
+      </details>
+      <label class="block">
+        <span class="mb-2 block">{{ t("page.workPlanning.details") }}</span>
+        <n-select
+          :value="selected"
+          clearable
+          filterable
+          :options="visible.map(r => ({ label: rowTitle(r), value: r.id }))"
+          @update:value="selectItem"
+        /></label>
       <div v-if="edit && selectedRow" class="border border-blue-200 rounded p-3 space-y-3">
         <strong>{{ rowTitle(selectedRow) }}</strong>
         <n-button text type="primary" @click="emit('open', selectedRow.id)">
@@ -524,6 +540,22 @@ const groups = computed(() => {
     </template>
   </section>
 </template>
+
+<style scoped>
+.schedule-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 6px;
+  border-top: 1px solid #eef2f7;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.schedule-row .action-status { flex: none; }
+.schedule-row:hover, .schedule-row[aria-pressed="true"] { background: #f3f8ff; color: #125ace; }
+</style>
 
 <style>
 @import "../../../node_modules/frappe-gantt/dist/frappe-gantt.css";

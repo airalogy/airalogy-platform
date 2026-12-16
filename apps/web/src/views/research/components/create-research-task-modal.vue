@@ -1,7 +1,7 @@
 <template>
   <n-button type="primary" :disabled="contextLoading" @click="openModal">
     <template #icon>
-      <n-icon><icon-tabler-sparkles /></n-icon>
+      <n-icon><icon-tabler-plus /></n-icon>
     </template>
     {{ $t("page.research.createTask") }}
   </n-button>
@@ -15,6 +15,7 @@
     :mask-closable="false"
     :closable="!submitting && !airaDrafting"
     :close-on-esc="!submitting && !airaDrafting"
+    @after-enter="focusDraft"
     @after-leave="resetPreview"
   >
     <n-alert v-if="!instanceStore.aiEnabled" type="info" class="mb-5">
@@ -23,8 +24,8 @@
 
     <operation-feedback v-if="saveError" class="mb-4" :uncertain="confirmFailed" data-testid="research-task-save-error" />
     <template v-if="!preview">
-      <n-form label-placement="top" :disabled="submitting || airaDrafting">
-        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+      <n-form class="task-fields" label-placement="top" :disabled="submitting || airaDrafting">
+        <div class="grid grid-cols-1 gap-x-4" :class="{ 'md:grid-cols-2': instanceStore.aiEnabled }">
           <n-form-item :label="$t('page.research.project')" required>
             <n-select
               v-model:value="form.project_id"
@@ -47,9 +48,6 @@
         >
           <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <div class="aira-type-eyebrow">
-                {{ $t("page.research.airaIntentEntry") }}
-              </div>
               <h3 class="aira-type-card-title mb-0 mt-1">
                 {{ $t("page.research.airaTaskBrief") }}
               </h3>
@@ -62,6 +60,7 @@
             </n-tag>
           </div>
           <n-input
+            ref="questionInput"
             v-model:value="airaQuestion"
             class="mt-4"
             data-testid="research-task-aira-question"
@@ -124,6 +123,7 @@
 
         <n-form-item :label="$t('page.research.taskName')" required>
           <n-input
+            ref="titleInput"
             v-model:value="form.title"
             data-testid="research-task-title"
             :placeholder="$t('page.research.taskNamePlaceholder')"
@@ -147,7 +147,7 @@
             :placeholder="$t('page.research.criteriaPlaceholder')"
           />
         </n-form-item>
-        <details class="research-task-options mb-5" :open="Boolean(stopText.trim() || deadlineAt || form.budget_limit)" data-testid="research-task-limits">
+        <details class="research-task-options mb-3" :open="Boolean(stopText.trim() || deadlineAt || form.budget_limit)" data-testid="research-task-limits">
           <summary class="aira-type-label cursor-pointer py-3">
             {{ $t("page.research.optionalLimits") }}
           </summary>
@@ -898,9 +898,19 @@ async function openModal() {
   }
 }
 
+const titleInput = ref<{ focus: () => void } | null>(null)
+const questionInput = ref<{ focus: () => void } | null>(null)
+let fromAira = false
+function focusDraft() {
+  const input = fromAira ? questionInput.value : titleInput.value
+  fromAira = false
+  input?.focus()
+}
+
 function openAiraBrief(question: string) {
   if (props.contextLoading || !instanceStore.aiEnabled)
     return
+  fromAira = true
   airaQuestion.value = question
   void openModal()
 }
@@ -958,7 +968,20 @@ async function handleCreate() {
 </script>
 
 <style scoped>
+.task-fields :deep(.n-form-item), .task-fields :deep(.n-select) { min-width: 0; }
+.research-task-options {
+  padding: 0 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.research-task-options[open] { border-color: #b5cdf4; }
+.research-task-options[open] summary { margin-bottom: 10px; border-bottom: 1px solid #edf1f7; }
+.research-task-options summary { color: #304969; }
+.research-task-options summary::marker { color: #5483c3; }
 .research-preview-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   border: 1px solid rgb(229 231 235);
   border-radius: 0.75rem;
   background: rgb(249 250 251);

@@ -3,7 +3,10 @@
 import asyncio
 import hashlib
 import io
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -20,6 +23,22 @@ from app.routers.airalogy_files import (
 )
 from app.services import account_security
 from app.services import workflow_files as files
+
+
+def test_workflow_file_binding_resolves_asset_input_on_cold_start():
+    # Other tests load the asset handlers, hiding import-order bugs in this process.
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from app.models.workflow_file import WorkflowFileBinding; "
+            "fk, = WorkflowFileBinding.__table__.c.asset_input_id.foreign_keys; "
+            "assert fk.column.table.name == 'workflow_run_asset_inputs'; "
+            "assert fk.column.name == 'id' and fk.ondelete == 'RESTRICT'",
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        check=True,
+    )
 
 
 def alias():

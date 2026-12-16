@@ -1,5 +1,5 @@
 <template>
-  <div class="research-detail py-8">
+  <div class="task-page">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <n-button quaternary @click="goBack">
         <template #icon>
@@ -23,7 +23,7 @@
 
     <n-spin v-else :show="loading && !task" class="min-h-80">
       <template v-if="task">
-        <header class="research-detail__hero">
+        <header class="task-heading">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
               <span class="aira-type-meta">{{ task.lab.name }} / {{ task.project.name }}</span>
@@ -41,7 +41,7 @@
               {{ task.goal }}
             </p>
           </div>
-          <div class="flex shrink-0 flex-wrap items-center gap-2">
+          <div class="task-actions">
             <n-button v-if="task.permissions.can_run && task.status === 'draft'" type="primary" :loading="mutating" @click="startTask">
               {{ task.ai_available && hasAiraCapabilities ? $t("page.research.startWithAira") : $t("page.research.startTask") }}
             </n-button>
@@ -89,23 +89,31 @@
           {{ $t("page.research.reviewRequiredHint") }}
         </n-alert>
 
-        <div class="grid grid-cols-1 mt-6 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-          <div class="space-y-5">
-            <section class="research-panel" data-testid="research-current-status">
+        <nav class="task-jumps" :aria-label="$t('page.research.jumpTo')">
+          <button type="button" @click="focusSection('research-current')">{{ $t("page.research.currentRun") }}</button>
+          <button v-if="pendingApprovalActions.length" type="button" @click="focusSection('research-approvals')">{{ $t("page.research.pendingApprovals") }}</button>
+          <button v-if="openActions.length" type="button" @click="focusSection('research-human-work')">{{ $t("page.research.humanWork") }}</button>
+          <button type="button" @click="focusSection('research-execution')">{{ $t("page.research.executionHistory") }}</button>
+          <button type="button" @click="focusSection('research-results')">{{ $t("page.research.resultsLink") }}</button>
+          <button type="button" @click="focusSection('research-settings')">{{ $t("page.research.setupTitle") }}</button>
+        </nav>
+        <div class="grid grid-cols-1 mt-4 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+          <div class="min-w-0 space-y-5">
+            <section id="research-current" tabindex="-1" class="task-panel" data-testid="research-current-status">
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div class="aira-type-eyebrow">
                     {{ $t("page.research.currentRun") }}
                   </div>
                   <h2 class="aira-type-section-title mb-0 mt-1">
-                    {{ latestRun ? $t("page.research.runNumber", { number: latestRun.run_number }) : "—" }}
+                    {{ latestRun ? $t("page.research.runNumber", { number: latestRun.run_number }) : $t("page.research.noRun") }}
                   </h2>
                 </div>
                 <n-tag v-if="latestRun" :type="runStatusType(latestRun.status)" round>
                   {{ runStatusLabel(latestRun.status) }}
                 </n-tag>
               </div>
-              <div v-if="latestRun" class="grid grid-cols-2 mt-4 gap-3 xl:grid-cols-4">
+              <div v-if="latestRun" class="grid mt-4 gap-2" :class="instanceStore.aiEnabled ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'">
                 <div class="research-metric">
                   <span class="aira-type-meta">{{ $t("page.research.planVersion") }}</span>
                   <strong class="aira-type-metric">v{{ latestRun.plan_version }}</strong>
@@ -136,7 +144,7 @@
               </div>
             </section>
 
-            <details v-if="canAddAction" ref="actionToolsRef" class="aira-disclosure research-panel mt-4" data-testid="research-add-actions">
+            <details v-if="canAddAction" ref="actionToolsRef" class="aira-disclosure task-panel mt-4" data-testid="research-add-actions">
               <summary>{{ $t("page.research.addAction") }}</summary>
               <p class="aira-type-meta mb-4">
                 {{ $t("page.research.addActionHint") }}
@@ -180,7 +188,7 @@
               </div>
             </details>
 
-            <details v-if="task.runs.length > 1" class="research-panel aira-disclosure">
+            <details v-if="task.runs.length > 1" class="task-panel aira-disclosure">
               <summary>{{ $t("page.research.runHistory") }} · {{ task.runs.length }}</summary>
               <div class="aira-type-eyebrow">
                 {{ $t("page.research.runHistory") }}
@@ -239,7 +247,7 @@
               </div>
             </details>
 
-            <section v-if="pendingApprovalActions.length" id="research-approvals" tabindex="-1" class="research-panel research-panel--attention">
+            <section v-if="pendingApprovalActions.length" id="research-approvals" tabindex="-1" class="task-panel task-panel--attention">
               <div class="aira-type-eyebrow">
                 {{ $t("page.research.approvalGate") }}
               </div>
@@ -293,7 +301,7 @@
               </div>
             </section>
 
-            <section v-if="openActions.length" id="research-human-work" tabindex="-1" class="research-panel">
+            <section v-if="openActions.length" id="research-human-work" tabindex="-1" class="task-panel">
               <div class="aira-type-eyebrow">
                 {{ $t("page.research.needsAction") }}
               </div>
@@ -333,7 +341,7 @@
               </div>
             </section>
 
-            <section class="research-panel">
+            <section id="research-execution" tabindex="-1" class="task-panel">
               <div class="aira-type-eyebrow">
                 {{ $t("page.research.executionHistory") }}
               </div>
@@ -743,26 +751,28 @@
               </div>
             </section>
 
-            <research-assets-panel
-              :task-id="task.id"
-              :lab-uid="task.lab.uid"
-              :project-uid="task.project.uid"
-              :protocols="task.protocols"
-              :actions="task.actions"
-              @changed="() => loadTask(true)"
-            />
+            <div id="research-results" tabindex="-1" class="space-y-5">
+              <research-assets-panel
+                :task-id="task.id"
+                :lab-uid="task.lab.uid"
+                :project-uid="task.project.uid"
+                :protocols="task.protocols"
+                :actions="task.actions"
+                @changed="() => loadTask(true)"
+              />
 
-            <research-result-package-panel
-              v-if="!task.workflow_data_restricted"
-              :task-id="task.id"
-              :outcome="task.outcome"
-              :scientific-outcome="task.scientific_outcome"
-              :conclusion="resultConclusion"
-              :result-package="task.result_package"
-            />
+              <research-result-package-panel
+                v-if="!task.workflow_data_restricted"
+                :task-id="task.id"
+                :outcome="task.outcome"
+                :scientific-outcome="task.scientific_outcome"
+                :conclusion="resultConclusion"
+                :result-package="task.result_package"
+              />
+            </div>
           </div>
 
-          <aside class="space-y-5">
+          <aside id="research-settings" tabindex="-1" class="min-w-0 space-y-5">
             <research-budget-panel
               :task-id="task.id"
               :task-revision="task.revision"
@@ -773,7 +783,7 @@
               :can-amend="canAmendLimits"
               @changed="() => loadTask(true)"
             />
-            <section class="research-panel">
+            <section class="task-panel">
               <div class="aira-type-eyebrow">
                 {{ $t("page.research.definitionOfDone") }}
               </div>
@@ -798,7 +808,7 @@
               </template>
             </section>
 
-            <details class="research-panel aira-disclosure" data-testid="research-environment-details">
+            <details class="task-panel aira-disclosure" data-testid="research-environment-details">
               <summary>{{ $t("page.research.researchEnvironment") }}</summary>
               <p class="aira-type-meta">
                 {{ $t("page.research.environmentSelectionSummary", { methods: task.protocols.length, tools: pinnedTools.length, knowledge: task.knowledge.length, resources: task.resources.length + task.services.length + task.compute.length }) }}
@@ -929,7 +939,7 @@
               </div>
             </details>
 
-            <details class="research-panel aira-disclosure">
+            <details class="task-panel aira-disclosure">
               <summary>{{ $t("page.research.timeline") }}</summary>
               <div class="aira-type-eyebrow">
                 {{ $t("page.research.provenance") }}
@@ -1380,7 +1390,11 @@ function focusNextStep() {
     actionToolsRef.value.scrollIntoView({ block: "center" })
     return
   }
-  const target = document.getElementById(nextStepTarget.value)
+  focusSection(nextStepTarget.value)
+}
+
+function focusSection(id: string) {
+  const target = document.getElementById(id)
   target?.focus()
   target?.scrollIntoView({ block: "start" })
 }
@@ -2070,30 +2084,10 @@ onUnmounted(() => {
 })
 </script>
 
+<style scoped src="./task-page.css"></style>
+
 <style scoped>
-.research-detail {
-  width: 100%;
-}
-
-.research-detail__hero {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1.5rem;
-  border: 1px solid rgb(219 234 254);
-  border-radius: 1rem;
-  background: linear-gradient(135deg, rgb(var(--primary-color) / 9%), white 70%);
-  padding: clamp(1.25rem, 3vw, 2rem);
-}
-
-.research-panel {
-  border: 1px solid rgb(229 231 235);
-  border-radius: 0.875rem;
-  background: white;
-  padding: 1.25rem;
-}
-
-.research-panel--attention {
+.task-panel--attention {
   border-color: rgb(251 191 36 / 55%);
   background: rgb(255 251 235 / 72%);
 }
@@ -2222,9 +2216,24 @@ onUnmounted(() => {
   line-height: 1.5;
 }
 
-@media (max-width: 48rem) {
-  .research-detail__hero {
-    flex-direction: column;
-  }
+[tabindex="-1"] { scroll-margin-top: 84px; }
+.task-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: .9rem;
+}
+.task-jumps button {
+  padding: 7px 12px;
+  border-radius: 8px;
+  color: #295483;
+  background: #f1f5fa;
+}
+.task-jumps button:hover, .task-jumps button:focus-visible { color: #125ace; background: #e5f0ff; }
+@media (max-width: 480px) {
+  .research-metric { padding: 10px 8px; }
+  .task-jumps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .task-jumps button { min-height: 40px; }
 }
 </style>

@@ -15,6 +15,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
+from .workflow_asset import WorkflowRunAssetInput
 
 
 class WorkflowFileBinding(Base):
@@ -49,7 +50,7 @@ class WorkflowFileBinding(Base):
         ForeignKey("research_actions.id", ondelete="RESTRICT")
     )
     asset_input_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("workflow_run_asset_inputs.id", ondelete="RESTRICT"), index=True
+        ForeignKey(WorkflowRunAssetInput.id, ondelete="RESTRICT"), index=True
     )
     source_file_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("airalogy_files.id", ondelete="RESTRICT"), index=True

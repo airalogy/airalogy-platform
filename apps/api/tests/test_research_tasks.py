@@ -25,6 +25,7 @@ from app.routers.research_tasks import (
     ResearchTaskDraft,
     _new_run_command,
     _validate_new_run,
+    list_research_tasks,
 )
 from app.services import research_compute_jobs, research_runtime, resource_job_worker
 from app.services.research_runtime import (
@@ -39,6 +40,15 @@ from app.services.research_runtime import (
     research_run_has_executable_ai_path,
     research_task_command,
 )
+
+
+@pytest.mark.parametrize("filters", [{}, {"q": "  "}, {"status": None, "page": 1, "page_size": 20}])
+def test_research_list_without_search_uses_plain_defaults_for_internal_callers(filters):
+    db = SimpleNamespace(scalars=AsyncMock(return_value=SimpleNamespace(all=lambda: [])))
+    result = asyncio.run(list_research_tasks(SimpleNamespace(id=uuid4()), db, **filters))
+
+    assert result == {"tasks": [], "total_count": 0}
+    db.scalars.assert_awaited_once()
 
 
 def test_research_task_command_is_canonical_and_digest_is_stable():

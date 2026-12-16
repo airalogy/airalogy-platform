@@ -1,36 +1,35 @@
 <template>
-  <div class="research-page py-8">
-    <project-work-navigation v-if="inProject" class="mb-4" />
-    <header class="research-hero">
-      <div class="min-w-0">
-        <div class="aira-type-eyebrow aira-type-eyebrow--accent">
-          {{ $t("page.research.eyebrow") }}
-        </div>
-        <h1 class="aira-type-page-title mb-0 mt-1">
-          {{ inProject ? $t("page.research.projectTitle") : $t("page.research.title") }}
-        </h1>
-        <p class="aira-type-body aira-text-secondary mb-0 mt-2 max-w-3xl">
-          {{ $t("page.research.description") }}
-        </p>
-      </div>
-      <div class="flex shrink-0 flex-wrap items-center gap-2">
-        <n-button quaternary :loading="loading" @click="loadCurrentView">
-          <template #icon>
-            <n-icon><icon-tabler-refresh /></n-icon>
-          </template>
-          {{ $t("page.research.refresh") }}
-        </n-button>
-        <research-executor-bindings v-if="projectContext" :project="projectContext" />
-        <research-autonomy-policy v-if="projectContext" :project="projectContext" />
-        <create-research-task-modal
-          v-if="activeView === 'tasks'"
-          ref="taskCreator"
-          :project="projectContext"
-          :context-loading="projectContextPending"
-          @created="openTask"
-        />
-      </div>
-    </header>
+  <div class="research-page" :class="inProject ? 'project-automation space-y-4' : 'py-8'">
+    <collection-header
+      :title="inProject ? $t('page.research.projectTitle') : $t('page.research.title')"
+      :count="activeView === 'tasks' && !loading && !loadError && (totalCount || filtered) ? totalCount : undefined"
+    >
+      <n-button quaternary circle :loading="loading" :aria-label="$t('page.research.refresh')" :title="$t('page.research.refresh')" @click="loadCurrentView">
+        <template #icon><n-icon><icon-tabler-refresh /></n-icon></template>
+      </n-button>
+      <n-button v-if="activeView === 'tasks' && instance.aiEnabled" secondary type="primary" :disabled="projectContextPending" @click="taskCreator?.openAiraBrief('')">
+        <template #icon><n-icon><icon-tabler-sparkles /></n-icon></template>
+        {{ $t("page.research.createWithAira") }}
+      </n-button>
+      <create-research-task-modal
+        v-if="activeView === 'tasks'"
+        ref="taskCreator"
+        :project="projectContext"
+        :context-loading="projectContextPending"
+        @created="openTask"
+      />
+    </collection-header>
+
+    <div v-if="projectContext" class="automation-tools">
+      <router-link :to="{ name: 'project-workflows', params: route.params }" class="automation-workflows">
+        <n-icon><icon-tabler-hierarchy /></n-icon>{{ $t("page.workflowDefinitions.title") }}
+      </router-link>
+      <research-executor-bindings :project="projectContext" />
+      <research-autonomy-policy :project="projectContext" />
+    </div>
+    <p v-else-if="!inProject" class="aira-type-body aira-text-secondary mt-2">
+      {{ $t("page.research.description") }}
+    </p>
 
     <n-alert v-if="loadError" type="error" class="mt-5" :title="$t('page.research.loadError')">
       <n-button size="small" class="mt-2" @click="loadCurrentView">
@@ -63,49 +62,56 @@
       </n-tab>
     </n-tabs>
 
-    <n-spin :show="loading" class="mt-5 min-h-70">
+    <collection-filters
+      v-if="activeView === 'tasks' && (totalCount > 0 || filtered)"
+      v-model="keyword"
+      clear-id="research-clear-filters"
+      :maxlength="200"
+      :filtered="filtered"
+      :loading="loading"
+      :placeholder="$t('page.research.searchTasks')"
+      :class="{ 'mt-4': !inProject }"
+      @search="search"
+      @clear="resetFilters"
+    >
+      <n-select
+        v-model:value="statusFilter"
+        :aria-label="$t('page.research.searchState')"
+        :options="statusOptions"
+        data-testid="research-status-filter"
+        @update:value="search"
+      />
+    </collection-filters>
+    <n-spin :show="loading" class="min-h-60" :class="{ 'mt-4': !inProject }">
       <template v-if="activeView === 'tasks'">
-        <div v-if="tasks.length" class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <button
-            v-for="task in tasks"
-            :key="task.id"
-            type="button"
-            class="research-card"
-            @click="openTask(task)"
-          >
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div class="min-w-0">
-                <div class="aira-type-meta">
-                  {{ task.lab.name }} / {{ task.project.name }}
-                </div>
-                <h2 class="aira-type-card-title line-clamp-2 mb-0 mt-1">
-                  {{ task.title }}
-                </h2>
-              </div>
-              <n-tag :type="statusType(task.status)" round size="small">
-                {{ taskStatusLabel(task.status) }}
-              </n-tag>
-            </div>
-            <p class="aira-type-body aira-text-secondary line-clamp-3 mb-0 mt-3">
-              {{ task.goal }}
-            </p>
-            <div class="aira-type-meta mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
-              <span>{{ $t("page.research.owner") }} · {{ task.owner?.name || task.owner?.username }}</span>
-              <span v-if="task.open_work_items">
-                {{ $t("page.research.openWorkCount", { count: task.open_work_items }) }}
-              </span>
-              <span v-if="task.latest_run">
-                {{ runStatusLabel(task.latest_run.status) }}
-              </span>
-              <n-time :time="new Date(task.updated_at)" type="relative" />
-            </div>
+        <div v-if="tasks.length" class="automation-list">
+          <button v-for="task in tasks" :key="task.id" type="button" class="automation-row" data-testid="research-task-row" @click="openTask(task)">
+            <span class="automation-title">
+              <strong>{{ task.title }}</strong>
+              <n-tag :type="statusType(task.status)" size="small">{{ taskStatusLabel(task.status) }}</n-tag>
+            </span>
+            <span v-if="task.goal && task.goal !== task.title" class="automation-goal line-clamp-2">{{ task.goal }}</span>
+            <span class="automation-meta">
+              <span v-if="!inProject">{{ task.lab.name }} / {{ task.project.name }}</span>
+              <span v-if="task.owner"><icon-tabler-user aria-hidden="true" />{{ task.owner.name || task.owner.username }}</span>
+              <span v-if="task.latest_run"><icon-tabler-activity aria-hidden="true" />{{ runStatusLabel(task.latest_run.status) }}</span>
+              <span v-if="task.open_work_items" class="automation-attention">{{ $t("page.research.openWorkCount", { count: task.open_work_items }) }}</span>
+              <span v-if="task.pending_approvals" class="automation-attention">{{ $t("page.research.pendingApprovals") }} · {{ task.pending_approvals }}</span>
+              <n-time class="automation-time" :time="new Date(task.updated_at)" type="relative" />
+            </span>
           </button>
         </div>
-        <n-empty v-else-if="!loading" class="research-empty" :description="$t('page.research.noTasks')">
-          <template #extra>
-            <create-research-task-modal :project="projectContext" :context-loading="projectContextPending" @created="openTask" />
-          </template>
-        </n-empty>
+        <n-empty v-else-if="!loading && !loadError && filtered" class="research-empty" :description="$t('page.research.noMatches')" />
+        <section v-else-if="!loading && !loadError" class="automation-start" data-testid="research-empty">
+          <h2>{{ $t("page.research.noTasks") }}</h2>
+          <p>{{ $t("page.research.automationHint") }}</p>
+          <ol>
+            <li v-for="step in steps" :key="step.title">
+              <component :is="step.icon" aria-hidden="true" />
+              <div><strong>{{ $t(step.title) }}</strong><p>{{ $t(step.hint) }}</p></div>
+            </li>
+          </ol>
+        </section>
       </template>
 
       <template v-else-if="activeView === 'work-items'">
@@ -255,6 +261,7 @@
       <n-pagination
         v-model:page="page"
         :page-size="pageSize"
+        :page-slot="5"
         :item-count="totalCount"
         @update:page="loadCurrentView"
       />
@@ -284,9 +291,13 @@ import {
   startResearchWorkItem,
 } from "@/service/api/research-tasks"
 import { useInstanceStore } from "@/store/modules/instance"
+import CollectionFilters from "@/views/project/collection-filters.vue"
+import CollectionHeader from "@/views/project/collection-header.vue"
 import { useOrProvideProjectInfoStore } from "@/views/project-protocols/hooks/useProjectInfoStore"
-import ProjectWorkNavigation from "@/views/project-work/project-work-navigation.vue"
 import { $t } from "@airalogy/shared/locales"
+import ReviewIcon from "~icons/tabler/file-check"
+import PlanIcon from "~icons/tabler/git-branch"
+import GoalIcon from "~icons/tabler/target"
 import { useTemplateRef } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import CreateResearchTaskModal from "./components/create-research-task-modal.vue"
@@ -295,9 +306,23 @@ import ResearchApprovalActions from "./components/research-approval-actions.vue"
 import ResearchAutonomyPolicy from "./components/research-autonomy-policy.vue"
 import ResearchExecutorBindings from "./components/research-executor-bindings.vue"
 
+const steps = [
+  { title: "page.research.setupGoal", hint: "page.research.setupGoalHint", icon: GoalIcon },
+  { title: "page.research.setupPlan", hint: "page.research.setupPlanHint", icon: PlanIcon },
+  { title: "page.research.setupReview", hint: "page.research.setupReviewHint", icon: ReviewIcon },
+] as const
+const keyword = ref("")
+const appliedKeyword = ref("")
+const statusFilter = ref<ResearchTaskStatus | "all">("all")
+const statuses: ResearchTaskStatus[] = ["draft", "active", "paused", "review_required", "completed", "failed", "cancelled"]
+const filtered = computed(() => Boolean(appliedKeyword.value || statusFilter.value !== "all"))
+const statusOptions = computed(() => [
+  { value: "all", label: $t("page.projectWork.allStates") },
+  ...statuses.map(value => ({ value, label: taskStatusLabel(value) })),
+])
 const route = useRoute()
 const router = useRouter()
-const loading = ref(false)
+const loading = ref(true)
 const loadError = ref(false)
 const tasks = ref<ResearchTaskSummary[]>([])
 const workItems = ref<ResearchWorkItemDetail[]>([])
@@ -314,7 +339,13 @@ const { projectInfo } = useOrProvideProjectInfoStore(null)
 // The Project route must never open a context-free task dialog while its
 // asynchronous context is still loading (or failed to load).
 const inProject = computed(() => route.name === "project-research")
-const projectContext = computed(() => inProject.value ? projectInfo.value : null)
+const projectContext = computed(() => {
+  const info = projectInfo.value
+  return inProject.value && info?.uid === route.params.projectUid
+    && (!route.params.labUid || route.params.labUid === info?.lab_uid)
+    ? info
+    : null
+})
 const projectContextPending = computed(() => inProject.value && (loading.value || !projectContext.value))
 
 const taskCreator = useTemplateRef("taskCreator")
@@ -338,20 +369,37 @@ const activeView = computed<"tasks" | "work-items" | "approvals" | "notification
   return "tasks"
 })
 
+function search() {
+  appliedKeyword.value = keyword.value.trim()
+  page.value = 1
+  void loadCurrentView()
+}
+
+function resetFilters() {
+  keyword.value = ""
+  statusFilter.value = "all"
+  search()
+}
+
+let sequence = 0
 async function loadCurrentView() {
+  const ticket = ++sequence
   loading.value = true
   loadError.value = false
   try {
     if (inProject.value && !projectContext.value) {
-      loadError.value = true
       return
     }
     if (activeView.value === "tasks") {
       const result = await fetchResearchTasks({
+        q: appliedKeyword.value || undefined,
+        status: statusFilter.value === "all" ? undefined : [statusFilter.value],
         projectId: projectContext.value ? String(projectContext.value.id) : undefined,
         page: page.value,
         pageSize,
       })
+      if (ticket !== sequence)
+        return
       tasks.value = result.tasks
       totalCount.value = result.total_count
       if (!projectContext.value) {
@@ -403,10 +451,14 @@ async function loadCurrentView() {
     }
   }
   catch {
-    loadError.value = true
+    if (ticket === sequence) {
+      tasks.value = []
+      loadError.value = true
+    }
   }
   finally {
-    loading.value = false
+    if (ticket === sequence)
+      loading.value = false
   }
 }
 
@@ -522,11 +574,21 @@ function workItemStatusLabel(status: HumanWorkItemStatus) {
   return $t(`page.research.workItemStatus.${status}` as I18n.I18nKey)
 }
 
-watch(() => route.fullPath, () => {
+watch([() => route.fullPath, () => projectContext.value?.id], () => {
   page.value = 1
+  keyword.value = appliedKeyword.value = ""
+  statusFilter.value = "all"
+  tasks.value = []
+  totalCount.value = 0
+  if (inProject.value && !projectContext.value) {
+    sequence++
+    loading.value = true
+    loadError.value = false
+    return
+  }
   void loadCurrentView()
-})
-onMounted(loadCurrentView)
+}, { immediate: true })
+onBeforeUnmount(() => sequence++)
 </script>
 
 <style scoped>
@@ -534,17 +596,54 @@ onMounted(loadCurrentView)
   width: 100%;
 }
 
-.research-hero {
+.automation-tools, .automation-workflows, .automation-meta, .automation-title, .automation-meta > span {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1.5rem;
-  border: 1px solid rgb(219 234 254);
-  border-radius: 1rem;
-  background: linear-gradient(135deg, rgb(var(--primary-color) / 8%), white 68%);
-  padding: clamp(1.25rem, 3vw, 2rem);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
-
+.automation-tools { border-bottom: 1px solid #e4eaf2; padding-bottom: 10px; }
+.automation-tools :deep(.n-button), .automation-workflows {
+  padding: 0 10px; height: 34px; font-size: 14px; color: #455770; border-radius: 7px;
+}
+.automation-workflows:hover { background: #edf5ff; color: #165bb7; }
+.automation-workflows .n-icon { font-size: 18px; }
+.automation-list, .automation-start {
+  border: 1px solid #e0e6ef;
+  border-radius: 12px;
+}
+.automation-row {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 16px 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+}
+.automation-row + .automation-row { border-top: 1px solid #e9edf3; border-top-left-radius: 0; border-top-right-radius: 0; }
+.automation-row:hover, .automation-row:focus-visible { background: #f6f9ff; }
+.automation-row:hover strong { color: #165bb7; }
+.automation-title { justify-content: space-between; color: #202e45; font-size: 1.02rem; }
+.automation-title strong { min-width: 0; flex: 1 1 160px; }
+.automation-goal { color: #475569; line-height: 1.65; }
+.automation-meta { gap: 6px 16px; font-size: .86rem; color: #64748b; }
+.automation-time { margin-left: auto; }
+.automation-attention { color: #995400; }
+.automation-start { container: start / inline-size; padding: clamp(16px, 3vw, 36px); text-align: center; }
+.automation-start h2 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+.automation-start p { color: #5d6c81; font-size: .92rem; line-height: 1.6; margin: 5px 0 0; }
+.automation-start ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 0; margin: 28px auto 0; max-width: 890px; list-style: none; text-align: left; }
+.automation-start li { display: flex; align-items: flex-start; gap: 12px; }
+.automation-start li > svg { flex: none; width: 36px; height: 36px; padding: 8px; border-radius: 10px; color: #1769d0; background: #edf5ff; }
+@container start (max-width: 680px) {
+  .automation-start ol { grid-template-columns: 1fr; gap: 18px; max-width: 380px; }
+}
+@media (max-width: 560px) {
+  .automation-tools { gap: 2px; }
+  .automation-tools :deep(.n-button), .automation-workflows { padding-inline: 5px; font-size: 13px; }
+  .automation-row { padding: 12px; }
+}
 .research-card {
   display: block;
   width: 100%;
@@ -568,24 +667,10 @@ onMounted(loadCurrentView)
   background: rgb(var(--primary-color));
 }
 
-button.research-card:hover,
-button.research-card:focus-visible {
-  border-color: rgb(var(--primary-color) / 45%);
-  box-shadow: 0 10px 28px rgb(15 23 42 / 8%);
-  outline: none;
-  transform: translateY(-1px);
-}
-
 .research-empty {
   min-height: 18rem;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-@media (max-width: 48rem) {
-  .research-hero {
-    flex-direction: column;
-  }
 }
 </style>

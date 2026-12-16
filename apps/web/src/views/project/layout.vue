@@ -401,6 +401,12 @@ async function setBreadcrumbs(info?: Api.Project.MyProjectInfo | null) {
           i18nKey: "page.project.protocols",
         },
         {
+          key: "project-work",
+          label: "Issues",
+          i18nKey: "page.project.tab.work",
+          breadcrumbLabel: "Issues",
+        },
+        {
           key: "project-research",
           label: "Research automation",
           i18nKey: "page.research.projectTitle",

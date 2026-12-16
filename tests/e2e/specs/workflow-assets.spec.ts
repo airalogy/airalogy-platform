@@ -4,7 +4,7 @@ import type { WorkflowAssetVersion, WorkflowContext, WorkflowDefinitionDetail, W
 import { Buffer } from "node:buffer"
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
-import { loadFixtures, selectVisibleOption } from "./fixtures"
+import { loadFixtures, researchApprovalLabels, selectVisibleOption } from "./fixtures"
 
 // Real stored JSON, ordinary Workflow/Task APIs and actual approvals. Synthetic
 // input data is not experimental evidence; no Action, result or response is mocked.
@@ -15,6 +15,7 @@ for (const locale of ["en-US", "zh-CN"] as const) {
     const browserErrors: string[] = []
     page.on("pageerror", error => browserErrors.push(error.message))
     const fixtures = await loadFixtures()
+    const approvalLabels = await researchApprovalLabels(locale)
     const seed = fixtures.workflow_assets
     const api = process.env.E2E_API_URL || "http://127.0.0.1:4100"
     const signin = await request.post(`${api}/signin_by_email`, { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })
@@ -150,9 +151,9 @@ for (const locale of ["en-US", "zh-CN"] as const) {
     await receipt.scrollIntoViewIfNeeded()
     await stableCapture(page, receipt)
     await page.screenshot({ path: testInfo.outputPath(`workflow-asset-approval-${locale}-phone.png`) })
-    await approval.getByRole("button", { name: locale === "en-US" ? "Approve Action" : "批准 Action", exact: true }).click()
+    await approval.getByRole("button", { name: approvalLabels.approveAction, exact: true }).click()
     const approvedResponse = page.waitForResponse(response => response.url().endsWith(`/research-approvals/${action.approval!.id}/approve`) && response.request().method() === "POST")
-    await page.getByRole("button", { name: locale === "en-US" ? "Confirm approval" : "确认批准", exact: true }).click()
+    await page.getByRole("button", { name: approvalLabels.confirmApprove, exact: true }).click()
     const approvedHttp = await approvedResponse
     expect(approvedHttp.ok(), await approvedHttp.text()).toBe(true)
     const approved = await readAction()

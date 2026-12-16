@@ -1084,6 +1084,7 @@ export function createResearchTask(payload: ResearchTaskDraft & { preview_digest
 }
 
 export function fetchResearchTasks(params: {
+  q?: string
   projectId?: string
   status?: ResearchTaskStatus[]
   page?: number
@@ -1092,6 +1093,7 @@ export function fetchResearchTasks(params: {
   return getData<{ tasks: ResearchTaskSummary[], total_count: number }>({
     url: "/research-tasks",
     params: {
+      q: params.q,
       project_id: params.projectId,
       status: params.status,
       page: params.page || 1,

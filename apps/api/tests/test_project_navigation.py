@@ -1,5 +1,6 @@
 import asyncio
 import os
+from typing import get_args
 from uuid import uuid4
 
 import pytest
@@ -9,8 +10,16 @@ from sqlalchemy import delete
 
 from app.config import config
 from app.models.project import ProjectUser
-from app.routers.project_navigation import NavigationChange, get_navigation, save_navigation
+from app.routers.project_navigation import NavigationChange, Tab, get_navigation, save_navigation
 from tests.test_record_analysis_postgres import database, seed_analysis
+
+
+def test_navigation_accepts_all_sections_and_independent_issues_and_research():
+    sections = list(get_args(Tab))
+    assert {"project-work", "project-research"} <= set(sections)
+    old = [tab for tab in sections if tab != "project-research"]
+    assert NavigationChange(pinned=sections, previous=old).pinned == sections
+    assert NavigationChange(pinned=["project-research"], previous=old).previous == old
 
 
 def test_layout_rejects_unknown_duplicate_and_missing_fields():

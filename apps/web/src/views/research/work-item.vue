@@ -1,5 +1,5 @@
 <template>
-  <div class="human-work-page py-8">
+  <div class="task-page">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <n-button quaternary @click="openTask">
         <template #icon>
@@ -23,7 +23,7 @@
 
     <n-spin v-else :show="loading && !item" class="min-h-80">
       <template v-if="item">
-        <header class="human-work-hero">
+        <header class="task-heading">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
               <span class="aira-type-meta">{{ item.lab.name }} / {{ item.project.name }}</span>
@@ -64,7 +64,7 @@
         <template v-if="!isProtocolWork && contract">
           <div class="grid grid-cols-1 mt-6 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)]">
             <main class="space-y-5">
-              <section class="human-work-panel">
+              <section class="task-panel">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div class="aira-type-eyebrow">
@@ -194,7 +194,7 @@
                 </div>
               </section>
 
-              <section v-if="submissionPreview" class="human-work-panel human-work-panel--attention">
+              <section v-if="submissionPreview" class="task-panel task-panel--attention">
                 <div class="aira-type-eyebrow">
                   {{ $t("page.research.previewImpact") }}
                 </div>
@@ -208,7 +208,7 @@
                 </ul>
               </section>
 
-              <section v-if="item.status === 'submitted'" class="human-work-panel human-work-panel--attention">
+              <section v-if="item.status === 'submitted'" class="task-panel task-panel--attention">
                 <p>{{ $t("page.workPlanning.submittedOnly") }}</p>
                 <div class="aira-type-eyebrow">
                   {{ $t("page.research.humanReview") }}
@@ -269,7 +269,7 @@
             </main>
 
             <aside class="space-y-5">
-              <section class="human-work-panel">
+              <section class="task-panel">
                 <div class="aira-type-eyebrow">
                   {{ $t("page.research.submissionContract") }}
                 </div>
@@ -288,7 +288,7 @@
                   </div>
                 </dl>
               </section>
-              <section v-if="submittedAssets.length" class="human-work-panel">
+              <section v-if="submittedAssets.length" class="task-panel">
                 <div class="aira-type-eyebrow">
                   {{ $t("page.research.linkedDataAssets") }}
                 </div>
@@ -299,7 +299,7 @@
                   </div>
                 </div>
               </section>
-              <section class="human-work-panel">
+              <section class="task-panel">
                 <div class="aira-type-eyebrow">
                   {{ $t("page.research.governance") }}
                 </div>
@@ -594,29 +594,10 @@ watch([reviewDecision, reviewReason], () => {
 onMounted(load)
 </script>
 
+<style scoped src="./task-page.css"></style>
+
 <style scoped>
-.human-work-page {
-  width: 100%;
-}
-
-.human-work-hero,
-.human-work-panel {
-  border: 1px solid rgb(229 231 235);
-  border-radius: 1rem;
-  background: white;
-  padding: clamp(1.15rem, 2.5vw, 1.75rem);
-}
-
-.human-work-hero {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1.5rem;
-  border-color: rgb(219 234 254);
-  background: linear-gradient(135deg, rgb(var(--primary-color) / 8%), white 70%);
-}
-
-.human-work-panel--attention {
+.task-panel--attention {
   border-color: rgb(var(--primary-color) / 28%);
   background: rgb(var(--primary-color) / 3%);
 }
@@ -666,11 +647,5 @@ onMounted(load)
 .human-work-facts dd {
   margin: 0;
   font-weight: 600;
-}
-
-@media (max-width: 48rem) {
-  .human-work-hero {
-    flex-direction: column;
-  }
 }
 </style>
