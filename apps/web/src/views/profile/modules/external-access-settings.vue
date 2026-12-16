@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ExternalAnalysis, ExternalDashboard, ExternalOperation } from "@/service/api/external-access"
 import { decideExternalOperation, deleteExternalOAuthClient, downloadExternalAnalysisFile, getExternalAnalysis, getExternalDashboard, getExternalOperation, listExternalOAuthClients, registerExternalOAuthClient, revokeExternalGrant } from "@/service/api/external-access"
+import { useAuthStore } from "@/store/modules/auth"
+import CodexHandoff from "@/views/external-access/components/codex-handoff.vue"
 import ExternalConnectionForm from "@/views/external-access/components/external-connection-form.vue"
 import ExternalGuideLink from "@/views/external-access/components/external-guide-link.vue"
 import { scopeLabel } from "@/views/external-access/components/project-coverage"
@@ -8,8 +10,11 @@ import ProtocolFileDiff from "@/views/external-access/components/protocol-file-d
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
 import { copyToClip } from "@airalogy/shared/utils"
+import { useStorage } from "@vueuse/core"
 
 const props = defineProps<{ projectId?: string }>()
+const auth = useAuthStore()
+const handoffMode = useStorage(() => `handoff-mode:${auth.userInfo.id}`, "open", undefined, { writeDefaults: false })
 const setupOpen = ref(false)
 const connectionKey = ref(0)
 const managementOpen = ref(false)
@@ -240,6 +245,15 @@ onMounted(async () => {
         <p class="text-sm color-text-secondary">
           {{ $t("accountSettings.externalHint") }}
         </p>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label for="handoff-mode">{{ $t("handoff.preference") }}</label>
+          <select id="handoff-mode" v-model="handoffMode" class="max-w-full border rounded-md bg-transparent px-3 py-2">
+            <option value="open">{{ $t("handoff.open") }}</option>
+            <option value="copy">{{ $t("handoff.preferCopy") }}</option>
+            <option value="hidden">{{ $t("handoff.hidden") }}</option>
+          </select>
+        </div>
+        <p class="text-sm color-text-secondary">{{ $t("handoff.preferenceHint") }}</p>
         <external-connection-form :key="connectionKey" :organizations="dashboard.organizations" :projects="dashboard.projects" :failed="failed" @created="refresh" />
       </template>
       <section class="space-y-3">
@@ -501,6 +515,7 @@ onMounted(async () => {
         <p class="text-sm color-text-secondary">
           {{ new Date(analysis.created_at).toLocaleString() }} · {{ $t("externalResearch.privateResults") }}
         </p>
+        <codex-handoff v-if="props.projectId" kind="analysis" :project-id="props.projectId" :source-id="analysis.id" :title="analysis.result.title" />
         <p>{{ analysis.question }}</p>
         <n-alert v-if="analysis.result.reproducibility === 'incomplete'" type="warning">
           {{ $t("externalResearch.incomplete") }}

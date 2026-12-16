@@ -267,3 +267,57 @@ def test_authoring_preset_recognizes_protocol_specific_editors():
                 assert after.json()["projects"][0]["can_export"] is False
 
     asyncio.run(scenario())
+
+
+def test_handoff_uses_only_active_grants_for_this_user_and_project():
+    async def scenario():
+        async with database() as sessions:
+            scope = await seed(sessions)
+            async with client(sessions) as http:
+                url = f"/external-access/handoff?project_id={scope.project.id}"
+                owner = browser(scope.owner)
+                unavailable = {"collaboration": False, "analysis": False}
+
+                async def hints(headers):
+                    response = await http.get(url, headers=headers)
+                    assert response.status_code == 200, response.text
+                    return response.json()
+
+                assert await hints(owner) == unavailable
+                reading = await grant(http, scope, scopes=["collaboration:read"])
+                assert await hints(owner) == {"collaboration": True, "analysis": False}
+                assert await hints(browser(scope.analyst)) == unavailable
+                revoked = await http.delete(
+                    f"/external-access/grants/{reading['grant']['id']}", headers=owner
+                )
+                assert revoked.status_code == 200
+                assert await hints(owner) == unavailable
+
+                await grant(http, scope, scopes=[
+                    "protocols:read", "records:read", "records:export", "analysis:read",
+                ])
+                assert await hints(owner) == {"collaboration": False, "analysis": True}
+                response = await http.post(
+                    "/external-access/grants",
+                    headers=owner,
+                    json={
+                        "organization_id": str(scope.lab.id),
+                        "project_coverage": "selected",
+                        "selected_project_ids": [str(scope.project.id)],
+                        "scopes": ["collaboration:read"],
+                        "name": "Selected project",
+                    },
+                )
+                assert response.status_code == 200, response.text
+                assert await hints(owner) == {"collaboration": True, "analysis": True}
+                policy = f"/external-access/labs/{scope.lab.id}/policy"
+                revision = (await http.get(policy, headers=owner)).json()["revision"]
+                disabled = await http.put(
+                    policy,
+                    headers=owner,
+                    json={"enabled": False, "expected_revision": revision},
+                )
+                assert disabled.status_code == 200
+                assert await hints(owner) == unavailable
+
+    asyncio.run(scenario())

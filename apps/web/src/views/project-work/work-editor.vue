@@ -19,6 +19,7 @@ import {
 } from "@/service/api/project-work"
 import { createResearchDocument } from "@/service/api/research-documents"
 import { useAuthStore } from "@/store/modules/auth"
+import CodexHandoff from "@/views/external-access/components/codex-handoff.vue"
 import WorkReferences from "@/views/project-work/work-references.vue"
 import { useDialog } from "naive-ui"
 import { useI18n } from "vue-i18n"
@@ -583,7 +584,8 @@ async function createPlan() {
           <section v-if="!loading && !editing && currentItem" v-show="panel === 'details'" class="space-y-4" data-testid="work-reader">
             <work-snapshot :item="currentItem" :members="members" :people="people" :items="items" :project-id="projectId" />
             <div class="space-y-3">
-              <div v-if="revision && !dirty" class="flex flex-wrap gap-4">
+              <div v-if="revision && !dirty" class="work-links flex flex-wrap items-center gap-2">
+                <codex-handoff kind="work" :project-id="currentItem.project_id" :source-id="currentItem.id" :title="currentItem.title" />
                 <router-link v-if="currentItem?.next_work_id && currentItem.next_work_title" :to="{ name: 'project-work', params: route.params, query: { ...route.query, item: currentItem.next_work_id } }" class="text-primary">
                   {{ currentItem.next_work_title }} →
                 </router-link>
@@ -934,6 +936,7 @@ async function createPlan() {
 </template>
 
 <style scoped>
+@media (max-width: 480px) { .work-links :deep(.n-button) { min-height: 40px; } }
 .work-date {
   display: block;
   width: 100%;

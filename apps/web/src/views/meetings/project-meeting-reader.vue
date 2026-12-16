@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Meeting } from "@/service/api/meetings"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
+import CodexHandoff from "@/views/external-access/components/codex-handoff.vue"
 import WorkReferences from "@/views/project-work/work-references.vue"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import DownloadIcon from "~icons/tabler/download"
@@ -54,7 +55,10 @@ const repeatsTitle = computed(() => {
     <header class="reader-head">
       <div class="heading-row">
         <h1>{{ meeting.title }}</h1>
-        <slot name="edit" />
+        <div class="heading-actions">
+          <codex-handoff kind="meeting" :project-id="meeting.project_id" :source-id="meeting.id" :title="meeting.title" />
+          <slot name="edit" />
+        </div>
       </div>
       <div class="metadata">
         <n-tag size="small" round :bordered="false" :type="meeting.status === 'held' ? 'success' : meeting.status === 'planned' ? 'info' : 'default'">
@@ -123,6 +127,7 @@ const repeatsTitle = computed(() => {
 .reader-head { display: grid; gap: .65rem; }
 .heading-row, .paper-tools, .paper-footer, .views, .metadata, .attendees { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
 .heading-row, .paper-tools { justify-content: space-between; }
+.heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .heading-row h1 { flex: 1 1 8rem; min-width: 0; margin: 0; font-size: clamp(1.45rem, 2.7vw, 1.95rem); line-height: 1.3; font-weight: 650; color: var(--aira-text-primary); }
 .metadata, .attendees, .paper-footer { color: var(--aira-text-secondary); font-size: .85rem; }
 .metadata span, .attendees div { display: inline-flex; align-items: baseline; gap: .4rem; }
@@ -154,9 +159,13 @@ const repeatsTitle = computed(() => {
 @media (max-width: 480px) {
   .download-minutes { min-width: 2.75rem; min-height: 2.75rem; }
   .download-label { display: none; }
+  .views { flex: 1; min-width: 0; }
   .views button { padding-inline: .4rem; }
+  .heading-actions :deep(.n-button) { min-height: 40px; }
+  .paper-tools { align-items: flex-start; }
 }
 @media (max-width: 600px) {
+  .heading-row h1 { flex-basis: 100%; }
   .views button { min-height: 2.75rem; }
   .paper-tools { gap: .4rem .65rem; }
 }

@@ -7852,6 +7852,33 @@ declare namespace I18n {
         saveHint: string
       }
     }
+    handoff: {
+      continue: string
+      meeting: string
+      work: string
+      analysis: string
+      privacy: string
+      preview: string
+      repo: string
+      invalid: string
+      repoHint: string
+      copy: string
+      open: string
+      fallback: string
+      copied: string
+      manual: string
+      preference: string
+      preferCopy: string
+      hidden: string
+      preferenceHint: string
+      context: string
+      meetingTask: string
+      analysisTask: string
+      boundary: string
+      more: string
+      tip: string
+      workTask: string
+    }
     protocolReleases: {
       localDraft: string
       draftHint: string

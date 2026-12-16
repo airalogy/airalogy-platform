@@ -1,5 +1,6 @@
 """Daily coordination within one explicit project grant; no membership changes."""
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -8,7 +9,7 @@ from pydantic import Field
 from app.services.external_research_contracts import Strict
 from app.services.meetings import MeetingContent
 from app.services.project_people import PersonContent
-from app.services.project_work_contracts import WorkContent, WorkUpdate
+from app.services.project_work_contracts import WorkActivity, WorkContent, WorkStateChange, WorkUpdate
 
 
 class Empty(Strict):
@@ -34,6 +35,24 @@ class WorkDraft(WorkContent):
 
 class WorkEdit(WorkUpdate):
     id: UUID
+
+
+class WorkHistory(Identity):
+    page: int = Field(default=1, ge=1, le=100000)
+
+
+class WorkNote(Identity):
+    request_id: UUID
+    expected_revision: int = Field(ge=1)
+    kind: Literal["comment", "progress"]
+    body: str = Field(min_length=1, max_length=20000, pattern=r"\S")
+
+
+class WorkReviewState(Identity):
+    request_id: UUID
+    expected_revision: int = Field(ge=1)
+    state: Literal["in_review", "done"]
+    change_reason: str = Field(min_length=1, max_length=4000, pattern=r"\S")
 
 
 class MeetingDraft(Strict):
@@ -111,6 +130,25 @@ COLLABORATION_TOOLS = {
         True,
     ),
     "get_project_work": ("Read current task content and revision.", Identity, True),
+    "list_project_work_activity": (
+        "Read visible work history and discussion, newest first, 30 events per page.",
+        WorkHistory,
+        True,
+    ),
+    "add_project_work_note": (
+        "Append a project-visible comment or progress note the user asked to share. "
+        "Never copy a private chat. Use the current revision and a stable request ID. "
+        "Does not change assignment, status or acceptance.",
+        WorkNote,
+        False,
+    ),
+    "set_project_work_review_state": (
+        "Only when the user explicitly directs a status change, mark an item in_review or done. "
+        "Review requests alone are read-only. Does not provide formal approval. "
+        "Requires a reason, current revision and stable request ID. Never invent criteria.",
+        WorkReviewState,
+        False,
+    ),
     "create_project_work": (
         "Create a work item idempotently using a stable UUID, without a Protocol or AI run.",
         WorkDraft,
@@ -196,7 +234,11 @@ async def tool_call(db, access, name, args):
             _, _, target = await meetings.context(db, access.user, identity)
             if target.id != project.id:
                 fail("object_outside_authorized_project", 404)
-        if name in {"get_project_work", "update_project_work"}:
+        if name in {
+            "get_project_work", "update_project_work",
+            "list_project_work_activity", "add_project_work_note",
+            "set_project_work_review_state",
+        }:
             _, _, target = await work_context(db, access.user, identity)
             if target.id != project.id:
                 fail("object_outside_authorized_project", 404)
@@ -204,6 +246,20 @@ async def tool_call(db, access, name, args):
             result = await meetings.get_meeting(identity, access.user, db)
         elif name == "get_project_work":
             result = await project_work.get_work(identity, access.user, db)
+        elif name == "list_project_work_activity":
+            history = await project_work.activity(identity, access.user, db, page=args.page)
+            result = {"id": str(identity), **history}
+        elif name == "add_project_work_note":
+            note = WorkActivity(**args.model_dump(exclude={"id"}))
+            receipt = await project_work.add_activity_impl(identity, note, access.user, db)
+            result = {
+                "id": str(identity),
+                "revision": receipt["revision"],
+                "replayed": receipt["replayed"],
+            }
+        elif name == "set_project_work_review_state":
+            change = WorkStateChange(**args.model_dump(exclude={"id"}))
+            result = await project_work.move_work_impl(identity, change, access.user, db)
         elif name == "create_meeting":
             result = await meetings.create_meeting_impl(
                 meetings.Create(

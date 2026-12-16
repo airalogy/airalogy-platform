@@ -67,6 +67,7 @@ async function data<T>(options: Parameters<typeof request<T>>[0]): Promise<T> {
   return result.data
 }
 
+export const getHandoffCapabilities = (projectId: string) => data<{ collaboration: boolean, analysis: boolean }>({ url: "/external-access/handoff", params: { project_id: projectId } })
 export const getExternalDashboard = (projectId?: string, analysisOffset = 0) => data<ExternalDashboard>({ url: "/external-access/dashboard", params: { project_id: projectId, analysis_offset: analysisOffset, include_reports: Boolean(projectId) } })
 export function createExternalGrant(payload: { name: string, project_id?: string, organization_id?: string, project_coverage?: "selected" | "accessible", selected_project_ids?: string[], scopes: string[], expires_in_days: number }) {
   return data<{ grant: ExternalGrant, token: string }>({ url: "/external-access/grants", method: "POST", data: payload })

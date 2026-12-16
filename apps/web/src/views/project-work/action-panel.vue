@@ -4,6 +4,7 @@ import type { ProjectWork, WorkEvent, WorkState } from "@/service/api/project-wo
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
 import { workspaceGet, workspaceSave } from "@/service/api/meeting-workspace"
 import { addWorkActivity, getProjectWork, moveProjectWork, projectWorkHistory, scheduleProjectWork, workStates } from "@/service/api/project-work"
+import CodexHandoff from "@/views/external-access/components/codex-handoff.vue"
 import WorkReferences from "@/views/project-work/work-references.vue"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import CheckIcon from "~icons/tabler/circle-check"
@@ -202,6 +203,7 @@ function planText(plan: Timing) {
               <span>{{ item.assignee_name || (project?.assignee_person_id || project?.assignee_user_id || ('assignee_id' in item && item.assignee_id) ? t("page.projectWork.formerMember") : t("page.projectWork.unassigned")) }}</span>
               <span>{{ item.plan_week ? t("page.actions.weekOf", { date: item.plan_week }) : tr(period({ long_term: item.long_term, planned_end: currentEnd })) }}</span>
               <span v-if="currentEnd">{{ t("page.myWork.due", { day: currentEnd }) }}</span>
+              <codex-handoff v-if="project" kind="work" :project-id="project.project_id" :source-id="project.id" :title="project.title" />
             </div>
             <p v-if="project?.goal || 'description' in item && item.description">{{ 'description' in item ? item.description : item.goal }}</p>
             <p v-if="project?.acceptance"><b>{{ t('page.projectWork.acceptance') }}</b> · {{ project.acceptance }}</p>

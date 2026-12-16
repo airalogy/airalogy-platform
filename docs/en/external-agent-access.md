@@ -204,6 +204,27 @@ The test creates its own private synthetic Project and verifies:
 
 Only fixture setup and independent assertions use direct HTTP; Codex must use MCP for Platform access. Test-owner approvals are automation for this synthetic fixture, not permission for an external agent to approve real users' writes. The script does not edit global Codex configuration or pass the Platform token into model prompts or shell subprocesses. It keeps synthetic assets available for inspection and prints a private temporary evidence directory containing receipts, redacted client events and browser screenshots. Do not commit that directory. If the process is forcibly terminated, revoke any remaining `Synthetic Codex` grants from the test account before retrying.
 
+## Continue in Codex
+
+Install the desktop app and connect it to this instance over MCP. Select **Continue in Codex** on a saved project meeting, work item or one of your own external analysis reports. Meetings and work need collaboration read access. Reports require Protocol read, Record read and export, and analysis read on the same connection. Built-in analyses do not have this shortcut.
+
+The main button opens a prefilled local chat. Tell Codex what you need, check your workspace and send. There is no mode to select. To continue an existing chat or if the app does not open, choose **… → Copy task** and paste into a connected client.
+
+For example, use one conversation to ask the following questions and give follow-up instructions.
+
+1. “Where did our last discussion leave off?” Review progress without changing the item.
+2. “Share our agreed next step on the item and keep the owner and status.” Check the summary first because other project members can read it.
+3. “Check the evidence against each criterion. What is missing?”
+4. “I confirm the work is complete. Mark it done with a reason.” Completion is separate from formal acceptance.
+
+Use **…** to preview the instructions. The link carries template instructions, project and source IDs, and optionally an HTTPS Git remote. It omits titles, bodies and credentials. Leave **Match a local code project** empty for discussion or review.
+
+Two teammates can each enter the same credential-free HTTPS Git remote. Codex uses it to match an existing workspace on each person's computer. Opening remembers the remote in this browser per account and project. Clear the field and open again to forget it. This setting does not download code, share local files with Platform or grant server access. Check the workspace before sending, especially with multiple local copies. Client permissions and authorized connections determine which files and services Codex can access.
+
+Account settings let you prefer copying or hide shortcuts in this browser. The shortcut cannot verify the desktop client configuration.
+
+Read visible history with `list_project_work_activity` (30 events per page). With collaboration write access, `add_project_work_note` appends a comment or progress note, and `set_project_work_review_state` moves an item to `in_review` or `done` with a reason. Use the latest revision and a stable request ID. Completing work requires existing criteria and completed dependencies. Recheck conflicts before retrying. Read-only discussion and review are prompt instructions. They leave the client's existing permissions intact. Use a read-only grant to enforce read-only access.
+
 ## Daily project collaboration
 
 The Meetings and work preset grants `collaboration:read` and `collaboration:write` for the selected project, independently of Protocol scopes or AI availability. Existing grants do not acquire these scopes automatically.

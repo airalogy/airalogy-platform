@@ -96,6 +96,62 @@ async def can_create_protocol(db, user, project):
         return False
 
 
+def covers_project(project_id, lab_id):
+    return or_(
+        ExternalGrant.project_id == project_id,
+        (ExternalGrant.organization_id == lab_id)
+        & (
+            (ExternalGrant.project_coverage == "accessible")
+            | ExternalGrant.selected_project_ids.any(project_id)
+        ),
+    )
+
+
+REPORT_READ_SCOPES = {"protocols:read", "analysis:read", "records:read", "records:export"}
+
+
+@router.get("/handoff")
+async def handoff_capabilities(db: DBSession, user: CurrentUser, project_id: UUID):
+    """UI hints only. The MCP server reauthorizes every tool and source."""
+    from app.services.research_runtime import has_research_capability
+
+    unavailable = {"collaboration": False, "analysis": False}
+    if user.project_guest:
+        return unavailable
+    project = await db.scalar(
+        select(Project)
+        .join(LabUser, LabUser.lab_id == Project.lab_id)
+        .join(service.ExternalAccessPolicy, service.ExternalAccessPolicy.lab_id == Project.lab_id)
+        .where(
+            Project.id == project_id,
+            Project.deleted_at.is_(None),
+            LabUser.user_id == user.id,
+            service.ExternalAccessPolicy.enabled.is_(True),
+        )
+    )
+    if not project:
+        return unavailable
+    await check_user_permission(db, project, user, "read_project")
+    grants = (await db.scalars(
+        select(ExternalGrant.scopes).where(
+            ExternalGrant.user_id == user.id,
+            covers_project(project.id, project.lab_id),
+            ExternalGrant.revoked_at.is_(None),
+            ExternalGrant.expires_at > service.now(),
+            ExternalGrant.auth_version == await service.get_auth_version(db, user.id),
+        )
+    )).all()
+    # Never combine scopes belonging to different connections.
+    return {
+        "collaboration": any("collaboration:read" in scopes for scopes in grants)
+        and await has_research_capability(
+            db, user=user, project=project, capability="research.read"
+        ),
+        "analysis": any(REPORT_READ_SCOPES.issubset(scopes) for scopes in grants)
+        and await can_export_records(db, user, project),
+    }
+
+
 @router.get("/dashboard")
 async def dashboard(
     db: DBSession,
@@ -156,14 +212,7 @@ async def dashboard(
             select(ExternalGrant)
             .where(ExternalGrant.user_id == user.id)
             .where(
-                or_(
-                    ExternalGrant.project_id == project_id,
-                    (ExternalGrant.organization_id == projects[0].lab_id)
-                    & (
-                        (ExternalGrant.project_coverage == "accessible")
-                        | ExternalGrant.selected_project_ids.any(project_id)
-                    ),
-                )
+                covers_project(project_id, projects[0].lab_id)
                 if project_id
                 else True
             )
@@ -548,7 +597,7 @@ async def visible_tools(db, access):
         "read_snapshot": {"records:read", "records:export"},
         "snapshot_changes": {"records:read", "records:export"},
         "preview_analysis": {"analysis:write", "records:read", "records:export"},
-        "get_external_analysis": {"analysis:read", "records:read", "records:export"},
+        "get_external_analysis": REPORT_READ_SCOPES,
     }
     names.extend(name for name, needed in required.items() if needed <= scopes)
     if scopes.intersection({"documents:read", "materials:read", "knowledge:read"}):
