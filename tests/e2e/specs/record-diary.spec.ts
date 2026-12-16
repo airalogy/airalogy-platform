@@ -9,6 +9,8 @@ for (const device of [
     test.use({ viewport: { width: device.width, height: device.height }, timezoneId: device.zone })
 
     test("shared research activity agrees with selected local day in all three logs", async ({ page }, testInfo) => {
+      // Six full page loads across personal, organization and project logs.
+      test.setTimeout(150_000)
       await page.addInitScript(() =>
         localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })),
       )

@@ -3,7 +3,7 @@ import type { WorkflowAnalysisPublication, WorkflowAnalysisPublicationPreview } 
 import type { WorkflowContext, WorkflowDefinitionDetail, WorkflowRunPreview, WorkflowSavePreview } from "../../../apps/web/src/service/api/workflow-definitions"
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
-import { loadFixtures, selectVisibleOption } from "./fixtures"
+import { loadFixtures, researchApprovalLabels, selectVisibleOption } from "./fixtures"
 
 // Real disposable API/DB throughout. These tests neither request a model nor
 // authorize instruments. Runtime Record acceptance is covered by PostgreSQL tests.
@@ -151,6 +151,7 @@ for (const locale of ["en-US", "zh-CN"] as const) {
   test(`Published Analysis card uses newly submitted Records and supplies a reviewed downstream input (${locale})`, async ({ page, request }, testInfo) => {
     test.setTimeout(180_000)
     const fixtures = await loadFixtures()
+    const approvalLabels = await researchApprovalLabels(locale)
     const api = process.env.E2E_API_URL || "http://127.0.0.1:4100"
     const signin = await request.post(`${api}/signin_by_email`, { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })
     expect(signin.ok()).toBeTruthy()
@@ -283,9 +284,9 @@ for (const locale of ["en-US", "zh-CN"] as const) {
     }
     async function approve(action: ResearchAction) {
       const card = page.locator("#research-approvals article").filter({ has: page.getByRole("heading", { name: action.title, exact: true }) })
-      await card.getByRole("button", { name: locale === "en-US" ? "Approve Action" : "批准 Action", exact: true }).click()
+      await card.getByRole("button", { name: approvalLabels.approveAction, exact: true }).click()
       const response = page.waitForResponse(response => response.url().endsWith(`/research-approvals/${action.approval!.id}/approve`) && response.request().method() === "POST")
-      await page.getByRole("button", { name: locale === "en-US" ? "Confirm approval" : "确认批准", exact: true }).click()
+      await page.getByRole("button", { name: approvalLabels.confirmApprove, exact: true }).click()
       expect((await response).ok()).toBe(true)
     }
     await approve(await readAction(sourceId))
@@ -334,6 +335,7 @@ for (const locale of ["en-US", "zh-CN"] as const) {
   test(`Workflow conditions and scalar mappings resolve real Records and expose downstream approval (${locale})`, async ({ page, request }, testInfo) => {
     test.setTimeout(120_000)
     const fixtures = await loadFixtures()
+    const approvalLabels = await researchApprovalLabels(locale)
     const api = process.env.E2E_API_URL || "http://127.0.0.1:4100"
     const signin = await request.post(`${api}/signin_by_email`, { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })
     expect(signin.ok()).toBeTruthy()
@@ -432,9 +434,9 @@ for (const locale of ["en-US", "zh-CN"] as const) {
     const sourceAction = taskBefore.actions.find(action => action.input_data.action_graph?.node_id === sourceId)!
     expect(sourceAction.approval?.status).toBe("pending")
     const sourceApprovalCard = page.locator("#research-approvals article").filter({ has: page.getByRole("heading", { name: "Source measurement", exact: true }) })
-    await sourceApprovalCard.getByRole("button", { name: locale === "en-US" ? "Approve Action" : "批准 Action", exact: true }).click()
+    await sourceApprovalCard.getByRole("button", { name: approvalLabels.approveAction, exact: true }).click()
     const approvedResponse = page.waitForResponse(response => response.url().endsWith(`/research-approvals/${sourceAction.approval!.id}/approve`) && response.request().method() === "POST")
-    await page.getByRole("button", { name: locale === "en-US" ? "Confirm approval" : "确认批准", exact: true }).click()
+    await page.getByRole("button", { name: approvalLabels.confirmApprove, exact: true }).click()
     expect((await approvedResponse).ok()).toBe(true)
     const afterApproval: ResearchTaskDetail = await call(`/research-tasks/${task.id}`)
     const sourceWork = afterApproval.actions.find(action => action.id === sourceAction.id)!.work_item!
@@ -460,9 +462,9 @@ for (const locale of ["en-US", "zh-CN"] as const) {
     await boundApproval.scrollIntoViewIfNeeded()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
     await page.screenshot({ path: testInfo.outputPath(`workflow-resolved-approval-${locale}-phone.png`) })
-    await boundApproval.getByRole("button", { name: locale === "en-US" ? "Approve Action" : "批准 Action", exact: true }).click()
+    await boundApproval.getByRole("button", { name: approvalLabels.approveAction, exact: true }).click()
     const boundApprovalResponse = page.waitForResponse(response => response.url().endsWith(`/research-approvals/${bound.approval!.id}/approve`) && response.request().method() === "POST")
-    await page.getByRole("button", { name: locale === "en-US" ? "Confirm approval" : "确认批准", exact: true }).click()
+    await page.getByRole("button", { name: approvalLabels.confirmApprove, exact: true }).click()
     const boundResponse = await boundApprovalResponse
     expect(boundResponse.ok()).toBe(true)
     expect(boundResponse.request().postDataJSON().preview_digest).toBe(bound.approval!.preview_digest)

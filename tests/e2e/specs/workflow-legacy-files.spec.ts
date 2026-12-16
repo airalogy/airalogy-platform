@@ -3,7 +3,7 @@ import type { WorkflowConversionContext, WorkflowConversionPreview, WorkflowConv
 import type { WorkflowContext, WorkflowDefinitionDetail, WorkflowFileField, WorkflowSavePreview } from "../../../apps/web/src/service/api/workflow-definitions"
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
-import { loadFixtures, selectVisibleOption } from "./fixtures"
+import { loadFixtures, researchApprovalLabels, selectVisibleOption } from "./fixtures"
 
 // All sources, previews, confirmations and file references use the real disposable
 // API. Synthetic files are labelled fixture data; no instrument or model is used.
@@ -87,6 +87,7 @@ for (const locale of ["en-US", "zh-CN"] as const) {
   test(`Protocol file transfer resolves an audited controlled reference before downstream approval (${locale})`, async ({ page, request }, testInfo) => {
     test.setTimeout(180_000)
     const fixtures = await loadFixtures()
+    const approvalLabels = await researchApprovalLabels(locale)
     const seed = fixtures.workflow_files
     const api = process.env.E2E_API_URL || "http://127.0.0.1:4100"
     const signIn = await request.post(`${api}/signin_by_email`, { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })
@@ -172,9 +173,9 @@ for (const locale of ["en-US", "zh-CN"] as const) {
     await approval.getByTestId("workflow-resolved-file").scrollIntoViewIfNeeded()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
     await page.screenshot({ path: testInfo.outputPath(`workflow-file-approval-${locale}-phone.png`) })
-    await approval.getByRole("button", { name: locale === "en-US" ? "Approve Action" : "批准 Action", exact: true }).click()
+    await approval.getByRole("button", { name: approvalLabels.approveAction, exact: true }).click()
     const approvalResponse = page.waitForResponse(response => response.url().endsWith(`/research-approvals/${target.approval!.id}/approve`) && response.request().method() === "POST")
-    await page.getByRole("button", { name: locale === "en-US" ? "Confirm approval" : "确认批准", exact: true }).click()
+    await page.getByRole("button", { name: approvalLabels.confirmApprove, exact: true }).click()
     expect((await approvalResponse).ok()).toBe(true)
     const approved = await readAction(targetId)
     expect(approved.work_item?.status).toBe("open")
