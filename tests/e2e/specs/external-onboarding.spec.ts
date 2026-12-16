@@ -25,8 +25,16 @@ for (const [locale, width] of [["en-US", 390], ["zh-CN", 1440]] as const) {
     const orgPath = process.env.E2E_DEPLOYMENT_MODE?.startsWith("single_") ? "" : `/orgs/${fixtures.lab.uid}`
     const project = `${orgPath}/projects/${fixtures.project.uid}`
     await page.goto(`${project}/protocols`)
-    await page.locator(".n-tabs-tab").getByText(language.page.analysis.title, { exact: true }).click()
+    const analysis = page.locator('.n-tabs-tab[data-name="project-analysis"]')
+    if (width === 390) {
+      await page.getByTestId("project-more").click()
+      await page.getByRole("link", { name: language.page.analysis.title, exact: true }).click()
+    }
+    else {
+      await analysis.getByText(language.page.analysis.title, { exact: true }).click()
+    }
     await expect(page).toHaveURL(new RegExp(`${project}/analysis$`))
+    await expect(analysis.locator(".n-tabs-tab__label")).toBeInViewport({ ratio: 0.99 })
     await page.getByTestId("analysis-external-view").click()
     await expect(page).toHaveURL(new RegExp(`${project}/analysis\\?view=external`))
     await page.getByTestId("external-connect-project").click()

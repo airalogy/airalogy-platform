@@ -6,7 +6,7 @@ import type { WorkflowAnalysisPublication, WorkflowAnalysisPublicationPreview } 
 import type { WorkflowContext, WorkflowDefinitionDetail } from "../../../apps/web/src/service/api/workflow-definitions"
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
-import { loadFixtures, selectVisibleOption } from "./fixtures"
+import { loadFixtures, researchApprovalLabels, selectVisibleOption } from "./fixtures"
 
 // Real fixture API, stored CSVs/Records, immutable method publication and actual
 // approvals. The authorized synthetic Runner stays offline: this verifies input
@@ -15,6 +15,7 @@ for (const locale of ["en-US", "zh-CN"] as const) {
   test(`Explicit Record attachment inputs survive method publication and require exact downstream approval (${locale})`, async ({ page, request }, testInfo) => {
     test.setTimeout(240_000)
     const fixtures = await loadFixtures()
+    const approvalLabels = await researchApprovalLabels(locale)
     const seed = fixtures.workflow_compute_attachments
     const api = process.env.E2E_API_URL || "http://127.0.0.1:4100"
     const signedIn = await request.post(`${api}/signin_by_email`, { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })
@@ -219,9 +220,9 @@ for (const locale of ["en-US", "zh-CN"] as const) {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
     await waitForUnobstructedCapture(page, approvalCard)
     await page.screenshot({ path: testInfo.outputPath(`workflow-attachment-approval-${locale}-phone.png`) })
-    await approvalCard.getByRole("button", { name: locale === "en-US" ? "Approve Action" : "批准 Action", exact: true }).click()
+    await approvalCard.getByRole("button", { name: approvalLabels.approveAction, exact: true }).click()
     const approvalResponse = page.waitForResponse(response => response.url().endsWith(`/research-approvals/${actualAnalysis.approval!.id}/approve`) && response.request().method() === "POST")
-    await page.getByRole("button", { name: locale === "en-US" ? "Confirm approval" : "确认批准", exact: true }).click()
+    await page.getByRole("button", { name: approvalLabels.confirmApprove, exact: true }).click()
     const approvalHttp = await approvalResponse
     expect(approvalHttp.ok(), await approvalHttp.text()).toBe(true)
     const approved = await actionFor(analysisNodeId)
