@@ -20,7 +20,7 @@ from app.libs.protocol_agent import protocol_exec
 from app.models.external_access import ExternalOperation
 from app.models.lab import Lab
 from app.models.protocol import Protocol
-from app.models.protocol_version import ProtocolMetadata, ProtocolVersion
+from app.models.protocol_version import ProtocolMetadata
 from app.services import external_access as boundary
 from app.services.browser_paths import project_browser_path
 from app.services.external_research_contracts import ProtocolCandidate
@@ -325,7 +325,6 @@ async def execute(db, access, op, *, direct_create=False):
         protocol_id=params.protocol_id,
         commit=False,
         delegated_review=review,
-        delegated_source=raw,
     )
     protocol_id = str(result["data"]["id"])
     published = await db.get(Protocol, UUID(protocol_id))
@@ -374,17 +373,5 @@ async def call(db, access, name, args):
 
 
 def cleanup_temporary(db):
-    for path in db.info.pop("external_temporary_paths", []):
-        shutil.rmtree(path, ignore_errors=True)
     for path in db.info.pop("external_temporary_files", []):
         Path(path).unlink(missing_ok=True)
-
-
-async def cleanup_artifacts(db):
-    from app.libs.file_storage import delete_file
-
-    db.info.pop("external_background_tasks", None)
-    for version_id, key, path in db.info.pop("external_protocol_artifacts", []):
-        if await db.get(ProtocolVersion, version_id) is None:
-            await delete_file(key)
-            shutil.rmtree(path, ignore_errors=True)

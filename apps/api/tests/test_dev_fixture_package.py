@@ -1,27 +1,27 @@
 import asyncio
 import tomllib
-from io import BytesIO
 from types import SimpleNamespace
-from zipfile import ZipFile
+from unittest.mock import AsyncMock
 
-from app.routers.dev_fixtures import ensure_analysis_package
+from app.routers.dev_fixtures import fixture_sources
 
 
 def test_analysis_fixture_stores_the_versioned_editor_package(monkeypatch):
-    captured = {}
-
-    async def upload(package, length):
-        captured["data"] = package.read()
-        assert len(captured["data"]) == length
-
-    async def find_version(*args):
-        return SimpleNamespace(aimd="# Synthetic\n{{var|measurement: float}}", upload_package=upload)
-
-    monkeypatch.setattr("app.routers.dev_fixtures.ProtocolVersion.find_by", find_version)
-    asyncio.run(ensure_analysis_package(None, SimpleNamespace(id="fixture", uid="synthetic", name="Synthetic")))
-    with ZipFile(BytesIO(captured["data"])) as archive:
-        assert set(archive.namelist()) == {"protocol.aimd", "protocol.toml"}
-        assert "measurement: float" in archive.read("protocol.aimd").decode()
-        assert tomllib.loads(archive.read("protocol.toml").decode())["airalogy_protocol"] == {
-            "id": "synthetic", "name": "Synthetic", "version": "1.0.0",
-        }
+    store = AsyncMock(return_value={"format": 1})
+    monkeypatch.setattr("app.routers.dev_fixtures.store_files", store)
+    protocol = SimpleNamespace(project_id="fixture", uid="synthetic", name="Synthetic")
+    manifest = asyncio.run(
+        fixture_sources(
+            None, protocol, "1.0.0", "# Synthetic\n{{var|measurement: float}}"
+        )
+    )
+    assert manifest == {"format": 1}
+    _, project, files = store.await_args.args
+    assert project == "fixture"
+    assert set(files) == {"protocol.aimd", "protocol.toml"}
+    assert "measurement: float" in files["protocol.aimd"]
+    assert tomllib.loads(files["protocol.toml"])["airalogy_protocol"] == {
+        "id": "synthetic",
+        "name": "Synthetic",
+        "version": "1.0.0",
+    }

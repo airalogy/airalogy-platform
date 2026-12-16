@@ -286,7 +286,7 @@ export async function postValidateRecord(
 }
 
 /**
- * Get download package URL (legacy, returns OSS URL)
+ * Get a short-lived URL to download a specific Protocol version
  * Note: OpenAPI schema may show JSON response, but this is for getting the URL
  */
 export async function getDownloadPackage(id: string, version: string) {
@@ -318,7 +318,7 @@ export async function getDownloadPackageDataDirect(id: string, version: string) 
 }
 
 /**
- * Download from OSS URL
+ * Fetch a signed download URL
  * Uses proxy in development to avoid CORS issues
  */
 export async function getDownloadPackageData(url: string) {
@@ -944,6 +944,7 @@ export async function postUploadProtocol(payload: {
   sourceKnowledgeRevision?: number
   sourceProtocolImprovementId?: string
   sourceProtocolImprovementRevision?: number
+  releaseNotes?: string
 }) {
   const {
     file,
@@ -959,6 +960,8 @@ export async function postUploadProtocol(payload: {
   form.append("file", file)
   // form.append("version", version)
   form.append("project_id", projectId)
+  if (payload.releaseNotes)
+    form.append("release_notes", payload.releaseNotes)
   if (protocolId) {
     form.append("protocol_id", protocolId)
   }

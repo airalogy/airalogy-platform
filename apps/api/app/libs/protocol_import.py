@@ -1,5 +1,5 @@
-import os
 import shutil
+import tempfile
 import uuid
 from dataclasses import dataclass
 from io import StringIO
@@ -13,7 +13,7 @@ from sqlalchemy import update
 
 from app.config import config
 from app.database import DBSession
-from app.libs.protocol_agent import protocol_exec, remove_exclude_files, zip_dir
+from app.libs.protocol_agent import protocol_exec, remove_exclude_files
 from app.libs.protocol_uid import lock_protocol_uid
 from app.libs.version import Version
 from app.models.embedding import Embedding, EmbeddingResourceType
@@ -23,6 +23,7 @@ from app.models.protocol_version import ProtocolMetadata, ProtocolVersion
 from app.models.record import Record
 from app.models.user import User
 from app.services.model_usage import create_usage_context
+from app.services.protocol_sources import store_directory
 
 
 @dataclass
@@ -110,16 +111,18 @@ async def import_protocol_directory(
     protocol_dir.mkdir(parents=True, exist_ok=True)
     staged_name = f"aira_import_{uuid.uuid4()}"
     staged_path = protocol_dir / staged_name
-    package_path: Path | None = None
-    package_zip_file: Path | None = None
-    moved_to_package_path = False
 
+    workspace = tempfile.TemporaryDirectory()
+    source = Path(workspace.name) / "source"
     try:
-        shutil.copytree(source_path, staged_path)
-        archive_metadata_path = staged_path / "_airalogy_archive"
+        shutil.copytree(source_path, source, symlinks=True)
+        if any(path.is_symlink() for path in source.rglob("*")):
+            raise HTTPException(422, "Protocol source cannot contain symlinks")
+        archive_metadata_path = source / "_airalogy_archive"
         if archive_metadata_path.exists():
             shutil.rmtree(archive_metadata_path)
-        remove_exclude_files(str(staged_path))
+        remove_exclude_files(str(source))
+        shutil.copytree(source, staged_path)
 
         info, meta_data = await _load_protocol_info(
             staged_name=staged_name,
@@ -214,6 +217,7 @@ async def import_protocol_directory(
             )
 
         protocol_version = ProtocolVersion(
+            source_manifest=await store_directory(db_session, project.id, source),
             created_by_user_id=user.id,
             protocol_id=protocol.id,
             json_schema=info["json_schema"],
@@ -229,19 +233,6 @@ async def import_protocol_directory(
 
         if _is_newer_version(protocol.latest_version, meta_data.version):
             protocol.latest_version = meta_data.version
-
-        package_path = protocol_dir / protocol_version.package_name
-        if package_path.exists():
-            shutil.rmtree(package_path)
-        os.rename(staged_path, package_path)
-        moved_to_package_path = True
-
-        tmp_dir = protocol_dir / "tmp"
-        tmp_dir.mkdir(parents=True, exist_ok=True)
-        package_zip_file = tmp_dir / f"{protocol_version.package_name}.zip"
-        remove_exclude_files(str(package_path))
-        zip_dir(str(package_path), str(package_zip_file))
-        await protocol_version.upload_package(package_file=str(package_zip_file))
 
         if background_tasks is not None:
             background_tasks.add_task(
@@ -266,12 +257,7 @@ async def import_protocol_directory(
             created_version=True,
             reused_version=False,
         )
-    except Exception:
-        if moved_to_package_path and package_path is not None and package_path.exists():
-            shutil.rmtree(package_path)
-        raise
     finally:
-        if not moved_to_package_path and staged_path.exists():
+        workspace.cleanup()
+        if staged_path.exists():
             shutil.rmtree(staged_path)
-        if package_zip_file is not None and package_zip_file.exists():
-            package_zip_file.unlink()

@@ -38,6 +38,7 @@ from app.services import workflow_files as file_service
 from app.services.record_exports import _file_payload_specs, process_record_export
 from app.services.research_runtime import canonical_digest
 from app.services.workflow_definitions import WorkflowDraft
+from tests.protocol_fixtures import fixture_manifest
 from tests.test_analysis_compute_runtime_postgres import (
     completion,
     download_and_start,
@@ -510,6 +511,7 @@ async def compute_file_workflow(sessions, *, real_engine=False):
         await db.flush()
         version = ProtocolVersion(
             id=uuid4(),
+            source_manifest=fixture_manifest(target.project_id),
             protocol_id=target.id,
             version="1.0.0",
             json_schema={

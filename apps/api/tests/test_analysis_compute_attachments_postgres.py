@@ -38,6 +38,7 @@ from app.services.analysis_engine import canonical_digest
 from app.services.workflow_definitions import WorkflowDraft
 from app.services.workflow_file_contracts import parse_workflow_file_id
 from app.services.workflow_files import upload_file
+from tests.protocol_fixtures import fixture_manifest
 from tests.test_analysis_compute_runtime_postgres import (
     completion,
     fixture,
@@ -515,6 +516,7 @@ async def attachment_workflow(sessions, *, real_engine=False):
         await db.flush()
         version = ProtocolVersion(
             id=uuid4(),
+            source_manifest=fixture_manifest(target.project_id),
             protocol_id=target.id,
             version="1.0.0",
             json_schema={

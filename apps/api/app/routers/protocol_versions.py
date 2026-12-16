@@ -1,15 +1,14 @@
-import os
 import re
 import shutil
 import tempfile
-import uuid
-from io import BytesIO, StringIO
+import zipfile
+from io import StringIO
 from pathlib import Path
 from typing import Annotated, Literal
 
 from dotenv import dotenv_values
 from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse
 from pydantic_core import ValidationError
 from sqlalchemy import select
 from starlette.background import BackgroundTask
@@ -17,16 +16,9 @@ from starlette.concurrency import run_in_threadpool
 
 from app.config import config
 from app.database import DBSession
-from app.libs.file_storage import file_local_url, object_exists, upload_file
-from app.libs.protocol_agent import (
-    prepare_protocol_package,
-    protocol_exec,
-    remove_exclude_files,
-    unzip_file,
-    zip_dir,
-)
+from app.libs.file_storage import file_local_url
+from app.libs.protocol_agent import protocol_exec
 from app.libs.protocol_uid import lock_protocol_uid
-from app.models.airalogy_file import AiralogyFile
 from app.models.embedding import Embedding, EmbeddingResourceType
 from app.models.knowledge import (
     KnowledgeItem,
@@ -46,9 +38,17 @@ from app.models.research_asset import (
 from app.models.user import User
 from app.routers.permission import check_user_permission
 from app.routers.utils import UUID
+from app.services import protocol_releases
 from app.services.knowledge import authorize_knowledge_item, snapshot_knowledge
 from app.services.model_usage import create_usage_context
-from app.services.protocol_exports import build_protocol_export
+from app.services.protocol_exports import build_protocol_export, extract_package_files
+from app.services.protocol_sources import (
+    blob_key,
+    checked_path,
+    store_directory,
+    temporary_url,
+    valid_download,
+)
 from app.services.research_runtime import emit_research_event, utcnow
 from app.services.schema_governance import (
     SchemaGovernanceError,
@@ -62,13 +62,6 @@ router = APIRouter(
     prefix="/protocols",
     tags=["protocols"],
 )
-
-
-def clear_protocol(protocol_name: str):
-    protocol_dir = config.PROTOCOL_DIR
-    protocol_path = f"{protocol_dir}/{protocol_name}"
-    if os.path.exists(protocol_path):
-        shutil.rmtree(protocol_path)
 
 
 # compare version
@@ -226,6 +219,24 @@ def _load_migration_manifests(
     return manifests
 
 
+@router.get("/{protocol_id}/releases")
+async def releases(protocol_id: UUID, db_session: DBSession, current_user: OptionalCurrentUser):
+    return await protocol_releases.release_history(db_session, current_user, protocol_id)
+
+
+@router.get("/{protocol_id}/releases/files")
+async def release_files(protocol_id: UUID, db_session: DBSession, current_user: OptionalCurrentUser):
+    return await protocol_releases.source_usage(db_session, current_user, protocol_id)
+
+
+@router.get("/{protocol_id}/releases/compare")
+async def compare_releases(
+    protocol_id: UUID, base: str, target: str,
+    db_session: DBSession, current_user: OptionalCurrentUser,
+):
+    return await protocol_releases.compare_releases(db_session, current_user, protocol_id, base, target)
+
+
 @router.get("/{protocol_id}/versions")
 async def get_protocol_versions(
     protocol_id: UUID,
@@ -277,6 +288,7 @@ async def upload_package(
     project_id: Annotated[UUID, Body(embed=True)],
     env_vars: Annotated[str, Body(embed=True)] = "",
     protocol_id: Annotated[UUID | None, Body(embed=True)] = None,
+    release_notes: Annotated[str | None, Body(embed=True, max_length=300)] = None,
     source_knowledge_item_id: Annotated[UUID | None, Body(embed=True)] = None,
     source_knowledge_revision: Annotated[int | None, Body(embed=True)] = None,
     source_protocol_improvement_id: Annotated[UUID | None, Body(embed=True)] = None,
@@ -298,7 +310,20 @@ async def upload_package(
     return await save_protocol_package(**locals())
 
 
-async def save_protocol_package(
+async def save_protocol_package(*args, **kwargs):
+    # The executor only receives a disposable copy. Store exactly the validated
+    # upload, even if the parser generates additional files or publication fails.
+    Path(config.PROTOCOL_DIR).mkdir(parents=True, exist_ok=True)
+    with (
+        tempfile.TemporaryDirectory() as workspace,
+        tempfile.TemporaryDirectory(prefix="upload_", dir=config.PROTOCOL_DIR) as runtime,
+    ):
+        return await _save_protocol_package(
+            *args, **kwargs, source=Path(workspace) / "source", tmp_protocol_path=runtime
+        )
+
+
+async def _save_protocol_package(
     current_user,
     db_session,
     file,
@@ -316,9 +341,11 @@ async def save_protocol_package(
     source_analysis_protocol_preview_digest=None,
     source_analysis_protocol_preview_token=None,
     *,
+    release_notes=None,
     commit=True,
     delegated_review=None,
-    delegated_source=None,
+    source,
+    tmp_protocol_path,
 ):
     """Shared publisher. Delegated review is an internal callback, never an API input."""
     analysis_source_fields = (
@@ -505,16 +532,12 @@ async def save_protocol_package(
             detail=f"Invalid file type: {file.content_type}, only zip is supported",
         )
 
-    tmp_protocol_name = f"upload_{uuid.uuid4()}"
-    protocol_dir = config.PROTOCOL_DIR
-    tmp_protocol_path = f"{protocol_dir}/{tmp_protocol_name}"
-    if delegated_review is not None:
-        db_session.info.setdefault("external_temporary_paths", []).append(
-            tmp_protocol_path
-        )
-    unzip_file(file.file, tmp_protocol_path)
-    remove_exclude_files(tmp_protocol_path)
-    background_tasks.add_task(clear_protocol, tmp_protocol_name)
+    tmp_protocol_name = Path(tmp_protocol_path).name
+    try:
+        await run_in_threadpool(extract_package_files, file.file, source)
+    except (ValueError, zipfile.BadZipFile, NotImplementedError, FileExistsError, NotADirectoryError):
+        raise HTTPException(422, "Invalid or unsafe Protocol package") from None
+    await run_in_threadpool(shutil.copytree, source, tmp_protocol_path, dirs_exist_ok=True)
     env_vars_dict = dotenv_values(stream=StringIO(env_vars))
     env_vars_dict.update(
         {
@@ -680,7 +703,7 @@ async def save_protocol_package(
         except SchemaGovernanceError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         migration_manifest = _load_migration_manifests(
-            tmp_protocol_path,
+            str(source),
             target_version=meta_data.version,
         )
         protocol.latest_version = meta_data.version
@@ -710,9 +733,12 @@ async def save_protocol_package(
         fields=info["fields"],
         aimd=info["aimd"],
         version=meta_data.version,
-        meta_data=meta_data.model_dump(),
+        meta_data=meta_data.model_dump() | (
+            {"release_notes": release_notes.strip()} if release_notes and release_notes.strip() else {}
+        ),
         compatibility_report=compatibility_report,
         migration_manifest=migration_manifest,
+        source_manifest=await store_directory(db_session, project.id, source),
     )
     db_session.add(protocol_version)
     await db_session.flush()
@@ -772,44 +798,6 @@ async def save_protocol_package(
                 f"applied:{protocol_version.version}"
             ),
         )
-
-    protocol_path = f"{protocol_dir}/{protocol_version.package_name}"
-    if os.path.exists(protocol_path):
-        shutil.rmtree(protocol_path)
-    os.rename(tmp_protocol_path, protocol_path)
-    if not os.path.exists(f"{protocol_dir}/tmp"):
-        os.makedirs(f"{protocol_dir}/tmp")
-    package_zip_file = f"{protocol_dir}/tmp/{protocol_version.package_name}.zip"
-    if delegated_review is not None:
-        db_session.info.setdefault("external_temporary_files", []).append(
-            package_zip_file
-        )
-    remove_exclude_files(protocol_path)
-    if delegated_review is not None:
-        db_session.info.setdefault("external_protocol_artifacts", []).append(
-            (protocol_version.id, protocol_version.package_object_key, protocol_path)
-        )
-    if delegated_source is not None:
-        # Publish the exact reviewed archive, not executor-generated cache files.
-        await protocol_version.upload_package(
-            BytesIO(delegated_source), length=len(delegated_source)
-        )
-    elif analysis_package is not None:
-        from app.services.analysis_protocol_packages import (
-            analysis_protocol_package_zip_bytes,
-        )
-
-        # Preserve only the reviewed source files in the distributable package;
-        # runtime-generated model caches do not become reviewed source assets.
-        reviewed_bytes = analysis_protocol_package_zip_bytes(analysis_package)
-        await protocol_version.upload_package(
-            BytesIO(reviewed_bytes), length=len(reviewed_bytes)
-        )
-    else:
-        zip_dir(protocol_path, package_zip_file)
-        await protocol_version.upload_package(package_file=package_zip_file)
-        if delegated_review is None:
-            background_tasks.add_task(os.remove, package_zip_file)
 
     # Replace the derived index atomically, independently of model availability.
     background_tasks.add_task(
@@ -875,16 +863,43 @@ async def download_package(
         raise HTTPException(status_code=404, detail="Protocol version not found")
 
     if download:
-        if not await object_exists(protocol_version.package_object_key):
-            raise HTTPException(status_code=404, detail="Protocol source package not found")
-        return StreamingResponse(
-            protocol_version.download_package_with_stream(),
-            media_type="application/zip",
-            headers={"Cache-Control": "private, no-store"},
-        )
+        return await _package_response(protocol_version)
+    return {"url": temporary_url(protocol_version)}
 
-    url = await protocol_version.download_url()
-    return {"url": url}
+
+@router.get("/{id}/source-download/{version_id}")
+async def signed_download(
+    id: UUID, version_id: UUID, expires: int, signature: str, db_session: DBSession
+):
+    if not valid_download(id, version_id, expires, signature):
+        raise HTTPException(403, "Invalid or expired Protocol download")
+    protocol = await Protocol.find(db_session, id)
+    if not protocol or not await Project.find(db_session, id=protocol.project_id):
+        raise HTTPException(404, "Protocol not found")
+    version = await ProtocolVersion.find_by(
+        db_session,
+        [ProtocolVersion.protocol_id == id, ProtocolVersion.id == version_id],
+    )
+    if not version:
+        raise HTTPException(404, "Protocol version not found")
+    return await _package_response(version)
+
+
+async def _package_response(version):
+    workspace = tempfile.TemporaryDirectory()
+    path = Path(workspace.name) / "source.zip"
+    try:
+        await version.download_package(str(path))
+        return FileResponse(
+            path,
+            media_type="application/zip",
+            filename=f"{version.uid}-v{version.version}.zip",
+            headers={"Cache-Control": "private, no-store"},
+            background=BackgroundTask(workspace.cleanup),
+        )
+    except Exception:  # noqa: BLE001 - clean up and hide storage provider details
+        workspace.cleanup()
+        raise HTTPException(503, "Protocol source unavailable or corrupt") from None
 
 
 @router.get("/{id}/export")
@@ -978,19 +993,15 @@ async def get_package_files(
             status_code=404, detail=f"Protocol version: #{version} not found"
         )
     filename = re.sub(r"^(\/|\.\/)", "", filename)
-    object_key = f"{protocol_version.package_dir_object_key}/{filename}"
-    obj_exists = await object_exists(object_key)
-    if obj_exists:
-        url = await file_local_url(object_key)
-        return {"url": url, "filename": filename}
-
-    await prepare_protocol_package(protocol_version)
-    protocol_dir = config.PROTOCOL_DIR
-    file_path = f"{protocol_dir}/{protocol_version.package_name}/{filename}"
-    if not os.path.isfile(file_path):
-        raise HTTPException(status_code=404, detail="static file not found")
-
-    content_type, _encoding = AiralogyFile.guess_type(filename)
-    await upload_file(object_key, file=file_path, content_type=content_type)
-    url = await file_local_url(object_key)
-    return {"url": url, "filename": filename}
+    try:
+        checked_path(filename)
+    except ValueError:
+        raise HTTPException(404, "static file not found") from None
+    manifest = protocol_version.source_manifest
+    if not manifest or manifest["project"] != str(project.id):
+        raise HTTPException(503, "Protocol source unavailable")
+    entry = manifest["files"].get(filename)
+    if not entry:
+        raise HTTPException(404, "static file not found")
+    object_key = blob_key(project.id, entry["sha256"])
+    return {"url": await file_local_url(object_key), "filename": filename}

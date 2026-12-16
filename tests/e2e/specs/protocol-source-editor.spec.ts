@@ -18,6 +18,72 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
 })
 
+test("release history compares both directions and opens an independent historical draft", async ({ page }) => {
+  const { lab, project, schema_governance: protocol } = await loadFixtures()
+  const downloads: string[] = []
+  const usageRequests: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/releases/files"))
+      usageRequests.push(request.url())
+  })
+  await page.route("**/download_package?**", async (route) => {
+    downloads.push(new URL(route.request().url()).searchParams.get("version") || "")
+    await route.fulfill({ contentType: "application/zip", body: archive })
+  })
+  await page.goto(`/orgs/${lab.uid}/projects/${project.uid}/protocols/${protocol.protocol_uid}/protocol`)
+  await page.getByText("Version history", { exact: true }).first().click()
+  const panel = page.getByTestId("protocol-releases")
+  const compare = panel.getByRole("button", { name: "Compare versions", exact: true })
+  await expect(compare).toBeVisible()
+  await expect(page.getByTestId("protocol-storage")).toHaveCount(0)
+  expect(usageRequests).toHaveLength(0)
+  await panel.getByRole("button", { name: "More version actions" }).click()
+  await page.getByText("Storage details", { exact: true }).click()
+  const storage = page.getByTestId("protocol-storage")
+  await expect(storage.locator("summary").first()).toBeVisible()
+  expect(usageRequests).toHaveLength(1)
+  await storage.locator("summary").first().click()
+  await expect(storage.locator("code").first()).not.toBeVisible()
+  await storage.getByText(/Show checksum/).first().click()
+  await expect(storage.locator("code").first()).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(storage).not.toBeVisible()
+  const assertComparison = async (base: string, target: string, action: () => Promise<void>) => {
+    const request = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname.endsWith("/releases/compare") && url.searchParams.get("base") === base && url.searchParams.get("target") === target
+    })
+    await action()
+    expect((await request).ok()).toBeTruthy()
+    await expect(panel.getByText("Impact on data entry")).toBeVisible()
+  }
+  await assertComparison(protocol.source_version, protocol.target_version, () => compare.click())
+  await page.setViewportSize({ width: 390, height: 844 })
+  await assertComparison(protocol.target_version, protocol.source_version, () => panel.getByRole("button", { name: "Swap versions" }).click())
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
+  await panel.getByRole("button", { name: "Version history" }).click()
+  await panel.locator("button.main").filter({ hasText: `v${protocol.source_version}` }).click()
+  await panel.getByRole("button", { name: "Create draft from version" }).click()
+  await expect(page).toHaveURL(/package_id=/)
+  const editor = page.getByTestId("protocol-source-editor")
+  await expect(editor).toContainText("sample_label")
+  const toggle = page.getByTestId("editor-preview-toggle")
+  const preview = page.getByTestId("editor-preview-pane")
+  await expect(preview).toBeHidden()
+  await toggle.click()
+  await expect(preview).toBeVisible()
+  await expect(editor).toBeHidden()
+  await toggle.click()
+  await expect(editor).toContainText("sample_label")
+  await page.reload()
+  await expect(editor).toContainText("sample_label")
+  expect(downloads).toEqual([protocol.source_version])
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(toggle).toBeHidden()
+  await expect(editor).toBeVisible()
+  await expect(preview).toBeVisible()
+})
+
 test("versionless edit resolves the version, and the source survives copying and reopening", async ({ page }) => {
   const metadata = page.waitForResponse(response => response.url().includes("/api/protocols/by_uid"))
   let downloadedVersion = ""

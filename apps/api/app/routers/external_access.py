@@ -795,7 +795,6 @@ async def committed_tool_call(db, access, name, arguments, background_tasks):
         service.audit(db, access.user.id, "tool." + name, access.grant.id, **detail)
         await db.commit()
         db.info.pop("external_uploaded_keys", None)
-        db.info.pop("external_protocol_artifacts", None)
         for tasks in db.info.pop("external_background_tasks", []):
             background_tasks.add_task(tasks)
         return result
@@ -805,9 +804,8 @@ async def committed_tool_call(db, access, name, arguments, background_tasks):
         from app.routers.research_materials import cleanup_material_uploads
 
         await cleanup_material_uploads(db, db.info.pop("external_uploaded_keys", []))
-        from app.services.external_protocols import cleanup_artifacts
-
-        await cleanup_artifacts(db)
+        # Protocol files may already be shared. Only reference-aware GC removes them.
+        db.info.pop("external_background_tasks", None)
         raise
     finally:
         from app.services.external_protocols import cleanup_temporary

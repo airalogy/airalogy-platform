@@ -28,6 +28,7 @@ from app.routers.depends import create_access_token
 # Load the actual runtime metadata, so focused FK lifecycle tests do not
 # accidentally depend on another test module's import order.
 from migrations.model_registry import import_models
+from tests.protocol_fixtures import fixture_manifest
 from tests.test_record_analysis_postgres import add_record, database, seed_analysis
 
 import_models()
@@ -286,6 +287,7 @@ def test_test_and_unknown_receipts_never_score_and_versions_do_not_inherit():
                 db.add(
                     ProtocolVersion(
                         id=uuid4(),
+                        source_manifest=fixture_manifest(s.protocol.project_id),
                         protocol_id=s.protocol.id,
                         version="2.0.0",
                         json_schema={},
@@ -675,6 +677,7 @@ def test_project_use_sort_happens_before_pagination_and_linked_authors_are_separ
                 await db.flush()
                 db.add(
                     ProtocolVersion(
+                        source_manifest=fixture_manifest(empty.project_id),
                         protocol_id=empty.id,
                         version="1.0.0",
                         json_schema={},

@@ -1,17 +1,14 @@
-from typing import Annotated, BinaryIO, Literal
+import tempfile
+from pathlib import Path
+from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import JSON, ForeignKey, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.libs.file_storage import (
-    copy_file,
-    download_file,
-    file_object_url,
-    get_file_with_stream,
-    upload_file,
-)
+from app.services import protocol_sources
 
 from .activity_time import ActivityCreationTime
 from .base import Base
@@ -74,12 +71,17 @@ class ProtocolVersion(ActivityCreationTime, Base):
     assigner_graph: Mapped[dict] = mapped_column(JSON)
     compatibility_report: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     migration_manifest: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    source_manifest: Mapped[dict] = mapped_column(JSONB(none_as_null=True))
+    json_exclude_fields: ClassVar[list[str]] = [
+        *ActivityCreationTime.json_exclude_fields,
+        "source_manifest",
+    ]
 
     protocol: Mapped[any] = relationship("Protocol", overlaps="protocol_versions")
 
     lab_uid = None
     project_uid = None
-    json_include_fields = ["airalogy_id"]
+    json_include_fields: ClassVar[list[str]] = ["airalogy_id"]
 
     @property
     def package_name(self):
@@ -95,40 +97,13 @@ class ProtocolVersion(ActivityCreationTime, Base):
             raise ValueError("lab_uid and project_uid are required")
         return f"airalogy.id.lab.{self.lab_uid}.project.{self.project_uid}.protocol.{self.uid}.v.{self.version}"
 
-    @property
-    def package_object_key(self):
-        return f"protocols/{self.protocol_id}/packages/v{self.version}/{self.uid}-v{self.version}.zip"
-
-    @property
-    def package_dir_object_key(self):
-        return f"protocols/{self.protocol_id}/packages/v{self.version}/files"
-
-    async def download_url(self):
-        return await file_object_url(self.package_object_key)
-
-    async def upload_package_file(
-        self, filename: str, package_file_path: str | BinaryIO, content_type: str
-    ):
-        return await upload_file(
-            object_key=f"{self.package_dir_object_key}/{filename}",
-            file=package_file_path,
-            content_type=content_type,
-        )
-
-    async def upload_package(self, package_file: str | BinaryIO, length: int = -1):
-        return await upload_file(
-            object_key=self.package_object_key,
-            file=package_file,
-            content_type="application/zip",
-            length=length,
-        )
-
     async def download_package(self, local_file_path: str):
-        return await download_file(self.package_object_key, local_file_path)
+        await protocol_sources.assemble(self.source_manifest, local_file_path)
 
     async def download_package_with_stream(self):
-        async for chunk in get_file_with_stream(self.package_object_key):
-            yield chunk
-
-    async def copy_package(self, dest_object_key: str):
-        return await copy_file(self.package_object_key, dest_object_key)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.zip"
+            await self.download_package(str(path))
+            with path.open("rb") as stream:
+                while chunk := stream.read(1024 * 256):
+                    yield chunk

@@ -30,6 +30,7 @@ from app.routers.permission import (
 from app.routers.utils import UUID, UidStr
 from app.services.access_control import structured_protocol_ids_for_action
 from app.services.knowledge import authorize_knowledge_item
+from app.services.protocol_sources import reuse_sources
 
 from .depends import CurrentUser, OptionalCurrentUser
 
@@ -715,12 +716,17 @@ async def reuse_protocol(
         assigners=parent_protocol_version.assigners,
         assigner_graph=parent_protocol_version.assigner_graph,
         version=parent_protocol_version.version,
-        meta_data=parent_protocol_version.meta_data,
+        source_manifest=await reuse_sources(
+            db_session, project.id, parent_protocol_version.source_manifest
+        ),
+        # Release notes belong to the original publication, not its source files.
+        meta_data={
+            k: v for k, v in (parent_protocol_version.meta_data or {}).items()
+            if k != "release_notes"
+        },
     )
     db_session.add(protocol_version)
     await db_session.flush()
-
-    await parent_protocol_version.copy_package(protocol_version.package_object_key)
 
     parent_protocol.forks_count = await Protocol.count(
         db_session,

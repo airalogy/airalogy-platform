@@ -29,6 +29,7 @@ from app.services.workflow_analysis_methods import (
     schema_digest,
 )
 from app.services.workflow_definitions import WorkflowDraft
+from tests.protocol_fixtures import fixture_manifest
 from tests.test_record_analysis_postgres import (
     add_record,
     confirm,
@@ -316,6 +317,7 @@ def test_unavailable_method_does_not_block_another_valid_method_in_the_project()
             stale, _command = await publish_method(sessions, scope, saved)
             second_version = ProtocolVersion(
                 id=uuid4(),
+                source_manifest=fixture_manifest(scope.protocol.project_id),
                 protocol_id=scope.protocol.id,
                 version="1.0.1",
                 json_schema=copy.deepcopy(scope.version.json_schema),
