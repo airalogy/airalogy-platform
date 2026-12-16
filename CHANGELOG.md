@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Continue from a meeting, work item or external analysis report in a prefilled local Codex chat. MCP clients can read item history, append notes and submit work for review or completion without replacing its details.
+
 - Open a project meeting from anywhere on its row, visit the timeline from the header or clear an empty search and its filters in one step. Transcript review and Aira drafting controls wrap on small screens.
 
 - Internal deployment checks can verify disk headroom and both recovery archives. Retention now honors revoked receipts and skips cleanup during backups.

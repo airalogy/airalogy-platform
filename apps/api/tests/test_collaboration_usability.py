@@ -373,6 +373,43 @@ def test_collaboration_mcp_scope_normal_permissions_and_committed_receipts():
                 assert (
                     await call(http, token, "get_project_work", id=created.json()["id"])
                 ).status_code in {403, 404}
+                note = {
+                    "id": item["id"],
+                    "request_id": str(uuid4()),
+                    "expected_revision": result.json()["revision"],
+                    "kind": "comment",
+                    "body": "Agreed next step",
+                }
+                denied = await call(http, read_only, "add_project_work_note", **note)
+                assert denied.status_code == 403
+                move = {
+                    "id": item["id"],
+                    "request_id": str(uuid4()),
+                    "expected_revision": note["expected_revision"],
+                    "state": "done",
+                    "change_reason": "User confirmed completion",
+                }
+                state_tool = "set_project_work_review_state"
+                assert (await call(http, read_only, state_tool, **move)).status_code == 403
+                # Missing acceptance criteria must not be inferred or injected.
+                assert (await call(http, token, state_tool, **move)).status_code == 422
+                for invalid in [{"acceptance": "Invented"}, {"state": "cancelled"}, {"change_reason": " "}]:
+                    rejected = await call(http, token, state_tool, **{**move, **invalid})
+                    assert rejected.status_code == 422
+                for invalid in [{"kind": "acceptance"}, {"state": "done"}, {"body": "  "}]:
+                    rejected = await call(
+                        http, token, "add_project_work_note", **{**note, **invalid}
+                    )
+                    assert rejected.status_code == 422
+                for tool, data in [
+                    ("list_project_work_activity", {}),
+                    ("add_project_work_note", note),
+                    (state_tool, move),
+                ]:
+                    denied = await call(
+                        http, token, tool, **{**data, "id": created.json()["id"]}
+                    )
+                    assert denied.status_code in {403, 404}
                 async with sessions() as db:
                     assert await db.get(ResearchTask, UUID(item["id"]))
 
@@ -408,6 +445,8 @@ def test_independent_mcp_client_saves_and_reads_meeting_actions():
                     "create_meeting_with_actions",
                     "get_meeting",
                     "update_project_work",
+                    "add_project_work_note",
+                    "list_project_work_activity",
                     "list_project_people",
                 } <= names
                 identity, task_id = str(uuid4()), str(uuid4())
@@ -422,6 +461,7 @@ def test_independent_mcp_client_saves_and_reads_meeting_actions():
                         {
                             "id": task_id,
                             "title": "Synthetic MCP action",
+                            "acceptance": "Confirm the layout in both views",
                             "deadline_note": "Next meeting",
                         }
                     ],
@@ -443,5 +483,56 @@ def test_independent_mcp_client_saves_and_reads_meeting_actions():
                     "saved" in read_back.structuredContent
                     and read_back.structuredContent["saved"] is False
                 )
+                before = (await session.call_tool("get_project_work", {"id": task_id})).structuredContent
+                note = {
+                    "id": task_id,
+                    "expected_revision": before["revision"],
+                    "request_id": str(uuid4()),
+                    "kind": "progress",
+                    "body": "Plan reviewed. Confirm timing next week.",
+                }
+                added = await session.call_tool("add_project_work_note", note)
+                assert not added.isError, added
+                assert added.structuredContent["url"] == before["url"]
+                assert added.structuredContent["revision"] == before["revision"] + 1
+                retry = await session.call_tool("add_project_work_note", note)
+                assert retry.structuredContent["replayed"] is True
+                stale = await session.call_tool(
+                    "add_project_work_note", {**note, "request_id": str(uuid4())}
+                )
+                assert stale.isError
+                history = await session.call_tool("list_project_work_activity", {"id": task_id})
+                assert not history.isError, history
+                notes = [e for e in history.structuredContent["events"] if e["kind"] == "progress"]
+                assert len(notes) == 1 and notes[0]["payload"]["body"] == note["body"]
+                assert "request_digest" not in notes[0]["payload"]
+                after = (await session.call_tool("get_project_work", {"id": task_id})).structuredContent
+                for field in ("title", "state", "assignee_user_id", "deadline_note", "acceptance"):
+                    assert after[field] == before[field]
+                for state in ("in_review", "done"):
+                    change = {
+                        "id": task_id,
+                        "expected_revision": after["revision"],
+                        "request_id": str(uuid4()),
+                        "state": state,
+                        "change_reason": "User verified both views",
+                    }
+                    tool = "set_project_work_review_state"
+                    moved = await session.call_tool(tool, change)
+                    assert not moved.isError, moved
+                    after = moved.structuredContent
+                    assert after["state"] == state
+                    for field in ("title", "assignee_user_id", "deadline_note", "acceptance"):
+                        assert after[field] == before[field]
+                    replay = await session.call_tool(tool, change)
+                    assert replay.structuredContent["revision"] == after["revision"]
+                    stale = await session.call_tool(
+                        tool, {**change, "request_id": str(uuid4())}
+                    )
+                    assert stale.isError
+                events = await session.call_tool("list_project_work_activity", {"id": task_id})
+                latest = events.structuredContent["events"][0]
+                assert latest["kind"] == "updated"
+                assert latest["payload"]["reason"] == "User verified both views"
 
     asyncio.run(run())

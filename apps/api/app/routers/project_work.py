@@ -597,6 +597,14 @@ async def move_work(
     current_user: CurrentUser,
     db_session: DBSession,
 ):
+    result = await move_work_impl(task_id, data, current_user, db_session)
+    await db_session.commit()
+    return result
+
+
+async def move_work_impl(
+    task_id: UUID, data: WorkStateChange, current_user: CurrentUser, db_session: DBSession
+):
     task, detail, project = await work_context(
         db_session, current_user, task_id, write=True
     )
@@ -631,11 +639,9 @@ async def move_work(
     if data.acceptance is not None:
         task.success_criteria = [data.acceptance.strip()]
     apply_state(task, data.state)
-    result = await finish_update(
+    return await finish_update(
         db_session, current_user, project, task, detail, data, digest, True
     )
-    await db_session.commit()
-    return result
 
 
 @router.patch("/{task_id}/schedule")
@@ -717,6 +723,14 @@ async def activity(
 async def add_activity(
     task_id: UUID, data: WorkActivity, current_user: CurrentUser, db_session: DBSession
 ):
+    result = await add_activity_impl(task_id, data, current_user, db_session)
+    await db_session.commit()
+    return result
+
+
+async def add_activity_impl(
+    task_id: UUID, data: WorkActivity, current_user: CurrentUser, db_session: DBSession
+):
     task, _detail, project = await work_context(
         db_session, current_user, task_id, write=True
     )
@@ -763,7 +777,6 @@ async def add_activity(
     event = await append_event(
         db_session, current_user, task, data.kind, payload, data.request_id
     )
-    await db_session.commit()
     return {"id": str(event.id), "revision": task.revision, "replayed": False}
 
 
