@@ -128,7 +128,7 @@
                 </div>
                 <div v-if="instanceStore.aiEnabled" class="research-metric">
                   <span class="aira-type-meta">{{ $t("page.research.airaStage") }}</span>
-                  <strong class="aira-type-label break-words">{{ airaStage }}</strong>
+                  <strong class="aira-type-label break-words" data-testid="research-aira-stage">{{ airaStage }}</strong>
                 </div>
               </div>
               <div class="mt-4 rounded-2 bg-blue-50 p-4" data-testid="research-next-step">
@@ -407,7 +407,7 @@
                     <div v-if="action.tool_job" class="research-digital-result mt-3">
                       <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="aira-type-meta">
-                          {{ $t("page.research.researchTool") }} · {{ action.tool_job.tool_key }} · v{{ action.tool_job.tool_version }}
+                          {{ $t("page.research.researchTool") }} · {{ toolLabel(action.tool_job.tool_key) }} · v{{ action.tool_job.tool_version }}
                         </span>
                         <span class="aira-type-meta">
                           {{ $t("page.research.resultCount", { count: toolResultCount(action) }) }}
@@ -697,7 +697,7 @@
                               {{ resourceKindLabel(action.resource_reservation.kind) }}
                             </span>
                             <n-tag size="small" round>
-                              {{ action.resource_reservation.status.replaceAll("_", " ") }}
+                              {{ reservationLabel(action.resource_reservation.status) }}
                             </n-tag>
                           </div>
                           <div v-if="action.resource_reservation.kind === 'inventory'" class="aira-type-meta mt-1">
@@ -790,7 +790,7 @@
               <h2 class="aira-type-card-title mb-0 mt-1">
                 {{ $t("page.research.successCriteria") }}
               </h2>
-              <ul class="aira-type-body aira-text-secondary mb-0 mt-3 pl-5 space-y-2">
+              <ul class="aira-type-body aira-text-secondary mb-0 mt-3 list-disc pl-5 space-y-2">
                 <li v-for="criterion in task.success_criteria" :key="criterion">
                   {{ criterion }}
                 </li>
@@ -800,7 +800,7 @@
                 <h3 class="aira-type-label mb-0">
                   {{ $t("page.research.stopConditions") }}
                 </h3>
-                <ul class="aira-type-meta mb-0 mt-2 pl-5 space-y-1">
+                <ul class="aira-type-body aira-text-secondary mb-0 mt-2 list-disc pl-5 space-y-2">
                   <li v-for="condition in task.stop_conditions" :key="condition">
                     {{ condition }}
                   </li>
@@ -813,9 +813,6 @@
               <p class="aira-type-meta">
                 {{ $t("page.research.environmentSelectionSummary", { methods: task.protocols.length, tools: pinnedTools.length, knowledge: task.knowledge.length, resources: task.resources.length + task.services.length + task.compute.length }) }}
               </p>
-              <div class="aira-type-eyebrow">
-                {{ $t("page.research.researchEnvironment") }}
-              </div>
               <h2 class="aira-type-card-title mb-0 mt-1">
                 {{ $t("page.research.pinnedMethods") }}
               </h2>
@@ -831,14 +828,16 @@
                   <span class="aira-type-meta">v{{ protocol.version }}</span>
                 </button>
               </div>
-              <n-empty v-else class="py-5" :description="$t('page.research.noMethods')" />
+              <p v-else class="aira-type-meta aira-text-muted mb-0 mt-3">
+                {{ $t("page.research.noMethods") }}
+              </p>
               <n-divider />
               <h2 class="aira-type-card-title mb-0">
                 {{ $t("page.research.pinnedDigitalCapabilities") }}
               </h2>
               <div v-if="pinnedTools.length" class="mt-3 space-y-2">
                 <div v-for="tool in pinnedTools" :key="`${tool.key}:${tool.version}`" class="research-method">
-                  <span class="aira-type-label">{{ tool.name }}</span>
+                  <span class="aira-type-label">{{ toolLabel(tool.key, tool.name) }}</span>
                   <span class="aira-type-meta">v{{ tool.version }}</span>
                 </div>
               </div>
@@ -895,8 +894,8 @@
               </h2>
               <div v-if="pinnedExecutorBindings.length" class="mt-3 space-y-2">
                 <div v-for="binding in pinnedExecutorBindings" :key="binding.capability_key" class="research-method">
-                  <span class="aira-type-label break-all">{{ binding.capability_key }}</span>
-                  <span class="aira-type-meta">{{ binding.approval_policy.replaceAll("_", " ") }} · r{{ binding.revision }}</span>
+                  <span class="aira-type-label break-words" :title="binding.capability_key">{{ bindingLabel(binding.capability_key, task) }}</span>
+                  <span class="aira-type-meta">{{ executorPolicyLabel(binding.approval_policy) }} · r{{ binding.revision }}</span>
                 </div>
               </div>
               <div v-if="pinnedAutonomyPolicy" class="research-method mt-3">
@@ -920,7 +919,7 @@
                 >
                   <div class="flex flex-wrap gap-2">
                     <n-tag size="small" type="success">
-                      {{ item.kind }}
+                      {{ knowledgeKindLabel(item.kind) }}
                     </n-tag>
                     <n-tag size="small">
                       r{{ item.revision }}
@@ -952,7 +951,7 @@
                 <div v-for="event in task.events.slice(0, 30)" :key="event.id" class="research-event">
                   <span class="research-event__dot" />
                   <div class="min-w-0">
-                    <div class="aira-type-label">
+                    <div class="aira-type-label" :title="event.kind">
                       {{ eventLabel(event.kind) }}
                     </div>
                     <div class="aira-type-meta mt-0.5">
@@ -1184,6 +1183,7 @@ import {
 } from "@/service/api/research-tasks"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
+import { bindingLabel, executorPolicyLabel, knowledgeKindLabel, toolLabel, useResearchLabels } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import { useDialog } from "naive-ui"
 import { nanoid } from "nanoid"
@@ -1403,10 +1403,8 @@ const resultConclusion = computed(() => task.value?.result_package.reviewed_conc
   || task.value?.conclusion
   || task.value?.result_package.narrative_conclusion
   || "")
-const airaStage = computed(() => {
-  const stage = String(latestRun.value?.aira_state?.path_status || "")
-  return stage ? stage.replaceAll("_", " ") : $t("page.research.notStarted")
-})
+const { stageLabel, reservationLabel, eventLabel } = useResearchLabels()
+const airaStage = computed(() => stageLabel(latestRun.value?.aira_state?.path_status))
 const taskStatusType = computed(() => statusType(task.value?.status || "draft"))
 const projectProtocolOptions = computed(() => projectProtocols.value.map(protocol => ({
   label: `${protocol.name} · v${protocol.latest_version}`,
@@ -1986,87 +1984,6 @@ function scientificOutcomeLabel(value: string) {
   return $t(`page.research.scientificOutcomeValue.${value}` as I18n.I18nKey)
 }
 
-function eventLabel(kind: string) {
-  const known = [
-    "task.created",
-    "run.created",
-    "run.started",
-    "run.paused",
-    "run.resumed",
-    "run.completed",
-    "run.failed",
-    "task.cancelled",
-    "task.completed",
-    "task.review_requested",
-    "plan.version_created",
-    "aira.step_completed",
-    "aira.action_proposed",
-    "work_item.assigned",
-    "work_item.started",
-    "work_item.submitted",
-    "work_item.changes_requested",
-    "work_item.completed",
-    "approval.requested",
-    "approval.approved",
-    "approval.rejected",
-    "run.manual_control_required",
-    "data_asset.created",
-    "data_asset.version_created",
-    "data_asset.status_changed",
-    "evidence.registered",
-    "evidence.reviewed",
-    "claim.created",
-    "claim.revised",
-    "claim.reviewed",
-    "protocol_improvement.suggested",
-    "protocol_improvement.reviewed",
-    "protocol_improvement.applied",
-    "tool_job.queued",
-    "tool_job.started",
-    "tool_job.completed",
-    "tool_job.failed",
-    "instrument_job.queued",
-    "instrument_job.leased",
-    "instrument_job.started",
-    "instrument_job.stop_requested",
-    "instrument_job.completed",
-    "instrument_job.failed",
-    "instrument_job.stopped",
-    "instrument_control.created",
-    "instrument_control.step_queued",
-    "instrument_control.transition_evaluated",
-    "instrument_control.paused_for_review",
-    "instrument_control.resumed",
-    "instrument_control.stop_requested",
-    "instrument_control.stopped",
-    "instrument_control.completed",
-    "instrument_control.failed",
-    "compute_job.requested",
-    "compute_job.queued",
-    "compute_job.leased",
-    "compute_job.input_downloaded",
-    "compute_job.started",
-    "compute_output.uploaded",
-    "compute_job.cancel_requested",
-    "compute_job.completed",
-    "compute_job.failed",
-    "compute_job.cancelled",
-    "wait_event.created",
-    "wait_event.received",
-    "external_service.quote_requested",
-    "external_service.catalog_quote_created",
-    "external_service.quote_recorded",
-    "external_service.order_approved",
-    "external_service.in_fulfillment",
-    "external_service.custody_recorded",
-    "external_service.failed",
-    "external_service.completed",
-  ]
-  return known.includes(kind)
-    ? $t(`page.research.event.${kind.replaceAll(".", "_")}` as I18n.I18nKey)
-    : kind.replaceAll(".", " · ").replaceAll("_", " ")
-}
-
 function startPolling() {
   pollTimer = setInterval(() => {
     if (task.value && ["active", "review_required"].includes(task.value.status))
@@ -2171,7 +2088,9 @@ onUnmounted(() => {
   width: 100%;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  overflow-wrap: anywhere;
   border: 1px solid rgb(229 231 235);
   border-radius: 0.625rem;
   padding: 0.75rem;

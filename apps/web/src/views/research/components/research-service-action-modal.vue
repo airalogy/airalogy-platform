@@ -62,7 +62,7 @@
           {{ preview.service.metadata.provider.name }} · {{ preview.service.name }}
         </h3>
         <div class="mt-2 flex flex-wrap gap-2">
-          <n-tag size="small" type="warning">{{ preview.service.risk }}</n-tag>
+          <n-tag size="small" type="warning">{{ $t(`page.research.riskLevel.${preview.service.risk}`) }}</n-tag>
           <n-tag size="small">v{{ preview.service.version }}</n-tag>
           <n-tag size="small">
             {{ preview.service.metadata.quote_required ? $t("page.research.quoteRequired") : $t("page.research.catalogPrice") }}
@@ -73,7 +73,7 @@
       <section class="service-preview mt-3">
         <div class="aira-type-eyebrow">{{ $t("page.research.effects") }}</div>
         <ul class="aira-type-body aira-text-secondary mb-0 mt-2 pl-5">
-          <li v-for="effect in preview.effects" :key="effect">{{ effect }}</li>
+          <li v-for="effect in preview.effects" :key="effect">{{ effectLabel(effect) }}</li>
         </ul>
       </section>
     </template>
@@ -97,11 +97,13 @@
 import type { ServiceActionDraft, ServiceActionPreview } from "@/service/api/research-service-jobs"
 import type { ResearchServiceRequirement } from "@/service/api/research-tasks"
 import { createServiceAction, previewServiceAction } from "@/service/api/research-service-jobs"
+import { usePreviewEffectLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import { nanoid } from "nanoid"
 
 const props = defineProps<{ taskId: string, services: ResearchServiceRequirement[] }>()
 const emit = defineEmits<{ created: [] }>()
+const effectLabel = usePreviewEffectLabel()
 const visible = ref(false)
 const submitting = ref(false)
 const requestText = ref("{}")

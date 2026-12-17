@@ -158,7 +158,13 @@ def test_discovery_checks_project_and_only_offers_authorized_entries():
 @pytest.mark.skipif(
     not os.getenv("RESOURCE_TEST_DATABASE_URL"), reason="isolated PostgreSQL required"
 )
-def test_task_handoff_uses_the_target_projects_model(monkeypatch):
+@pytest.mark.parametrize(
+    ("locale", "failure", "status_code"),
+    [("en-US", TimeoutError, 504), ("zh-CN", ValueError, 502)],
+)
+def test_task_handoff_uses_the_target_projects_model(
+    monkeypatch, locale, failure, status_code
+):
     from app.config import config
     from app.models.organization_ai import OrganizationAI
     from app.routers import research_tasks
@@ -182,8 +188,9 @@ def test_task_handoff_uses_the_target_projects_model(monkeypatch):
                 request = research_tasks.AiraResearchTaskDraftRequest(
                     project_id=seed.project.id,
                     research_question="Prepare a delivery review",
+                    locale=locale,
                 )
-                generate = AsyncMock(side_effect=TimeoutError)
+                generate = AsyncMock(side_effect=failure("internal model details"))
                 monkeypatch.setattr(
                     research_tasks, "generate_research_task_draft", generate
                 )
@@ -196,11 +203,14 @@ def test_task_handoff_uses_the_target_projects_model(monkeypatch):
 
                 settings.enabled = True
                 await db.flush()
-                with pytest.raises(TimeoutError):
+                with pytest.raises(HTTPException) as error:
                     await research_tasks.draft_research_task_with_aira(
                         request, owner, db
                     )
+                assert error.value.status_code == status_code
+                assert "internal model details" not in error.value.detail
                 generate.assert_awaited_once()
+                assert generate.await_args.kwargs["locale"] == locale
                 assert generate.await_args.kwargs["model_name"] == "gpt-4.1"
                 assert generate.await_args.kwargs["usage_context"].tenant_id == str(
                     seed.lab.id

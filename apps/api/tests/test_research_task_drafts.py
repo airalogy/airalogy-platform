@@ -81,6 +81,7 @@ def test_task_draft_prompt_preserves_protocol_and_execution_boundaries():
         catalog=catalog,
     )
 
+    assert "language of the user's question" in prompt
     assert "Protocol means a versioned scientific method" in prompt
     assert "Select only exact IDs or keys" in prompt
     assert "performs no write and starts no work" in prompt
@@ -89,11 +90,15 @@ def test_task_draft_prompt_preserves_protocol_and_execution_boundaries():
     assert catalog["tools"][0]["key"] in prompt
 
 
-def test_generate_task_draft_uses_strict_structured_transport(monkeypatch):
+@pytest.mark.parametrize(
+    ("locale", "language"), [("zh-CN", "Simplified Chinese"), ("en-US", "English")]
+)
+def test_generate_task_draft_uses_strict_structured_transport(monkeypatch, locale, language):
     catalog = _catalog()
 
     async def fake_proposal(prompt, model_name, *, usage_context):
         assert "editable Research Task brief" in prompt
+        assert f"in {language}. Keep JSON keys" in prompt
         assert model_name == "qwen3.5-flash"
         assert usage_context is None
         return {
@@ -125,6 +130,7 @@ def test_generate_task_draft_uses_strict_structured_transport(monkeypatch):
             catalog=catalog,
             model_name="qwen3.5-flash",
             usage_context=None,
+            locale=locale,
         )
     )
 
@@ -139,6 +145,13 @@ def test_aira_task_draft_request_rejects_blank_question():
         AiraResearchTaskDraftRequest(
             project_id=uuid4(),
             research_question="   ",
+        )
+
+
+def test_aira_task_draft_rejects_unrecognized_locale():
+    with pytest.raises(ValidationError, match="locale"):
+        AiraResearchTaskDraftRequest(
+            project_id=uuid4(), research_question="Check dates", locale="arbitrary text"
         )
 
 

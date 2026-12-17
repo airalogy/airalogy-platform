@@ -586,6 +586,7 @@ import {
 import { useInstanceStore } from "@/store/modules/instance"
 import { researchArtifactTypeKey, researchArtifactVersionLabel } from "@/utils/knowledge-presentation"
 import AnalysisPublicationReport from "@/views/analysis/components/analysis-publication-report.vue"
+import { knowledgeKindLabel, useResearchLabels } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import { useDialog } from "naive-ui"
 import { useRouter } from "vue-router"
@@ -638,6 +639,7 @@ const modalTitle = computed(() => {
   return $t(keys[modalKind.value])
 })
 const assetKindValues: DataAssetKind[] = ["file", "table", "image", "model", "archive", "external"]
+const { dataAssetKindLabel } = useResearchLabels()
 const assetKindOptions = computed(() => assetKindValues.map(value => ({ value, label: dataAssetKindLabel(value) })))
 const evidenceKindValues: EvidenceKind[] = ["observation", "measurement", "analysis", "citation", "validation"]
 const evidenceKindOptions = computed(() => evidenceKindValues.map(value => ({ value, label: evidenceKindLabel(value) })))
@@ -1159,22 +1161,8 @@ function artifactTypeLabel(value: EvidenceArtifactType) {
   return $t(researchArtifactTypeKey(value))
 }
 
-function dataAssetKindLabel(value: DataAssetKind) {
-  return $t(`page.research.dataAssetKind.${value}` as I18n.I18nKey)
-}
-
 function dataAssetStatusLabel(value: DataAsset["status"]) {
   return $t(`page.research.dataAssetStatus.${value}` as I18n.I18nKey)
-}
-
-function knowledgeKindLabel(value: ResearchKnowledgeKind) {
-  const keys: Record<ResearchKnowledgeKind, I18n.I18nKey> = {
-    note: "page.knowledge.kindNote",
-    method: "page.knowledge.kindMethod",
-    decision: "page.knowledge.kindDecision",
-    finding: "page.knowledge.kindFinding",
-  }
-  return $t(keys[value])
 }
 
 function knowledgeStateLabel(value: ResearchKnowledgeItem["state"]) {

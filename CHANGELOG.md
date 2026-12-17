@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Localized Aira stages, research environments, timelines, approvals and operation previews in Research Automation. Task drafts follow the interface language, allow time for the model to respond and keep edits on failure. The creation preview shows the goal, success criteria and stop conditions before confirmation.
+
 - Open Issues and Research Automation directly from the project navigation. Switch between list, board, Gantt and people views, search research tasks by title or goal and status, and jump to execution history and results. Saved navigation layouts and existing links still work. The list also works without a search term when called from other Platform features.
 - Fix a first-use error when passing a file between Workflow steps before the server has handled any asset inputs.
 

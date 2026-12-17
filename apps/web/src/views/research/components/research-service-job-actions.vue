@@ -7,7 +7,7 @@
             {{ job.provider_snapshot.name }} · {{ job.offering_snapshot.name }}
           </span>
           <n-tag size="small" round :type="statusType">{{ statusLabel }}</n-tag>
-          <n-tag size="small" round :type="riskType">{{ job.risk }}</n-tag>
+          <n-tag size="small" round :type="riskType">{{ $t(`page.research.riskLevel.${job.risk}`) }}</n-tag>
         </div>
         <div class="aira-type-meta mt-1">
           v{{ job.service_version }} · r{{ job.service_offering_revision }}
@@ -125,7 +125,7 @@
       <n-alert type="info">{{ $t("page.research.serviceOperationPreviewHint") }}</n-alert>
       <section class="service-operation-preview mt-4">
         <div class="aira-type-eyebrow">{{ $t("page.research.effects") }}</div>
-        <ul class="aira-type-body aira-text-secondary mb-0 mt-2 pl-5"><li v-for="effect in preview.effects" :key="effect">{{ effect }}</li></ul>
+        <ul class="aira-type-body aira-text-secondary mb-0 mt-2 pl-5"><li v-for="effect in preview.effects" :key="effect">{{ effectLabel(effect) }}</li></ul>
         <pre class="mt-3">{{ JSON.stringify(preview.command, null, 2) }}</pre>
       </section>
     </template>
@@ -157,11 +157,13 @@ import {
   recordServiceResult,
 } from "@/service/api/research-service-jobs"
 import { fetchResource, fetchResources } from "@/service/api/resources"
+import { usePreviewEffectLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 
 type Mode = "quote" | "progress" | "custody" | "result"
 const props = defineProps<{ job: ResearchServiceJob, taskId: string, labId: string, canManage: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
+const effectLabel = usePreviewEffectLabel()
 const visible = ref(false)
 const mode = ref<Mode>("quote")
 const preview = ref<ServiceOperationPreview | null>(null)

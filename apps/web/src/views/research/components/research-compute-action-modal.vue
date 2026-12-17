@@ -207,7 +207,7 @@
         <section class="compute-preview mt-3">
           <div class="aira-type-eyebrow">{{ $t("page.research.effects") }}</div>
           <ul class="aira-type-body aira-text-secondary mb-0 mt-2 pl-5">
-            <li v-for="effect in preview.effects" :key="effect">{{ effect }}</li>
+            <li v-for="effect in preview.effects" :key="effect">{{ effectLabel(effect) }}</li>
           </ul>
         </section>
       </template>
@@ -242,11 +242,13 @@ import {
   fetchComputeOptions,
   previewComputeAction,
 } from "@/service/api/research-compute-jobs"
+import { usePreviewEffectLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import { nanoid } from "nanoid"
 
 const props = defineProps<{ taskId: string, hasEnvironments: boolean }>()
 const emit = defineEmits<{ created: [] }>()
+const effectLabel = usePreviewEffectLabel()
 const visible = ref(false)
 const loading = ref(false)
 const submitting = ref(false)

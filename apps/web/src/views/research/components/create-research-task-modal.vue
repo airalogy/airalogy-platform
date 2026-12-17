@@ -24,14 +24,20 @@
 
     <operation-feedback v-if="saveError" class="mb-4" :uncertain="confirmFailed" data-testid="research-task-save-error" />
     <template v-if="!preview">
-      <n-form class="task-fields" label-placement="top" :disabled="submitting || airaDrafting">
+      <n-form
+        class="task-fields"
+        label-placement="top"
+        :disabled="submitting || airaDrafting"
+        @pointerdown.capture="keepDraftFocus"
+        @keydown.capture="keepDraftFocus"
+      >
         <div class="grid grid-cols-1 gap-x-4" :class="{ 'md:grid-cols-2': instanceStore.aiEnabled }">
           <n-form-item :label="$t('page.research.project')" required>
             <n-select
               v-model:value="form.project_id"
               :options="projectOptions"
               :loading="projectsLoading"
-              :disabled="Boolean(props.project)"
+              :disabled="Boolean(props.project) || airaDrafting || submitting"
               filterable
               @update:value="handleProjectChange"
             />
@@ -83,14 +89,18 @@
               data-testid="research-task-aira-generate"
               @click="handleAiraDraft"
             >
-              {{ $t("page.research.generateTaskBrief") }}
+              {{ airaDrafting ? $t("page.research.airaDrafting") : $t("page.research.generateTaskBrief") }}
             </aira-action-button>
           </div>
+          <n-alert v-if="draftError" type="warning" class="mt-3" role="alert" data-testid="research-task-aira-error">
+            {{ $t(`page.research.${draftError}`) }}
+          </n-alert>
           <n-alert
             v-if="airaGuidance"
             type="info"
             class="mt-4"
             data-testid="research-task-aira-guidance"
+            aria-live="polite"
           >
             <div class="aira-type-label">
               {{ $t("page.research.airaDraftReadyWithModel", { model: airaGuidance.model }) }}
@@ -102,7 +112,7 @@
               <div class="aira-type-label">
                 {{ $t("page.research.assumptionsToVerify") }}
               </div>
-              <ul class="aira-type-meta mb-0 mt-1 pl-5">
+              <ul class="aira-type-meta mb-0 mt-1 list-disc pl-5">
                 <li v-for="item in airaGuidance.assumptions" :key="item">
                   {{ item }}
                 </li>
@@ -112,7 +122,7 @@
               <div class="aira-type-label">
                 {{ $t("page.research.draftWarnings") }}
               </div>
-              <ul class="aira-type-meta mb-0 mt-1 pl-5">
+              <ul class="aira-type-meta mb-0 mt-1 list-disc pl-5">
                 <li v-for="item in airaGuidance.warnings" :key="item">
                   {{ item }}
                 </li>
@@ -197,7 +207,7 @@
             </n-form-item>
           </div>
         </details>
-        <details class="research-task-options" :open="Boolean(airaGuidance)" data-testid="research-task-environment">
+        <details class="research-task-options" :open="Boolean(airaGuidance && hasSelections)" data-testid="research-task-environment">
           <summary class="aira-type-label cursor-pointer py-3">
             {{ $t("page.research.optionalEnvironment") }}
             <span class="aira-type-meta mt-1 block" data-testid="research-task-environment-summary">
@@ -305,7 +315,7 @@
     </template>
 
     <template v-else>
-      <div class="space-y-5">
+      <div ref="previewStart" tabindex="-1" class="space-y-4 outline-none" data-testid="research-task-preview">
         <n-alert :type="preview.ai_path_available ? 'success' : 'info'">
           {{
             preview.ai_path_available
@@ -314,15 +324,21 @@
           }}
         </n-alert>
         <section class="research-preview-card">
-          <div class="aira-type-eyebrow">
-            {{ $t("page.research.saveDestination") }}
+          <div class="aira-type-meta">
+            {{ $t("page.research.saveDestination") }} · {{ preview.destination.lab.name }} / {{ preview.destination.project.name }}
           </div>
-          <div class="aira-type-card-title mt-2">
-            {{ preview.destination.lab.name }} / {{ preview.destination.project.name }}
-          </div>
-          <p class="aira-type-body aira-text-secondary mb-0 mt-2">
-            {{ form.title }}
-          </p>
+          <h3 class="aira-type-card-title mb-0 mt-2">{{ form.title }}</h3>
+          <p class="aira-type-body aira-text-secondary mb-0 mt-2 whitespace-pre-wrap">{{ form.goal }}</p>
+          <div class="aira-type-label mt-3">{{ $t("page.research.successCriteria") }}</div>
+          <ul class="aira-type-body aira-text-secondary mb-0 mt-1 list-disc pl-5 space-y-1">
+            <li v-for="(criterion, i) in lines(criteriaText)" :key="i">{{ criterion }}</li>
+          </ul>
+          <template v-if="stopText.trim()">
+            <div class="aira-type-label mt-3">{{ $t("page.research.stopConditions") }}</div>
+            <ul class="aira-type-body aira-text-secondary mb-0 mt-1 list-disc pl-5 space-y-1">
+              <li v-for="(condition, i) in lines(stopText)" :key="i">{{ condition }}</li>
+            </ul>
+          </template>
         </section>
         <section class="research-preview-card">
           <div class="aira-type-eyebrow">
@@ -331,7 +347,7 @@
           <div class="aira-type-body aira-text-secondary mt-2 space-y-1">
             <div>
               {{ $t("page.research.deadline") }} ·
-              {{ preview.operational_limits.deadline_at ? new Date(preview.operational_limits.deadline_at).toLocaleString() : $t("page.research.noLimit") }}
+              {{ preview.operational_limits.deadline_at ? new Date(preview.operational_limits.deadline_at).toLocaleString(appStore.locale) : $t("page.research.noLimit") }}
             </div>
             <div>
               {{ $t("page.research.budgetLimit") }} ·
@@ -344,29 +360,30 @@
             </div>
           </div>
         </section>
-        <section class="research-preview-card">
+        <section v-if="preview.tools.length" class="research-preview-card">
           <div class="aira-type-eyebrow">
             {{ $t("page.research.pinnedDigitalCapabilities") }}
           </div>
-          <div v-if="preview.tools.length" class="mt-3 flex flex-wrap gap-2">
+          <div class="mt-3 flex flex-wrap gap-2">
             <n-tag v-for="tool in preview.tools" :key="tool.key" round type="info">
-              {{ tool.name }} · v{{ tool.version }}
+              {{ toolLabel(tool.key, tool.name) }} · v{{ tool.version }}
             </n-tag>
           </div>
-          <p v-else class="aira-type-body aira-text-muted mb-0 mt-2">
-            {{ $t("page.research.noDigitalCapabilities") }}
-          </p>
         </section>
         <section class="research-preview-card">
-          <div class="aira-type-eyebrow">
+          <div class="aira-type-eyebrow">{{ $t("page.research.researchEnvironment") }}</div>
+          <p class="aira-type-meta mb-3 mt-1">
+            {{ $t("page.research.environmentSelectionSummary", { methods: preview.protocols.length, tools: preview.tools.length, knowledge: preview.knowledge.length, resources: preview.resources.length + preview.services.length + preview.compute.length }) }}
+          </p>
+          <div class="aira-type-label">
             {{ $t("page.research.resolvedExecutors") }}
           </div>
           <div v-if="preview.executor_bindings.length" class="mt-3 space-y-2">
             <div v-for="binding in preview.executor_bindings" :key="binding.capability_key" class="flex flex-wrap items-center justify-between gap-2">
-              <span class="aira-type-label break-all">{{ binding.capability_key }}</span>
+              <span class="aira-type-label break-words" :title="binding.capability_key">{{ bindingLabel(binding.capability_key, preview) }}</span>
               <div class="flex flex-wrap gap-2">
                 <n-tag size="small" round>
-                  {{ executorBindingLabel(binding.executor_type) }}
+                  {{ executorBindingLabel(binding) }}
                 </n-tag>
                 <n-tag size="small" round :type="binding.approval_policy === 'allow_read_only' ? 'success' : 'warning'">
                   {{ executorPolicyLabel(binding.approval_policy) }}
@@ -382,76 +399,61 @@
             </n-tag>
           </div>
         </section>
-        <section class="research-preview-card">
+        <section v-if="preview.knowledge.length" class="research-preview-card">
           <div class="aira-type-eyebrow">
             {{ $t("page.research.pinnedKnowledge") }}
           </div>
-          <div v-if="preview.knowledge.length" class="mt-3 flex flex-wrap gap-2">
+          <div class="mt-3 flex flex-wrap gap-2">
             <n-tag v-for="item in preview.knowledge" :key="item.id" round type="success">
               {{ item.title }} · r{{ item.revision }}
             </n-tag>
           </div>
-          <p v-else class="aira-type-body aira-text-muted mb-0 mt-2">
-            {{ $t("page.research.noKnowledge") }}
-          </p>
         </section>
-        <section class="research-preview-card">
+        <section v-if="preview.resources.length" class="research-preview-card">
           <div class="aira-type-eyebrow">
             {{ $t("page.research.resourceRequirements") }}
           </div>
-          <div v-if="preview.resources.length" class="mt-3 flex flex-wrap gap-2">
+          <div class="mt-3 flex flex-wrap gap-2">
             <n-tag v-for="item in preview.resources" :key="item.key" round type="warning">
               {{ item.name }} · r{{ item.version }}
             </n-tag>
           </div>
-          <p v-else class="aira-type-body aira-text-muted mb-0 mt-2">
-            {{ $t("page.research.noResourceRequirements") }}
-          </p>
         </section>
-        <section class="research-preview-card">
+        <section v-if="preview.services.length" class="research-preview-card">
           <div class="aira-type-eyebrow">
             {{ $t("page.research.externalServices") }}
           </div>
-          <div v-if="preview.services.length" class="mt-3 flex flex-wrap gap-2">
+          <div class="mt-3 flex flex-wrap gap-2">
             <n-tag v-for="item in preview.services" :key="item.source_revision_id" round type="info">
               {{ item.metadata.provider.name }} · {{ item.name }} · v{{ item.version }}
             </n-tag>
           </div>
-          <p v-else class="aira-type-body aira-text-muted mb-0 mt-2">
-            {{ $t("page.research.noExternalServices") }}
-          </p>
         </section>
-        <section class="research-preview-card">
+        <section v-if="preview.compute.length" class="research-preview-card">
           <div class="aira-type-eyebrow">
             {{ $t("page.research.computeEnvironments") }}
           </div>
-          <div v-if="preview.compute.length" class="mt-3 flex flex-wrap gap-2">
+          <div class="mt-3 flex flex-wrap gap-2">
             <n-tag v-for="item in preview.compute" :key="item.source_revision_id" round type="warning">
               {{ item.name }} · r{{ item.metadata.environment_revision }} · {{ item.metadata.runtime_version }}
             </n-tag>
           </div>
-          <p v-else class="aira-type-body aira-text-muted mb-0 mt-2">
-            {{ $t("page.research.noComputeEnvironments") }}
-          </p>
         </section>
-        <section class="research-preview-card">
+        <section v-if="preview.protocols.length" class="research-preview-card">
           <div class="aira-type-eyebrow">
             {{ $t("page.research.confirmedMethods") }}
           </div>
-          <div v-if="preview.protocols.length" class="mt-3 flex flex-wrap gap-2">
+          <div class="mt-3 flex flex-wrap gap-2">
             <n-tag v-for="protocol in preview.protocols" :key="protocol.id" round>
               {{ protocol.name }} · v{{ protocol.version }}
             </n-tag>
           </div>
-          <p v-else class="aira-type-body aira-text-muted mb-0 mt-2">
-            {{ $t("page.research.noMethods") }}
-          </p>
         </section>
         <section class="research-preview-card">
           <div class="aira-type-eyebrow">
             {{ $t("page.research.effects") }}
           </div>
-          <ul class="aira-type-body aira-text-secondary mb-0 mt-2 pl-5">
+          <ul class="aira-type-body aira-text-secondary mb-0 mt-2 list-disc pl-5">
             <li v-for="effect in localizedEffects" :key="effect">
               {{ effect }}
             </li>
@@ -465,7 +467,7 @@
 
     <template #footer>
       <div class="flex flex-wrap items-center justify-end gap-2">
-        <n-button :disabled="submitting || airaDrafting" @click="preview ? resetPreview() : closeModal()">
+        <n-button :disabled="submitting || airaDrafting" @click="preview ? backToEdit() : closeModal()">
           {{ preview ? $t("page.research.backToEdit") : $t("common.cancel") }}
         </n-button>
         <n-button
@@ -510,10 +512,13 @@ import {
   previewResearchTask,
 } from "@/service/api/research-tasks"
 import { fetchUserProjects } from "@/service/api/users"
+import { useAppStore } from "@/store/modules/app"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { resolveResearchComputeSelection } from "@/utils/research-compute-selection"
+import { bindingLabel, capabilityLabel, executorPolicyLabel, executorTypeLabel, toolLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
+import { isAxiosError } from "axios"
 
 interface ProjectContext {
   id: string | number
@@ -527,6 +532,7 @@ interface ProjectContext {
 const props = defineProps<{ project?: ProjectContext | null, contextLoading?: boolean }>()
 const emit = defineEmits<{ created: [task: ResearchTaskDetail] }>()
 
+const appStore = useAppStore()
 const authStore = useAuthStore()
 const instanceStore = useInstanceStore()
 const visible = ref(false)
@@ -538,6 +544,7 @@ const submitting = ref(false)
 const saveError = ref(false)
 const confirmFailed = ref(false)
 const airaDrafting = ref(false)
+const draftError = ref<"airaDraftTimeout" | "airaDraftUnavailable" | "airaDraftForbidden" | null>(null)
 const projects = ref<Api.Project.MyProjectInfo[]>([])
 const protocols = ref<ProtocolModels.ProjectProtocolInfo[]>([])
 const knowledgeItems = ref<KnowledgeItem[]>([])
@@ -549,6 +556,7 @@ const computeRevisions = ref<ResearchComputeEnvironment[]>([])
 const computeRevisionsLoading = ref(false)
 const computeRevisionError = ref(false)
 const preview = ref<ResearchTaskPreview | null>(null)
+const previewStart = ref<HTMLElement | null>(null)
 const criteriaText = ref("")
 const stopText = ref("")
 const deadlineAt = ref<number | null>(null)
@@ -581,6 +589,14 @@ function emptyForm(): ResearchTaskDraft {
 }
 const form = reactive<ResearchTaskDraft>(emptyForm())
 
+const hasSelections = computed(() => [
+  form.protocol_ids,
+  form.tool_keys,
+  form.knowledge_ids,
+  form.resource_type_ids,
+  form.service_offering_ids,
+  form.compute_environment_revision_ids,
+].some(items => items?.length))
 const projectOptions = computed(() => {
   if (props.project) {
     return [{
@@ -602,7 +618,7 @@ const knowledgeOptions = computed(() => knowledgeItems.value.map(item => ({
   value: item.id,
 })))
 const toolOptions = computed(() => toolCapabilities.value.map(item => ({
-  label: `${item.name} · v${item.version}`,
+  label: `${capabilityLabel(item.key, item.name)} · v${item.version}`,
   value: String(item.metadata.tool_key || item.source_id),
   disabled: !item.available,
 })))
@@ -658,18 +674,12 @@ const localizedWarnings = computed(() => {
   ]
 })
 
-function executorBindingLabel(value: ResearchEnvironmentExecutorBinding["executor_type"]) {
-  return value === "human"
-    ? $t("page.research.executorTaskOwner")
-    : $t("page.research.platformWorker")
-}
-
-function executorPolicyLabel(value: ResearchEnvironmentExecutorBinding["approval_policy"]) {
-  return {
-    always_ask: $t("page.research.policyAlwaysAsk"),
-    allow_read_only: $t("page.research.policyAllowReadOnly"),
-    deny: $t("page.research.policyDeny"),
-  }[value]
+function executorBindingLabel(binding: ResearchEnvironmentExecutorBinding) {
+  if (binding.executor_ref?.type === "task_role")
+    return $t("page.research.executorTaskOwner")
+  if (binding.executor_ref?.type === "skill_pool")
+    return $t("page.research.executorSkillPool")
+  return executorTypeLabel(binding.executor_type)
 }
 
 function lines(value: string) {
@@ -838,13 +848,15 @@ async function handleProjectChange(value: string) {
 }
 
 async function handleAiraDraft() {
-  if (!form.project_id || !airaQuestion.value.trim())
+  if (airaDrafting.value || !form.project_id || !airaQuestion.value.trim())
     return
+  draftError.value = null
   airaDrafting.value = true
   try {
     const result = await draftResearchTaskWithAira({
       project_id: form.project_id,
       research_question: airaQuestion.value.trim(),
+      locale: appStore.locale,
       additional_constraints: airaConstraints.value.trim(),
       autonomy_level: form.autonomy_level,
     })
@@ -874,14 +886,25 @@ async function handleAiraDraft() {
     resetPreview()
     window.$message?.success($t("page.research.airaTaskDraftReady"))
   }
+  catch (error) {
+    const status = isAxiosError(error) ? error.response?.status : undefined
+    if (status === 504 || (isAxiosError(error) && ["ECONNABORTED", "ETIMEDOUT"].includes(error.code || "")))
+      draftError.value = "airaDraftTimeout"
+    else if (status === 403)
+      draftError.value = "airaDraftForbidden"
+    else
+      draftError.value = "airaDraftUnavailable"
+  }
   finally {
     airaDrafting.value = false
   }
 }
 
+let interactedDuringOpen = false
 async function openModal() {
   if (props.contextLoading)
     return
+  interactedDuringOpen = false
   visible.value = true
   if (props.project) {
     form.project_id = String(props.project.id)
@@ -901,10 +924,16 @@ async function openModal() {
 const titleInput = ref<{ focus: () => void } | null>(null)
 const questionInput = ref<{ focus: () => void } | null>(null)
 let fromAira = false
+function keepDraftFocus() {
+  interactedDuringOpen = true
+}
+
 function focusDraft() {
+  // A late focus after the entrance animation would close an open project picker.
   const input = fromAira ? questionInput.value : titleInput.value
   fromAira = false
-  input?.focus()
+  if (!interactedDuringOpen)
+    input?.focus()
 }
 
 function openAiraBrief(question: string) {
@@ -920,7 +949,14 @@ function closeModal() {
   visible.value = false
 }
 
+async function backToEdit() {
+  resetPreview()
+  await nextTick()
+  titleInput.value?.focus()
+}
+
 function resetPreview() {
+  draftError.value = null
   saveError.value = false
   confirmFailed.value = false
   preview.value = null
@@ -934,6 +970,9 @@ async function handlePreview() {
   submitting.value = true
   try {
     preview.value = await previewResearchTask(payload())
+    await nextTick()
+    previewStart.value?.focus({ preventScroll: true })
+    previewStart.value?.scrollIntoView({ block: "start" })
   }
   catch {
     saveError.value = true
@@ -979,6 +1018,17 @@ async function handleCreate() {
 .research-task-options[open] summary { margin-bottom: 10px; border-bottom: 1px solid #edf1f7; }
 .research-task-options summary { color: #304969; }
 .research-task-options summary::marker { color: #5483c3; }
+.research-preview-card :deep(.n-tag) {
+  max-width: 100%;
+  min-height: var(--n-height);
+  height: auto;
+  white-space: normal;
+}
+.research-preview-card :deep(.n-tag__content) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .research-preview-card {
   min-width: 0;
   overflow-wrap: anywhere;
