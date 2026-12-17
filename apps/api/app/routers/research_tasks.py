@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from copy import deepcopy
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -287,6 +288,7 @@ class AiraResearchTaskDraftRequest(BaseModel):
 
     project_id: UUID
     research_question: str = Field(min_length=1, max_length=20_000)
+    locale: Literal["zh-CN", "en-US"] | None = None
     additional_constraints: str = Field(default="", max_length=20_000)
     autonomy_level: Literal[
         "assisted", "bounded_autopilot", "autonomous_within_policy"
@@ -2189,14 +2191,21 @@ async def draft_research_task_with_aira(
     )
     # Do not keep a database transaction open across the model provider call.
     await db_session.commit()
-    output = await generate_research_task_draft(
-        research_question=params.research_question,
-        additional_constraints=params.additional_constraints,
-        autonomy_level=params.autonomy_level,
-        catalog=catalog,
-        model_name=model_name,
-        usage_context=usage_context,
-    )
+    try:
+        async with asyncio.timeout(90):
+            output = await generate_research_task_draft(
+                research_question=params.research_question,
+                locale=params.locale,
+                additional_constraints=params.additional_constraints,
+                autonomy_level=params.autonomy_level,
+                catalog=catalog,
+                model_name=model_name,
+                usage_context=usage_context,
+            )
+    except TimeoutError as exc:
+        raise HTTPException(504, "Aira task drafting timed out") from exc
+    except ValueError as exc:
+        raise HTTPException(502, "Aira could not prepare a valid task draft") from exc
     draft = ResearchTaskDraft(
         project_id=project.id,
         title=output.title,

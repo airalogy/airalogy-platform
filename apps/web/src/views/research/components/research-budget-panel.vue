@@ -136,7 +136,7 @@
     </template>
     <template v-else>
       <n-alert type="warning">
-        {{ preview.effect }}
+        {{ effectLabel(preview.effect) }}
       </n-alert>
       <div class="research-budget-preview mt-4">
         <div class="aira-type-meta">
@@ -234,7 +234,7 @@
     </template>
     <template v-else>
       <n-alert type="warning">
-        {{ limitPreview.effect }}
+        {{ effectLabel(limitPreview.effect) }}
       </n-alert>
       <div class="research-budget-preview mt-4 space-y-3">
         <div>
@@ -303,6 +303,7 @@ import {
   previewResearchBudgetEntry,
   previewResearchOperationalLimits,
 } from "@/service/api/research-budget"
+import { usePreviewEffectLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import Big from "big.js"
 import { nanoid } from "nanoid"
@@ -317,7 +318,7 @@ const props = defineProps<{
   canAmend: boolean
 }>()
 const emit = defineEmits<{ changed: [] }>()
-
+const effectLabel = usePreviewEffectLabel()
 const budget = ref<ResearchBudgetSnapshot | null>(null)
 const limits = ref<ResearchOperationalLimitsSnapshot | null>(null)
 const budgetLoading = ref(false)

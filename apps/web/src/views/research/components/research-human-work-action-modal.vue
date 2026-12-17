@@ -150,7 +150,7 @@
         </div>
         <ul class="human-work-effects">
           <li v-for="effect in preview.effects" :key="effect">
-            {{ effect }}
+            {{ effectLabel(effect) }}
           </li>
         </ul>
       </section>
@@ -185,6 +185,7 @@ import {
   previewManualHumanWorkAction,
 } from "@/service/api/research-tasks"
 import { useAuthStore } from "@/store/modules/auth"
+import { usePreviewEffectLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import { nanoid } from "nanoid"
 
@@ -205,6 +206,7 @@ const props = defineProps<{
   owner: ResearchUser
 }>()
 const emit = defineEmits<{ created: [] }>()
+const effectLabel = usePreviewEffectLabel()
 const authStore = useAuthStore()
 
 const visible = ref(false)

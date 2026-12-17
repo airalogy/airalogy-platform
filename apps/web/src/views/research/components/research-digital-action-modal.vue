@@ -27,7 +27,7 @@
                 :placeholder="$t('page.research.selectTool')"
               />
               <template #feedback>
-                {{ selectedTool?.description || $t("page.research.noToolsAvailable") }}
+                {{ selectedTool ? toolHint(selectedTool) : $t("page.research.noToolsAvailable") }}
               </template>
             </n-form-item>
             <template v-if="toolArgumentKind === 'search'">
@@ -412,7 +412,7 @@
         <template v-if="previewKind === 'tool'">
           <div class="mt-4 flex flex-wrap items-center gap-2">
             <n-tag type="info" round>
-              {{ preview.tool?.name }}
+              {{ preview.tool ? toolLabel(preview.tool.key, preview.tool.name) : "" }}
             </n-tag>
             <span class="aira-type-meta">v{{ preview.tool?.version }}</span>
           </div>
@@ -632,6 +632,7 @@ import {
   previewToolAction,
   previewWaitAction,
 } from "@/service/api/research-actions"
+import { toolHint, toolLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import { nanoid } from "nanoid"
 
@@ -759,7 +760,7 @@ const waitDefinitions: Record<WaitPreset, { eventType: string, schema: Record<st
 
 const toolOptions = computed(() =>
   tools.value.map(item => ({
-    label: `${item.name} · v${item.version}`,
+    label: `${toolLabel(item.key, item.name)} · v${item.version}`,
     value: item.key,
     disabled: !item.available,
   })),

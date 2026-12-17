@@ -203,7 +203,7 @@
                 </h2>
                 <ul class="human-work-effects">
                   <li v-for="effect in submissionPreview.effects" :key="effect">
-                    {{ effect }}
+                    {{ effectLabel(effect) }}
                   </li>
                 </ul>
               </section>
@@ -241,7 +241,7 @@
                     <strong class="aira-type-label">{{ $t("page.research.previewImpact") }}</strong>
                     <ul class="human-work-effects">
                       <li v-for="effect in reviewPreview.effects" :key="effect">
-                        {{ effect }}
+                        {{ effectLabel(effect) }}
                       </li>
                     </ul>
                   </div>
@@ -295,7 +295,7 @@
                 <div class="mt-3 space-y-2">
                   <div v-for="asset in submittedAssets" :key="asset.data_asset_version_id" class="human-work-asset">
                     <strong class="aira-type-label">{{ asset.name }}</strong>
-                    <span class="aira-type-meta">v{{ asset.version }} · {{ asset.kind }}</span>
+                    <span class="aira-type-meta">v{{ asset.version }} · {{ dataAssetKindLabel(asset.kind) }}</span>
                   </div>
                 </div>
               </section>
@@ -337,9 +337,12 @@ import {
   submitHumanWork,
 } from "@/service/api/research-tasks"
 import { useAuthStore } from "@/store/modules/auth"
+import { usePreviewEffectLabel, useResearchLabels } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import { useRoute, useRouter } from "vue-router"
 
+const effectLabel = usePreviewEffectLabel()
+const { dataAssetKindLabel } = useResearchLabels()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()

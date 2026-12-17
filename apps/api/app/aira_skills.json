@@ -272,7 +272,7 @@
     "discovery": {
       "group": "research",
       "location": "research",
-      "title": { "zh": "起草研究任务", "en": "Draft a research task" },
+      "title": { "zh": "起草科研任务", "en": "Draft a research task" },
       "inputs": { "zh": "研究目标与已有条件", "en": "Research goal and available context" },
       "result": { "zh": "可修改的问题、目标和任务说明", "en": "An editable task brief" }
     },

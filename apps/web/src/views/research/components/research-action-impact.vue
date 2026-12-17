@@ -8,7 +8,7 @@
         {{ $t("page.research.policyDecision") }} · {{ action.policy_decision }}
       </n-tag>
       <span v-if="action.tool_job" class="aira-type-meta">
-        {{ action.tool_job.tool_key }} · v{{ action.tool_job.tool_version }}
+        {{ toolLabel(action.tool_job.tool_key) }} · v{{ action.tool_job.tool_version }}
       </span>
       <span v-else-if="action.instrument_job" class="aira-type-meta">
         {{ action.instrument_job.command_key }} · v{{ action.instrument_job.command_version }} · r{{ action.instrument_job.command_revision }}
@@ -159,18 +159,15 @@
 <script setup lang="ts">
 import type { ResearchAction } from "@/service/api/research-tasks"
 import type { TagProps } from "naive-ui"
+import { toolLabel, useResearchLabels } from "@/views/research/labels"
 import WorkflowAnalysisExecution from "@/views/workflow-definitions/components/workflow-analysis-execution.vue"
 import WorkflowResolutionSummary from "@/views/workflow-definitions/components/workflow-resolution-summary.vue"
 import { $t } from "@airalogy/shared/locales"
 
 const props = defineProps<{ action: ResearchAction, sourceTitles?: Record<string, string> }>()
 
-const kindLabel = computed(() => {
-  const known = ["protocol_run", "analysis_run", "tool_job", "instrument_job", "compute_job", "external_service_job", "resource_reservation", "wait_event", "human_work_item"]
-  return known.includes(props.action.kind)
-    ? $t(`page.research.actionKind.${props.action.kind}` as I18n.I18nKey)
-    : props.action.kind.replaceAll("_", " ")
-})
+const { actionKindLabel } = useResearchLabels()
+const kindLabel = computed(() => actionKindLabel(props.action.kind))
 
 const kindTagType = computed<TagProps["type"]>(() => {
   if (props.action.kind === "tool_job")

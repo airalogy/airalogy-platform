@@ -287,7 +287,7 @@
                 {{ recordLabel(preview.record) }}
               </router-link>
             </dd>
-            <dt>Record ID</dt><dd>{{ preview.record.record_id }} · v{{ preview.record.record_version }}</dd>
+            <dt>{{ $t("page.research.recordIdLabel") }}</dt><dd>{{ preview.record.record_id }} · v{{ preview.record.record_version }}</dd>
             <dt>{{ $t("page.instrumentFiles.recordHash") }}</dt><dd>{{ preview.command.record_hash }}</dd>
             <dt>{{ $t("page.instrumentFiles.assetVersion") }}</dt><dd>{{ preview.output.data_asset_version_id }}</dd> <dt>SHA-256</dt><dd>{{ preview.output.sha256 }}</dd> <dt>{{ $t("page.instrumentFiles.sample") }}</dt><dd>
               {{

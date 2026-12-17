@@ -43,7 +43,7 @@
                   <strong class="aira-type-label">{{ capabilityName(binding.capability_key) }}</strong>
                   <n-tag size="small" round>v{{ binding.capability_version }}</n-tag>
                   <n-tag :type="binding.enabled ? policyType(binding.approval_policy) : 'default'" size="small" round>
-                    {{ binding.enabled ? policyLabel(binding.approval_policy) : $t("page.research.bindingDisabled") }}
+                    {{ binding.enabled ? executorPolicyLabel(binding.approval_policy) : $t("page.research.bindingDisabled") }}
                   </n-tag>
                 </div>
                 <p class="aira-type-meta mb-0 mt-2">
@@ -140,12 +140,12 @@
         <section class="executor-binding-preview">
           <div class="aira-type-eyebrow">{{ $t("page.research.previewImpact") }}</div>
           <h3 class="aira-type-card-title mb-0 mt-2">
-            {{ preview.capability?.name || capabilityName(String(preview.command.capability_key || "")) }}
+            {{ capabilityLabel(String(preview.command.capability_key || ""), preview.capability?.name) }}
           </h3>
           <dl class="executor-binding-facts mt-4">
             <div>
               <dt>{{ $t("page.research.approvalPolicy") }}</dt>
-              <dd>{{ policyLabel(policy) }}</dd>
+              <dd>{{ executorPolicyLabel(policy) }}</dd>
             </div>
             <div>
               <dt>{{ $t("page.research.bindingEnabled") }}</dt>
@@ -210,6 +210,7 @@ import {
   updateExecutorBinding,
 } from "@/service/api/research-executor-bindings"
 import { fetchResearchHumanExecutorProfiles } from "@/service/api/research-human-executors"
+import { capabilityLabel, executorPolicyLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import ResearchHumanExecutorProfiles from "./research-human-executor-profiles.vue"
 
@@ -262,7 +263,7 @@ const createDraft = reactive<ExecutorBindingDraft>({
 const capabilityOptions = computed(() => capabilities.value
   .filter(item => item.kind !== "resource" && item.available)
   .map(item => ({
-    label: `${capabilityKindLabel(item.kind)} · ${item.name} · v${item.version}`,
+    label: `${capabilityKindLabel(item.kind)} · ${capabilityLabel(item.key, item.name)} · v${item.version}`,
     value: item.key,
   })))
 const selectedCapability = computed(() =>
@@ -329,14 +330,6 @@ const autonomyOptions = computed(() => [
   { label: $t("page.research.autonomyPolicy"), value: "autonomous_within_policy" },
 ])
 
-function policyLabel(value: ExecutorApprovalPolicy) {
-  return {
-    always_ask: $t("page.research.policyAlwaysAsk"),
-    allow_read_only: $t("page.research.policyAllowReadOnly"),
-    deny: $t("page.research.policyDeny"),
-  }[value]
-}
-
 function policyType(value: ExecutorApprovalPolicy): TagProps["type"] {
   if (value === "deny")
     return "error"
@@ -346,19 +339,21 @@ function policyType(value: ExecutorApprovalPolicy): TagProps["type"] {
 }
 
 function capabilityName(key: string) {
-  return capabilities.value.find(item => item.key === key)?.name || key
+  return capabilityLabel(key, capabilities.value.find(item => item.key === key)?.name)
 }
 
 function capabilityKindLabel(kind: ResearchCapabilityDescriptor["kind"]) {
   if (kind === "protocol")
-    return "Protocol"
+    return $t("page.research.protocolLabel")
   if (kind === "human")
     return $t("page.research.structuredHumanWork")
   if (kind === "instrument")
     return $t("page.research.instrumentAction")
   if (kind === "service")
     return $t("page.research.externalService")
-  return "Tool"
+  if (kind === "compute")
+    return $t("page.research.computeEnvironment")
+  return $t("page.research.researchTool")
 }
 
 function executorLabel(binding: ResearchExecutorBinding) {

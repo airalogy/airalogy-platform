@@ -45,7 +45,7 @@
     </template>
     <template v-else>
       <n-alert type="warning">
-        {{ preview.effect }}
+        {{ effectLabel(preview.effect) }}
       </n-alert>
       <div class="aira-type-meta mt-3">
         {{ preview.resource.name }} · r{{ reservation.revision }}
@@ -81,11 +81,12 @@ import {
   releaseResearchResourceReservation,
   syncResearchResourceReservation,
 } from "@/service/api/research-resources"
+import { usePreviewEffectLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 
 const props = defineProps<{ reservation: ResearchResourceReservation }>()
 const emit = defineEmits<{ changed: [] }>()
-
+const effectLabel = usePreviewEffectLabel()
 const loading = ref(false)
 const releaseVisible = ref(false)
 const reason = ref("")

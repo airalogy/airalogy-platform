@@ -101,7 +101,7 @@
         <div class="aira-type-eyebrow">{{ $t("page.research.effects") }}</div>
         <ul class="aira-type-body aira-text-secondary mb-0 mt-2 pl-5">
           <li v-for="effect in preview.effects" :key="effect">
-            {{ effect }}
+            {{ effectLabel(effect) }}
           </li>
         </ul>
       </section>
@@ -141,6 +141,7 @@ import {
   previewResearchResourceAction,
 } from "@/service/api/research-resources"
 import { fetchResource, fetchResources } from "@/service/api/resources"
+import { usePreviewEffectLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import { nanoid } from "nanoid"
 
@@ -158,7 +159,7 @@ const props = defineProps<{
   requirements: ResearchResourceRequirement[]
 }>()
 const emit = defineEmits<{ created: [] }>()
-
+const effectLabel = usePreviewEffectLabel()
 const visible = ref(false)
 const submitting = ref(false)
 const resourcesLoading = ref(false)

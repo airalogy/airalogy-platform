@@ -21,11 +21,12 @@ test("Lab owner versions bounded Research autonomy policy", async ({ page }) => 
     .fill("端到端测试：允许创建不触发外部操作的被动等待。")
   await page.getByTestId("research-policy-preview").click()
   await expect(
-    page.getByText("确认后会为未来 Research Environment", { exact: false }),
+    page.getByText("确认后，新建的研究环境将采用此策略", { exact: false }),
   ).toBeVisible()
+  await expect(page.getByText("辅助执行的步骤仍需审批。")).toBeVisible()
   await page.getByTestId("research-policy-confirm").click()
 
-  await expect(page.getByText("Lab 策略", { exact: true })).toBeVisible()
+  await expect(page.getByText("组织策略", { exact: true })).toBeVisible()
   await expect(page.getByText("第 1 版", { exact: false })).toBeVisible()
   await expect(bounded.getByRole("switch").nth(1)).toBeChecked()
 })
@@ -137,8 +138,9 @@ test("Lab owner grants and revokes one evaluated autonomy target", async ({ page
     .fill("五次受监督执行均成功，允许在有边界的自动执行中使用。")
   await page.getByTestId("research-autonomy-grant-preview").click()
   await expect(
-    page.getByText("确认只影响未来的 Research Environment", { exact: false }),
+    page.getByText("授权只对新建的研究环境生效", { exact: false }),
   ).toBeVisible()
+  await expect(page.getByText("仅授权本次选定的能力版本和执行器。")).toBeVisible()
   await page.getByTestId("research-autonomy-grant-confirm").click()
 
   await expect(page.getByTestId(`research-autonomy-grant-${targetDigest}`)).toBeVisible()

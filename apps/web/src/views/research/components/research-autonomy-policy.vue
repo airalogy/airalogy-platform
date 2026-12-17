@@ -163,10 +163,10 @@
                   <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                       <div class="aira-type-card-title break-all">
-                        {{ grant.target.capability_key }}
+                        {{ capabilityLabel(grant.target.capability_key) }}
                       </div>
                       <div class="aira-type-meta mt-1 break-all">
-                        v{{ grant.target.capability_version }} · {{ grant.target.executor_type }} ·
+                        v{{ grant.target.capability_version }} · {{ executorTypeLabel(grant.target.executor_type) }} ·
                         {{ grant.target.executor_digest.slice(0, 12) }}
                       </div>
                     </div>
@@ -225,11 +225,11 @@
                   <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                       <div class="aira-type-card-title break-all">
-                        {{ evaluation.target.capability_key }}
+                        {{ capabilityLabel(evaluation.target.capability_key) }}
                       </div>
                       <div class="aira-type-meta mt-1 break-all">
                         v{{ evaluation.target.capability_version }} ·
-                        {{ evaluation.target.executor_type }}
+                        {{ executorTypeLabel(evaluation.target.executor_type) }}
                       </div>
                     </div>
                     <n-button
@@ -330,7 +330,7 @@
           </n-descriptions>
           <ul class="aira-type-body aira-text-secondary mb-0 mt-4 pl-5">
             <li v-for="effect in preview.effects" :key="effect" class="mt-1">
-              {{ effect }}
+              {{ effectLabel(effect) }}
             </li>
           </ul>
         </template>
@@ -388,10 +388,10 @@
 
       <n-descriptions bordered :column="1" class="mt-4">
         <n-descriptions-item :label="$t('page.research.capability')">
-          {{ selectedTarget.capability_key }} · v{{ selectedTarget.capability_version }}
+          {{ capabilityLabel(selectedTarget.capability_key) }} · v{{ selectedTarget.capability_version }}
         </n-descriptions-item>
         <n-descriptions-item :label="$t('page.research.executor')">
-          {{ selectedTarget.executor_type }} · {{ selectedTarget.executor_digest.slice(0, 16) }}
+          {{ executorTypeLabel(selectedTarget.executor_type) }} · {{ selectedTarget.executor_digest.slice(0, 16) }}
         </n-descriptions-item>
         <n-descriptions-item
           v-if="selectedEvaluation"
@@ -460,7 +460,7 @@
         </n-alert>
         <ul class="aira-type-body aira-text-secondary mb-0 mt-4 pl-5">
           <li v-for="effect in grantPreview.effects" :key="effect" class="mt-1">
-            {{ effect }}
+            {{ effectLabel(effect) }}
           </li>
         </ul>
       </template>
@@ -524,6 +524,7 @@ import {
   previewResearchAutonomyGrantRevocation,
   previewResearchAutonomyPolicy,
 } from "@/service/api/research-autonomy-policies"
+import { capabilityLabel, executorTypeLabel, usePreviewEffectLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import PolicySwitch from "./research-policy-switch.vue"
 
@@ -532,6 +533,7 @@ interface ProjectContext {
 }
 
 const props = defineProps<{ project: ProjectContext }>()
+const effectLabel = usePreviewEffectLabel()
 const visible = ref(false)
 const loading = ref(false)
 const submitting = ref(false)

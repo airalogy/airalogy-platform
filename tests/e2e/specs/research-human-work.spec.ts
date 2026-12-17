@@ -179,7 +179,7 @@ test("structured Human Work is submitted, previewed, and accepted deterministica
   await page.getByTestId("human-work-confirm-review").click()
   await expect(page.getByTestId("human-work-status")).toContainText("已验收")
   await expect(page.getByTestId("app-shell-content").getByText(
-    "Human Work 已验收并登记为已校验 Evidence",
+    "人工任务已验收，结果已登记为已验证证据",
     { exact: true },
   )).toBeVisible()
   expect(submissionPreviewRequests).toBe(1)

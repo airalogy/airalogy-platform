@@ -42,7 +42,7 @@
         </div>
         <ul class="mb-0 mt-2 pl-5">
           <li v-for="effect in preview.effects" :key="effect">
-            {{ effect }}
+            {{ effectLabel(effect) }}
           </li>
         </ul>
       </div>
@@ -76,11 +76,12 @@ import {
   cancelComputeJob,
   previewComputeCancellation,
 } from "@/service/api/research-compute-jobs"
+import { usePreviewEffectLabel } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 
 const props = defineProps<{ job: ResearchComputeJob }>()
 const emit = defineEmits<{ changed: [] }>()
-
+const effectLabel = usePreviewEffectLabel()
 const visible = ref(false)
 const reason = ref("")
 const submitting = ref(false)

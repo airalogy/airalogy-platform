@@ -2361,6 +2361,10 @@ declare namespace I18n {
         airaConstraintsPlaceholder: string
         draftTaskAction: string
         generateTaskBrief: string
+        airaDrafting: string
+        airaDraftTimeout: string
+        airaDraftUnavailable: string
+        airaDraftForbidden: string
         airaTaskDraftReady: string
         airaDraftReadyWithModel: string
         assumptionsToVerify: string
@@ -2957,6 +2961,25 @@ declare namespace I18n {
           cancelled: string
         }
         researchTool: string
+        protocolLabel: string
+        recordIdLabel: string
+        externalEvent: string
+        computeRunnerLabel: string
+        resourceAvailable: string
+        searchKnowledge: string
+        searchLiterature: string
+        resolveDoi: string
+        askSpecialist: string
+        searchKnowledgeHint: string
+        searchLiteratureHint: string
+        resolveDoiHint: string
+        askSpecialistHint: string
+        riskLevel: {
+          low: string
+          medium: string
+          high: string
+          read_only: string
+        }
         toolArguments: string
         expectedPayload: string
         selectTool: string
@@ -3061,6 +3084,32 @@ declare namespace I18n {
         openWork: string
         pendingApprovals: string
         airaStage: string
+        airaStages: {
+          waiting_for_research_goal: string
+          waiting_for_research_strategy: string
+          waiting_for_next_protocol: string
+          waiting_for_initial_values_for_fields_in_next_protocol: string
+          waiting_for_record: string
+          waiting_for_phased_research_conclusion: string
+          waiting_for_final_research_conclusion: string
+          completed: string
+        }
+        reservationStatus: {
+          proposed: string
+          active: string
+          pending_approval: string
+          approved: string
+          released: string
+          rejected: string
+          cancelled: string
+          completed: string
+        }
+        unknownPolicy: string
+        unknownKnowledgeKind: string
+        unknownStage: string
+        otherEvent: string
+        unknownReservation: string
+        otherAction: string
         notStarted: string
         needsAction: string
         humanWork: string
@@ -3351,6 +3400,7 @@ declare namespace I18n {
           external_service_job: string
           resource_reservation: string
           wait_event: string
+          approval_request: string
         }
         workItemStatus: {
           open: string
@@ -3450,6 +3500,119 @@ declare namespace I18n {
           external_service_custody_recorded: string
           external_service_failed: string
           external_service_completed: string
+          action_argument_resolution_failed: string
+          action_arguments_resolved: string
+          action_dependencies_satisfied: string
+          action_dependency_skipped: string
+          action_policy_revalidated: string
+          action_output_snapshotted: string
+          aira_action_graph_created: string
+          aira_parallel_frontier_created: string
+          aira_resource_unavailable: string
+          aira_tool_graph_created: string
+          manual_workflow_action_proposed: string
+          catalog_action_proposed: string
+          analysis_evidence_published: string
+          analysis_queued: string
+          analysis_running: string
+          analysis_completed: string
+          analysis_failed: string
+          analysis_cancelled: string
+          budget_entry_recorded: string
+          compute_budget_pending_usage: string
+          external_service_release_failed: string
+          instrument_job_execution_completed: string
+          instrument_job_file_gateway_required: string
+          instrument_job_lease_expired: string
+          instrument_job_stop_unconfirmed: string
+          instrument_output_associated: string
+          instrument_output_registered: string
+          instrument_outputs_captured: string
+          instrument_outputs_delivered: string
+          knowledge_suggested: string
+          resource_equipment_booking_synced: string
+          resource_equipment_booking_requested: string
+          resource_inventory_consumed: string
+          resource_inventory_reserved: string
+          resource_reservation_released: string
+          review_recommendation_generated: string
+          run_operational_limit_reached: string
+          run_source_access_required: string
+          task_operational_limits_amended: string
+          tool_job_dispatch_blocked: string
+          work_item_changes_requested: string
+          work_item_submitted: string
+          workflow_analysis_paused: string
+          workflow_dispatch_paused: string
+          workflow_file_downloaded: string
+          workflow_integrity_paused: string
+          workflow_materialized: string
+          workflow_node_resolved: string
+          workflow_resolution_paused: string
+          workflow_settled: string
+        }
+        previewEffects: {
+          grantExact: string
+          grantPolicy: string
+          grantNew: string
+          grantExpiry: string
+          revokeNew: string
+          revokeHistory: string
+          revokeExpiry: string
+          policyRevision: string
+          policyFuture: string
+          policyAssisted: string
+          policyPhysical: string
+          limits: string
+          budget: string
+          assignWork: string
+          checkFields: string
+          reviewEvidence: string
+          submitValues: string
+          holdSteps: string
+          acceptSubmission: string
+          releaseSteps: string
+          returnWork: string
+          holdWork: string
+          reserveStep: string
+          reserveStock: string
+          stockLog: string
+          bookEquipment: string
+          bookingApproval: string
+          releaseStock: string
+          cancelEquipment: string
+          computeStep: string
+          computeReserve: string
+          computeIsolated: string
+          computeHistory: string
+          computeOutputs: string
+          computePause: string
+          computeCancel: string
+          computeRequestCancel: string
+          computeCancelLog: string
+          checkCommand: string
+          queueCommand: string
+          stopSteps: string
+          stopEquipment: string
+          pauseEquipment: string
+          createService: string
+          awaitQuote: string
+          catalogPrice: string
+          orderApproval: string
+          checkResult: string
+          storeQuote: string
+          approveQuote: string
+          reserveQuote: string
+          progress: string
+          failService: string
+          custody: string
+          custodyScope: string
+          resultContract: string
+          linkAssets: string
+          actualCost: string
+          finishService: string
+          assetVersions: string
+          readyAssets: string
         }
       }
       recordDiary: {
