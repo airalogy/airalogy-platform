@@ -76,7 +76,10 @@ export async function changeHeaderLanguage(page: Page, next: string) {
 
 export async function openWorkspaceLog(page: Page, label: "Log" | "日志") {
   const nav = page.getByTestId("workspace-navigation")
+  const menu = page.getByTestId("workspace-menu-trigger")
+  // The app shell can mount after page.goto resolves. Wait for either layout.
+  await nav.or(menu).first().waitFor({ state: "visible" })
   if (!await nav.isVisible())
-    await page.getByTestId("workspace-menu-trigger").click()
+    await menu.click()
   await nav.getByRole("link", { name: label, exact: true }).click()
 }
