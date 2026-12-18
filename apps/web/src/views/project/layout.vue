@@ -225,6 +225,7 @@ provide(projectAiraKey, {
   available: projectAssistant,
   visible: assistantOpen,
   open: openProjectAssistant,
+  close: closeAssistant,
 })
 watch([assistantScope, () => authStore.isLogin], () => {
   assistantOpen.value = false

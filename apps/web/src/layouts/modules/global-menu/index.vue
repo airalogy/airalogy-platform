@@ -1,6 +1,18 @@
 <template>
   <nav :aria-label="$t('common.workspaceNavigation')" :class="{ 'workspace-nav--wide': wide }" class="workspace-nav" data-testid="workspace-navigation">
-    <div v-if="wide" class="workspace-nav__links">
+    <div v-if="props.vertical" class="workspace-nav__stack" :class="{ 'workspace-nav__stack--rail': props.rail }">
+      <router-link
+        v-for="item in items" :key="item.name" :to="destination(item.name)"
+        class="workspace-nav__menu-link" :title="props.rail ? item.label : undefined"
+        :aria-label="item.label" :aria-current="activeName === item.name ? 'page' : undefined"
+        @click="$emit('navigate')"
+      >
+        <workspace-nav-icon :name="item.name" />
+        <span v-if="!props.rail">{{ item.label }}</span>
+      </router-link>
+      <slot name="extra" />
+    </div>
+    <div v-else-if="wide" class="workspace-nav__links">
       <router-link
         v-for="item in primaryItems" :key="item.name" :to="destination(item.name)"
         class="workspace-nav__link" :class="{ 'workspace-nav__link--active': activeName === item.name }"
@@ -51,7 +63,8 @@ import { $t } from "@airalogy/shared/locales"
 import { useMediaQuery } from "@vueuse/core"
 import { buttonThemeOverrides } from "../global-header/constants"
 
-const props = defineProps<{ compact?: boolean, label?: string, buttonThemeOverrides?: ButtonProps["themeOverrides"] }>()
+const props = defineProps<{ vertical?: boolean, rail?: boolean, compact?: boolean, label?: string, buttonThemeOverrides?: ButtonProps["themeOverrides"] }>()
+defineEmits<{ navigate: [] }>()
 const route = useRoute()
 const auth = useAuthStore()
 const instance = useInstanceStore()
@@ -111,4 +124,17 @@ watch(() => route.fullPath, () => {
 .workspace-nav__menu-link { padding: 0.625rem 0.75rem; border-radius: 0.375rem; color: inherit; text-decoration: none; }
 .workspace-nav__menu-link:hover, .workspace-nav__menu-link[aria-current] { background: #edf5ff; color: #0067b3; }
 .workspace-nav a:focus-visible { outline: 2px solid #165bb7; outline-offset: 2px; }
+.workspace-nav__stack { display: grid; gap: 2px; }
+.workspace-nav__stack .workspace-nav__menu-link {
+  padding: 0 12px; min-height: 38px; gap: 11px; border-radius: 8px; font-weight: 500; color: #354962;
+}
+.workspace-nav__stack .workspace-nav__menu-link:hover { background: #eaf0f9; }
+.workspace-nav__stack .workspace-nav__menu-link[aria-current] { color: #115ed2; background: #e2edff; font-weight: 600; }
+.workspace-nav__stack--rail .workspace-nav__menu-link { justify-content: center; padding: 0; height: 42px; }
+@media (max-width: 800px) {
+  .workspace-nav__stack .workspace-nav__menu-link { min-height: 44px; }
+}
+@media (min-width: 801px) and (max-height: 900px) {
+  .workspace-nav__stack:not(.workspace-nav__stack--rail) .workspace-nav__menu-link { min-height: 33px; }
+}
 </style>

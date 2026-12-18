@@ -15,9 +15,11 @@ from app.models.lab import Lab
 from app.models.pinned_item import PinnedItem, PinnedResourceType
 from app.models.project import Project
 from app.models.project_visit import ProjectVisit
+from app.models.project_work import ProjectWork
 from app.models.protocol import Protocol
 from app.models.protocol_version import ProtocolVersion
 from app.models.record import Record
+from app.models.research import ResearchEvent, ResearchTask
 from app.models.research_log import ResearchLogScope
 from app.routers.depends import CurrentUser
 from app.routers.permission import check_user_permission
@@ -56,7 +58,7 @@ def missing():
     return HTTPException(404, "Workspace destination is unavailable")
 
 
-async def resolve_target(db, user, request):
+async def resolve_target(db, user, request, *, follow_successor=True):
     entry = None
     if request.kind == "document":
         if request.resource_id is None:
@@ -124,12 +126,20 @@ async def resolve_target(db, user, request):
                 task, work, scope = await work_context(db, user, request.resource_id)
                 if scope.id != project.id:
                     raise missing()
-                if task.status == "completed" and work.next_work_id:
-                    from app.models.research import ResearchTask
+                if (
+                    follow_successor
+                    and task.status == "completed"
+                    and work.next_work_id
+                ):
                     successor = await db.get(ResearchTask, work.next_work_id)
-                    if successor and not successor.archived_at and successor.project_id == project.id:
+                    if (
+                        successor
+                        and not successor.archived_at
+                        and successor.project_id == project.id
+                    ):
                         task = successor
                 target["title"] = task.title
+                target["finished"] = task.status in {"completed", "cancelled"}
                 target["route"]["query"] = {"item": str(task.id)}
         if request.section in {"knowledge", "literature"}:
             # Use the same scope gate as the Knowledge listing.
@@ -225,12 +235,12 @@ async def capture_project_visit(
     resolved = await resolve_target(db_session, current_user, params)
     if resolved is None:
         return {"recorded": False}
-    project, _, _ = resolved
+    project, lab, target = resolved
     # Store identifiers only, not names, form data, query strings or authorization decisions.
     stored = params.model_copy(
         update={"project_id": project.id, "lab_uid": None, "project_uid": None}
     ).model_dump(mode="json", exclude_none=True)
-    await db_session.execute(
+    visited_at = await db_session.scalar(
         insert(ProjectVisit)
         .values(
             user_id=current_user.id,
@@ -242,6 +252,7 @@ async def capture_project_visit(
             index_elements=[ProjectVisit.user_id, ProjectVisit.project_id],
             set_={"target": stored, "visited_at": func.clock_timestamp()},
         )
+        .returning(ProjectVisit.visited_at)
     )
     keep = (
         select(ProjectVisit.project_id)
@@ -255,8 +266,18 @@ async def capture_project_visit(
             ProjectVisit.project_id.not_in(keep),
         )
     )
+    summary = {
+        "id": str(project.id),
+        "uid": project.uid,
+        "name": project.name,
+        "lab_uid": lab.uid,
+        "lab_name": lab.name,
+        "target": target,
+        "visited_at": visited_at,
+        "pinned_id": None,
+    }
     await db_session.commit()
-    return {"recorded": True}
+    return {"recorded": True, "project": summary}
 
 
 @router.get("/recent-projects")
@@ -322,6 +343,55 @@ async def recent_projects(current_user: CurrentUser, db_session: DBSession):
                 "target": target,
             }
         )
+    return {"items": items}
+
+
+@router.get("/unfinished-work")
+async def unfinished_work(current_user: CurrentUser, db_session: DBSession):
+    """Resume actual work, even when a newer project visit replaced the last URL."""
+    latest = func.max(ResearchEvent.created_at)
+    recent = await db_session.execute(
+        select(ResearchTask.id, ResearchTask.project_id, latest.label("edited_at"))
+        .join(ProjectWork, ProjectWork.task_id == ResearchTask.id)
+        .join(ResearchEvent, ResearchEvent.task_id == ResearchTask.id)
+        .where(
+            ResearchEvent.actor_user_id == current_user.id,
+            ResearchEvent.kind.like("work.%"),
+            ResearchTask.archived_at.is_(None),
+            ResearchTask.status.not_in(["completed", "cancelled"]),
+        )
+        .group_by(ResearchTask.id, ResearchTask.project_id)
+        .order_by(latest.desc(), ResearchTask.id)
+        .limit(12)
+    )
+    items = []
+    for row in recent:
+        try:
+            project, lab, target = await resolve_target(
+                db_session,
+                current_user,
+                ProjectVisitRequest(
+                    project_id=row.project_id, section="work", resource_id=row.id
+                ),
+                follow_successor=False,
+            )
+        except HTTPException as exc:
+            if exc.status_code not in {400, 403, 404}:
+                raise
+            continue
+        if not target["finished"]:
+            items.append(
+                {
+                    "id": str(project.id),
+                    "uid": project.uid,
+                    "name": project.name,
+                    "lab_uid": lab.uid,
+                    "lab_name": lab.name,
+                    "target": target,
+                    "visited_at": row.edited_at,
+                    "pinned_id": None,
+                }
+            )
     return {"items": items}
 
 

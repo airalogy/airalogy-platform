@@ -28,6 +28,7 @@ export interface WorkspaceProject {
     protocol_id?: string
     protocol_version?: string
     record_number?: number
+    finished?: boolean
     route: { name: "project-meetings" | "project-records" | "project-work" | "project-overview" | "project-protocols" | "project-documents" | "project-materials" | "project-knowledge" | "project-literature" | "research-document-detail" | "protocol-detail" | "protocol-editor" | "protocol-record-report", params: Record<string, string>, query?: Record<string, string> }
   }
 }
@@ -41,19 +42,27 @@ export function captureProjectVisit(input: ProjectVisitInput) {
   pendingVisit = pendingVisit.catch(() => {}).then(async () => {
     if (localStg.get("token") !== token)
       return
-    await fetch(`${baseURL.replace(/\/$/, "")}/workspace/project-visits`, {
+    const response = await fetch(`${baseURL.replace(/\/$/, "")}/workspace/project-visits`, {
       method: "POST",
       headers: { "Auth-Token": token, "Content-Type": "application/json" },
       body: JSON.stringify(input),
       keepalive: true,
       signal: AbortSignal.timeout(5000),
     })
+    if (response.ok && localStg.get("token") === token) {
+      const { project } = await response.json()
+      if (project && localStg.get("token") === token)
+        window.dispatchEvent(new CustomEvent("workspace-visit", { detail: project }))
+    }
   }).catch(() => {})
 }
 
 export async function recentProjectWorkspaces() {
   await pendingVisit
   return documentRequest<{ items: WorkspaceProject[] }>({ url: "/workspace/recent-projects" })
+}
+export function unfinishedWorkspaceItems() {
+  return documentRequest<{ items: WorkspaceProject[] }>({ url: "/workspace/unfinished-work" })
 }
 export function resolveDraftDestinations(protocol_ids: string[]) {
   return documentRequest<{ items: WorkspaceProject[] }>({ url: "/workspace/draft-destinations", method: "POST", data: { protocol_ids } })

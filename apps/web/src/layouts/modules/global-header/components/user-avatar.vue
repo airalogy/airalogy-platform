@@ -14,7 +14,8 @@
         :src="authStore.userInfo.avatar_url || '/images/avatar_default.svg'"
         color="white"
       />
-      <dropdown-icon class="mx-2 max-sm:hidden" :style="{ color: props.buttonThemeOverrides.textColor }" :expended="isDropdownShow" />
+      <span v-if="props.sidebar && !props.rail" class="ml-2 min-w-0 flex-1 truncate text-left text-sm font-medium">{{ authStore.userInfo.name || authStore.userInfo.username }}</span>
+      <dropdown-icon v-if="!props.rail" class="mx-2 max-sm:hidden" :style="{ color: props.buttonThemeOverrides.textColor }" :expended="isDropdownShow" />
     </button>
   </n-dropdown>
   <template v-else>
@@ -57,6 +58,8 @@ const props = withDefaults(defineProps<IProps>(), {
 const emit = defineEmits<{ selectExtra: [key: string | number] }>()
 
 interface IProps {
+  sidebar?: boolean
+  rail?: boolean
   extraOptions?: DropdownMixedOption[]
   buttonThemeOverrides?: ButtonProps["themeOverrides"]
 }

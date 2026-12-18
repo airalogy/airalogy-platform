@@ -3,6 +3,37 @@
 
 declare namespace I18n {
   interface Schema {
+    sidebar: {
+      draft: string
+      open: string
+      collapse: string
+      pinned: string
+      resume: string
+      pin: string
+      unpin: string
+      syncFirst: string
+      hidden: string
+      error: string
+      limit: string
+      add: string
+      search: string
+      noMatches: string
+      tip: string
+      hide: string
+      up: string
+      down: string
+      manage: string
+      less: string
+      all: string
+      retry: string
+      type1: string
+      type2: string
+      type3: string
+      type4: string
+      type5: string
+      type6: string
+      type7: string
+    }
     projectNav: {
       drag: string
       dragHint: string
@@ -29,6 +60,51 @@ declare namespace I18n {
       saveError: string
       conflict: string
       saved: string
+    }
+    airaDirectory: {
+      registered: string
+      areas: string
+      byArea: string
+      mode: {
+        read: string
+        draft: string
+        run: string
+      }
+      title: string
+      intro: string
+      stats: string
+      browse: string
+      all: string
+      inputs: string
+      result: string
+      location: string
+      access: string
+      open: string
+      choose: string
+      count: string
+      group: {
+        team: string
+        protocol: string
+        analysis: string
+        research: string
+        knowledge: string
+        instruments: string
+      }
+      place: {
+        chat: string
+        review: string
+        project: string
+        meeting: string
+        recorder: string
+        editor: string
+        analysis: string
+        knowledge: string
+        research: string
+        instrument: string
+        input: string
+        document: string
+        workflow: string
+      }
     }
     sharing: {
       protocolLink: string
@@ -523,9 +599,9 @@ declare namespace I18n {
         auto: string
       }
       layoutMode: {
-        "title": string
-        "vertical": string
-        "horizontal": string
+        title: string
+        vertical: string
+        horizontal: string
         "vertical-mix": string
         "horizontal-mix": string
       }
@@ -546,14 +622,14 @@ declare namespace I18n {
       page: {
         animate: string
         mode: {
-          "title": string
-          "fade": string
+          title: string
+          fade: string
           "fade-slide": string
           "fade-bottom": string
           "fade-scale": string
           "zoom-fade": string
           "zoom-out": string
-          "none": string
+          none: string
         }
       }
       fixedHeaderAndTab: string
@@ -606,30 +682,30 @@ declare namespace I18n {
       "lab-projects": string
       "labs-my": string
       "labs-public": string
-      "login": string
-      "home": string
+      login: string
+      home: string
       "user-center": string
-      "about": string
-      "function": string
-      "function_tab": string
+      about: string
+      function: string
+      function_tab: string
       "function_multi-tab": string
-      "manage": string
-      "manage_user": string
+      manage: string
+      manage_user: string
       "manage_user-detail": string
-      "manage_role": string
-      "manage_route": string
-      "exception": string
-      "exception_403": string
-      "exception_404": string
-      "exception_500": string
-      "activity": string
-      "groups": string
-      "labs": string
-      "log": string
-      "projects": string
-      "protocol": string
-      "user": string
-      "profile": string
+      manage_role: string
+      manage_route: string
+      exception: string
+      exception_403: string
+      exception_404: string
+      exception_500: string
+      activity: string
+      groups: string
+      labs: string
+      log: string
+      projects: string
+      protocol: string
+      user: string
+      profile: string
     }
     page: {
       activityReview: {
@@ -3949,8 +4025,8 @@ declare namespace I18n {
           projectIdAvailable: string
           labCreateSuccess: string
           advanced: string
-          submit: string
           idHint: string
+          submit: string
         }
       }
       protocol: {
@@ -4505,9 +4581,6 @@ declare namespace I18n {
           reuse: string
           copies: string
           labs: string
-          organizations: string
-          uncountedRecords: string
-          organizationCountHint: string
           unknownUses: string
           disclaimer: string
           calculation: string
@@ -4574,6 +4647,9 @@ declare namespace I18n {
           }
           source: string
           linkedRecords: string
+          organizations: string
+          uncountedRecords: string
+          organizationCountHint: string
         }
       }
       labs: {
@@ -5173,9 +5249,9 @@ declare namespace I18n {
         saved: string
       }
       workspaceHelp: {
-        literature: string
         project: string
         documents: string
+        literature: string
         materials: string
         knowledge: string
         library: string
@@ -5943,6 +6019,10 @@ declare namespace I18n {
       }
       organization: {
         backups: {
+          operators: string
+          noManagers: string
+          operatorError: string
+          hostOperator: string
           title: string
           refresh: string
           targets: string
@@ -5963,10 +6043,6 @@ declare namespace I18n {
           lastAttempt: string
           none: string
           online: string
-          operators: string
-          noManagers: string
-          operatorError: string
-          hostOperator: string
           unconfigured: string
           offline: string
           running: string
@@ -6309,7 +6385,6 @@ declare namespace I18n {
         discard: string
       }
       projectWork: {
-        findPerson: string
         peopleView: string
         peopleSchedule: string
         nextSteps: string
@@ -6471,9 +6546,20 @@ declare namespace I18n {
         backToDetails: string
         activityEmpty: string
         moreItems: string
+        timing: string
         deadlineNote: string
+        findPerson: string
       }
       meetings: {
+        writeComment: string
+        workOptionsError: string
+        noAvailableWork: string
+        downloadMinutes: string
+        noMinutes: string
+        documentInfo: string
+        noLinkedWork: string
+        linkExisting: string
+        linkedWorkShort: string
         reviewPrevious: string
         previousMeeting: string
         choosePrevious: string
@@ -6739,6 +6825,9 @@ declare namespace I18n {
         export: string
       }
       operations: {
+        orgDisabledHint: string
+        bookDisabledHint: string
+        ledgerRoleHint: string
         changedBy: string
         verifiedCost: string
         book: string
@@ -6877,12 +6966,14 @@ declare namespace I18n {
         customer_receipt: string
         other_income: string
         cashHint: string
-        orgDisabledHint: string
-        bookDisabledHint: string
-        ledgerRoleHint: string
         bookAccessHint: string
       }
       guests: {
+        author: string
+        reviseAndRecord: string
+        projectProtocolPermissions: string
+        submitRecord: string
+        preset: string
         promote: string
         promotionEffect: string
         previouslyUntil: string
@@ -6891,11 +6982,6 @@ declare namespace I18n {
         collaborator: string
         collaborationDetails: string
         editor: string
-        author: string
-        reviseAndRecord: string
-        projectProtocolPermissions: string
-        submitRecord: string
-        preset: string
         editorHint: string
         manageAccess: string
         revise: string
@@ -7101,8 +7187,8 @@ declare namespace I18n {
         invalidSubtitleLine: string
         draftTasks: string
         inviteAttendees: string
-        skipLinks: string
         matchHint: string
+        skipLinks: string
         linkedTimeline: string
         structuredValues: string
         newRoom: string
@@ -7417,13 +7503,6 @@ declare namespace I18n {
       projects: string
     }
     chat: {
-      discussionScope: {
-        protocol: string
-        project: string
-        lab: string
-        organization: string
-        remove: string
-      }
       answerSources: string
       currentProtocolSource: string
       additionalSources: string
@@ -7624,6 +7703,13 @@ declare namespace I18n {
         verify: string
         unauthorizedTips: string
         stopResponding: string
+      }
+      discussionScope: {
+        protocol: string
+        project: string
+        lab: string
+        remove: string
+        organization: string
       }
     }
     editor: {
@@ -8219,57 +8305,57 @@ declare namespace I18n {
       clientProof: string
     }
     airaMemory: {
-      "historyRequest": string
-      "historyHandled": string
-      "title": string
-      "open": string
-      "description": string
-      "enabled": string
-      "disabled": string
-      "language": string
-      "detail": string
-      "format": string
-      "explanation": string
+      historyRequest: string
+      historyHandled: string
+      title: string
+      open: string
+      description: string
+      enabled: string
+      disabled: string
+      language: string
+      detail: string
+      format: string
+      explanation: string
       "zh-CN": string
       "en-US": string
-      "concise": string
-      "detailed": string
-      "paragraphs": string
-      "steps": string
-      "accessible": string
-      "technical": string
-      "notSet": string
-      "fromChat": string
-      "fromSettings": string
-      "save": string
-      "undo": string
-      "export": string
-      "clear": string
-      "clearConfirm": string
-      "saved": string
-      "examples": string
-      "activity": string
-      "activityHint": string
-      "cleared": string
-      "updated": string
-      "conflict": string
-      "failed": string
-      "reload": string
-      "temporary": string
-      "options": string
-      "paused": string
-      "suggest": string
-      "accept": string
-      "dismiss": string
-      "savedShort": string
-      "undoShort": string
-      "undone": string
-      "stale": string
-      "temporaryHint": string
-      "used": string
-      "notUsed": string
-      "unavailable": string
-      "close": string
+      concise: string
+      detailed: string
+      paragraphs: string
+      steps: string
+      accessible: string
+      technical: string
+      notSet: string
+      fromChat: string
+      fromSettings: string
+      save: string
+      undo: string
+      export: string
+      clear: string
+      clearConfirm: string
+      saved: string
+      examples: string
+      activity: string
+      activityHint: string
+      cleared: string
+      updated: string
+      conflict: string
+      failed: string
+      reload: string
+      temporary: string
+      options: string
+      paused: string
+      suggest: string
+      accept: string
+      dismiss: string
+      savedShort: string
+      undoShort: string
+      undone: string
+      stale: string
+      temporaryHint: string
+      used: string
+      notUsed: string
+      unavailable: string
+      close: string
     }
   }
 }

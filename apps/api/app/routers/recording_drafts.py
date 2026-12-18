@@ -7,17 +7,20 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Path, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import BigInteger, select
+
 from app.database import DBSession
-from app.models.protocol import Protocol
 from app.models.project import Project
 from app.models.project_work import RecordingDraft
+from app.models.protocol import Protocol
 from app.routers.depends import CurrentUser
 from app.routers.permission import check_user_permission
+from app.services.workspace_pins import retire_draft_pin
 
 router = APIRouter(prefix="/recording-drafts", tags=["recording-drafts"])
 
 
 class DraftScope(BaseModel):
+    focus: str | None = Field(default=None, max_length=256)
     version: str = Field(default="", max_length=128)
     query: dict[str, str] = Field(default_factory=dict, max_length=12)
 
@@ -32,6 +35,7 @@ class DraftContent(BaseModel):
 class DraftSave(BaseModel):
     revision: int = Field(ge=0)
     content: DraftContent | None
+    submitted_record_id: UUID | None = None
 
 
 async def authorize(db, user, protocol_id, write=False):
@@ -142,6 +146,12 @@ async def save_draft(
             user_id=current_user.id, protocol_id=protocol_id, draft_key=key, revision=0
         )
         db_session.add(row)
+    if content is None:
+        # Only change the pin after the revision guard succeeds. A concurrent
+        # edit must keep its draft and its shortcut.
+        await retire_draft_pin(
+            db_session, current_user, protocol_id, key, body.submitted_record_id
+        )
     row.revision += 1
     row.content = content
     row.updated_at = datetime.now(UTC)

@@ -15,6 +15,7 @@ export interface IDraftData<T = any> {
   data: T
   draftId: string
   simulatedFields?: string[]
+  scope?: DraftScope
   timestamp: number
 }
 

@@ -1,5 +1,5 @@
 <template>
-  <section class="-mx-8">
+  <section class="-mx-8" @input.capture="rememberDraftField" @change.capture="rememberDraftField">
     <header class="min-h-[70px] w-full flex flex-1 flex-row flex-wrap items-center gap-3 px-8 py-2">
       <n-button quaternary class="mr-6 -ml-2" @click="handleRedirect">
         <template #icon>
@@ -276,6 +276,7 @@ const formRef = ref<{
   validate: () => any
   requiredCompletion: { filled: number, total: number, percent: number }
   focusFirstInvalidField: (field?: string) => Promise<void>
+  focusNativeField: (key: string) => Promise<boolean>
   toggle: () => void
   fieldRecord: ShallowRef<ExtractResult | null>
   fieldModel: FieldRecord
@@ -334,6 +335,14 @@ const { saveDraft, deleteDraft, getDraft } = useDraftManagement(
   () => draftId.value || undefined,
   () => draftScope.value,
 )
+
+function rememberDraftField(event: Event) {
+  if (!draftReady.value || !(event.target instanceof Element))
+    return
+  const key = event.target.closest<HTMLElement>("[data-rec-focus-key]")?.dataset.recFocusKey
+  if (key && key.length <= 256)
+    draftScope.value.focus = key
+}
 
 const AUTOSAVE_DEBOUNCE_MS = 4000
 const AUTOSAVE_INTERVAL_MS = 60_000
@@ -447,6 +456,7 @@ function syncToServer() {
   void syncRecordingDraft(user, draft).then(async (result) => {
     if (String(authStore.userInfo.id) !== user || draftId.value !== draft.draftId || !draftReady.value)
       return
+    window.dispatchEvent(new Event("workspace-draft-saved"))
     syncState.value = result.state
     if (result.key) {
       draftId.value = result.key
@@ -464,14 +474,14 @@ function handleManualSave() {
   }
 }
 
-function clearDraftAfterSubmit() {
+function clearDraftAfterSubmit(recordId: string) {
   if (!protocolId.value) {
     return
   }
   const user = String(authStore.userInfo.id || "")
   if (user && draftId.value) {
     const local = getRecordDraft(user, protocolId.value, draftId.value)
-    void removeServerDraft(user, protocolId.value, draftId.value, local?.revision || 0).catch(() => {})
+    void removeServerDraft(user, protocolId.value, draftId.value, local?.revision || 0, recordId).catch(() => {})
   }
   deleteDraft(protocolId.value)
   resetAutosaveBaseline(recordData.value)
@@ -777,7 +787,7 @@ async function handleConfirm() {
 
     if (data) {
       draftReady.value = false
-      clearDraftAfterSubmit()
+      clearDraftAfterSubmit(String(data.id))
       if (plannedWork.value) {
         cleanup()
         unregister(route.fullPath)
@@ -1203,6 +1213,7 @@ watch(
       }
       if (userId !== authStore.userInfo.id || id !== protocolId.value)
         return
+      const resume = route.query.resumeDraft === "true"
       const previousId = draftId.value
       const saved = fresh === "true" ? null : getDraft<Partial<IRecordData>>(id, typeof requested === "string" ? requested : null)
       draftId.value = saved?.draftId || nanoid()
@@ -1210,6 +1221,7 @@ watch(
         formGeneration.value += 1
       if (saved) {
         await handleRestoreDraft(extractAssetId(saved.data) || {}, saved.simulatedFields)
+        draftScope.value.focus = saved.scope?.focus
         autosaveState.lastSavedAt = saved.timestamp
         const stored = getRecordDraft(userId, id, saved.draftId)
         syncState.value = stored?.syncedAt === saved.timestamp ? "cloud" : "local"
@@ -1233,6 +1245,11 @@ watch(
         await router.replace({ path: route.path, query })
       resetAutosaveBaseline()
       draftReady.value = true
+      if (resume && saved?.scope?.focus) {
+        await nextTick()
+        if (saved.draftId === draftId.value && route.query.draft === saved.draftId)
+          await formRef.value?.focusNativeField(saved.scope.focus)
+      }
     }
     finally {
       initializingDraft = false

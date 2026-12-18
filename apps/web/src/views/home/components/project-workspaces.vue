@@ -11,7 +11,7 @@ import { recentProjectWorkspaces, resolveDraftDestinations } from "@/service/api
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { mergeProjectWorkspaces } from "@/utils/projectWorkspace"
-import { recordDraftQuery } from "@/utils/recordDrafts"
+import { resumeRecording } from "@/utils/recordDrafts"
 import { homeDrafts } from "@/utils/recordingDraftSync"
 import CreateProjectModal from "@/views/projects/modules/create-project-modal.vue"
 import PinIcon from "~icons/tabler/pin"
@@ -81,11 +81,7 @@ function projectRoute(item: WorkspaceProject, section: "overview" | "protocols" 
 }
 function resumeRoute(item: ProjectCard): RouteLocationRaw {
   if (item.draft && item.target) {
-    return {
-      name: "add-protocol-record",
-      params: item.target.route.params,
-      query: { ...recordDraftQuery(item.draft.scope?.query || {}), draft: item.draft.draftId, resumeDraft: "true" },
-    }
+    return resumeRecording(item.target.route.params, item.draft)
   }
   return item.target?.route || projectRoute(item)
 }

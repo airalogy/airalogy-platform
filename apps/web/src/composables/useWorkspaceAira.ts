@@ -9,7 +9,12 @@ export function useAiraNarrowScreen() {
   return useAiraPanelSize().drawer
 }
 
-export const projectAiraKey: InjectionKey<{ available: Ref<boolean>, visible: Ref<boolean>, open: (trigger?: HTMLElement) => void }> = Symbol("projectAira")
+export const projectAiraKey: InjectionKey<{
+  available: Ref<boolean>
+  visible: Ref<boolean>
+  open: (trigger?: HTMLElement) => void
+  close: () => void
+}> = Symbol("projectAira")
 
 export const [provideWorkspaceAira, useWorkspaceAira] = createInjectionState(() => {
   const project = inject(projectAiraKey, null)
@@ -65,5 +70,13 @@ export const [provideWorkspaceAira, useWorkspaceAira] = createInjectionState(() 
     }
   })
   const expanded = computed(() => projectAvailable.value ? project!.visible.value : visible.value)
-  return { context, host, bindContext, mounted, visible, expanded, projectAvailable, open, restoreFocus }
+  function toggle(trigger?: HTMLElement) {
+    if (!expanded.value)
+      open(trigger)
+    else if (projectAvailable.value)
+      project?.close()
+    else
+      visible.value = false
+  }
+  return { context, host, bindContext, mounted, visible, expanded, projectAvailable, open, toggle, restoreFocus }
 })

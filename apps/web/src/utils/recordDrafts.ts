@@ -14,7 +14,16 @@ export function recordDraftQuery(query: Record<string, unknown>): Record<string,
   return selected
 }
 
+export function resumeRecording(params: Record<string, string>, draft: RecordDraft) {
+  return {
+    name: "add-protocol-record" as const,
+    params,
+    query: { ...recordDraftQuery(draft.scope?.query || {}), draft: draft.draftId, resumeDraft: "true" },
+  }
+}
+
 export interface DraftScope {
+  focus?: string | null
   version: string
   query: Record<string, string>
 }

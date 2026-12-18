@@ -50,10 +50,14 @@ test("workspace footer matches the header and remains compact across widths", as
   await expect(footer.getByRole("link", { name: "Airalogy", exact: true })).toBeVisible()
   await expect(partner).toHaveAttribute("href", "https://airaxiv.com")
   await expect(footer).toHaveCSS("background-color", "rgb(246, 249, 255)")
-  await expect(header).toHaveCSS("background-color", "rgb(246, 249, 255)")
+  await expect(page.getByTestId("workspace-sidebar")).toBeVisible()
   await expectConfiguredCompliance(footer)
   for (const width of [1440, 755, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
+    if (width <= 800)
+      await expect(header).toHaveCSS("background-color", "rgb(246, 249, 255)")
+    else
+      await expect(header).toBeHidden()
     // Loading home cards can move the footer again after a responsive resize.
     await expect(async () => {
       await footer.scrollIntoViewIfNeeded()

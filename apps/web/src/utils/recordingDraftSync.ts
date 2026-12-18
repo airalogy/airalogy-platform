@@ -28,37 +28,38 @@ function serialize<T>(key: string, work: () => Promise<T>): Promise<T> {
   return next
 }
 const receiptKey = (user: string) => `airalogy.pending-draft-removals.${user}`
-function removals(user: string): Record<string, { protocol: string, key: string, revision: number }> {
+function removals(user: string): Record<string, { protocol: string, key: string, revision: number, submitted?: string }> {
   return JSON.parse(localStorage.getItem(receiptKey(user)) || "{}")
 }
-function markRemoval(user: string, protocol: string, key: string, revision: number | null) {
+function markRemoval(user: string, protocol: string, key: string, revision: number | null, submitted?: string) {
   const receipts = removals(user)
   if (revision === null)
     delete receipts[token(user, protocol, key)]
-  else receipts[token(user, protocol, key)] = { protocol, key, revision }
+  else receipts[token(user, protocol, key)] = { protocol, key, revision, submitted }
   localStorage.setItem(receiptKey(user), JSON.stringify(receipts))
 }
 function status(e: unknown) {
   const o = e as { response?: { status?: number }, status?: number }
   return o?.response?.status || o?.status
 }
-async function put(protocol: string, key: string, revision: number, content: unknown) {
+async function put(protocol: string, key: string, revision: number, content: unknown, submitted?: string) {
   return documentRequest<{ revision: number }>({
     url: `${root}/${protocol}/${encodeURIComponent(key)}`,
     method: "PUT",
-    data: { revision, content },
+    data: { revision, content, submitted_record_id: submitted },
   })
 }
-export function removeServerDraft(user: string, protocol: string, key: string, base: number) {
+export function removeServerDraft(user: string, protocol: string, key: string, base: number, submitted?: string) {
   const id = token(user, protocol, key)
-  markRemoval(user, protocol, key, base)
+  markRemoval(user, protocol, key, base, submitted)
   return serialize(id, async () => {
     const revision = versions.get(id) ?? base
-    markRemoval(user, protocol, key, revision)
+    markRemoval(user, protocol, key, revision, submitted)
     try {
-      const removed = await put(protocol, key, revision, null)
+      const removed = await put(protocol, key, revision, null, submitted)
       markRemoval(user, protocol, key, null)
       versions.set(id, removed.revision)
+      window.dispatchEvent(new Event("workspace-drafts-changed"))
     }
     catch (e) {
       // A different device retained newer edits. Keep its version available for recovery.
@@ -100,7 +101,7 @@ export async function homeDrafts(user: string) {
 }
 export async function restoreServerDrafts(user: string, protocol: string) {
   const pending = Object.values(removals(user)).filter(r => r.protocol === protocol)
-  await Promise.allSettled(pending.map(r => removeServerDraft(user, r.protocol, r.key, r.revision)))
+  await Promise.allSettled(pending.map(r => removeServerDraft(user, r.protocol, r.key, r.revision, r.submitted)))
   const rows = await readRemote(protocol)
   for (const remote of rows) {
     const id = token(user, protocol, remote.draftId)

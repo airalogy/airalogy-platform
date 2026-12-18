@@ -37,7 +37,15 @@ In a project, open **More** to pin a section or choose **Customize navigation** 
 
 The signed-in home page leads with **Your projects**: pinned projects first, followed by your own recent visits. Without visit history, it offers available projects and explains how to start. Another member updating a project does not change your personal recency order.
 
-The desktop header links to Home, Projects, Protocols, Documents, and Knowledge. Open More for your log. To view or create research tasks, open a project and choose Research Automation. Use New on the right to create content. Select 中文 or English on the right of the header to switch languages on the current page. On phones, tap the current section to navigate or open the account menu for Aira when enabled.
+Use the sidebar to move between Home, Projects, Protocols, Documents, Knowledge and Log. Collapse it beside the logo or open the menu at the top left on a phone. Project tabs stay below the project title. Find New near the top of the sidebar and language and account controls at the bottom. When AI is enabled, click **Aira** beside **New** to open or close the conversation on the right. Aira stays visible when you collapse the sidebar. On phones, tap **Aira** in the toolbar to open the conversation full screen.
+
+### Keep work within reach
+
+- **Resume** shows recently edited unfinished issues and compatible Record drafts. Open a draft to return to the last field you edited. Distinguish drafts for the same Protocol by their short ID and time. The × hides an entry in this browser. Editing it again brings it back.
+- **Pinned** holds up to 10 items. Open a project, Protocol, document or Record and use the pin beside Pinned (in the toolbar on phones), or choose **Pin to sidebar** in issue details. A synced draft can be pinned and opens the Record after submission. Use the plus sign beside Pinned to choose from recent items.
+- Use the menu beside a pin to move it up, move it down or unpin it. Pins and their order follow your account and respect current access. Removing a shortcut leaves the original intact. Unfinished work can return to Resume. Select either section heading to collapse or expand it.
+
+### Return to work from Home
 
 Ask Aira on Home opens a side panel. All chats in the panel opens the dedicated chat page in a new tab, keeping the Home draft in place. Conversation history lists general chats and private meeting drafts saved for your account on this deployment. Meeting conversations show their project and reopen in its Aira panel. Sign in to the same deployment and account on another device to continue. On phones, open Conversation history first. Older conversations with verified server ownership appear here. Legacy browser-only data without an identifiable owner is left unassigned.
 
