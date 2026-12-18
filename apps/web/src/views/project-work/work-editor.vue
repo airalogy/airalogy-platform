@@ -2,7 +2,9 @@
 import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork, WorkContent, WorkEvent } from "@/service/api/project-work"
 import PeoplePicker from "@/components/project/people-picker.vue"
+import { workspaceShortcutsKey } from "@/composables/useWorkspaceShortcuts"
 import { templateError } from "@/service/api/document-templates"
+import { PinnedResourceType } from "@/service/api/pinned-items"
 import {
   addWorkActivity,
   blankWork,
@@ -42,6 +44,18 @@ const route = useRoute()
 const router = useRouter()
 const follow = ref<{ follow_from: string, source_revision: number }>()
 const auth = useAuthStore()
+const shortcuts = inject(workspaceShortcutsKey, null)
+const workPin = computed(() => shortcuts?.pinned.value.find(item => item.kind === PinnedResourceType.Work && item.id === props.itemId))
+function toggleWorkPin() {
+  if (workPin.value)
+    void shortcuts?.unpin(workPin.value)
+  else if (props.itemId)
+    void shortcuts?.pin({ kind: PinnedResourceType.Work, id: props.itemId })
+}
+function notifySaved(itemId: string) {
+  window.dispatchEvent(new Event("workspace-work-changed"))
+  emit("saved", itemId)
+}
 const dialog = useDialog()
 const comparison = ref<ProjectWork>()
 const form = ref<WorkContent>(blankWork())
@@ -183,7 +197,7 @@ async function followed(item: ProjectWork | { id: string }) {
   savedContent.value = JSON.stringify(form.value)
   canWrite.value = !!item.can_write
   canApprove.value = !!item.can_approve
-  emit("saved", item.id)
+  notifySaved(item.id)
   try {
     await history(true)
   }
@@ -367,7 +381,7 @@ async function save() {
       // Expose the reader and its close action together once the save has settled.
       editing.value = false
       notice.value = t("page.projectWork.saved", { name: props.projectName })
-      emit("saved", id.value)
+      notifySaved(id.value)
     }
   }
   catch (err) {
@@ -417,7 +431,7 @@ async function postActivity() {
     storeDraft()
     await history(true)
     notice.value = t("page.projectWork.activitySaved")
-    emit("saved", id.value)
+    notifySaved(id.value)
   }
   catch (err) {
     error.value = templateError(err, t("page.projectWork.failed"))
@@ -586,6 +600,10 @@ async function createPlan() {
             <work-snapshot :item="currentItem" :members="members" :people="people" :items="items" :project-id="projectId" />
             <div class="space-y-3">
               <div v-if="revision && !dirty" class="work-links flex flex-wrap items-center gap-2">
+                <n-button v-if="shortcuts && itemId" size="small" :disabled="shortcuts.busy.value" :aria-pressed="!!workPin" data-testid="pin-work" @click="toggleWorkPin">
+                  <template #icon><icon-tabler-pin /></template>
+                  {{ t(workPin ? "sidebar.unpin" : "sidebar.pin") }}
+                </n-button>
                 <codex-handoff kind="work" :project-id="currentItem.project_id" :source-id="currentItem.id" :title="currentItem.title" />
                 <router-link v-if="currentItem?.next_work_id && currentItem.next_work_title" :to="{ name: 'project-work', params: route.params, query: { ...route.query, item: currentItem.next_work_id } }" class="text-primary">
                   {{ currentItem.next_work_title }} →

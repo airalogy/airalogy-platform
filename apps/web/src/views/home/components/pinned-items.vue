@@ -289,7 +289,7 @@ function resolveItemMeta(item: PinnedItem): PinnedItemMeta {
 }
 
 const displayItems = computed(() =>
-  props.items.filter(item => (!props.hideProjects || item.resource_type !== PinnedResourceType.Project) && (!instanceStore.isSingleLab || item.resource_type !== PinnedResourceType.Lab)).map(item => ({ item, meta: resolveItemMeta(item) })),
+  props.items.filter(item => item.resource_type < PinnedResourceType.Record && (!props.hideProjects || item.resource_type !== PinnedResourceType.Project) && (!instanceStore.isSingleLab || item.resource_type !== PinnedResourceType.Lab)).map(item => ({ item, meta: resolveItemMeta(item) })),
 )
 
 const listRef = ref<HTMLElement | null>(null)

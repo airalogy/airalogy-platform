@@ -229,6 +229,7 @@ declare module 'vue' {
     IconTablerMessagePlus: typeof import('~icons/tabler/message-plus')['default']
     IconTablerNotes: typeof import('~icons/tabler/notes')['default']
     IconTablerPencilPlus: typeof import('~icons/tabler/pencil-plus')['default']
+    IconTablerPin: typeof import('~icons/tabler/pin')['default']
     IconTablerPinned: typeof import('~icons/tabler/pinned')['default']
     IconTablerPlus: typeof import('~icons/tabler/plus')['default']
     IconTablerRefresh: typeof import('~icons/tabler/refresh')['default']

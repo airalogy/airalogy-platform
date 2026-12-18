@@ -2,6 +2,7 @@ import type { APIRequestContext } from "@playwright/test"
 import { Buffer } from "node:buffer"
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
+import { mockAIEnabled } from "./fixtures"
 import { localDate } from "./meetings-test-date"
 
 // Each writable journey owns its project so saved meetings, activity pages and
@@ -771,10 +772,7 @@ test("project Aira opens cited work from project questions on desktop and phone"
   const itemId = crypto.randomUUID()
   const item = await page.request.post("/api/project-work", { headers, data: { project_id: projectId, id: itemId, title: "Synthetic fixture check" } })
   expect(item.ok(), await item.text()).toBeTruthy()
-  await page.route("**/api/instance", async (route) => {
-    const response = await route.fetch()
-    await route.fulfill({ response, json: { ...await response.json(), ai_enabled: true } })
-  })
+  await mockAIEnabled(page, () => true)
   await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-question": {} } }))
   await page.route("**/api/meetings/aira/answer", async (route) => {
     const input = route.request().postDataJSON()
@@ -792,13 +790,7 @@ test("project Aira opens cited work from project questions on desktop and phone"
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 880 })
     await page.goto(`${path}/overview`)
-    if (width < 640) {
-      await page.getByTestId("account-menu").click()
-      await page.locator(".n-dropdown-menu:visible").getByText("Aira", { exact: true }).click()
-    }
-    else {
-      await page.getByTestId("header-aira").click()
-    }
+    await page.getByTestId("header-aira").click()
     const panel = page.getByTestId("project-aira-panel")
     await expect(panel.getByRole("button", { name: "会议草稿" })).toHaveCount(0)
     await panel.getByRole("textbox").fill("哪些工作还受阻？")

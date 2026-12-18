@@ -284,6 +284,9 @@ async function fetchPinnedItems() {
   }
 }
 
+onMounted(() => window.addEventListener("workspace-sidebar-pins", fetchPinnedItems))
+onUnmounted(() => window.removeEventListener("workspace-sidebar-pins", fetchPinnedItems))
+
 async function handleTogglePin(payload: { resourceType: PinnedResourceType, resourceId: string }) {
   const { resourceType, resourceId } = payload
   if (!resourceId) {
@@ -318,7 +321,7 @@ async function handleReorderPinned(pinnedItemIds: number[]) {
 
   // The compact list excludes project pins; keep them and their ordering intact.
   const ordered = [...pinnedItemIds]
-  pinnedItemIds = pinnedItems.value.map(item => (item.resource_type === PinnedResourceType.Project || (instanceStore.isSingleLab && item.resource_type === PinnedResourceType.Lab)) ? item.id : ordered.shift()!).filter(id => id !== undefined)
+  pinnedItemIds = pinnedItems.value.map(item => (item.resource_type >= PinnedResourceType.Record || item.resource_type === PinnedResourceType.Project || (instanceStore.isSingleLab && item.resource_type === PinnedResourceType.Lab)) ? item.id : ordered.shift()!).filter(id => id !== undefined)
   const itemMap = new Map(pinnedItems.value.map(item => [item.id, item]))
   const nextItems = pinnedItemIds.map(id => itemMap.get(id)).filter(Boolean) as PinnedItem[]
   if (nextItems.length > 0) {

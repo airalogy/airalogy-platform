@@ -75,13 +75,8 @@ export async function changeHeaderLanguage(page: Page, next: string) {
 }
 
 export async function openWorkspaceLog(page: Page, label: "Log" | "日志") {
-  const compact = page.getByTestId("workspace-menu-trigger")
-  if (await compact.isVisible()) {
-    await compact.click()
-    await page.getByRole("link", { name: label, exact: true }).click()
-  }
-  else {
-    await page.getByTestId("workspace-more").click()
-    await page.locator(".n-dropdown-menu:visible").getByText(label, { exact: true }).click()
-  }
+  const nav = page.getByTestId("workspace-navigation")
+  if (!await nav.isVisible())
+    await page.getByTestId("workspace-menu-trigger").click()
+  await nav.getByRole("link", { name: label, exact: true }).click()
 }

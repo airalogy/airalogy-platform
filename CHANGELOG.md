@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Navigate the workspace from a collapsible sidebar or a drawer on phones. When AI is enabled, use the persistent Aira button beside New to toggle the current page’s assistant. Resume unfinished issues and Record drafts. Pin and reorder projects, Protocols, documents, issues, drafts and Records together. A pinned draft keeps its place and opens the Record after submission.
+
 - Localized Aira stages, research environments, timelines, approvals and operation previews in Research Automation. Task drafts follow the interface language, allow time for the model to respond and keep edits on failure. The creation preview shows the goal, success criteria and stop conditions before confirmation.
 
 - Open Issues and Research Automation directly from the project navigation. Switch between list, board, Gantt and people views, search research tasks by title or goal and status, and jump to execution history and results. Saved navigation layouts and existing links still work. The list also works without a search term when called from other Platform features.

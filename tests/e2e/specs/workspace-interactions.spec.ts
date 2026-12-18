@@ -27,47 +27,54 @@ test("core navigation is discoverable, keyboard operable and bounded at every br
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/knowledge")
     const header = page.getByTestId("app-shell-header")
-    await expect(header).toBeVisible()
-    const overflow = await header.evaluate((el) => {
-      const bounds = el.getBoundingClientRect()
-      return Array.from(el.children).filter(child => child.getBoundingClientRect().width > 0).some((child) => {
-        const box = child.getBoundingClientRect()
-        return box.right > bounds.right + 1 || box.left < bounds.left - 1
+    if (width <= 800) {
+      await expect(header).toBeVisible()
+      const overflow = await header.evaluate((el) => {
+        const bounds = el.getBoundingClientRect()
+        return Array.from(el.children).filter(child => child.getBoundingClientRect().width > 0).some((child) => {
+          const box = child.getBoundingClientRect()
+          return box.right > bounds.right + 1 || box.left < bounds.left - 1
+        })
       })
-    })
-    expect(overflow, `header overflow at ${width}px`).toBe(false)
-    const overlap = await header.evaluate((el) => {
-      const boxes = Array.from(el.querySelectorAll("button, a"))
-        .map(item => item.getBoundingClientRect())
-        .filter(box => box.width > 0 && box.height > 0)
-        .sort((a, b) => a.left - b.left)
-      return boxes.some((box, index) => index > 0 && box.left < boxes[index - 1].right - 1)
-    })
-    expect(overlap, `header controls overlap at ${width}px`).toBe(false)
-    if (width < 640)
-      await expect(page.getByTestId("app-shell-content")).toHaveCSS("padding-left", "16px")
-    if (width < 1280) {
-      const trigger = page.getByTestId("workspace-menu-trigger")
-      await expect(trigger).toHaveText(/Knowledge/)
-      await trigger.focus()
-      await page.keyboard.press("Enter")
-      const log = page.getByRole("link", { name: "Log", exact: true })
-      await expect(log).toBeVisible()
-      await log.focus()
-      await page.keyboard.press("Enter")
+      expect(overflow, `header overflow at ${width}px`).toBe(false)
+      const overlap = await header.evaluate((el) => {
+        const boxes = Array.from(el.querySelectorAll("button, a"))
+          .map(item => item.getBoundingClientRect())
+          .filter(box => box.width > 0 && box.height > 0)
+          .sort((a, b) => a.left - b.left)
+        return boxes.some((box, index) => index > 0 && box.left < boxes[index - 1].right - 1)
+      })
+      expect(overlap, `header controls overlap at ${width}px`).toBe(false)
+      if (width < 640)
+        await expect(page.getByTestId("app-shell-content")).toHaveCSS("padding-left", "16px")
+      await expect(header.getByTestId("workspace-location")).toHaveText("Knowledge")
     }
     else {
-      await header.getByTestId("workspace-more").press("Enter")
-      await expect(page.locator(".n-dropdown-menu:visible").getByText("Log", { exact: true })).toBeVisible()
-      await page.keyboard.press("ArrowDown")
-      await expect(page.locator(".n-dropdown-option-body--pending")).toHaveText("Log")
-      await page.keyboard.press("Enter")
+      await expect(header).toBeHidden()
+      const sidebar = page.getByTestId("workspace-sidebar")
+      await expect(sidebar).toBeVisible()
+      expect(await sidebar.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
+      await expect.poll(async () => (await page.getByTestId("app-shell-content").boundingBox())?.y).toBeLessThan(2)
     }
+    const nav = page.getByTestId("workspace-navigation")
+    const trigger = page.getByTestId("workspace-menu-trigger")
+    if (width <= 800) {
+      await expect(nav).toBeHidden()
+      await trigger.press("Enter")
+      await expect(nav).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(nav).toBeHidden()
+      await trigger.press("Enter")
+    }
+    await expect(nav.getByRole("link", { name: "Knowledge", exact: true })).toHaveAttribute("aria-current", "page")
+    await nav.getByRole("link", { name: "Log", exact: true }).press("Enter")
     await expect(page).toHaveURL(/\/users\/[^/]+\/records/)
-    if (width < 1280)
-      await expect(page.getByTestId("workspace-menu-trigger")).toHaveText(/Log/)
+    if (width <= 800)
+      await expect(header.getByTestId("workspace-location")).toHaveText("Log")
+    if (width <= 800)
+      await expect(nav).toBeHidden()
     else
-      await expect(header.getByTestId("workspace-more")).toHaveAttribute("aria-current", "page")
+      await expect(nav.getByRole("link", { name: "Log", exact: true })).toHaveAttribute("aria-current", "page")
     await expect(page.getByRole("heading", { name: "My Log", exact: true })).toBeVisible()
   }
 })
@@ -173,7 +180,7 @@ test("Chinese navigation and paper dialogs remain readable on small screens", as
     await page.setViewportSize({ width, height: 844 })
     await page.goto("/knowledge")
     await expect(page.getByRole("heading", { name: "我的知识", exact: true })).toBeVisible()
-    if (width < 1280)
+    if (width <= 800)
       await page.getByTestId("workspace-menu-trigger").click()
     const knowledgeLink = page.getByRole("link", { name: "知识", exact: true })
     await expect(knowledgeLink).toHaveAttribute("aria-current", "page")

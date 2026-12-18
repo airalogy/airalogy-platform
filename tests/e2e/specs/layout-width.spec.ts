@@ -2,20 +2,21 @@ import type { Page } from "@playwright/test"
 import { expect, test } from "@playwright/test"
 
 async function getShellWidths(page: Page) {
-  const header = page.getByTestId("app-shell-header")
+  const sidebar = page.getByTestId("workspace-sidebar")
+  await expect(page.getByTestId("app-shell-header")).toBeHidden()
   const content = page.getByTestId("app-shell-content")
-  await expect(header).toBeVisible()
+  await expect(sidebar).toBeVisible()
   await expect(content).toBeVisible()
 
-  const [headerBox, contentBox] = await Promise.all([
-    header.boundingBox(),
+  const [sidebarBox, contentBox] = await Promise.all([
+    sidebar.boundingBox(),
     content.boundingBox(),
   ])
-  expect(headerBox).not.toBeNull()
+  expect(sidebarBox).not.toBeNull()
   expect(contentBox).not.toBeNull()
 
   return {
-    header: Math.round(headerBox!.width),
+    sidebar: Math.round(sidebarBox!.width),
     content: Math.round(contentBox!.width),
   }
 }
@@ -30,6 +31,6 @@ test("workspace pages share the same wide application shell", async ({ page }) =
   const protocols = await getShellWidths(page)
 
   expect(protocols).toEqual(home)
-  expect(protocols.header).toBeGreaterThan(1536)
+  expect(protocols.sidebar).toBe(232)
   expect(protocols.content).toBeGreaterThan(1536)
 })

@@ -73,32 +73,40 @@ test("the Airalogy product wordmark and a configured organization logo have sepa
   })
   await page.goto("/home")
   const header = page.getByTestId("app-shell-header")
-  const brand = header.getByTestId("platform-brand")
-  const organization = header.getByTestId("single-lab-identity")
-  await expect(header.getByTestId("organization-management-entry")).toBeVisible()
+  const brand = page.getByTestId("platform-brand")
+  const organization = page.getByTestId("single-lab-identity")
+  await expect(page.getByTestId("organization-management-entry")).toBeVisible()
   for (const width of [1440, 876, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
-    await expect(header.locator("..")).toHaveCSS("height", "56px")
-    await expect(header.locator("..")).toHaveCSS("background-color", "rgb(246, 249, 255)")
-    await expect(brand.locator("svg")).toHaveAttribute("viewBox", "0 0 684 184")
-    await expect(organization).toHaveCount(0)
-    await expect(header.getByTestId("global-create-trigger")).toBeInViewport()
-    if (width < 1280) {
-      const menu = header.getByTestId("workspace-menu-trigger")
-      await menu.click()
-      await expect(page.getByRole("link", { name: "项目", exact: true })).toBeVisible()
-      await menu.click()
+    if (width <= 800) {
+      await expect(header.locator("..")).toHaveCSS("height", "56px")
+      await expect(header.locator("..")).toHaveCSS("background-color", "rgb(246, 249, 255)")
     }
+    else {
+      await expect(header).toBeHidden()
+      await expect(page.getByTestId("workspace-sidebar")).toBeVisible()
+      await expect(page.getByTestId("app-shell-content")).toHaveCSS("margin-top", "0px")
+    }
+    if (width <= 800)
+      await page.getByTestId("workspace-menu-trigger").click()
+    await expect(brand.locator("svg")).toHaveAttribute("viewBox", width === 876 ? "0 0 184 184" : "0 0 684 184")
+    await expect(organization).toHaveCount(0)
+    await expect(page.getByTestId("global-create-trigger")).toBeInViewport()
+    await expect(page.getByTestId("workspace-navigation").getByRole("link", { name: "项目", exact: true })).toBeVisible()
+    if (width <= 800)
+      await page.getByTestId("collapse-sidebar").click()
     if (width === 876 || width === 390) {
       await header.evaluate(el => (el.ownerDocument.activeElement as HTMLElement)?.blur())
-      await header.screenshot({ path: testInfo.outputPath(`airalogy-header-${width}.png`) })
+      await (width > 800 ? page.getByTestId("workspace-sidebar") : header).screenshot({ path: testInfo.outputPath(`airalogy-header-${width}.png`) })
     }
   }
+  await page.setViewportSize({ width: 876, height: 844 })
   logo = "/images/avatar_default.svg"
   await page.reload()
+  await page.getByTestId("workspace-menu-trigger").click()
   await expect(organization).toHaveText("Airalogy")
   await expect(organization.locator("img")).toHaveAttribute("src", logo)
-  await expect(brand.locator("svg")).toHaveAttribute("viewBox", "0 0 184 184")
+  await expect(brand.locator("svg")).toHaveAttribute("viewBox", "0 0 684 184")
   company.name = "独立验收机构"
   await page.setViewportSize({ width: 1440, height: 980 })
   await page.reload()
@@ -113,12 +121,12 @@ test("narrow navigation shows the full location and marks the active desktop ent
     await page.setViewportSize({ width: 876, height: 844 })
     await page.goto(route)
     const header = page.getByTestId("app-shell-header")
-    await expect(header.getByTestId("organization-management-entry")).toBeVisible()
+    await expect(page.getByTestId("organization-management-entry")).toBeVisible()
     if (label !== "首页")
-      await expect(header.getByRole("button", { name: label === "全部对话" ? "Aira" : label, exact: true })).toHaveAttribute("aria-current", "page")
+      await expect(page.getByRole("button", { name: label === "全部对话" ? "Aira" : label, exact: true })).toHaveAttribute("aria-current", "page")
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 })
-      const current = header.getByTestId("workspace-menu-trigger").locator(".truncate")
+      const current = header.getByTestId("workspace-location")
       await expect(current).toHaveText(label)
       await expect.poll(() => current.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
       await expect(header.getByTestId("account-menu")).toBeInViewport({ ratio: 1 })
@@ -135,7 +143,7 @@ test("English navigation keeps the current section readable on a narrow phone", 
     await changeHeaderLanguage(page, "English")
     for (const width of [761, 320]) {
       await page.setViewportSize({ width, height: 844 })
-      const current = header.getByTestId("workspace-menu-trigger").locator(".truncate")
+      const current = header.getByTestId("workspace-location")
       await expect(current).toHaveText(label)
       await expect.poll(() => current.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
       await expect(header.getByRole("button", { name: "中文", exact: true })).toBeInViewport({ ratio: 1 })
@@ -442,34 +450,40 @@ test("workspace header separates navigation from creation and opens Aira on the 
   await mockAIEnabled(page, () => true)
   await page.goto("/home")
   const header = page.getByTestId("app-shell-header")
-  const create = header.getByTestId("global-create-trigger")
-  const account = header.getByTestId("account-menu")
+  const create = page.getByTestId("global-create-trigger")
+  const account = page.getByTestId("account-menu")
   for (const width of [1440, 1329, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(create).toBeInViewport({ ratio: 1 })
     await expect(account).toBeInViewport({ ratio: 1 })
-    expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
+    const controls = width > 800 ? page.getByTestId("workspace-sidebar") : header
+    await expect(controls).toBeVisible()
+    await expect(page.getByTestId("account-menu")).toHaveCount(1)
+    await expect(page.getByRole("button", { name: "登录", exact: true })).toHaveCount(0)
+    expect(await controls.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
     if (width >= 1280) {
-      const nav = header.getByTestId("workspace-navigation")
-      await expect(nav.getByRole("link")).toHaveText(["首页", "项目", "协议", "文档", "知识"])
-      const more = header.getByTestId("workspace-more")
+      const nav = page.getByTestId("workspace-navigation")
+      await expect(nav.getByRole("link")).toHaveText(["首页", "项目", "协议", "文档", "知识", "日志"])
+      const more = page.getByTestId("workspace-more")
       const moreBox = (await more.boundingBox())!
-      expect((await create.boundingBox())!.x - moreBox.x - moreBox.width).toBeGreaterThan(16)
+      const createBox = (await create.boundingBox())!
+      expect(createBox.y + createBox.height).toBeLessThan(moreBox.y)
+      expect(createBox.x + createBox.width).toBeLessThanOrEqual((await controls.boundingBox())!.width)
       await more.click()
       const menu = page.locator(".n-dropdown-menu:visible")
-      await expect(menu.getByText("日志", { exact: true })).toBeVisible()
+      await expect(menu.getByText("组织日志", { exact: true })).toBeVisible()
       await expect(menu.getByText(/科研任务|科研自动化/)).toHaveCount(0)
       await more.click()
-      await header.getByTestId("header-aira").click()
     }
     else {
-      await header.getByTestId("workspace-menu-trigger").click()
+      await page.getByTestId("workspace-menu-trigger").click()
       await expect(page.getByRole("link", { name: "日志", exact: true }).last()).toBeVisible()
       await expect(page.getByRole("link", { name: /科研任务|科研自动化/ })).toHaveCount(0)
-      await header.getByTestId("workspace-menu-trigger").click()
-      await account.click()
-      await page.locator(".n-dropdown-menu:visible").getByText("Aira", { exact: true }).click()
+      await page.getByTestId("collapse-sidebar").click()
     }
+    const aira = controls.getByTestId("header-aira")
+    await expect(aira).toBeInViewport({ ratio: 1 })
+    await aira.click()
     const panel = page.getByTestId("home-aira-panel")
     await expect(panel.getByTestId("open-aira-history")).toHaveAttribute("href", /\/chat/)
     await page.keyboard.press("Escape")
@@ -477,7 +491,7 @@ test("workspace header separates navigation from creation and opens Aira on the 
     await expect(page.getByText("新建协议", { exact: true }).last()).toBeVisible()
     await create.click()
     await page.goto("/home")
-    await header.screenshot({ path: testInfo.outputPath(`navigation-${width}.png`) })
+    await (width > 800 ? page.getByTestId("workspace-sidebar") : header).screenshot({ path: testInfo.outputPath(`navigation-${width}.png`) })
   }
 })
 

@@ -1780,6 +1780,7 @@ watch([assistantChat, analysisRequested], ([chat, requested]) => {
 }, { flush: "post" })
 
 defineExpose({
+  focusNativeField,
   analyzeReport,
   assistWithFields,
   validate: wrappedValidate,

@@ -383,3 +383,156 @@ def test_workspace_single_lab_history_stays_inside_configured_lab(monkeypatch):
             assert (await workspace_projects(scope.owner))["total_count"] == 0
 
     asyncio.run(exercise())
+
+
+def test_private_drafts_have_distinct_pins_and_keep_order_on_submission(
+    permission_mode,
+):
+    from app.routers import pinned_items as pins
+    from app.routers.recording_drafts import DraftSave, save_draft
+
+    async def exercise():
+        async with database() as sessions:
+            s = await seed_analysis(sessions)
+            record = await add_record(sessions, s, 1, author=s.recorder)
+            other = await add_record(sessions, s, 2, author=s.owner, number=2)
+            async with sessions() as db:
+                for key in ("a", "b"):
+                    await save_draft(
+                        s.protocol.id,
+                        DraftSave(
+                            revision=0,
+                            content={
+                                "scope": {"version": "1.0.0", "focus": "var:entry"},
+                                "timestamp": 1,
+                                "data": {"entry": "private value"},
+                            },
+                        ),
+                        s.recorder,
+                        db,
+                        key,
+                    )
+                    params = pins.PinnedItemCreateParams(
+                        resource_id=s.protocol.id,
+                        draft_key=key,
+                        resource_type=PinnedResourceType.DRAFT,
+                    )
+                    await pins.create_pinned_item(params, s.recorder, db)
+                with pytest.raises(HTTPException) as duplicate:
+                    await pins.create_pinned_item(params, s.recorder, db)
+                assert duplicate.value.status_code == 409
+                with pytest.raises(HTTPException):
+                    await pins.create_pinned_item(params, s.owner, db)
+                result = (await get_pinned_items(db, s.recorder, compact=True))["items"]
+                assert "private value" not in str(result)
+                assert [p["resource"]["draft_key"] for p in result] == ["a", "b"]
+                a, b = [p["id"] for p in result]
+                assert not (await get_pinned_items(db, s.owner))["items"]
+                await pins.reorder_pinned_items(
+                    pins.PinnedItemReorderParams(pinned_item_ids=[b, a]), s.recorder, db
+                )
+                with pytest.raises(HTTPException):
+                    await pins.reorder_pinned_items(
+                        pins.PinnedItemReorderParams(pinned_item_ids=[a, a]),
+                        s.recorder,
+                        db,
+                    )
+                for revision, submitted, code in [
+                    (0, record.id, 409),
+                    (1, other.id, 404),
+                ]:
+                    with pytest.raises(HTTPException) as rejected:
+                        await save_draft(
+                            s.protocol.id,
+                            DraftSave(
+                                revision=revision,
+                                content=None,
+                                submitted_record_id=submitted,
+                            ),
+                            s.recorder,
+                            db,
+                            "a",
+                        )
+                    assert rejected.value.status_code == code
+                await save_draft(
+                    s.protocol.id,
+                    DraftSave(revision=1, content=None, submitted_record_id=record.id),
+                    s.recorder,
+                    db,
+                    "a",
+                )
+                items = (await get_pinned_items(db, s.recorder))["items"]
+                assert [p["id"] for p in items] == [b, a]
+                assert items[0]["resource"]["draft_key"] == "b"
+                assert items[1]["resource_type"] == PinnedResourceType.RECORD
+                assert items[1]["resource"]["route"]["params"]["recordId"] == str(
+                    record.id
+                )
+                await pins.delete_pinned_item(b, s.recorder, db)
+                from app.models.project_work import RecordingDraft
+
+                preserved = await db.get(
+                    RecordingDraft, (s.recorder.id, s.protocol.id, "b")
+                )
+                assert preserved.content["data"]["entry"] == "private value"
+
+    asyncio.run(exercise())
+
+
+def test_pins_reauthorize_documents_and_resume_only_unfinished_actor_work(
+    permission_mode,
+):
+    from app.models.research import ResearchTask
+    from app.routers import pinned_items as pins
+    from app.routers.project_work import WorkCreate, create_work
+
+    async def exercise():
+        async with database() as sessions:
+            s = await seed_analysis(sessions)
+            async with sessions() as db:
+                doc = await documents.create_document(
+                    documents.DocumentCreate(
+                        id=uuid4(), scope_type="personal", title="Personal notes"
+                    ),
+                    s.owner,
+                    db,
+                )
+                private = pins.PinnedItemCreateParams(
+                    resource_id=doc["id"], resource_type=PinnedResourceType.DOCUMENT
+                )
+                with pytest.raises(HTTPException):
+                    await pins.create_pinned_item(private, s.recorder, db)
+                await pins.create_pinned_item(private, s.owner, db)
+                work = WorkCreate(
+                    id=uuid4(), project_id=s.project.id, title="Review notes"
+                )
+                await create_work(work, s.owner, db)
+                await pins.create_pinned_item(
+                    pins.PinnedItemCreateParams(
+                        resource_id=work.id, resource_type=PinnedResourceType.WORK
+                    ),
+                    s.owner,
+                    db,
+                )
+                assert not (await api.unfinished_work(s.recorder, db))["items"]
+                rows = (await api.unfinished_work(s.owner, db))["items"]
+                assert rows[0]["target"]["route"]["query"]["item"] == str(work.id)
+                await db.execute(
+                    update(ResearchTask)
+                    .where(ResearchTask.id == work.id)
+                    .values(status="completed")
+                )
+                await db.commit()
+                assert not (await api.unfinished_work(s.owner, db))["items"]
+                items = (await get_pinned_items(db, s.owner))["items"]
+                assert items[0]["resource"]["title"] == "Personal notes"
+                assert items[1]["resource"]["route"]["query"]["item"] == str(work.id)
+                await db.execute(
+                    update(ResearchLogEntry)
+                    .where(ResearchLogEntry.id == UUID(doc["id"]))
+                    .values(archived_at=datetime.now(UTC))
+                )
+                await db.commit()
+                assert (await get_pinned_items(db, s.owner))["total"] == 1
+
+    asyncio.run(exercise())

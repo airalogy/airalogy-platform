@@ -75,6 +75,9 @@ for (const width of [1440, 876, 390]) {
       await page.goto("/chat")
       await expect(page).toHaveURL(/\/chat(?:\?|$)/)
       await expect(page.getByTestId("account-chat-history")).toBeVisible()
+      // Let the full chat page finish checking organization capabilities before teardown.
+      await expect(page.getByTestId("header-aira")).toHaveAttribute("aria-current", "page")
+      await page.unrouteAll({ behavior: "wait" })
       await expect(page.getByRole("tab", { name: "此设备" })).toHaveCount(0)
       await expect(page.getByTestId("account-chat-history").locator(`[data-chat-id="${id}"]`)).toHaveCount(0)
     }
@@ -219,8 +222,13 @@ test("Home Aira account history opens the same conversation on a fresh phone", a
 
 test("Home Aira respects the organization AI switch", async ({ page }) => {
   await mockAIEnabled(page, () => false)
+  const disabled = process.env.E2E_DEPLOYMENT_MODE?.startsWith("single")
+    ? page.waitForResponse(/\/api\/organizations\/uid\/[^/]+\/ai-capabilities/)
+    : page.waitForResponse(/\/api\/instance$/)
   await page.goto("/home")
   await expect(page.getByTestId("task-workbench")).toBeVisible()
+  expect((await (await disabled).json()).ai_enabled).toBe(false)
+  await page.unrouteAll({ behavior: "wait" })
   await expect(page.getByTestId("home-aira")).toHaveCount(0)
   await expect(page.getByTestId("header-aira")).toHaveCount(0)
 })
@@ -242,7 +250,7 @@ test("project document work resumes directly and pins share the existing project
   await page.goto(`/research-documents/${id}`)
   await expect(page.getByTestId("document-save-state")).toHaveText("已保存")
   expect((await captured).ok()).toBeTruthy()
-  await page.getByRole("banner").getByRole("link").first().click()
+  await page.getByTestId("platform-brand").click()
   await expect(page).toHaveURL(/\/home$/)
   const card = page.getByTestId("home-project-card").filter({ hasText: "Quickstart Protocol Testing" })
   await expect(card).toContainText("合成演示：继续观察文档")
@@ -278,7 +286,7 @@ test("a saved Record draft survives reload and resumes from its project card", a
   await expect(page.getByText("Draft saved on this device.", { exact: true })).toBeVisible()
   await page.reload()
   await expect(field).toHaveValue("SYNTHETIC-HOME-DRAFT")
-  await page.getByRole("banner").getByRole("link").first().click()
+  await page.getByTestId("platform-brand").click()
   const card = page.getByTestId("home-project-card").filter({ hasText: "Quickstart Protocol Testing" })
   await expect(card.getByTestId("home-resume-project")).toContainText("Continue Record")
   await expect(card).toContainText("Saved on this device")

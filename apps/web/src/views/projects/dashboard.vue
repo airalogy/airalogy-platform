@@ -63,6 +63,14 @@ async function ensurePinnedItems() {
   await pinnedRequest.value
 }
 
+async function refreshPinnedList() {
+  pinnedRequest.value = null
+  await ensurePinnedItems()
+  await wrapperRef.value?.reload()
+}
+onMounted(() => window.addEventListener("workspace-sidebar-pins", refreshPinnedList))
+onUnmounted(() => window.removeEventListener("workspace-sidebar-pins", refreshPinnedList))
+
 async function handleTogglePin(payload: { resourceType: PinnedResourceType, resourceId: string }) {
   const { resourceType, resourceId } = payload
   if (!resourceId) {
@@ -81,9 +89,7 @@ async function handleTogglePin(payload: { resourceType: PinnedResourceType, reso
     else {
       await createPinnedItem({ resource_type: resourceType, resource_id: resourceId })
     }
-    pinnedRequest.value = null
-    await ensurePinnedItems()
-    await wrapperRef.value?.reload()
+    await refreshPinnedList()
   }
   finally {
     pinningKeys.value.delete(key)

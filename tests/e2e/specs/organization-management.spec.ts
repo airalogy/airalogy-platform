@@ -117,8 +117,8 @@ test("owner can reach management directly and save a one-character name without 
       await page.screenshot({ path: testInfo.outputPath(`organization-settings-${width}.png`), fullPage: true })
     }
     const header = page.getByTestId("app-shell-header")
-    await header.getByRole("button", { name: zh.common.more, exact: true }).click()
-    await page.locator(".n-dropdown-menu").getByText("组织管理", { exact: true }).click()
+    await header.getByTestId("workspace-menu-trigger").click()
+    await page.getByTestId("organization-management-entry").click()
     await expect(page).toHaveURL(/\/organization\/members$/)
   }
   finally {
