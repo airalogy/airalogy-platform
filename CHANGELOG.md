@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Preserve inventory search and pagination when filtering by unit. Single-organization deployment checks now test the configured depth limit.
+
 - Expose the disabled state of the organization AI switch to assistive technology.
 
 - Open the exact project knowledge entry from a unit workspace even when several notes share a title.

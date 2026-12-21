@@ -57,12 +57,13 @@ async def inventory_balances(
     lab_id: UUID,
     current_user: CurrentUser,
     db_session: DBSession,
-    unit_id: int | None = None,
-    include_descendants: bool = True,
-    include_shared: bool = False,
     q: str = Query(default="", max_length=255),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
+    *,
+    unit_id: int | None = None,
+    include_descendants: bool = True,
+    include_shared: bool = False,
 ):
     await _require(
         db_session, user_id=current_user.id, lab_id=lab_id, capability="inventory.read"

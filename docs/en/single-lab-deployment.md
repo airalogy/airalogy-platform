@@ -139,7 +139,7 @@ If the owner is unavailable, verify the successor's identity and authorization w
 
 ## Organization And Access Control
 
-The single-Lab profile enables `LAB_STRUCTURE_MODE=structured` by default. A Lab can define an organizational-unit tree up to three levels deep. Units can be departments, research groups, core facilities, project teams, committees, or other structures. A member may belong to multiple units, and a parent-unit manager can maintain descendants. Organizational units express membership; Projects and Protocols form a separate resource hierarchy, connected through many-to-many scoped grants.
+The single-organization profile enables `LAB_STRUCTURE_MODE=structured` by default. The institution can have up to ten levels of units by default. Set `ORGANIZATION_MAX_UNIT_DEPTH` to a value from 3 to 32 to change the limit. The institution itself does not count as a level. Units can use custom labels, such as college, department, lab or team. A member may belong to multiple units, and parent unit managers can maintain descendants. Projects have their own three-level hierarchy including the root. Setting a responsible unit does not grant project access.
 
 The access workspace provides fixed roles, Lab / Project / Protocol scopes, downward inheritance, resource inheritance breaks, grant expiry, revocation, and effective-access explanations. Effective capabilities are the union of direct grants, grants from the member's organizational units and ancestor units, grants inherited from ancestor resources, and compatible legacy roles. Arbitrary policy expressions and explicit deny rules are intentionally excluded so decisions remain explainable.
 
