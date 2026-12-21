@@ -158,7 +158,8 @@ test("organization display names can be cleared and personal notes stay secondar
     await route.fulfill({ response, json: { ...result, list: result.list.map((u: object) => ({ ...u, user_alias: "Synthetic private note" })) } })
   })
   await page.goto("/organization/members")
-  const row = page.locator(".member-list__item").filter({ has: page.getByRole("button", { name: "操作", exact: true }) }).first()
+  // The owner also has an actions menu, but cannot change their own role.
+  const row = page.locator(".member-list__item").filter({ has: page.getByRole("link", { name: /@dev_collaborator/ }) })
   await expect(row).toBeVisible()
   const profile = row.locator("a").first()
   const accountLink = await profile.getAttribute("href")
