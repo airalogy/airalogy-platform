@@ -75,7 +75,14 @@ test("project responsibility and access remain independent across branches", asy
   expect((await read("/projects", shared, viewer)).total_count).toBe(0)
   expect((await read("/my-work", { unit_id: root, unit_lab_id: lab.id, scope: "visible", view: "projects" })).projects).toHaveLength(3)
   expect((await read("/my-work", { unit_id: root, unit_lab_id: lab.id, scope: "visible", view: "meetings" })).items).toHaveLength(0)
-  expect((await read(`/access/labs/${lab.id}/unit-knowledge`, { unit_id: leaf })).items).toHaveLength(0)
+  const knowledge = `/access/labs/${lab.id}/unit-knowledge`
+  const note = { scope_type: "project", lab_id: lab.id, project_id: projects[0].id, kind: "note", visibility: "project", title: "Planning note", body: "Team follow-up" }
+  const item = await create("/knowledge/items", note)
+  await create("/knowledge/items", { ...note, body: "Other context" })
+  expect((await read(knowledge, { unit_id: leaf })).items).toHaveLength(2)
+  expect((await read(knowledge, { unit_id: sibling.id })).items).toHaveLength(0)
+  expect((await read(knowledge, { unit_id: sibling.id, include_shared: true })).items).toHaveLength(2)
+  expect((await read(knowledge, { unit_id: leaf }, viewer)).items).toHaveLength(0)
   expect((await read(`/labs/${lab.id}/resource-library/inventory/balances`, { unit_id: leaf })).items).toHaveLength(0)
   const review = "/aira/skills/activity-review"
   const period = { lab_id: lab.id, unit_id: root, time_zone: "UTC", date_from: "2026-01-01", date_to: "2026-12-31" }
@@ -110,6 +117,10 @@ test("project responsibility and access remain independent across branches", asy
   await page.getByTestId("unit-view").selectOption("purchase")
   await expect(page.getByTestId("procurement")).toContainText("Lab supplies")
   await page.setViewportSize({ width: 1360, height: 844 })
+  await page.getByTestId("unit-knowledge").click()
+  await page.locator(`a[href*="item=${item.id}"]`).click()
+  await expect(page.locator(".knowledge-card")).toHaveCount(1)
+  await expect(page.locator(".knowledge-card")).toContainText("Team follow-up")
   await page.getByTestId("scope-switch").selectOption(String(sibling.id))
   await expect(page.getByTestId("unit-filter")).toContainText("Other lab")
   await expect(page.getByTestId("procurement")).toHaveCount(0)

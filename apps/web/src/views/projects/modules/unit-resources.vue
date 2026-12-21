@@ -57,7 +57,7 @@ onMounted(() => load(1))
       <n-empty v-else-if="!rows.length" class="py-8" :description="$t('page.labs.access.unitNoRows')" />
       <router-link
         v-for="row in rows" :key="row.id" class="resource"
-        :to="row.href || { name: 'project-knowledge', params: { labUid: lab?.uid, projectUid: row.project_uid }, query: { find: row.title } }"
+        :to="row.href || { name: 'project-knowledge', params: { labUid: lab?.uid, projectUid: row.project_uid }, query: { item: row.id } }"
       >
         <span>
           <strong>{{ row.title }}</strong>

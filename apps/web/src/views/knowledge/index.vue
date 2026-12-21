@@ -64,7 +64,11 @@
         <span v-if="contextReady">{{ scopeLabel }}</span>
         <n-skeleton v-else text width="8rem" :sharp="false" />
       </div>
+      <router-link v-if="focusItem" class="text-primary" :to="{ name: 'project-knowledge', params: route.params }">
+        ← {{ $t("page.knowledge.projectKnowledge") }}
+      </router-link>
       <n-input
+        v-else
         v-model:value="search"
         clearable
         :disabled="!contextReady"
@@ -94,7 +98,7 @@
       </n-tab>
     </n-tabs>
 
-    <div v-if="activeView === 'items'" class="mt-4 flex flex-wrap gap-3">
+    <div v-if="activeView === 'items' && !focusItem" class="mt-4 flex flex-wrap gap-3">
       <n-select
         v-model:value="kindFilter"
         clearable
@@ -526,6 +530,7 @@ import {
   draftPaperKnowledgeWithAira,
   exportPaper,
   fetchCollections,
+  fetchKnowledgeItem,
   fetchKnowledgeItems,
   fetchPaper,
   fetchPapers,
@@ -614,6 +619,7 @@ const protocolDraftItem = ref<KnowledgeItem | null>(null)
 const protocolTargetProjectId = ref("")
 
 const contextLocked = computed(() => route.name === "lab-knowledge" || !!projectView.value)
+const focusItem = computed(() => projectView.value === "items" && typeof route.query.item === "string" && /^[0-9a-f-]{36}$/i.test(route.query.item) ? route.query.item : null)
 const contextKey = computed(() => `${String(route.name)}:${route.params.labUid || ""}:${route.params.projectUid || ""}`)
 const resolvedContextKey = ref("")
 const contextReady = computed(() => resolvedContextKey.value === contextKey.value && !contextsLoading.value)
@@ -838,6 +844,15 @@ async function loadCurrentView(append = false) {
       papers.value = append ? [...papers.value, ...result.items] : result.items
       hasNextPage.value = result.items.length === pageSize
       collections.value = groups.items
+    }
+    else if (focusItem.value) {
+      const item = await fetchKnowledgeItem(focusItem.value)
+      if (ticket !== viewSequence)
+        return
+      if (item.scope_type !== "project" || item.project_id !== requestedScope.project_id)
+        throw new Error("Knowledge item unavailable")
+      knowledgeItems.value = [item]
+      hasNextPage.value = false
     }
     else {
       const result = await fetchKnowledgeItems({
@@ -1219,11 +1234,11 @@ function stateType(value: KnowledgeState): TagProps["type"] {
   return "warning"
 }
 
-watch(contextKey, async () => {
+watch([contextKey, focusItem], async () => {
   if (!projectView.value && !["knowledge-home", "lab-knowledge"].includes(String(route.name)))
     return
   activeView.value = projectView.value ?? knowledgeViewFromQuery(route.query.view)
-  search.value = projectView.value === "items" && typeof route.query.find === "string" ? route.query.find : ""
+  search.value = ""
   kindFilter.value = null
   stateFilter.value = null
   if (await loadContexts())
