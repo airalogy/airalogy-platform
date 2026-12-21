@@ -201,6 +201,8 @@ async def delete_group(group_id: int, current_user: CurrentUser, db_session: DBS
     group: Group = await Group.find(db_session, id=group_id)
     await check_user_lab_permission(db_session, current_user.id, group.lab_id)
 
+    if await Project.exists(db_session, [Project.responsible_unit_id == group.id]):
+        raise HTTPException(409, "Reassign projects before deleting this unit")
     users_count = await GroupUser.count(db_session, [GroupUser.group_id == group.id])
     if users_count > 1:
         raise HTTPException(status_code=400, detail="Group has users")

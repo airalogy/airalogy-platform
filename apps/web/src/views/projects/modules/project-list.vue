@@ -34,7 +34,7 @@
 
       <div
         v-if="hasVisibleChildren(group.children) && (props.showPrivate || group.parent.type !== 1)"
-        class="mb-4 ml-10 overflow-hidden border border-gray-200 rounded-lg bg-gray-50/60"
+        class="mb-4 ml-2 sm:ml-10 overflow-hidden border border-gray-200 rounded-lg bg-gray-50/60"
       >
         <div
           class="aira-type-eyebrow flex items-center justify-between border-b border-gray-200 px-4 py-2"
@@ -46,6 +46,7 @@
           <div
             v-for="child in visibleChildren(group.children)"
             :key="child.id"
+            :class="{ 'ml-4 border-l border-slate-200': child.parent_project_id !== group.parent.id }"
             class="flex items-start gap-3 px-4 py-3"
           >
             <project-icon class="mt-1 shrink-0 opacity-70" />
@@ -124,7 +125,7 @@ const groupedProjectList = computed(() => {
 
   return roots.map(parent => ({
     parent,
-    children: childrenMap.get(parent.id) || [],
+    children: (childrenMap.get(parent.id) || []).flatMap(child => [child, ...(childrenMap.get(child.id) || [])]),
   }))
 })
 

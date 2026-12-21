@@ -4,8 +4,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
-from pydantic import BaseModel, StringConstraints, field_validator, model_validator
-from sqlalchemy import func, select
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+from sqlalchemy import func, select, update
 
 from app.config import config
 from app.database import DBSession
@@ -31,6 +31,8 @@ from app.services.access_control import (
     role_catalog,
     utcnow_naive,
 )
+
+from app.services.unit_scope import unit_membership as require_unit_membership
 
 from .depends import CurrentUser
 
@@ -73,7 +75,7 @@ async def require_lab_member(
 async def require_organizational_unit_manager(
     db_session: DBSession, unit: Group, user_id: UUID
 ) -> None:
-    lab_membership = await get_lab_membership(db_session, unit.lab_id, user_id)
+    lab_membership = await require_unit_membership(db_session, unit.lab_id, user_id)
     if lab_membership is not None and lab_membership.role <= LabRole.MANAGER:
         return
     current: Group | None = unit
@@ -169,10 +171,11 @@ async def validate_organizational_unit_parent(
             return 1 + max(height(child_id, next_visited) for child_id in descendants)
 
         subtree_height = height(moving_group_id, set())
-    if await organizational_unit_depth(db_session, parent) + subtree_height > 3:
+    limit = config.ORGANIZATION_MAX_UNIT_DEPTH
+    if await organizational_unit_depth(db_session, parent) + subtree_height > limit:
         raise HTTPException(
             status_code=400,
-            detail="Organizational-unit hierarchy supports at most 3 levels",
+            detail=f"Organizational-unit hierarchy supports at most {limit} levels",
         )
     return parent
 
@@ -195,7 +198,7 @@ async def list_organizational_units(
     lab_id: UUID, current_user: CurrentUser, db_session: DBSession
 ) -> list[dict]:
     ensure_structured_mode()
-    await require_lab_member(db_session, lab_id, current_user.id)
+    await require_unit_membership(db_session, lab_id, current_user.id)
     units = (
         await db_session.scalars(
             select(Group).where(Group.lab_id == lab_id).order_by(Group.name.asc())
@@ -223,12 +226,29 @@ async def list_organizational_units(
     return [organizational_unit_dict(unit, by_unit.get(unit.id)) for unit in units]
 
 
+@router.get("/labs/{lab_id}/unit-directory")
+async def unit_directory(lab_id: UUID, current_user: CurrentUser, db_session: DBSession):
+    from app.services.access_control import organizational_unit_ids_for_user
+
+    member = await require_unit_membership(db_session, lab_id, current_user.id)
+    eligible = await organizational_unit_ids_for_user(db_session, current_user.id, lab_id)
+    units = await db_session.scalars(
+        select(Group).where(Group.lab_id == lab_id).order_by(Group.name, Group.id)
+    )
+    return {"units": [
+        {"id": unit.id, "name": unit.name, "parent_unit_id": unit.parent_group_id,
+         "uid": unit.uid, "unit_type": unit.unit_type, "type_label": unit.type_label,
+         "assignable": member.role <= LabRole.MANAGER or unit.id in eligible}
+        for unit in units
+    ]}
+
+
 @router.get("/labs/{lab_id}/organizational-units")
 async def get_organizational_units(
     lab_id: UUID, current_user: CurrentUser, db_session: DBSession
 ):
     units = await list_organizational_units(lab_id, current_user, db_session)
-    return {"organizational_units": units}
+    return {"organizational_units": units, "max_depth": config.ORGANIZATION_MAX_UNIT_DEPTH}
 
 
 @router.get("/labs/{lab_id}/teams", include_in_schema=False)
@@ -245,8 +265,9 @@ class OrganizationalUnitCreateParams(BaseModel):
     name: Annotated[str, StringConstraints(min_length=1, max_length=64, strip_whitespace=True)]
     description: Annotated[str, StringConstraints(max_length=256, strip_whitespace=True)] = ""
     unit_type: OrganizationalUnitType = OrganizationalUnitType.RESEARCH_GROUP
-    parent_unit_id: int | None = None
-    parent_group_id: int | None = None
+    type_label: Annotated[str, StringConstraints(max_length=32, strip_whitespace=True)] | None = None
+    parent_unit_id: Annotated[int, Field(gt=0)] | None = None
+    parent_group_id: Annotated[int, Field(gt=0)] | None = None
 
     @model_validator(mode="after")
     def normalize_parent(self):
@@ -269,6 +290,8 @@ async def create_organizational_unit(
     db_session: DBSession,
 ):
     ensure_structured_mode()
+    await require_unit_membership(db_session, params.lab_id, current_user.id)
+    await db_session.scalar(select(Lab.id).where(Lab.id == params.lab_id).with_for_update())
     parent = await validate_organizational_unit_parent(
         db_session, params.lab_id, params.parent_group_id
     )
@@ -302,8 +325,9 @@ class OrganizationalUnitUpdateParams(BaseModel):
     name: Annotated[str, StringConstraints(min_length=1, max_length=64, strip_whitespace=True)] | None = None
     description: Annotated[str, StringConstraints(max_length=256, strip_whitespace=True)] | None = None
     unit_type: OrganizationalUnitType | None = None
-    parent_unit_id: int | None = None
-    parent_group_id: int | None = None
+    type_label: Annotated[str, StringConstraints(max_length=32, strip_whitespace=True)] | None = None
+    parent_unit_id: Annotated[int, Field(gt=0)] | None = None
+    parent_group_id: Annotated[int, Field(gt=0)] | None = None
     update_parent: bool = False
 
     @model_validator(mode="after")
@@ -319,6 +343,20 @@ class OrganizationalUnitUpdateParams(BaseModel):
         return self
 
 
+async def locked_unit(db_session, unit_id, user_id):
+    # Serialize structural changes, then re-read the current tree before validating a move.
+    lab_id = await db_session.scalar(select(Group.lab_id).where(Group.id == unit_id))
+    if lab_id is None:
+        raise HTTPException(404, "Unit unavailable")
+    await require_unit_membership(db_session, lab_id, user_id)
+    await db_session.scalar(select(Lab.id).where(Lab.id == lab_id).with_for_update())
+    unit = await db_session.scalar(select(Group).where(Group.id == unit_id).with_for_update())
+    if not unit:
+        raise HTTPException(404, "Unit unavailable")
+    await require_organizational_unit_manager(db_session, unit, user_id)
+    return unit
+
+
 @router.put("/organizational-units/{unit_id}")
 @router.put("/teams/{unit_id}", include_in_schema=False)
 async def update_organizational_unit(
@@ -328,12 +366,13 @@ async def update_organizational_unit(
     db_session: DBSession,
 ):
     ensure_structured_mode()
-    unit = await Group.find(db_session, unit_id)
-    await require_organizational_unit_manager(db_session, unit, current_user.id)
+    unit = await locked_unit(db_session, unit_id, current_user.id)
     values = params.model_dump(
         exclude_none=True,
         exclude={"update_parent", "parent_unit_id", "parent_group_id"},
     )
+    if "type_label" in params.model_fields_set:
+        values["type_label"] = params.type_label or None
     if params.update_parent:
         await require_lab_manager(db_session, unit.lab_id, current_user.id)
         await validate_organizational_unit_parent(
@@ -356,19 +395,25 @@ async def delete_organizational_unit(
     db_session: DBSession,
 ):
     ensure_structured_mode()
-    unit = await Group.find(db_session, unit_id)
-    await require_organizational_unit_manager(db_session, unit, current_user.id)
+    unit = await locked_unit(db_session, unit_id, current_user.id)
     has_children = await Group.exists(db_session, [Group.parent_group_id == unit.id])
     has_members = await GroupUser.exists(db_session, [GroupUser.group_id == unit.id])
     has_grants = await AccessGrant.exists(
         db_session,
         [AccessGrant.group_id == unit.id, AccessGrant.revoked_at.is_(None)],
     )
+    if await Project.exists(db_session, [Project.responsible_unit_id == unit.id, Project.deleted_at.is_(None)]):
+        raise HTTPException(409, "Reassign projects before deleting this unit")
     if has_children or has_members or has_grants:
         raise HTTPException(
             status_code=409,
             detail="Remove child units, members, and active grants before deleting the organizational unit",
         )
+    # Soft-deleted projects have no settings page from which to clear their unit.
+    await db_session.execute(
+        update(Project).where(Project.responsible_unit_id == unit.id, Project.deleted_at.is_not(None))
+        .values(responsible_unit_id=None)
+    )
     await db_session.delete(unit)
     await db_session.commit()
     return {"success": True}

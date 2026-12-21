@@ -59,7 +59,7 @@
                 {{ selectedUnit.uid }}
               </n-tag>
               <n-tag size="small" :bordered="false" type="info">
-                {{ unitTypeLabel(selectedUnit.unit_type) }}
+                {{ selectedUnit.type_label || unitTypeLabel(selectedUnit.unit_type) }}
               </n-tag>
             </div>
             <p>{{ selectedUnit.description || $t("page.labs.access.noDescription") }}</p>
@@ -83,11 +83,14 @@
                   </template>
                 </n-button>
               </template>
-              {{ $t("page.labs.access.deleteUnitConfirm") }}
+              {{ $t("page.labs.access.unitDelete") }}
             </n-popconfirm>
           </n-space>
         </header>
 
+        <router-link v-if="instance.isSingleLab" class="inline-flex min-h-11 items-center text-primary" :to="{ name: 'project-dashboard', query: { unit: selectedUnit.id } }">
+          {{ $t("page.labs.access.unitProjects") }} →
+        </router-link>
         <div class="member-toolbar">
           <div>
             <strong>{{ $t("page.labs.members") }}</strong>
@@ -124,13 +127,18 @@
       <n-form-item :label="$t('page.labs.access.unitType')" path="unitType">
         <n-select v-model:value="unitForm.unitType" :options="unitTypeOptions" />
       </n-form-item>
+      <n-form-item :label="$t('page.labs.access.unitLabel')">
+        <n-input v-model:value="unitForm.typeLabel" maxlength="32" :placeholder="$t('page.labs.access.unitExample')" />
+      </n-form-item>
       <n-form-item v-if="!editingUnit || canManageLab" :label="$t('page.labs.access.parentUnit')">
         <n-tree-select
           v-model:value="unitForm.parentUnitId"
           clearable
+          filterable
           :options="parentOptions"
           :placeholder="$t('page.labs.access.rootUnit')"
         />
+        <template #feedback>{{ $t("page.labs.access.unitDepth", { count: maxDepth }) }}</template>
       </n-form-item>
       <n-form-item :label="$t('common.description')">
         <n-input v-model:value="unitForm.description" type="textarea" maxlength="256" show-count />
@@ -171,6 +179,7 @@ import type { LabOrganizationalUnit, OrganizationalUnitMember, OrganizationalUni
 import type { DataTableColumns, FormInst, FormRules, TreeOption } from "naive-ui"
 import { useClosableMessage } from "@/composables"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
+import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 import { LabRole } from "@/enum"
 import {
   deleteOrganizationalUnit,
@@ -182,6 +191,7 @@ import {
 } from "@/service/api/access"
 import { fetchLabMemberList } from "@/service/api/labs"
 import { useAuthStore } from "@/store/modules/auth"
+import { useInstanceStore } from "@/store/modules/instance"
 import StructureIcon from "~icons/tabler/sitemap"
 import { NButton, NPopconfirm, NSelect, NTag } from "naive-ui"
 import { useLabInfoStore } from "./hooks/useLabsInfoStore"
@@ -194,9 +204,12 @@ const message = useClosableMessage()
 const { labInfo, userLabRole } = useLabInfoStore()!
 const { userInfo } = useAuthStore()
 const canManageLab = computed(() => userLabRole.value === LabRole.OWNER || userLabRole.value === LabRole.MANAGER)
+const instance = useInstanceStore()
+const scope = useUnitWorkspace()
 const loading = ref(true)
 const loadFailed = ref(false)
 const saving = ref(false)
+const maxDepth = ref(10)
 const organizationalUnits = ref<LabOrganizationalUnit[]>([])
 const labMembers = ref<Api.Lab.MemberListItem[]>([])
 const selectedUnitId = ref<number | null>(null)
@@ -245,7 +258,7 @@ function buildTree(parentId: number | null = null, excludedId?: number): TreeOpt
     .filter(unit => unit.parent_unit_id === parentId && unit.id !== excludedId)
     .map(unit => ({
       key: unit.id,
-      label: `${unit.name} · ${unitTypeLabel(unit.unit_type)}`,
+      label: `${unit.name} · ${unit.type_label || unitTypeLabel(unit.unit_type)}`,
       children: buildTree(unit.id, excludedId),
     }))
 }
@@ -271,7 +284,9 @@ async function load() {
       loadFailed.value = true
       return
     }
+    maxDepth.value = unitResult.data.max_depth ?? 10
     organizationalUnits.value = unitResult.data.organizational_units
+    void scope.reload()
     labMembers.value = memberResult?.users || []
     if (!selectedUnitId.value || !organizationalUnits.value.some(unit => unit.id === selectedUnitId.value)) {
       selectedUnitId.value = organizationalUnits.value[0]?.id || null
@@ -324,6 +339,7 @@ const memberColumns = computed<DataTableColumns<OrganizationalUnitMember>>(() =>
 const unitModalVisible = ref(false)
 const unitFormRef = ref<FormInst | null>(null)
 const unitForm = reactive({
+  typeLabel: "",
   name: "",
   uid: "",
   description: "",
@@ -341,6 +357,7 @@ function openUnitModal(unit?: LabOrganizationalUnit) {
     name: unit?.name || "",
     uid: unit?.uid || "",
     description: unit?.description || "",
+    typeLabel: unit?.type_label || "",
     unitType: unit?.unit_type || "research_group",
     parentUnitId: unit?.parent_unit_id || (!canManageLab.value ? selectedUnit.value?.id || manageableUnits.value[0]?.id || null : null),
   })
@@ -357,6 +374,7 @@ async function saveUnit() {
       const result = await putOrganizationalUnit(editingUnit.value.id, {
         name: unitForm.name,
         description: unitForm.description,
+        typeLabel: unitForm.typeLabel.trim() || null,
         unitType: unitForm.unitType,
         parentUnitId: unitForm.parentUnitId,
         updateParent: canManageLab.value,
@@ -370,6 +388,7 @@ async function saveUnit() {
         uid: unitForm.uid,
         name: unitForm.name,
         description: unitForm.description,
+        typeLabel: unitForm.typeLabel.trim() || null,
         unitType: unitForm.unitType,
         parentUnitId: unitForm.parentUnitId,
       })

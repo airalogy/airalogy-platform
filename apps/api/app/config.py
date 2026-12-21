@@ -4,7 +4,7 @@ from typing import Literal
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.libs.ai_scope import active_ai_scope
@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     SINGLE_ORGANIZATION_DESCRIPTION: str | None = None
     SINGLE_ORGANIZATION_DEFAULT_PROJECT_UID: str | None = None
     SINGLE_ORGANIZATION_DEFAULT_PROJECT_NAME: str | None = None
+    ORGANIZATION_MAX_UNIT_DEPTH: int = Field(default=10, ge=3, le=32)
     ORGANIZATION_STRUCTURE_MODE: Literal["flat", "structured"] | None = None
     SINGLE_ORGANIZATION_TYPE: (
         Literal["laboratory", "company", "institution", "other"] | None

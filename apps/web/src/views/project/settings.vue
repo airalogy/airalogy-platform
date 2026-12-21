@@ -45,6 +45,7 @@
         </n-form-item>
 
         <!-- Project Name Section -->
+        <unit-field v-model:value="model.responsibleUnitId" :lab-id="projectInfo.lab_id" :original="projectInfo.responsible_unit_id" />
         <n-form-item :label="$t('page.project.settingsPage.nameLabel')" path="name">
           <n-input
             v-model:value="model.name"
@@ -133,6 +134,7 @@
               after-create-route="project-protocols"
               @modal:new-project="loadSubprojects"
             />
+            <span v-else-if="(projectInfo.depth ?? 0) >= 2" class="text-sm text-slate-500">{{ $t("page.labs.access.projectDepth") }}</span>
           </div>
 
           <div>
@@ -368,6 +370,7 @@ import { useInstanceStore } from "@/store/modules/instance"
 import { defaultNavigationKey } from "@/utils/projectNavigation"
 import { useProjectInfoStore } from "@/views/project-protocols/hooks/useProjectInfoStore"
 import CreateProjectModal from "@/views/projects/modules/create-project-modal.vue"
+import UnitField from "@/views/projects/modules/unit-field.vue"
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
 import { isEqual } from "lodash-es"
@@ -377,6 +380,7 @@ const instance = useInstanceStore()
 const { projectInfo, fetchProjectInfoById } = useProjectInfoStore()!
 
 interface FormModel {
+  responsibleUnitId?: number | null
   name?: string
   description?: string
   type?: Api.Lab.GroupType
@@ -441,6 +445,7 @@ const publicAccessRoleList = [
 
 const initValue = computed(
   (): FormModel => ({
+    responsibleUnitId: projectInfo.value?.responsible_unit_id ?? null,
     name: projectInfo.value?.name,
     description: projectInfo.value?.description,
     type: projectInfo.value?.type,
@@ -458,8 +463,8 @@ const model = ref<FormModel>({
 })
 const subprojects = ref<Api.Project.MyProjectInfo[]>([])
 
-const isGeneralDirty = computed(() =>
-  !isEqual(
+const isGeneralDirty = computed(() => model.value.responsibleUnitId !== initValue.value.responsibleUnitId
+  || !isEqual(
     {
       name: model.value.name,
       description: model.value.description,
@@ -502,7 +507,7 @@ const subprojectLabInfo = computed(() => {
   } as Api.Lab.LabInfo
 })
 const canCreateSubproject = computed(() => {
-  return Boolean(projectInfo.value?.id) && !projectInfo.value?.parent_project_id && !isDefaultProject.value
+  return Boolean(projectInfo.value?.id) && projectInfo.value?.can_have_subprojects !== false && (projectInfo.value?.depth ?? 0) < 2 && !isDefaultProject.value
 })
 
 // Logo upload
@@ -678,6 +683,7 @@ async function submitGeneralUpdate(projectId: string) {
     description,
     name,
     avatar: logo,
+    responsibleUnitId: model.value.responsibleUnitId !== initValue.value.responsibleUnitId ? model.value.responsibleUnitId : undefined,
   })
 
   endSubmit()

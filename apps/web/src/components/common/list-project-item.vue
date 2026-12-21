@@ -59,6 +59,9 @@
           >
             {{ item.name || item.uid }}
           </router-link>
+          <span v-if="item.responsible_unit_id && unitScope.labId === item.lab_id" class="aira-type-meta w-full truncate" :title="unitScope.label(item.responsible_unit_id)">
+            {{ unitScope.label(item.responsible_unit_id) }}
+          </span>
         </div>
         <span
           v-if="visibilityLabel"
@@ -79,6 +82,7 @@
 <script setup lang="ts">
 import { useLoading } from "@/composables"
 import { useProjectVisibility } from "@/composables/useProjectVisibility"
+import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 import { memoizedGetLabInfo } from "@/service/api/labs"
 import { useInstanceStore } from "@/store/modules/instance"
 
@@ -87,7 +91,7 @@ defineOptions({ name: "ListProjectItem" })
 const props = withDefaults(defineProps<IProps>(), {
   isCompact: true,
 })
-
+const unitScope = useUnitWorkspace()
 const instanceStore = useInstanceStore()
 export interface IProps {
   item: Api.Project.MyProjectInfo
@@ -149,4 +153,10 @@ onUnmounted(() => {
 })
 </script>
 
-<style scoped lang="sass"></style>
+<style scoped>
+@media (max-width: 640px) {
+  .lab-project-line { flex-direction: column; align-items: flex-start; }
+  .lab-project-text { width: 100%; flex: auto; }
+  .lab-project-line > .aira-type-status { margin-inline-start: 0; align-self: flex-start; }
+}
+</style>

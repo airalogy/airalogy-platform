@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, text
+from sqlalchemy import CheckConstraint, ForeignKey, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
@@ -46,6 +46,7 @@ class Group(Base):
     parent_group_id: Mapped[int | None] = mapped_column(
         ForeignKey("groups.id", ondelete="RESTRICT"), nullable=True, index=True
     )
+    type_label: Mapped[str | None] = mapped_column(String(32), nullable=True)
     unit_type: Mapped[str] = mapped_column(
         nullable=False,
         default=OrganizationalUnitType.OTHER,

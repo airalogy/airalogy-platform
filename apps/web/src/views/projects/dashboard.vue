@@ -1,5 +1,6 @@
 <template>
-  <loading-list-wrapper ref="wrapperRef" :fetcher="fetcher">
+  <unit-filter />
+  <loading-list-wrapper :key="JSON.stringify(scope.filter)" ref="wrapperRef" :fetcher="fetcher">
     <template #default="{ data }">
       <project-list
         :list="data"
@@ -9,7 +10,8 @@
       />
     </template>
     <template #empty>
-      <div class="absolute-center">
+      <n-empty v-if="scope.filter" class="py-8" :description="$t('page.labs.access.unitEmpty')" />
+      <div v-else class="absolute-center">
         <create-project-modal />
       </div>
     </template>
@@ -19,6 +21,7 @@
 <script setup lang="ts">
 import type { FetchData, FetchPayload } from "@/components/common/loading-list-wrapper.vue"
 import LoadingListWrapper from "@/components/common/loading-list-wrapper.vue"
+import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 import { createPinnedItem, deletePinnedItem, getPinnedItems, type PinnedItem, PinnedResourceType } from "@/service/api/pinned-items"
 import { fetchProjectList } from "@/service/api/projects"
 import { fetchUserProjects } from "@/service/api/users"
@@ -27,12 +30,14 @@ import { useInstanceStore } from "@/store/modules/instance"
 import { useClosableMessage } from "@airalogy/composables"
 import CreateProjectModal from "./modules/create-project-modal.vue"
 import ProjectList from "./modules/project-list.vue"
+import UnitFilter from "./modules/unit-filter.vue"
 
 defineOptions({
   name: "ProjectDashboard",
 })
 
 const wrapperRef = ref<{ reload: () => void }>()
+const scope = useUnitWorkspace()
 const message = useClosableMessage()
 const authStore = useAuthStore()
 const instanceStore = useInstanceStore()
@@ -108,11 +113,11 @@ async function fetcher(params: FetchPayload): Promise<FetchData> {
     await ensurePinnedItems()
     const pagination = { page: currentPage, pageSize: currentPageSize }
     const data = instanceStore.isSingleLab && instanceStore.lab
-      ? await fetchProjectList({ ...pagination, labUid: instanceStore.lab.uid }, requestId)
+      ? await fetchProjectList({ ...pagination, labUid: instanceStore.lab.uid, ...scope.filter }, requestId)
       : await fetchUserProjects(authStore.userInfo.id, pagination, requestId)
     if (data) {
       const { projects, total_count } = data
-      const pinnedProjects = getPinnedProjects()
+      const pinnedProjects = scope.filter ? [] : getPinnedProjects()
       if (pinnedProjects.length === 0) {
         return { list: projects, total: total_count }
       }

@@ -64,6 +64,9 @@ class Project(Base):
     lab_id: Mapped[UUID] = mapped_column(ForeignKey("labs.id"), nullable=False)
     organization_id = synonym("lab_id")
     json_include_fields = ["organization_id"]
+    responsible_unit_id: Mapped[int | None] = mapped_column(
+        ForeignKey("groups.id", name="fk_project_responsible_unit", ondelete="RESTRICT"), nullable=True, index=True
+    )
     parent_project_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("projects.id"), nullable=True, index=True
     )
