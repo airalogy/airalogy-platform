@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Back and Forward now restore the project filter when switching between a unit and all accessible projects.
+
 - Hover over a collapsed sidebar icon or focus it with the keyboard to see its name.
 
 - Browse projects and subprojects in one expandable list with branch lines across all three levels. Project lists hide pagination when everything fits on one page.

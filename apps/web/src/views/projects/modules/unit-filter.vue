@@ -23,7 +23,15 @@ function change(id: number | null) {
   scope.select(id)
   void router.replace({ name: "project-dashboard", query: { ...route.query, unit: id ?? undefined } })
 }
-watch([() => route.query.unit, () => scope.units], ([unit]) => {
+watch([() => route.name, () => route.query.unit, () => scope.units], ([name, unit]) => {
+  if (name !== "project-dashboard")
+    return
+  // History can restore the unfiltered URL without remounting this view.
+  if (unit === undefined) {
+    if (scope.selected !== null)
+      scope.select(null)
+    return
+  }
   if (typeof unit === "string" && (unit === "0" || scope.directory.has(Number(unit))) && scope.selected !== Number(unit))
     scope.select(Number(unit))
 }, { immediate: true })
