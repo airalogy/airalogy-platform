@@ -655,7 +655,7 @@ watch(() => labInfo.value?.id, async (id) => {
 .inheritance-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-block: 1px solid #e5e7eb; padding: 12px 0; }
 .inheritance-row p { margin: 3px 0 0; color: #6b7280; font-size: 12px; }
 .effective-summary { display: grid; grid-template-columns: minmax(200px, .7fr) minmax(0, 1.3fr); gap: 28px; padding: 20px 0; }
-.effective-summary > div > span { color: #6b7280; font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.effective-summary > div > span { color: #6b7280; font-size: 12px; font-weight: 600; }
 .section-title { margin: 8px 0 12px; font-size: 15px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 :global(.grant-dialog) { width: min(720px, calc(100vw - 32px)); }

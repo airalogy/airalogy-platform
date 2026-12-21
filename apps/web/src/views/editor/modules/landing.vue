@@ -3,7 +3,7 @@
     <div class="mx-auto max-w-6xl p-6">
       <!-- Welcome Section -->
       <div class="mb-8">
-        <div class="mb-2 text-sm text-gray-500 font-medium uppercase">
+        <div class="mb-2 text-sm text-gray-500 font-medium">
           {{ $t("editor.landing.eyebrow") }}
         </div>
         <div class="flex items-center space-x-3">
@@ -38,7 +38,7 @@
       <!-- Action Cards -->
       <div class="lg:col-span-2 space-y-6">
         <section class="space-y-4">
-          <h2 class="text-sm text-gray-500 font-medium tracking-wide uppercase">
+          <h2 class="text-sm text-gray-500 font-medium">
             {{ $t("editor.landing.startLabel") }}
           </h2>
           <button
@@ -54,7 +54,7 @@
               </n-icon>
             </span>
             <span class="min-w-0 flex-1">
-              <span class="mb-1 block text-xs text-primary font-semibold tracking-wide uppercase">
+              <span class="mb-1 block text-xs text-primary font-semibold">
                 {{ $t("editor.aiCreate.eyebrow") }}
               </span>
               <span class="block text-lg font-semibold">
@@ -94,7 +94,7 @@
         </section>
 
         <section class="space-y-4">
-          <h2 class="text-sm text-gray-500 font-medium tracking-wide uppercase">
+          <h2 class="text-sm text-gray-500 font-medium">
             {{ $t("editor.aiCreate.otherWays") }}
           </h2>
           <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">

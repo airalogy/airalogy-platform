@@ -13,7 +13,7 @@
         </div>
 
         <div class="rounded-4 bg-white p-4 shadow-sm ring-1 ring-#e5e7eb">
-          <div class="text-xs text-#9ca3af tracking-0.08em uppercase">
+          <div class="text-xs text-#9ca3af">
             Target Site
           </div>
           <div class="mt-2 break-all text-lg text-#111827 font-600">
@@ -26,7 +26,7 @@
 
         <div class="grid gap-3 rounded-4 bg-#f9fafb p-4 text-sm text-#374151 md:grid-cols-2">
           <div>
-            <div class="text-xs text-#9ca3af tracking-0.08em uppercase">
+            <div class="text-xs text-#9ca3af">
               Account
             </div>
             <div class="mt-1 break-all">
@@ -34,7 +34,7 @@
             </div>
           </div>
           <div>
-            <div class="text-xs text-#9ca3af tracking-0.08em uppercase">
+            <div class="text-xs text-#9ca3af">
               Scope
             </div>
             <div class="mt-1 break-all">
@@ -42,7 +42,7 @@
             </div>
           </div>
           <div>
-            <div class="text-xs text-#9ca3af tracking-0.08em uppercase">
+            <div class="text-xs text-#9ca3af">
               Client ID
             </div>
             <div class="mt-1 break-all">
@@ -50,7 +50,7 @@
             </div>
           </div>
           <div>
-            <div class="text-xs text-#9ca3af tracking-0.08em uppercase">
+            <div class="text-xs text-#9ca3af">
               Response Type
             </div>
             <div class="mt-1">

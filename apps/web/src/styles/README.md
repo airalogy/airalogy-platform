@@ -48,3 +48,5 @@ Use `OperationFeedback` for persistent failure feedback. Keep user input after e
 Core workspace links share one navigation definition for desktop links and the compact, current-module menu. Account controls stay separate. These UI choices do not grant permissions: APIs remain authoritative.
 
 Check the same journey at phone, tablet and desktop widths, with keyboard navigation, long translated text, failure recovery and AI disabled. Do not apply these product UI rules to AIMD document prose.
+
+Use sentence case for English interface labels. Preserve brand names, acronyms, scientific notation, identifiers and user input. Do not force labels to uppercase.

@@ -4,7 +4,7 @@
       {{ $t("page.learning.aira") }}
     </learning-link>
     <section v-for="section in optionSections" :key="section.key">
-      <h2 v-if="section.title" class="mb-3 text-sm text-gray-500 font-semibold tracking-wide uppercase">
+      <h2 v-if="section.title" class="mb-3 text-sm text-gray-500 font-semibold">
         {{ section.title }}
       </h2>
       <div class="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">

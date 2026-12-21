@@ -429,7 +429,7 @@ function formatDateTime(value: string) {
 }
 
 function exportLabel(item: RecordExportItem) {
-  return `${item.scope_type.toUpperCase()} Records · ${item.export_format.toUpperCase()}`
+  return `${item.scope_type.charAt(0).toUpperCase()}${item.scope_type.slice(1)} records · ${item.export_format.toUpperCase()}`
 }
 
 function formatWarnings(warnings: RecordExportItem["warnings"]) {

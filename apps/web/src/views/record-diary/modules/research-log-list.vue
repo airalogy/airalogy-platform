@@ -253,7 +253,6 @@ function assetRoute(item: ResearchLogSystemEvent): RouteLocationRaw | null {
     font-size: 12px
     font-weight: 600
     letter-spacing: 0.04em
-    text-transform: uppercase
 
   p
     margin: 6px 0 0
