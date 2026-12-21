@@ -192,6 +192,7 @@ import type {
 import type { DataTableColumns, FormInst, FormRules, SelectOption } from "naive-ui"
 import { useClosableMessage } from "@/composables"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
+import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 import { LabRole } from "@/enum"
 import {
   fetchAccessAudit,
@@ -224,6 +225,7 @@ const { labInfo, userLabRole } = useLabInfoStore()!
 const canManageLab = computed(() => userLabRole.value === LabRole.OWNER || userLabRole.value === LabRole.MANAGER)
 const activeTab = ref("grants")
 const roles = ref<AccessRole[]>([])
+const unitWorkspace = useUnitWorkspace()
 const organizationalUnits = ref<LabOrganizationalUnit[]>([])
 const members = ref<Api.Lab.MemberListItem[]>([])
 const projects = ref<ResourceItem[]>([])
@@ -260,7 +262,7 @@ const memberOptions = computed<SelectOption[]>(() => members.value.map(member =>
   label: `${member.name || member.username} (@${member.username})`,
   value: String(member.id),
 })))
-const orgUnitOptions = computed<SelectOption[]>(() => organizationalUnits.value.map(unit => ({ label: unit.name, value: unit.id })))
+const orgUnitOptions = computed<SelectOption[]>(() => organizationalUnits.value.map(unit => ({ label: unitWorkspace.label(unit.id) || unit.name, value: unit.id })))
 const projectOptions = computed<SelectOption[]>(() => projects.value.map(project => ({ label: `${project.name} (${project.uid})`, value: project.id })))
 const allProtocolOptions = computed<SelectOption[]>(() => protocols.value.map(protocol => ({ label: protocol.name, value: protocol.id })))
 const grantProjectOptions = computed(() => projectOptions.value.filter(option => manageableScopes.value.project_ids.includes(String(option.value))))
@@ -388,7 +390,7 @@ function memberLabel(id: string | null) {
   return member ? member.name || member.username : id || "-"
 }
 function orgUnitLabel(id: number | null) {
-  return organizationalUnits.value.find(unit => unit.id === id)?.name || String(id || "-")
+  return (id && unitWorkspace.label(id)) || organizationalUnits.value.find(unit => unit.id === id)?.name || String(id || "-")
 }
 function subjectLabel(grant: AccessGrant) {
   return grant.subject_type === "user" ? memberLabel(grant.user_id) : orgUnitLabel(grant.org_unit_id || grant.group_id)
@@ -637,10 +639,16 @@ async function handleTabChange(tab: string) {
     await loadAudit()
 }
 
+const route = useRoute()
 watch(() => labInfo.value?.id, async (id) => {
   if (!id)
     return
   await loadReferenceData()
+  const unit = Number(route.query.shareUnit)
+  if (canManageAny.value && scopeTypeOptions.value.some(scope => scope.value === "project") && orgUnitOptions.value.some(option => option.value === unit)) {
+    openGrantModal()
+    Object.assign(grantForm, { subjectType: "org_unit", subjectId: unit, scopeType: "project", roleKey: "viewer", inheritToChildren: false })
+  }
   if (!canManageAny.value)
     activeTab.value = "effective"
   await loadGrants()

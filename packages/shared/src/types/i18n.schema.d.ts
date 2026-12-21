@@ -4691,6 +4691,21 @@ declare namespace I18n {
           unitDelete: string
           projectDepth: string
           subprojectHint: string
+          unitWorkspace: string
+          unitProjects: string
+          unitMeetings: string
+          unitKnowledge: string
+          unitStock: string
+          unitReport: string
+          unitReview: string
+          unitShare: string
+          unitRelated: string
+          unitOrderNote: string
+          unitNext: string
+          unitPrev: string
+          unitNoRows: string
+          unitReportNote: string
+          unitOverview: string
           unitCount: string
           createUnit: string
           editUnit: string

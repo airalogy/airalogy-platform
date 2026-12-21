@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 import { templateError } from "@/service/api/document-templates"
 import { documentRequest } from "@/service/api/research-documents"
 import { useI18n } from "vue-i18n"
 
 interface Purchase {
   id: string
+  responsible_unit_id?: number | null
   applicant: string
   handler?: string
   applicant_name?: string
@@ -16,21 +18,23 @@ interface Purchase {
   purpose: string
   needed_on?: string
 }
-const props = defineProps<{ labId: string }>()
+const props = defineProps<{ labId: string, unitId?: number, descendants?: boolean }>()
+const units = useUnitWorkspace()
+const canApply = computed(() => !props.unitId || units.directory.get(props.unitId)?.assignable)
 const { t } = useI18n()
 const endpoint = computed(() => `/organization-procurement/${props.labId}`)
 const ledger = ref<{ manager: boolean, user_id: string, items: Purchase[] }>()
-const expanded = ref(false)
+const expanded = ref(props.unitId !== undefined)
 const showForm = ref(false)
 const busy = ref(false)
 const error = ref("")
-const emptyForm = () => ({ id: crypto.randomUUID(), item: "", quantity: "", purpose: "", needed_on: "" })
+const emptyForm = () => ({ id: crypto.randomUUID(), responsible_unit_id: props.unitId || null as number | null, item: "", quantity: "", purpose: "", needed_on: "" })
 const form = ref(emptyForm())
 let loadId = 0
 async function load() {
   const ticket = ++loadId
   try {
-    const result = await documentRequest<NonNullable<typeof ledger.value>>({ url: endpoint.value })
+    const result = await documentRequest<NonNullable<typeof ledger.value>>({ url: endpoint.value, params: { unit_id: props.unitId, include_descendants: props.descendants } })
     if (ticket === loadId) {
       ledger.value = result
       error.value = ""
@@ -105,10 +109,13 @@ function actions(row: Purchase) {
           {{ t("page.projectWork.reload") }}
         </button>
       </n-alert>
-      <n-button size="small" @click="showForm = !showForm">
+      <n-button v-if="canApply" size="small" @click="showForm = !showForm">
         {{ t("page.workPlanning.purchaseNew") }}
       </n-button>
       <form v-if="showForm" class="grid my-3 gap-3 sm:grid-cols-2" @submit.prevent="update()">
+        <label v-if="units.labId === labId && units.units.length && unitId === undefined">{{ t("page.labs.access.unitOwner") }}
+          <n-select v-model:value="form.responsible_unit_id" :options="units.choices" clearable filterable :placeholder="units.label(0)" />
+        </label>
         <label>{{ t("page.workPlanning.item") }}<n-input v-model:value="form.item" :maxlength="200" /></label>
         <label>{{ t("page.workPlanning.quantity") }}<n-input v-model:value="form.quantity" :maxlength="100" /></label>
         <label>{{ t("page.workPlanning.purpose") }}<n-input v-model:value="form.purpose" :maxlength="2000" /></label>
@@ -131,6 +138,7 @@ function actions(row: Purchase) {
         class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3"
       >
         <div>
+          <div v-if="row.responsible_unit_id" class="aira-type-meta">{{ units.label(row.responsible_unit_id) }}</div>
           <strong>{{ row.item }} · {{ row.quantity }}</strong>
           <n-tag size="small">
             {{ t(`page.workPlanning.${row.state}`) }}

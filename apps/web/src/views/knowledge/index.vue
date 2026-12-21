@@ -1223,7 +1223,7 @@ watch(contextKey, async () => {
   if (!projectView.value && !["knowledge-home", "lab-knowledge"].includes(String(route.name)))
     return
   activeView.value = projectView.value ?? knowledgeViewFromQuery(route.query.view)
-  search.value = ""
+  search.value = projectView.value === "items" && typeof route.query.find === "string" ? route.query.find : ""
   kindFilter.value = null
   stateFilter.value = null
   if (await loadContexts())

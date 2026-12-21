@@ -62,8 +62,20 @@
             <button v-if="rail" type="button" class="side-action" data-testid="workspace-menu-trigger" :aria-label="$t('sidebar.open')" :title="$t('sidebar.open')" @click="$emit('toggleRail')">
               <panel-open />
             </button>
+            <label v-if="units.units.length && !rail" class="sidebar-organization scope-switch" data-testid="single-lab-identity">
+              <workspace-nav-icon name="labs-my" />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate">{{ organizationName }}</span>
+                <span class="aira-type-caption block truncate text-primary" :title="unitLabel">{{ unitLabel }}</span>
+              </span>
+              <scope-icon aria-hidden="true" />
+              <select :value="units.selected ?? ''" :aria-label="$t('page.labs.access.unitWorkspace')" data-testid="scope-switch" @change="switchUnit">
+                <option value="">{{ $t("page.labs.access.unitAll") }}</option>
+                <option v-for="option in units.options" :key="option.value" :value="option.value">{{ option.label }}</option>
+              </select>
+            </label>
             <router-link
-              v-if="showOrganizationIdentity && !rail" :to="{ name: 'home' }"
+              v-else-if="showOrganizationIdentity && !rail" :to="{ name: 'home' }"
               class="sidebar-organization" :title="organizationName" data-testid="single-lab-identity"
               @click="drawer = false"
             >
@@ -143,6 +155,7 @@ import { useRouterPush } from "@/composables/useRouterPush"
 
 import { useSingleLabWorkspace } from "@/composables/useSingleLabWorkspace"
 import { useSystemVersion } from "@/composables/useSystemVersion"
+import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 import { useWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { workspaceShortcutsKey } from "@/composables/useWorkspaceShortcuts"
 import GlobalAddNew from "@/layouts/modules/global-add-new/index.vue"
@@ -161,6 +174,7 @@ import PanelOpen from "~icons/tabler/layout-sidebar-left-expand"
 import MenuIcon from "~icons/tabler/menu-2"
 import PinIcon from "~icons/tabler/pin"
 import PinFilled from "~icons/tabler/pin-filled"
+import ScopeIcon from "~icons/tabler/selector"
 import SparklesIcon from "~icons/tabler/sparkles"
 import XIcon from "~icons/tabler/x"
 import SidebarShortcuts from "./components/sidebar-shortcuts.vue"
@@ -243,6 +257,16 @@ const appStore = useAppStore()
 const { routerPushByKey } = useRouterPush()
 
 const route = useRoute()
+const router = useRouter()
+const units = useUnitWorkspace()
+const unitLabel = computed(() => units.selected === null ? $t("page.labs.access.unitAll") : units.label(units.selected))
+function switchUnit(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  const id = value === "" ? null : Number(value)
+  units.select(id)
+  drawer.value = false
+  void router.push({ name: "project-dashboard", query: { unit: id ?? undefined } })
+}
 watch(() => props.mobile, () => {
   drawer.value = false
 })
@@ -388,6 +412,9 @@ async function handleSelect(key: string | number) {
 .sidebar-toggle:enabled:hover, .side-action:hover { background: #e6eefb; color: #135ec5; }
 .sidebar-tools { flex: none; padding: 8px 10px 0; }
 .sidebar-scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 10px 14px; scrollbar-width: thin; }
+.scope-switch { position: relative; min-width: 0; }
+.scope-switch select { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; cursor: pointer; }
+.scope-switch:focus-within { outline: 2px solid #2563eb; }
 .sidebar-organization { display: flex; align-items: center; gap: 10px; padding: 11px; background: white; border: 1px solid #dce5f1; border-radius: 10px; color: #203753; margin-bottom: 12px; font-weight: 600; }
 .side-action { width: 100%; min-height: 38px; padding: 0 12px; font-weight: 500; color: inherit; }
 .side-action svg { width: 16px; height: 16px; }

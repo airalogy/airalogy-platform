@@ -13,6 +13,7 @@ from app.routers.depends import CurrentUser
 from app.services.knowledge import canonical_digest
 from app.services.project_operations import organization
 from app.services.project_people import organization_names
+from app.services.unit_scope import scoped_unit_ids, validate_responsibility
 
 router = APIRouter(tags=["organization-procurement"])
 
@@ -23,6 +24,7 @@ class PurchaseForm(BaseModel):
     quantity: str = Field(min_length=1, max_length=100)
     purpose: str = Field(default="", max_length=2000)
     needed_on: date | None = None
+    responsible_unit_id: int | None = Field(default=None, gt=0)
 
 
 class PurchaseAction(BaseModel):
@@ -32,12 +34,19 @@ class PurchaseAction(BaseModel):
 
 
 @router.get("/organization-procurement/{org}")
-async def purchases(org: UUID, current_user: CurrentUser, db_session: DBSession):
+async def purchases(
+    org: UUID, current_user: CurrentUser, db_session: DBSession,
+    unit_id: int | None = None, include_descendants: bool = True,
+):
     _, manager, _ = await organization(db_session, current_user, org)
+    query = select(PurchaseRequest).where(PurchaseRequest.org_id == org)
+    if unit_id is not None:
+        ids = await scoped_unit_ids(db_session, org, current_user.id, unit_id, include_descendants)
+        owner = PurchaseRequest.responsible_unit_id
+        query = query.where(owner.in_(ids) if unit_id else owner.is_(None))
     rows = (
         await db_session.scalars(
-            select(PurchaseRequest)
-            .where(PurchaseRequest.org_id == org)
+            query
             .order_by(
                 PurchaseRequest.needed_on.asc().nulls_last(),
                 PurchaseRequest.item,
@@ -57,6 +66,7 @@ async def purchases(org: UUID, current_user: CurrentUser, db_session: DBSession)
                     key: getattr(r, key)
                     for key in (
                         "id",
+                        "responsible_unit_id",
                         "applicant",
                         "handler",
                         "item",
@@ -80,7 +90,8 @@ async def request_purchase(
     org: UUID, data: PurchaseForm, current_user: CurrentUser, db_session: DBSession
 ):
     await organization(db_session, current_user, org, write=True)
-    digest = canonical_digest(data.model_dump(mode="json"))
+    excluded = {"responsible_unit_id"} if data.responsible_unit_id is None else set()
+    digest = canonical_digest(data.model_dump(mode="json", exclude=excluded))
     prior = await db_session.get(PurchaseRequest, data.id)
     if prior:
         if (
@@ -92,6 +103,8 @@ async def request_purchase(
         return {"id": prior.id}
     if not data.item.strip() or not data.quantity.strip():
         raise HTTPException(422, "Enter an item and quantity with its unit")
+    if data.responsible_unit_id is not None:
+        await validate_responsibility(db_session, org, current_user.id, data.responsible_unit_id)
     row = PurchaseRequest(
         **data.model_dump(),
         org_id=org,

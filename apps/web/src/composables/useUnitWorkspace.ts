@@ -36,6 +36,11 @@ export const useUnitWorkspace = defineStore("unit-workspace", () => {
   const filter = computed(() => selected.value === null || !labId.value
     ? undefined
     : { labId: labId.value, unitId: selected.value, includeDescendants: descendants.value, includeShared: shared.value && selected.value > 0 })
+  const params = computed(() => filter.value && ({
+    unit_id: filter.value.unitId,
+    include_descendants: filter.value.includeDescendants,
+    include_shared: filter.value.includeShared,
+  }))
   function select(value: number | null) {
     selected.value = value
     shared.value = false
@@ -65,5 +70,5 @@ export const useUnitWorkspace = defineStore("unit-workspace", () => {
     select(null)
     void reload()
   }, { immediate: true })
-  return { labId, selected, units, choices, options, directory, label, descendants, shared, failed, filter, select, reload }
+  return { labId, selected, units, choices, options, directory, label, descendants, shared, failed, filter, params, select, reload }
 })

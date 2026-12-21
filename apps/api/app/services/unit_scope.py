@@ -60,15 +60,21 @@ def branch_ids(parents: dict[int, int | None], root: int, include_descendants: b
     return result
 
 
-async def project_unit_filter(db, lab_id, user_id, unit_id, descendants=True, shared=False):
-    """0 means directly under the institution. Always AND with the caller's ACL."""
+async def scoped_unit_ids(db, lab_id, user_id, unit_id, descendants):
     await unit_membership(db, lab_id, user_id)
     if unit_id == 0:
-        return (Project.lab_id == lab_id) & Project.responsible_unit_id.is_(None)
+        return set()
     parents = dict((await db.execute(
         select(Group.id, Group.parent_group_id).where(Group.lab_id == lab_id)
     )).all())
-    units = branch_ids(parents, unit_id, descendants)
+    return branch_ids(parents, unit_id, descendants)
+
+
+async def project_unit_filter(db, lab_id, user_id, unit_id, descendants=True, shared=False):
+    """0 means directly under the institution. Always AND with the caller's ACL."""
+    units = await scoped_unit_ids(db, lab_id, user_id, unit_id, descendants)
+    if unit_id == 0:
+        return (Project.lab_id == lab_id) & Project.responsible_unit_id.is_(None)
     owned = Project.responsible_unit_id.in_(units)
     if shared:
         grants = select(AccessGrant.project_id).where(

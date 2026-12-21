@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Switch unit workspaces from the sidebar to browse authorized projects, knowledge, meetings and inventory. Assign purchase requests independently.
+
 - Preserve the original casing of interface labels in the workspace, editor and file previews.
 
 - The signed-in workspace now uses the full page height. Open **About Airalogy** at the bottom of the sidebar or phone menu for version details, diagnostics, help, the product website and company information. Public and sign-in pages keep their footers. Platform no longer lists partners.

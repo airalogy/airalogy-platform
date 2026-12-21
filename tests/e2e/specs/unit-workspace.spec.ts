@@ -51,14 +51,48 @@ test("project responsibility and access remain independent across branches", asy
   const url = `${base}/projects/${projects[0].id}`
   expect((await request.put(url, { headers: viewer, data: { responsible_unit_id: sibling.id } })).ok()).toBeFalsy()
   expect((await request.put(url, { headers, data: { responsible_unit_id: 2147483647 } })).status()).toBe(422)
+  const procurement = `/organization-procurement/${lab.id}`
+  await create(procurement, { id: crypto.randomUUID(), item: "Lab supplies", quantity: "2 boxes", responsible_unit_id: leaf })
+  async function read(path: string, params: Record<string, string | number | boolean>, credentials = headers) {
+    const response = await request.get(base + path, { headers: credentials, params })
+    expect(response.ok(), await response.text()).toBeTruthy()
+    return response.json()
+  }
+  expect((await read(procurement, { unit_id: root })).items).toHaveLength(1)
+  expect((await read(procurement, { unit_id: root, include_descendants: false })).items).toHaveLength(0)
+  expect((await read(procurement, { unit_id: sibling.id })).items).toHaveLength(0)
+  await create("/access/grants", {
+    lab_id: lab.id,
+    subject_type: "org_unit",
+    org_unit_id: sibling.id,
+    scope_type: "project",
+    project_id: projects[0].id,
+    role_key: "viewer",
+    inherit_to_children: false,
+  })
+  const shared = { unit_id: sibling.id, include_shared: true, lab_id: lab.id }
+  expect((await read("/projects", shared)).total_count).toBe(1)
+  expect((await read("/projects", shared, viewer)).total_count).toBe(0)
+  expect((await read("/my-work", { unit_id: root, unit_lab_id: lab.id, scope: "visible", view: "projects" })).projects).toHaveLength(3)
+  expect((await read("/my-work", { unit_id: root, unit_lab_id: lab.id, scope: "visible", view: "meetings" })).items).toHaveLength(0)
+  expect((await read(`/access/labs/${lab.id}/unit-knowledge`, { unit_id: leaf })).items).toHaveLength(0)
+  expect((await read(`/labs/${lab.id}/resource-library/inventory/balances`, { unit_id: leaf })).items).toHaveLength(0)
   await page.goto(`/projects/my?unit=${root}`)
   for (const width of [1360, 390]) {
     await page.setViewportSize({ width, height: 844 })
     await expect(page.getByTestId("unit-filter")).toContainText("College")
     await expect(page.getByRole("link", { name: "Study 3", exact: true }).first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    await expect(page.getByRole("contentinfo")).toHaveCount(0)
     await page.screenshot({ path: testInfo.outputPath(`units-${width}.png`), animations: "disabled" })
   }
+  await page.getByTestId("unit-view").selectOption("purchase")
+  await expect(page.getByTestId("procurement")).toContainText("Lab supplies")
+  await page.setViewportSize({ width: 1360, height: 844 })
+  await page.getByTestId("scope-switch").selectOption(String(sibling.id))
+  await expect(page.getByTestId("unit-filter")).toContainText("Other lab")
+  await expect(page.getByTestId("procurement")).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Study 3", exact: true })).toHaveCount(0)
   expect((await request.put(url, { headers, data: { responsible_unit_id: sibling.id } })).ok()).toBeTruthy()
   expect(await count(root)).toBe(2)
   expect(await count(sibling.id)).toBe(1)

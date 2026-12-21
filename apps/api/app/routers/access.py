@@ -18,6 +18,8 @@ from app.models.access_control import (
 )
 from app.models.group import Group, GroupUser, OrganizationalUnitType
 from app.models.lab import Lab, LabRole, LabUser
+from app.models.knowledge import KnowledgeItem, KnowledgeState
+from app.models.procurement import PurchaseRequest
 from app.models.project import Project
 from app.models.protocol import Protocol
 from app.models.resource import Resource, ResourceLocation, ResourceType
@@ -32,7 +34,8 @@ from app.services.access_control import (
     utcnow_naive,
 )
 
-from app.services.unit_scope import unit_membership as require_unit_membership
+from app.services.knowledge import authorize_knowledge_item
+from app.services.unit_scope import project_unit_filter, unit_membership as require_unit_membership
 
 from .depends import CurrentUser
 
@@ -226,6 +229,49 @@ async def list_organizational_units(
     return [organizational_unit_dict(unit, by_unit.get(unit.id)) for unit in units]
 
 
+@router.get("/labs/{lab_id}/unit-knowledge")
+async def unit_knowledge(
+    lab_id: UUID, current_user: CurrentUser, db_session: DBSession, unit_id: int,
+    include_descendants: bool = True, include_shared: bool = False,
+    page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
+):
+    condition = await project_unit_filter(
+        db_session, lab_id, current_user.id, unit_id, include_descendants, include_shared
+    )
+    query = (
+        select(KnowledgeItem, Project.name, Project.uid)
+        .join(Project, Project.id == KnowledgeItem.project_id)
+        .where(
+            condition, Project.deleted_at.is_(None), KnowledgeItem.lab_id == lab_id,
+            KnowledgeItem.scope_type == "project", KnowledgeItem.state != KnowledgeState.ARCHIVED.value,
+        )
+        .order_by(KnowledgeItem.updated_at.desc(), KnowledgeItem.id)
+    )
+    # A restricted entry or an unreadable source must not contribute even a title or count.
+    skip, offset, items = (page - 1) * page_size, 0, []
+    while True:
+        batch = (await db_session.execute(query.offset(offset).limit(50))).all()
+        for item, name, uid in batch:
+            try:
+                await authorize_knowledge_item(db_session, current_user, item)
+            except HTTPException as error:
+                if error.status_code not in (403, 404):
+                    raise
+                continue
+            if skip:
+                skip -= 1
+                continue
+            if len(items) >= page_size:
+                return {"items": items, "has_more": True}
+            items.append({
+                "id": item.id, "title": item.title, "project": name,
+                "project_uid": uid, "updated_at": item.updated_at,
+            })
+        if len(batch) < 50:
+            return {"items": items, "has_more": False}
+        offset += len(batch)
+
+
 @router.get("/labs/{lab_id}/unit-directory")
 async def unit_directory(lab_id: UUID, current_user: CurrentUser, db_session: DBSession):
     from app.services.access_control import organizational_unit_ids_for_user
@@ -402,6 +448,8 @@ async def delete_organizational_unit(
         db_session,
         [AccessGrant.group_id == unit.id, AccessGrant.revoked_at.is_(None)],
     )
+    if await db_session.scalar(select(PurchaseRequest.id).where(PurchaseRequest.responsible_unit_id == unit.id).limit(1)):
+        raise HTTPException(409, "This unit has purchase requests")
     if await Project.exists(db_session, [Project.responsible_unit_id == unit.id, Project.deleted_at.is_(None)]):
         raise HTTPException(409, "Reassign projects before deleting this unit")
     if has_children or has_members or has_grants:

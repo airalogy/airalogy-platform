@@ -8,6 +8,7 @@ from typing_extensions import Annotated
 from app.database import DBSession
 from app.models.group import Group, GroupProject, GroupUser
 from app.models.lab import Lab, LabRole, LabUser
+from app.models.procurement import PurchaseRequest
 from app.models.project import Project, ProjectRole, ProjectType, ProjectUser
 from app.models.user import User
 from app.routers.permission import check_user_permission
@@ -201,6 +202,8 @@ async def delete_group(group_id: int, current_user: CurrentUser, db_session: DBS
     group: Group = await Group.find(db_session, id=group_id)
     await check_user_lab_permission(db_session, current_user.id, group.lab_id)
 
+    if await db_session.scalar(select(PurchaseRequest.id).where(PurchaseRequest.responsible_unit_id == group.id).limit(1)):
+        raise HTTPException(409, "This unit has purchase requests")
     if await Project.exists(db_session, [Project.responsible_unit_id == group.id]):
         raise HTTPException(409, "Reassign projects before deleting this unit")
     users_count = await GroupUser.count(db_session, [GroupUser.group_id == group.id])
