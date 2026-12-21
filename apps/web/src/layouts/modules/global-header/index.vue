@@ -62,10 +62,11 @@
             <button v-if="rail" type="button" class="side-action" data-testid="workspace-menu-trigger" :aria-label="$t('sidebar.open')" :title="$t('sidebar.open')" @click="$emit('toggleRail')">
               <panel-open />
             </button>
-            <label v-if="units.units.length && !rail" class="sidebar-organization scope-switch" data-testid="single-lab-identity">
-              <workspace-nav-icon name="labs-my" />
+            <label v-if="units.units.length && !rail" class="sidebar-organization scope-switch">
+              <n-avatar v-if="workspaceInfo?.logo_url" :src="workspaceInfo.logo_url" :size="24" object-fit="contain" color="transparent" class="shrink-0" />
+              <workspace-nav-icon v-else name="labs-my" />
               <span class="min-w-0 flex-1">
-                <span class="block truncate">{{ organizationName }}</span>
+                <span v-if="showOrganizationIdentity" class="block truncate" data-testid="single-lab-identity">{{ organizationName }}</span>
                 <span class="aira-type-caption block truncate text-primary" :title="unitLabel">{{ unitLabel }}</span>
               </span>
               <scope-icon aria-hidden="true" />

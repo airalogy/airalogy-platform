@@ -1,7 +1,7 @@
 <template>
-  <unit-filter />
-  <div v-if="scope.filter" class="scope-bar">
-    <select v-model="section" class="scope-compact" :aria-label="$t('page.labs.access.unitWorkspace')" data-testid="unit-view">
+  <unit-filter :owned-only="section === 'report' || section === 'review' || section === 'purchase'" />
+  <div v-if="scope.units.length" class="scope-bar">
+    <select v-model="section" class="scope-compact" :aria-label="$t('page.labs.access.unitSelectView')" data-testid="unit-view">
       <option v-for="view in views" :key="view.id" :value="view.id">{{ view.label }}</option>
     </select>
     <div class="scope-views">
@@ -16,7 +16,18 @@
       {{ $t("page.labs.access.unitShare") }} →
     </router-link>
   </div>
-  <loading-list-wrapper v-if="section === 'projects' || !scope.filter" :key="JSON.stringify(scope.filter)" ref="wrapperRef" :fetcher="fetcher">
+  <unit-report
+    v-if="section === 'report' && scope.labId" :lab-id="scope.labId"
+    @open="drill"
+  />
+  <section v-else-if="section === 'review' && scope.labId" data-testid="unit-review-panel">
+    <p v-if="scope.filter" class="aira-type-meta">{{ $t("page.labs.access.unitReportNote") }}</p>
+    <activity-review
+      :key="JSON.stringify([scope.labId, scope.selected, scope.descendants])"
+      :fixed-unit="{ labId: scope.labId, id: scope.selected ?? undefined, label: scope.filter ? scope.label(scope.selected) : instanceStore.lab?.name || '', descendants: scope.descendants }"
+    />
+  </section>
+  <loading-list-wrapper v-else-if="section === 'projects' || !scope.filter" :key="JSON.stringify(scope.filter)" ref="wrapperRef" :fetcher="fetcher">
     <template #default="{ data }">
       <project-list
         :list="data"
@@ -32,7 +43,7 @@
       </div>
     </template>
   </loading-list-wrapper>
-  <unit-resources v-else :key="JSON.stringify([section, scope.filter])" :section="section" />
+  <unit-resources v-else-if="section !== 'report' && section !== 'review'" :key="JSON.stringify([section, scope.filter])" :section="section" />
 </template>
 
 <script setup lang="ts">
@@ -51,12 +62,14 @@ import { useClosableMessage } from "@airalogy/composables"
 import CreateProjectModal from "./modules/create-project-modal.vue"
 import ProjectList from "./modules/project-list.vue"
 import UnitFilter from "./modules/unit-filter.vue"
+import UnitReport from "./modules/unit-report.vue"
 import UnitResources from "./modules/unit-resources.vue"
 
 defineOptions({
   name: "ProjectDashboard",
 })
 
+const ActivityReview = defineAsyncComponent(() => import("@/views/home/activity-review.vue"))
 const wrapperRef = ref<{ reload: () => void }>()
 const scope = useUnitWorkspace()
 const message = useClosableMessage()
@@ -81,14 +94,26 @@ watch([() => scope.labId, () => authStore.userInfo.id, () => !!scope.filter], as
 }, { immediate: true })
 const views = computed(() => [
   { id: "projects", label: $t("page.labs.access.unitProjects") },
-  { id: "knowledge", label: $t("page.labs.access.unitKnowledge") },
-  { id: "meetings", label: $t("page.labs.access.unitMeetings") },
-  ...inventory.value ? [{ id: "inventory" as const, label: $t("page.labs.access.unitStock") }] : [],
-  { id: "purchase", label: $t("page.workPlanning.purchase") },
+  ...scope.filter
+    ? [
+        { id: "knowledge" as const, label: $t("page.labs.access.unitKnowledge") },
+        { id: "meetings" as const, label: $t("page.labs.access.unitMeetings") },
+        ...inventory.value ? [{ id: "inventory" as const, label: $t("page.labs.access.unitStock") }] : [],
+        { id: "purchase" as const, label: $t("page.workPlanning.purchase") },
+      ]
+    : [],
+  { id: "report", label: $t(scope.filter ? "page.labs.access.unitReport" : "page.labs.access.unitOverview") },
+  { id: "review", label: $t("page.labs.access.unitReview") },
 ] as const)
 const section = ref<typeof views.value[number]["id"]>("projects")
+const router = useRouter()
+function drill(unit: number) {
+  scope.select(unit)
+  void router.replace({ name: "project-dashboard", query: { unit } })
+}
 watch(() => scope.selected, () => {
-  section.value = "projects"
+  if (section.value !== "report" && section.value !== "review")
+    section.value = "projects"
 })
 const pinnedItems = ref<PinnedItem[]>([])
 const pinnedRequest = ref<Promise<void> | null>(null)
@@ -189,11 +214,6 @@ async function fetcher(params: FetchPayload): Promise<FetchData> {
 
 <style scoped lang="sass">
 @use "@styles/sass/list.sass" as *
-.scope-compact { display: none; }
-@media (max-width: 639px) {
-  .scope-views { display: none; }
-  .scope-compact { display: block; min-height: 42px; padding: 0 12px; color: #164f9c; font-weight: 600; background: #edf4ff; border-radius: 8px; max-width: 100%; }
-}
 </style>
 
 <style scoped>

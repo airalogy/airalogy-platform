@@ -47,6 +47,7 @@ from app.services.document_browse import date_bounds
 from app.services.meeting_workspace import participant
 from app.services.meetings import meeting_read_condition
 from app.services.project_people import organization_accounts
+from app.services.unit_scope import project_unit_filter
 from app.services.record_analyses import analysis_scope
 from app.services.research_runtime import has_research_capability
 
@@ -54,6 +55,8 @@ from app.services.research_runtime import has_research_capability
 class ReviewScope(BaseModel):
     lab_id: UUID
     project_id: UUID | None = None
+    unit_id: int | None = Field(default=None, ge=0)
+    include_descendants: bool = True
 
 
 class ReviewWindow(ReviewScope):
@@ -104,6 +107,10 @@ async def context(db, user, scope):
         .where(Project.lab_id == lab.id, Project.deleted_at.is_(None))
         .order_by(Project.name, Project.id)
     )
+    if scope.unit_id is not None:
+        query = query.where(await project_unit_filter(
+            db, lab.id, user.id, scope.unit_id, scope.include_descendants
+        ))
     if scope.project_id:
         query = query.where(Project.id == scope.project_id)
     projects = {}
@@ -376,11 +383,11 @@ async def event_query(db, ctx, viewer, window):
             or_(space.owner_id == viewer.id, participant(space.id, viewer.id)),
         )
     )
-    if window.project_id:
+    if window.project_id or window.unit_id is not None:
         rooms = rooms.where(
             space.id.in_(
                 select(MeetingSpaceProject.meeting_id).where(
-                    MeetingSpaceProject.project_id == window.project_id
+                    MeetingSpaceProject.project_id.in_(ctx.projects)
                 )
             )
         )

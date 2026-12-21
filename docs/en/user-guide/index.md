@@ -29,6 +29,19 @@ A deployment may present one fixed Lab or allow users to join several Labs. Proj
 
 Organizations can enable funding and expenses for reimbursements, supplier payments and grant balances. [Funding and expenses](./organization-finance)
 
+## Switch unit workspaces
+
+On a structured single-organization instance, administrators can create a college, department, lab or team under the relevant parent in organization management. Use a custom type label if needed. Small teams can skip this setup.
+
+1. Select the responsible unit when creating a project or in project settings. Leave it empty for a project managed directly by the institution. Projects support three levels including the root. Each project can have its own responsible unit.
+2. Choose a unit from the sidebar or project list. On phones, open the menu first. Include subunits when needed. Clear the selection to return to all accessible projects.
+3. Use **Manage sharing** to grant a unit a project role. Select **Include shared projects** to see authorized collaborations. Check inherited permissions before moving a unit.
+4. Browse knowledge, meetings and inventory linked to accessible projects. Purchase requests have their own assignment. Unassigned requests and shared stock appear under the institution. Personal schedules, pins and independent pages retain their own scopes.
+
+Open **Organization overview** in the project list. Choose dates and select a child unit to drill down. Each visible project counts once under its current owner. Activity counts include Record versions, distinct project meetings and work updates within the date range. Members see their own activity unless authorized to review the team. Only verified cash movements in accessible project ledgers contribute to totals.
+
+In **Activity review**, choose dates, projects and members, then inspect the sources in the heatmap. Ask Aira a question if enabled. Unit reviews exclude projects shared from other units. Changing responsibility reclassifies historical activity.
+
 ## Customize project navigation
 
 In a project, open **More** to pin a section or choose **Customize navigation** to drag sections into position or between the two lists. Move and pin buttons also work with a keyboard. Your layout is saved for this project across devices. Select **Use project default** and save to follow team changes again. You can also choose the project in **My project navigation** in profile settings. Project administrators can change the shared layout under **Project settings → Project default navigation**. More includes sections that do not fit on a narrow screen.

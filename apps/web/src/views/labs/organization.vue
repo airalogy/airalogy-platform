@@ -89,7 +89,7 @@
         </header>
 
         <router-link v-if="instance.isSingleLab" class="inline-flex min-h-11 items-center text-primary" :to="{ name: 'project-dashboard', query: { unit: selectedUnit.id } }">
-          {{ $t("page.labs.access.unitProjects") }} →
+          {{ $t("page.labs.access.unitOpenProjects") }} →
         </router-link>
         <div class="member-toolbar">
           <div>

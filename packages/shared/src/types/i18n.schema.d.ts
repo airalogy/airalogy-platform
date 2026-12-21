@@ -4686,7 +4686,7 @@ declare namespace I18n {
           unitAll: string
           unitChildren: string
           unitShared: string
-          unitProjects: string
+          unitOpenProjects: string
           unitEmpty: string
           unitDelete: string
           projectDepth: string
@@ -4706,6 +4706,19 @@ declare namespace I18n {
           unitNoRows: string
           unitReportNote: string
           unitOverview: string
+          unitDirect: string
+          unitResearch: string
+          unitRecords: string
+          unitWork: string
+          unitFlowIn: string
+          unitFlowOut: string
+          unitFinanceNote: string
+          unitActivityNote: string
+          unitPersonalNote: string
+          unitBadRange: string
+          unitDrill: string
+          unitPeriod: string
+          unitSelectView: string
           unitCount: string
           createUnit: string
           editUnit: string

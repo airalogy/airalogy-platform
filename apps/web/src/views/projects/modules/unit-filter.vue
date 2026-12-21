@@ -7,7 +7,7 @@
     />
     <template v-if="scope.selected">
       <n-checkbox v-model:checked="scope.descendants">{{ $t("page.labs.access.unitChildren") }}</n-checkbox>
-      <n-checkbox v-model:checked="scope.shared">{{ $t("page.labs.access.unitShared") }}</n-checkbox>
+      <n-checkbox v-if="!ownedOnly" v-model:checked="scope.shared">{{ $t("page.labs.access.unitShared") }}</n-checkbox>
     </template>
   </div>
 </template>
@@ -15,6 +15,7 @@
 <script setup lang="ts">
 import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 
+defineProps<{ ownedOnly?: boolean }>()
 const scope = useUnitWorkspace()
 const route = useRoute()
 const router = useRouter()

@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Report visible activity and authorized ledger cash flows by responsible unit. Scope the existing activity calendar and Aira review to a unit and its subunits.
+
 - Switch unit workspaces from the sidebar to browse authorized projects, knowledge, meetings and inventory. Assign purchase requests independently.
 
 - Preserve the original casing of interface labels in the workspace, editor and file previews.
