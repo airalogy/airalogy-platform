@@ -35,8 +35,8 @@
           </span>
         </div>
       </div>
-      <div v-else class="lab-project-line ml-2 min-w-0 flex flex-wrap items-start gap-x-2 gap-y-1">
-        <div class="lab-project-text min-w-0 flex flex-1 flex-wrap items-baseline gap-x-1">
+      <div v-else class="lab-project-line min-w-0 flex flex-1 items-center gap-x-3 gap-y-1">
+        <div class="lab-project-text min-w-0 flex flex-1 flex-wrap items-baseline gap-x-1 gap-y-0.5">
           <router-link
             v-if="display.lab.uid && !instanceStore.isSingleLab"
             :to="{ name: 'lab-projects', params: { labUid: display.lab.uid } }"
@@ -59,23 +59,21 @@
           >
             {{ item.name || item.uid }}
           </router-link>
-          <span v-if="item.responsible_unit_id && unitScope.labId === item.lab_id" class="aira-type-meta w-full truncate" :title="unitScope.label(item.responsible_unit_id)">
+          <span v-if="summary" class="aira-type-meta">· {{ summary }}</span>
+          <span v-if="showUnit" class="aira-type-meta w-full truncate" :title="unitScope.label(item.responsible_unit_id)">
             {{ unitScope.displayLabel(item.responsible_unit_id) }}
           </span>
         </div>
         <span
           v-if="visibilityLabel"
           class="aira-type-status inline-flex items-center self-center whitespace-nowrap rounded px-2 py-0.5"
-          :class="[
-            visibilityClass,
-            { 'ml-2': props.isCompact, 'ml-5': !props.isCompact, 'mr-auto': !props.isCompact },
-          ]"
+          :class="visibilityClass"
         >
           {{ visibilityLabel }}
         </span>
       </div>
     </template>
-    <n-skeleton v-else width="20rem" />
+    <n-skeleton v-else width="100%" />
   </div>
 </template>
 
@@ -96,7 +94,18 @@ const instanceStore = useInstanceStore()
 export interface IProps {
   item: Api.Project.MyProjectInfo
   isCompact?: boolean
+  parent?: Api.Project.MyProjectInfo
+  summary?: string
 }
+
+const showUnit = computed(() => {
+  const { item, parent } = props
+  if (!unitScope.labId || unitScope.labId !== item.lab_id)
+    return false
+  return parent
+    ? (item.responsible_unit_id ?? null) !== (parent.responsible_unit_id ?? null)
+    : !!item.responsible_unit_id
+})
 
 interface IDisplay {
   lab: { name: string, id: string, uid: string }
@@ -154,7 +163,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-@media (max-width: 640px) {
+.lab-project-text > a { min-width: 0; overflow-wrap: anywhere; }
+@container (max-width: 540px) {
   .lab-project-line { flex-direction: column; align-items: flex-start; }
   .lab-project-text { width: 100%; flex: auto; }
   .lab-project-line > .aira-type-status { margin-inline-start: 0; align-self: flex-start; }

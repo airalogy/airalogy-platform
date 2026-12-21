@@ -2,15 +2,15 @@
   <loading-list-wrapper
     ref="wrapperRef"
     :fetcher="handleFetchProjectList"
+    hide-single-page
     class="flex-1"
   >
     <template #header>
-      <div class="mb-3 flex items-center gap-3">
+      <div class="project-filters mb-3 grid items-center gap-3" data-testid="project-filters">
         <search-input
           v-model:value="searchQuery"
           icon-position="right"
           :placeholder="$t('page.labs.searchProjectsPlaceholder')"
-          class="mr-3 max-w-40%"
           @submit:search="handleSearch('input')"
           @clear="handleSearch('clear')"
         />
@@ -18,13 +18,11 @@
           v-model="filterOption"
           :options="filterOptions"
           :label="$t('common.searchBy')"
-          class="ml-auto"
           @update:value="handleSearch('filter')"
         />
         <global-sort-selector
           v-model="sortOption"
           :options="sortOptions"
-          class="w-60!"
           @update:value="handleSearch('sort')"
         />
       </div>
@@ -145,4 +143,24 @@ async function handleSearch(source: "input" | "sort" | "filter" | "clear") {
 
 <style scoped lang="sass">
 @use "@styles/sass/list.sass" as *
+
+.project-filters
+  grid-template-columns: minmax(0, 1fr) 200px 240px
+  > *
+    min-width: 0
+    width: 100%
+  > :first-child
+    max-width: 440px
+
+@media (max-width: 800px)
+  .project-filters
+    grid-template-columns: 1fr 1fr
+    gap: 8px
+    > :first-child
+      grid-column: 1 / -1
+      max-width: none
+
+@media (max-width: 540px)
+  .project-filters
+    grid-template-columns: minmax(0, 1fr)
 </style>

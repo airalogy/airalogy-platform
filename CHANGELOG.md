@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Browse projects and subprojects in one expandable list with branch lines across all three levels. Project lists hide pagination when everything fits on one page.
+
 - Keep the English Organization shortcut on one line, aligned with the other sidebar labels. The tooltip and accessible name retain the full management label.
 
 - Find units by name or ID, navigate to a parent, and create a subunit in place. On phones the directory collapses after selection and long paths keep the selected unit visible.

@@ -27,7 +27,7 @@
       :fixed-unit="{ labId: scope.labId, id: scope.selected ?? undefined, label: scope.filter ? scope.label(scope.selected) : instanceStore.lab?.name || '', descendants: scope.descendants }"
     />
   </section>
-  <loading-list-wrapper v-else-if="section === 'projects' || !scope.filter" :key="JSON.stringify(scope.filter)" ref="wrapperRef" :fetcher="fetcher">
+  <loading-list-wrapper v-else-if="section === 'projects' || !scope.filter" :key="JSON.stringify(scope.filter)" ref="wrapperRef" :fetcher="fetcher" hide-single-page>
     <template #default="{ data }">
       <project-list
         :list="data"

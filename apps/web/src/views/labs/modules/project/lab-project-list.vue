@@ -1,73 +1,35 @@
 <template>
-  <n-list clickable hoverable>
-    <template v-for="group in groupedProjectList" :key="group.parent.id">
-      <n-list-item class="overflow-hidden">
-        <template #prefix>
-          <project-icon class="align-middle" />
-        </template>
-        <lab-project-item
-          :type="props.type" :item="group.parent" :is-compact="false" class="max-w-full w-fit" :fetch-count="props.fetchCount"
-          :group-id="groupInfo?.id"
+  <project-tree-list v-slot="{ item, parent, summary }" :nodes="nodes">
+    <lab-project-item
+      :type="props.type" :item="item" :is-compact="false" class="min-w-0 flex-1"
+      :fetch-count="props.fetchCount" :group-id="groupInfo?.id" :nested="!!parent" :summary="summary"
+    >
+      <global-role-tag
+        v-if="type === 'group'" :item="item" :is-compact="false" type="group" :project-type="item.type"
+      />
+    </lab-project-item>
+    <div class="project-edits ml-2 flex shrink-0 items-center">
+      <template v-if="!item.organization_reader && checkPermission(item)">
+        <n-button
+          v-if="props.type === 'group'" class="mr-3" size="small"
+          @click="showRoleChangeDialog(item as unknown as Api.Groups.GroupProjectItem)"
         >
-          <global-role-tag
-            v-if="type === 'group'"
-            :item="group.parent"
-            :is-compact="false"
-            type="group"
-            :project-type="group.parent?.type"
-            class="ml-4"
-          />
-        </lab-project-item>
-        <template #suffix>
-          <div v-if="checkPermission(group.parent)" class="flex items-center">
-            <n-button
-              v-if="props.type === 'group'"
-              class="mr-3"
-              size="small"
-              @click="showRoleChangeDialog(group.parent as any as Api.Groups.GroupProjectItem) "
-            >
-              Change Role
-            </n-button>
-            <edit-button :item="group.parent" type="project" />
-          </div>
-        </template>
-      </n-list-item>
-
-      <div
-        v-if="group.children.length"
-        class="mb-4 ml-10 overflow-hidden border border-gray-200 rounded-lg bg-gray-50/60"
-      >
-        <div class="flex items-center justify-between border-b border-gray-200 px-4 py-2 text-xs text-gray-500 font-600">
-          <span>{{ $t("page.project.settingsPage.subprojectsTitle") }}</span>
-          <span>{{ getSubprojectCountLabel(group.children.length) }}</span>
-        </div>
-        <div class="divide-y divide-gray-100">
-          <div v-for="child in group.children" :key="child.id" class="flex items-start gap-3 px-4 py-3">
-            <project-icon class="mt-1 shrink-0 align-middle opacity-70" />
-            <lab-project-item
-              :type="props.type"
-              :item="child"
-              :is-compact="false"
-              class="max-w-full min-w-0 flex-1"
-              :fetch-count="props.fetchCount"
-              :group-id="groupInfo?.id"
-            />
-            <div v-if="checkPermission(child)" class="ml-2 flex items-center">
-              <edit-button :item="child" type="project" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </template>
-  </n-list>
+          {{ $t("common.changeRole") }}
+        </n-button>
+        <edit-button :item="item" type="project" class="w-10!" :aria-label="`${$t('common.edit')} · ${item.name}`" />
+      </template>
+    </div>
+  </project-tree-list>
 </template>
 
 <script setup lang="tsx">
+import ProjectTreeList from "@/components/common/project-tree-list.vue"
 import RoleChangeDialog from "@/components/common/role-change-dialog.vue"
 import { getProjectRoleInfo, PROJECT_OWNER_AND_MANAGER, useClosableMessage } from "@/composables"
 import { LAB_OWNER_AND_MANAGER } from "@/composables/useLabPermissions"
 import { ProjectRole } from "@/enum"
 import { putGroupsProjectRole } from "@/service/api/groups"
+import { buildProjectTree } from "@/utils/project-tree"
 import { $t } from "@airalogy/shared/locales"
 import { useDialog } from "naive-ui"
 import { useOrProvideLabInfoStore } from "../../hooks/useLabsInfoStore"
@@ -93,11 +55,6 @@ interface IProps {
 
 interface IEmits {
   (e: "update:role", data: { project_id: string, role: ProjectRole }): void
-}
-
-interface ProjectGroup {
-  parent: Api.Project.MyProjectInfo
-  children: Api.Project.MyProjectInfo[]
 }
 
 const { isManager } = useOrProvideLabInfoStore(null)
@@ -141,39 +98,7 @@ const projectList = computed<Api.Project.MyProjectInfo[]>(() => {
   })
 })
 
-const groupedProjectList = computed<ProjectGroup[]>(() => {
-  if (props.type !== "lab") {
-    return projectList.value.map(item => ({ parent: item, children: [] }))
-  }
-
-  const items = projectList.value
-  const rootList: Api.Project.MyProjectInfo[] = []
-  const childrenMap = new Map<string, Api.Project.MyProjectInfo[]>()
-  const itemIds = new Set(items.map(item => item.id))
-
-  for (const item of items) {
-    const parentId = item.parent_project_id
-    if (!parentId || !itemIds.has(parentId)) {
-      rootList.push(item)
-      continue
-    }
-
-    const siblings = childrenMap.get(parentId) || []
-    siblings.push(item)
-    childrenMap.set(parentId, siblings)
-  }
-
-  return rootList.map(parent => ({
-    parent,
-    children: childrenMap.get(parent.id) || [],
-  }))
-})
-
-function getSubprojectCountLabel(count: number) {
-  return count === 1
-    ? $t("page.project.settingsPage.subprojectCountSingle", { count })
-    : $t("page.project.settingsPage.subprojectCountPlural", { count })
-}
+const nodes = computed(() => buildProjectTree(projectList.value, props.type === "group"))
 
 const message = useClosableMessage()
 const dialog = useDialog()
@@ -240,8 +165,9 @@ async function handleChangeRole(
 }
 </script>
 
-<style scoped lang="sass">
-:deep(.n-list-item__main)
-  flex-shrink: 1!important
-  overflow: hidden
+<style scoped>
+.project-edits { min-width: 40px; }
+@container (max-width: 540px) {
+  .project-edits:empty { display: none; }
+}
 </style>
