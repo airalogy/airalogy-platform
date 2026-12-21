@@ -6,11 +6,11 @@
     :style="containerStyle"
   >
     <define-actions>
-      <global-add-new />
+      <global-add-new :rail="rail" />
       <n-button
         v-if="instanceStore.aiEnabled" :theme-overrides="buttonThemeOverrides"
         :aria-expanded="inChat ? undefined : aira?.expanded.value" :aria-current="inChat ? 'page' : undefined" data-testid="header-aira"
-        aria-label="Aira" title="Aira" @click="openAira($event.currentTarget as HTMLElement)"
+        aria-label="Aira" :title="rail ? undefined : 'Aira'" @click="openAira($event.currentTarget as HTMLElement)"
       >
         <sparkles-icon v-if="!mobile" aria-hidden="true" />
         <span>Aira</span>
@@ -20,7 +20,7 @@
       <div role="group" :aria-label="$t('icon.lang')" data-testid="header-language-switch" class="header-languages">
         <button
           v-for="(option, index) in otherLanguages" :key="index" type="button"
-          :lang="option.key" :title="option.label" :aria-label="option.label" class="language-button"
+          :lang="option.key" :title="rail ? undefined : option.label" :aria-label="option.label" class="language-button"
           @click="appStore.changeLocale(option.key)"
         >
           <icon-ion-language aria-hidden="true" focusable="false" />
@@ -32,7 +32,7 @@
       <button
         v-if="current" type="button" class="sidebar-toggle pin-current" data-testid="pin-current"
         :aria-pressed="!!active" :disabled="busy || currentLocal"
-        :title="pinLabel" :aria-label="pinLabel" @click="toggleCurrent"
+        :title="rail ? undefined : pinLabel" :aria-label="pinLabel" @click="toggleCurrent"
       >
         <pin-filled v-if="active" /><pin-icon v-else />
       </button>
@@ -51,7 +51,19 @@
         <reuse-pin />
       </template>
       <define-sidebar>
-        <aside class="workspace-sidebar" :class="{ 'workspace-sidebar--rail': rail }" data-testid="workspace-sidebar" :aria-label="$t('common.workspace')">
+        <aside
+          class="workspace-sidebar" :class="{ 'workspace-sidebar--rail': rail }" data-testid="workspace-sidebar" :aria-label="$t('common.workspace')"
+          @pointerover="showRailHint" @pointerout="leaveRailItem" @focusin="showRailHint" @focusout="hideRailHint"
+          @pointerdown="hideRailHint" @click="hideRailHint" @scroll.capture="hideRailHint"
+        >
+          <n-tooltip
+            v-if="rail && railHint" trigger="manual" show placement="right" :x="railHint.x" :y="railHint.y"
+            :animated="false" :show-arrow="false"
+            :theme-overrides="{ color: '#24344f', borderRadius: '6px', padding: '5px 9px', boxShadow: '0 2px 8px #12244324' }"
+            style="pointer-events: none; font-size: 13px; line-height: 18px"
+          >
+            <span data-testid="rail-hint" aria-hidden="true">{{ railHint.label }}</span>
+          </n-tooltip>
           <div class="sidebar-brand">
             <global-logo class="platform-brand" data-testid="platform-brand" aria-label="Airalogy" :to="{ name: 'home' }" :compact="rail" @click="drawer = false" />
             <button v-if="!rail" class="sidebar-toggle" type="button" data-testid="collapse-sidebar" :aria-label="$t(mobile ? 'common.close' : 'sidebar.collapse')" :title="$t(mobile ? 'common.close' : 'sidebar.collapse')" @click="mobile ? drawer = false : $emit('toggleRail')">
@@ -59,7 +71,7 @@
             </button>
           </div>
           <div class="sidebar-tools">
-            <button v-if="rail" type="button" class="side-action" data-testid="workspace-menu-trigger" :aria-label="$t('sidebar.open')" :title="$t('sidebar.open')" @click="$emit('toggleRail')">
+            <button v-if="rail" type="button" class="side-action" data-testid="workspace-menu-trigger" :aria-label="$t('sidebar.open')" @click="$emit('toggleRail')">
               <panel-open />
             </button>
             <label v-if="units.units.length && !rail" class="sidebar-organization scope-switch">
@@ -92,7 +104,7 @@
             <global-menu vertical :rail="rail" @navigate="drawer = false">
               <template #extra>
                 <n-dropdown trigger="click" :options="discoveryOptions" :render-icon="workspaceMenuIcon" :placement="mobile ? 'bottom-start' : 'right-start'" @select="handleSelect">
-                  <button type="button" class="side-action" :aria-label="$t('common.more')" :title="$t('common.more')" data-testid="workspace-more" :aria-current="inMore ? 'page' : undefined">
+                  <button type="button" class="side-action" :aria-label="$t('common.more')" data-testid="workspace-more" :aria-current="inMore ? 'page' : undefined">
                     <dots-icon /><span v-if="!rail">{{ $t('common.more') }}</span>
                   </button>
                 </n-dropdown>
@@ -102,13 +114,13 @@
               <reuse-pin v-if="!mobile" />
             </sidebar-shortcuts>
             <reuse-pin v-else-if="current" />
-            <button v-else type="button" class="side-action mt-2" :aria-label="$t('sidebar.pinned')" :title="$t('sidebar.pinned')" @click="$emit('toggleRail')"><pin-icon /></button>
+            <button v-else type="button" class="side-action mt-2" :aria-label="$t('sidebar.pinned')" @click="$emit('toggleRail')"><pin-icon /></button>
           </div>
           <div class="sidebar-bottom">
             <button
               v-if="showOrganizationManagement" type="button" class="side-action"
               :aria-current="inManagement ? 'page' : undefined" data-testid="organization-management-entry"
-              :aria-label="$t('page.singleLabWorkspace.management')" :title="$t('page.singleLabWorkspace.management')"
+              :aria-label="$t('page.singleLabWorkspace.management')" :title="rail ? undefined : $t('page.singleLabWorkspace.management')"
               @click="handleSelect('organization-management')"
             >
               <workspace-nav-icon name="organization-management" />
@@ -117,7 +129,7 @@
             <reuse-language v-if="!mobile" />
             <button
               type="button" class="side-action sidebar-about" data-testid="workspace-about" aria-haspopup="dialog"
-              :aria-label="$t('common.footer.about')" :title="aboutTitle" @click="openAbout"
+              :aria-label="$t('common.footer.about')" :title="rail ? undefined : aboutTitle" @click="openAbout"
             >
               <info-icon aria-hidden="true" />
               <template v-if="!rail">
@@ -168,7 +180,7 @@ import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { singleLabManagementEntries, singleLabManagementRoutes, singleLabSharedEntries } from "@/utils/singleLabWorkspace"
 import { workspaceDestination } from "@/utils/workspaceNavigation"
-import { createReusableTemplate } from "@vueuse/core"
+import { createReusableTemplate, onKeyStroke, useEventListener } from "@vueuse/core"
 import DotsIcon from "~icons/tabler/dots"
 import InfoIcon from "~icons/tabler/info-circle"
 import PanelClose from "~icons/tabler/layout-sidebar-left-collapse"
@@ -269,12 +281,44 @@ function switchUnit(event: Event) {
   drawer.value = false
   void router.push({ name: "project-dashboard", query: { unit: id ?? undefined } })
 }
+// A single floating label also covers nested dropdown triggers and shortcuts.
+const railHint = ref<{ label: string, x: number, y: number } | null>(null)
+const railControl = "a[aria-label], button[aria-label]"
+
+function showRailHint(event: PointerEvent | FocusEvent) {
+  if (!props.rail || !(event.target instanceof Element))
+    return
+  const item = event.target.closest(railControl)
+  const label = item?.getAttribute("aria-label")
+  if (!item || !label || (event.relatedTarget instanceof Node && item.contains(event.relatedTarget)))
+    return
+  if (event instanceof PointerEvent ? event.pointerType === "touch" : !item.matches(":focus-visible"))
+    return
+  const rect = item.getBoundingClientRect()
+  railHint.value = { label, x: rect.right + 10, y: rect.top + rect.height / 2 }
+}
+
+function hideRailHint() {
+  railHint.value = null
+}
+
+function leaveRailItem(event: PointerEvent) {
+  if (!railHint.value || !(event.target instanceof Element))
+    return
+  if (!(event.relatedTarget instanceof Node) || !event.target.closest(railControl)?.contains(event.relatedTarget))
+    hideRailHint()
+}
+
+onKeyStroke("Escape", hideRailHint)
+useEventListener("resize", hideRailHint)
+watch(() => props.rail, hideRailHint)
 watch(() => props.mobile, () => {
   drawer.value = false
 })
 watch([() => route.fullPath, () => authStore.userInfo.id], () => {
   drawer.value = false
   showAbout.value = false
+  hideRailHint()
 })
 const inChat = computed(() => route.name === "global-chat")
 const inManagement = computed(() => instanceStore.isSingleLab && singleLabManagementRoutes.has(String(route.name)))

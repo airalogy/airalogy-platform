@@ -3,7 +3,7 @@
     <div v-if="props.vertical" class="workspace-nav__stack" :class="{ 'workspace-nav__stack--rail': props.rail }">
       <router-link
         v-for="item in items" :key="item.name" :to="destination(item.name)"
-        class="workspace-nav__menu-link" :title="props.rail ? item.label : undefined"
+        class="workspace-nav__menu-link"
         :aria-label="item.label" :aria-current="activeName === item.name ? 'page' : undefined"
         @click="$emit('navigate')"
       >

@@ -115,6 +115,45 @@ test("the Airalogy product wordmark and a configured organization logo have sepa
   await expect(brand.locator("svg")).toHaveAttribute("viewBox", "0 0 684 184")
 })
 
+test("collapsed sidebar labels follow hover and keyboard focus without covering menus", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1049, height: 860 })
+  await page.goto("/home")
+  const sidebar = page.getByTestId("workspace-sidebar")
+  const hint = page.getByTestId("rail-hint")
+  const home = sidebar.getByTestId("workspace-navigation").getByRole("link", { name: "首页" })
+  const more = sidebar.getByTestId("workspace-more")
+  await expect(page.getByTestId("home-project-card").first()).toBeVisible()
+  // Sample the first frame instead of waiting for a delayed tooltip to appear.
+  await home.evaluate((el) => {
+    el.addEventListener("pointerover", () => {
+      requestAnimationFrame(() => {
+        const label = document.querySelector('[data-testid="rail-hint"]')
+        el.setAttribute("data-first-frame", label?.checkVisibility() ? label.textContent! : "hidden")
+      })
+    }, { once: true })
+  })
+  await home.hover()
+  await expect(home).toHaveAttribute("data-first-frame", "首页")
+  await expect(hint).toHaveText("首页")
+  expect((await hint.boundingBox())!.x).toBeGreaterThan((await sidebar.boundingBox())!.width)
+  await page.screenshot({ path: testInfo.outputPath("sidebar-hover.png") })
+  await page.keyboard.press("Escape")
+  await expect(hint).toBeHidden()
+  await page.mouse.move(400, 200)
+  await home.focus()
+  await page.keyboard.press("Tab")
+  await expect(hint).toHaveText("项目")
+  await more.hover()
+  await expect(hint).toHaveText("更多")
+  await more.click()
+  await expect(hint).toBeHidden()
+  await page.keyboard.press("Escape")
+  await sidebar.getByTestId("workspace-menu-trigger").click()
+  await home.hover()
+  await expect(home).toHaveText("首页")
+  await expect(hint).toBeHidden()
+})
+
 test("organization shortcut stays aligned with sidebar labels in both languages", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 844 })
   await page.goto("/home")
@@ -130,7 +169,14 @@ test("organization shortcut stays aligned with sidebar labels in both languages"
         await page.getByTestId("workspace-menu-trigger").click()
       await expect(entry).toBeInViewport({ ratio: 1 })
       await expect(entry).toHaveAccessibleName(fullName)
-      await expect(entry).toHaveAttribute("title", fullName)
+      if (width === 820) {
+        await entry.hover()
+        await expect(page.getByTestId("rail-hint")).toHaveText(fullName)
+        await expect(entry).not.toHaveAttribute("title")
+      }
+      else {
+        await expect(entry).toHaveAttribute("title", fullName)
+      }
       await expect(entry).toHaveText(width === 820 ? "" : text)
       if (width !== 820) {
         const bounds = await entry.locator("span").evaluate((label) => {
