@@ -142,20 +142,31 @@ jq -e --argjson unit_id "$grandchild_unit_id" --argjson parent_id "$child_unit_i
 legacy_teams="$(request -H "Auth-Token: $owner_token" "$api_url/access/labs/$lab_id/teams")"
 jq -e --argjson unit_id "$root_unit_id" '.teams | any(.id == $unit_id)' <<<"$legacy_teams" >/dev/null || die "legacy team route no longer exposes organizational units"
 
-fourth_level_code="$(curl "${curl_args[@]}" --silent --output /dev/null --write-out '%{http_code}' \
+max_unit_depth="$(jq -er '.max_depth | select(type == "number" and floor == . and . >= 3 and . <= 32)' <<<"$organizational_units")" || die "invalid organizational-unit depth limit"
+deepest_unit_id="$grandchild_unit_id"
+for ((level = 4; level <= max_unit_depth; ++level)); do
+  unit="$(request \
+    -H 'Content-Type: application/json' \
+    -H "Auth-Token: $owner_token" \
+    -X POST \
+    -d "$(jq -n --arg lab_id "$lab_id" --argjson parent "$deepest_unit_id" --arg level "$level" '{lab_id:$lab_id,uid:("level_" + $level),name:("Level " + $level),parent_unit_id:$parent}')" \
+    "$api_url/access/organizational-units")"
+  deepest_unit_id="$(jq -er --argjson parent "$deepest_unit_id" 'select(.parent_unit_id == $parent) | .id' <<<"$unit")" || die "unit at level $level did not retain its parent"
+done
+over_depth_code="$(curl "${curl_args[@]}" --silent --output /dev/null --write-out '%{http_code}' \
   -H 'Content-Type: application/json' \
   -H "Auth-Token: $owner_token" \
   -X POST \
-  -d "$(jq -n --arg lab_id "$lab_id" --argjson parent_unit_id "$grandchild_unit_id" '{lab_id:$lab_id,uid:"too_deep_unit",name:"Too Deep",description:"",unit_type:"other",parent_unit_id:$parent_unit_id}')" \
+  -d "$(jq -n --arg lab_id "$lab_id" --argjson parent_unit_id "$deepest_unit_id" '{lab_id:$lab_id,uid:"too_deep_unit",name:"Too Deep",description:"",unit_type:"other",parent_unit_id:$parent_unit_id}')" \
   "$api_url/access/organizational-units")"
-[[ "$fourth_level_code" == "400" ]] || die "organizational-unit hierarchy unexpectedly accepted a fourth level"
+[[ "$over_depth_code" == "400" ]] || die "organizational-unit hierarchy did not enforce its configured limit of $max_unit_depth levels"
 
 request \
   -H 'Content-Type: application/json' \
   -H "Auth-Token: $owner_token" \
   -X POST \
   -d "$(jq -n --arg user_id "$member_id" '{user_id:$user_id,membership_role:"member"}')" \
-  "$api_url/access/organizational-units/$grandchild_unit_id/members" >/dev/null
+  "$api_url/access/organizational-units/$deepest_unit_id/members" >/dev/null
 
 unit_grant="$(request \
   -H 'Content-Type: application/json' \

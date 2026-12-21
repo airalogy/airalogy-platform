@@ -17,7 +17,9 @@ import SparklesIcon from "~icons/tabler/sparkles"
 import { useI18n } from "vue-i18n"
 import ReviewSourceList from "./components/review-source-list.vue"
 
-const props = defineProps<{ fixedProject?: Pick<Api.Project.MyProjectInfo, "id" | "lab_id" | "name" | "uid"> }>()
+const props = defineProps<{ fixedUnit?: { labId: string, id?: number, label: string, descendants: boolean }, fixedProject?: Pick<Api.Project.MyProjectInfo, "id" | "lab_id" | "name" | "uid"> }>()
+const embedded = computed(() => !!(props.fixedUnit || props.fixedProject))
+const unitParams = computed(() => props.fixedUnit ? { unit_id: props.fixedUnit.id, include_descendants: props.fixedUnit.descendants } : {})
 const auth = useAuthStore()
 const handoff = useAiraSkillHandoff()
 const aiEnabled = ref(false)
@@ -88,8 +90,8 @@ const organizationOptions = computed(() => choiceLabels(organizations.value, org
 const projectOptions = computed(() => choiceLabels(projects.value, item => item.uid))
 const shownMembers = computed(() => selected.value.length ? memberOptions.value.filter(m => selected.value.includes(m.id)) : memberOptions.value)
 const scopeLabels = computed(() => [
-  organizationOptions.value.find(o => o.id === lab.value)?.label,
-  project.value ? projectOptions.value.find(p => p.id === project.value)?.label : t("page.activityReview.wholeOrg"),
+  props.fixedUnit?.label ?? organizationOptions.value.find(o => o.id === lab.value)?.label,
+  project.value ? projectOptions.value.find(p => p.id === project.value)?.label : props.fixedUnit ? undefined : t("page.activityReview.wholeOrg"),
   selected.value.length ? new Intl.ListFormat(locale.value).format(shownMembers.value.map(m => m.label)) : t("page.activityReview.all"),
 ].filter(Boolean))
 const dateCount = computed(() => Math.round((Date.parse(to.value) - Date.parse(from.value)) / 86400000) + 1)
@@ -108,7 +110,7 @@ const visiblePeriod = computed(() => {
     return ""
   return new Intl.DateTimeFormat(locale.value, { dateStyle: "medium", timeZone: "UTC" }).formatRange(new Date(first), new Date(last))
 })
-const current = (): ReviewWindow => ({ lab_id: lab.value, project_id: project.value, members: selected.value.length ? [...selected.value] : null, date_from: from.value, date_to: to.value, time_zone: documentTimeZone() })
+const current = (): ReviewWindow => ({ ...unitParams.value, lab_id: lab.value, project_id: project.value, members: selected.value.length ? [...selected.value] : null, date_from: from.value, date_to: to.value, time_zone: documentTimeZone() })
 function selectPeriod(mode: typeof period.value, anchor?: string, shift = 0) {
   const today = localDocumentDate(new Date())
   period.value = mode
@@ -195,7 +197,7 @@ async function changeScope(labId: string, projectId: string | null, initialMembe
   loading.value = true
   try {
     const fixed = props.fixedProject
-    const initialScope = await reviewApi.scope({ lab_id: labId, project_id: fixed?.id ?? null }, requests.signal)
+    const initialScope = await reviewApi.scope({ ...unitParams.value, lab_id: labId, project_id: fixed?.id ?? null }, requests.signal)
     if (id !== generation)
       return
     projects.value = fixed ? [fixed] : initialScope.projects
@@ -205,7 +207,7 @@ async function changeScope(labId: string, projectId: string | null, initialMembe
         return fail(id, "unavailable")
       project.value = projectId = match.id
     }
-    const scope = projectId && !fixed ? await reviewApi.scope({ lab_id: labId, project_id: projectId }, requests.signal) : initialScope
+    const scope = projectId && !fixed ? await reviewApi.scope({ ...unitParams.value, lab_id: labId, project_id: projectId }, requests.signal) : initialScope
     if (id !== generation)
       return
     members.value = scope.members
@@ -247,14 +249,18 @@ async function start() {
   const range = periodBounds("week", localDocumentDate(new Date()))
   from.value = range.from
   to.value = range.to
-  const calendarRequest = handoff.take("activity-heatmap")
-  question.value = calendarRequest ?? handoff.take("activity-review") ?? ""
+  const calendarRequest = props.fixedUnit ? undefined : handoff.take("activity-heatmap")
+  question.value = props.fixedUnit ? "" : calendarRequest ?? handoff.take("activity-review") ?? ""
   if (calendarRequest !== undefined && defaultHeatmap(calendarRequest))
     question.value = ""
   pendingQuestion.value = question.value ? (calendarRequest === undefined ? "review" : "heatmap") : undefined
   manualScope.value = false
   loading.value = true
   try {
+    if (props.fixedUnit) {
+      await changeScope(props.fixedUnit.labId, null, undefined, true)
+      return
+    }
     const member = queryText(route.query.member)
     if (props.fixedProject) {
       await changeScope(props.fixedProject.lab_id, props.fixedProject.id, member ? [member] : undefined, route.query.team === "1")
@@ -280,7 +286,7 @@ async function start() {
   catch { fail(id, "failed", start) }
 }
 watch([() => auth.userInfo.id, () => route.fullPath, () => handoff.revision, () => props.fixedProject?.id], () => {
-  if (route.name === "activity-review" || props.fixedProject)
+  if (route.name === "activity-review" || embedded.value)
     void start()
 }, { immediate: true })
 onBeforeUnmount(() => {
@@ -396,10 +402,10 @@ watch(question, () => {
 </script>
 
 <template>
-  <component :is="fixedProject ? 'section' : 'main'" class="review" :class="{ 'review--embedded': fixedProject }">
+  <component :is="embedded ? 'section' : 'main'" class="review" :class="{ 'review--embedded': embedded }">
     <header class="page-head">
       <div class="head-text">
-        <component :is="fixedProject ? 'h2' : 'h1'" :id="projectTeamView ? 'review-heatmap' : undefined" class="aira-type-page-title">
+        <component :is="embedded ? 'h2' : 'h1'" :id="projectTeamView ? 'review-heatmap' : undefined" class="aira-type-page-title">
           {{ t(projectTeamView ? "page.activityReview.team" : "page.activityReview.title") }}
         </component>
         <p v-if="lab && members.length" class="scope-summary">
@@ -413,11 +419,11 @@ watch(question, () => {
     </header>
 
     <div v-show="filtersOpen || (!lab && !loading && organizations.length)" id="review-filters" class="filters">
-      <label v-if="!fixedProject">{{ t("page.activityReview.organization") }}
+      <label v-if="!embedded">{{ t("page.activityReview.organization") }}
         <n-select :value="lab || null" :options="organizationOptions" value-field="id" @update:value="changeScope($event, null, undefined, route.query.team === '1')" />
       </label>
       <label v-if="lab && !fixedProject">{{ t("page.activityReview.project") }}
-        <n-select :value="project" clearable filterable :options="projectOptions" value-field="id" :placeholder="t('page.activityReview.wholeOrg')" @update:value="changeScope(lab, $event)" />
+        <n-select :value="project" clearable filterable :options="projectOptions" value-field="id" :placeholder="fixedUnit?.label || t('page.activityReview.wholeOrg')" @update:value="changeScope(lab, $event, undefined, !!fixedUnit)" />
       </label>
       <label v-if="manager">{{ t("page.activityReview.members") }}
         <n-select data-testid="activity-review-members" :value="selected" multiple filterable clearable :options="memberOptions" value-field="id" :placeholder="t('page.activityReview.all')" @update:value="choose" />

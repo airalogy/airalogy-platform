@@ -26,6 +26,7 @@ from app.services.meeting_workspace import (
     restricted_tasks,
 )
 from app.models.project import Project, ProjectUser
+from app.services.unit_scope import project_unit_filter
 from app.models.project_person import ProjectPerson
 from app.models.project_work import ProjectWork
 from app.models.research import (
@@ -54,7 +55,7 @@ Scope = Literal["mine", "managed", "visible"]
 Period = Literal["all", "upcoming", "past", "undated"]
 
 
-async def readable_projects(db, user, scope, project_id):
+async def readable_projects(db, user, scope, project_id, unit_filter=None):
     query = (
         select(Project, Lab.uid)
         .join(Lab, Lab.id == Project.lab_id)
@@ -62,6 +63,8 @@ async def readable_projects(db, user, scope, project_id):
         .where(LabUser.user_id == user.id, Project.deleted_at.is_(None))
         .order_by(Lab.name, Project.name, Project.id)
     )
+    if unit_filter is not None:
+        query = query.where(unit_filter)
     if project_id:
         query = query.where(Project.id == project_id)
     rows = (await db.execute(query)).all()
@@ -472,6 +475,10 @@ async def my_work(
     period: Period = "upcoming",
     focus: Literal["all", "earlier", "this", "next", "later", "long", "unscheduled", "overdue", "closed"] = "all",
     project_id: UUID | None = None,
+    unit_lab_id: UUID | None = None,
+    unit_id: int | None = None,
+    include_descendants: bool = True,
+    include_shared: bool = False,
     time_zone: str = "UTC",
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
@@ -480,7 +487,14 @@ async def my_work(
         today = datetime.now(UTC).astimezone(ZoneInfo(time_zone)).date()
     except (ZoneInfoNotFoundError, ValueError):
         raise HTTPException(422, "Unknown time zone") from None
-    projects = {} if view == "shared" else await readable_projects(db, current_user, scope, project_id)
+    unit_filter = None
+    if unit_id is not None:
+        if unit_lab_id is None or view not in ("meetings", "projects"):
+            raise HTTPException(422, "Select an institution and a supported unit view")
+        unit_filter = await project_unit_filter(
+            db, unit_lab_id, current_user.id, unit_id, include_descendants, include_shared
+        )
+    projects = {} if view == "shared" else await readable_projects(db, current_user, scope, project_id, unit_filter)
     if view == "projects":
         return {"projects": list(projects.values())}
     if view == "summary":
@@ -516,7 +530,7 @@ async def my_work(
             today,
             offset,
             page_size + 1,
-            project_filter=project_id,
+            project_filter=project_id or unit_id is not None,
         )
     else:
         items = await todo_rows(

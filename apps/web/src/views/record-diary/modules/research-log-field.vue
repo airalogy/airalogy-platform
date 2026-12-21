@@ -25,7 +25,6 @@ defineProps<{ label: string, items: string[] }>()
     font-size: 12px
     font-weight: 600
     letter-spacing: 0.04em
-    text-transform: uppercase
 
   ul
     margin: 8px 0 0

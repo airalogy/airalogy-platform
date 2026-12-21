@@ -20,6 +20,7 @@ declare namespace Api {
       lab_id: string
       lab_uid: string
       lab_name: string
+      responsible_unit_id?: number | null
       parent_project_id?: string | null
       parent_project_uid?: string | null
       parent_project_name?: string | null
@@ -33,6 +34,7 @@ declare namespace Api {
       users_count: number
       children_count?: number
       has_children?: boolean
+      can_have_subprojects?: boolean
       depth?: number
       user_role: ProjectRole
       user_lab_role: LabRole

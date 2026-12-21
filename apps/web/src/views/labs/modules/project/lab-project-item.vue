@@ -1,14 +1,10 @@
 <template>
-  <div class="flex items-center">
-    <div class="h-full" :class="[props.isCompact ? 'max-w-22' : 'min-w-20 max-w-full']">
-      <span class="relative">
-        <n-ellipsis class="m-0 font-500">
-          <router-link :to="projectRoute.project" class="!hover:router-link">
-            {{ display.name }}
-          </router-link>
-        </n-ellipsis>
-      </span>
-      <div v-if="props.type === 'lab' && !props.item.organization_reader" class="relative w-fit flex items-center">
+  <div class="lab-project flex items-center gap-2">
+    <div class="min-w-0 flex-1" :class="{ 'max-w-22': props.isCompact }">
+      <router-link :to="projectRoute.project" class="project-name aira-type-item-title hover:router-link">
+        {{ display.name }}
+      </router-link>
+      <div v-if="props.type === 'lab' && !props.item.organization_reader" class="relative flex flex-wrap items-center">
         <project-icon-compact />
         <span class="relative w-fit">
           <router-link :to="projectRoute.project" class="ml-4px mr-10px !hover:router-link">
@@ -22,8 +18,9 @@
           </router-link>
         </span>
       </div>
-      <div v-if="hierarchyHint" class="mt-1 text-xs text-gray-500">
-        {{ hierarchyHint }}
+      <div v-if="summary" class="aira-type-meta mt-1">{{ summary }}</div>
+      <div v-else-if="!nested && item.parent_project_name" class="aira-type-meta mt-1 break-words">
+        {{ $t("page.project.settingsPage.subprojectOf", { name: item.parent_project_name }) }}
       </div>
       <div v-else-if="props.item.description" class="whitespace-pre-wrap text-sm text-gray-500">
         <n-ellipsis>
@@ -33,8 +30,8 @@
     </div>
     <span
       v-if="visibilityLabel"
-      class="inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 text-xs font-500"
-      :class="[visibilityClass, { 'ml-5': !props.isCompact, 'mr-auto': !props.isCompact, 'ml-2': props.isCompact }]"
+      class="aira-type-status inline-flex items-center whitespace-nowrap rounded px-2 py-0.5"
+      :class="visibilityClass"
     >
       {{ visibilityLabel }}
     </span>
@@ -51,6 +48,8 @@ export interface IProps {
   item: Api.Project.MyProjectInfo
   type: "lab" | "group" | "project"
   isCompact?: boolean
+  nested?: boolean
+  summary?: string
   fetchCount?: boolean
 }
 
@@ -100,17 +99,12 @@ const projectRoute = computed<Record<"lab" | "project" | "members", RouteLocatio
 })
 
 const { visibilityLabel, visibilityClass } = useProjectVisibility(() => props.item.type, () => props.item.organization_readable)
-const hierarchyHint = computed(() => {
-  if (props.item.parent_project_name) {
-    return $t("page.project.settingsPage.subprojectOf", { name: props.item.parent_project_name })
-  }
-  if ((props.item.children_count || 0) > 0) {
-    return props.item.children_count === 1
-      ? $t("page.project.settingsPage.subprojectCountSingle", { count: props.item.children_count })
-      : $t("page.project.settingsPage.subprojectCountPlural", { count: props.item.children_count })
-  }
-  return ""
-})
 </script>
 
-<style scoped lang="sass"></style>
+<style scoped>
+.project-name { overflow-wrap: anywhere; }
+@container (max-width: 540px) {
+  .lab-project { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .lab-project > div { width: 100%; flex: auto; }
+}
+</style>

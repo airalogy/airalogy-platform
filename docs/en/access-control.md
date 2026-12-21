@@ -6,7 +6,7 @@ This document describes organizational units and research-resource permissions w
 
 The model separates organizational membership from access to research resources:
 
-- **Organization structure**: a Lab contains an organizational-unit tree with at most three levels. A unit can be a department, research group, core facility, project team, committee, or another organization type.
+- **Organization structure**: a Lab contains an organizational-unit tree with up to ten levels by default. A unit can be a department, research group, core facility, project team, committee, or another organization type.
 - **Resource structure**: a Lab contains a Project tree with at most three levels. Projects contain Protocols, and Protocols produce Records.
 - **Connection**: scoped grants connect a User or organizational unit to a Lab, Project, or Protocol.
 
@@ -27,13 +27,11 @@ Organizational membership does not imply research access. An organizational-unit
 
 The type expresses business meaning and controls display labels. It does not currently change authorization semantics. One generic entity can represent academic, administrative, shared-facility, and temporary structures without parallel Department and Team membership systems.
 
-### Why Three Levels
+### Depth and project responsibility
 
-The Lab itself does not count toward the three levels. A full structure may use a department at level one, a research group or core facility at level two, and a project team at level three.
+The institution itself does not count as a level. Projects can sit directly under the institution. Add units such as colleges, departments, labs and teams as needed. Custom type labels do not grant rights. The default depth is ten. Set `ORGANIZATION_MAX_UNIT_DEPTH` between 3 and 32. Changing the limit does not move existing units. Check inherited access before moving a branch.
 
-Three levels are an enforced product boundary, not a database limitation. The API validates the limit when a unit is created or moved. This keeps delegation, inheritance explanations, and navigation manageable. Most individual laboratories and medium-sized research centers can express their stable hierarchy within three levels; matrix relationships are represented by adding one person to multiple units.
-
-If a real administrative hierarchy consistently needs four or more levels, first determine whether the upper branch should be a separate Lab or a future Organization/Tenant. The limit should be expanded only with explicit deployment requirements, delegation rules, and a migration plan, rather than making one Lab arbitrarily deep.
+When creating or editing a project, leave its responsible unit empty for direct responsibility. Organization managers can choose any unit. Other project managers can assign within their own memberships and ancestors. Responsibility preserves links, members and grants. Share a project by granting access separately. Projects have their own three-level maximum including the root. Use subprojects for independently managed work.
 
 ### Representative Structures
 
@@ -148,7 +146,7 @@ At the target scope, a delegator must hold `access.manage` and every capability 
 ### Build The Organization
 
 1. Invite members from **People and teams → People directory**. Assign Lab manager only when full-Lab administration is required.
-2. Create units with their real organizational meaning under **People and teams → Departments and teams**. All three levels do not need to be filled.
+2. Create units with their real organizational meaning under **People and teams → Departments and teams**. All levels do not need to be filled.
 3. Add members to units as `manager` or `member`.
 4. Add cross-functional members to multiple units instead of duplicating people or hierarchy nodes.
 

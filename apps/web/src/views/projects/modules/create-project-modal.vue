@@ -95,6 +95,7 @@
           />
         </n-form-item>
 
+        <unit-field v-model:value="model.responsibleUnitId" :lab-id="model.labId" />
         <n-form-item v-if="instanceStore.isSingleLab" :label="$t('sharing.audience')">
           <n-radio-group v-model:value="model.readAudience" class="project-create__choices">
             <n-radio value="members">
@@ -143,7 +144,7 @@
                   :placeholder="$t('page.project.createProjectModal.parentProjectPlaceholder')"
                 />
                 <div class="mt-2 text-sm text-gray-500">
-                  {{ isParentProjectFixed ? $t("page.project.createProjectModal.parentProjectFixedHint") : $t("page.project.createProjectModal.parentProjectHint") }}
+                  {{ isParentProjectFixed ? $t("page.project.createProjectModal.parentProjectFixedHint") : $t("page.labs.access.subprojectHint") }}
                 </div>
               </div>
             </n-form-item>
@@ -188,6 +189,7 @@ import type { FormItemInst } from "naive-ui"
 import type { SelectOption } from "naive-ui/es/select"
 import { createDisplayNameValidator, useBoolean, useFormRules, useLoading, useNaiveForm, useShowModal } from "@/composables"
 import { createUidValidator } from "@/composables/useForm"
+import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 import { projectBrowserPath } from "@/router/organization-routing"
 import { checkProjectUid, fetchProjectList, postNewProject } from "@/service/api/projects"
 import { fetchKitDirectory, type ScenarioKit } from "@/service/api/scenario-kits"
@@ -205,6 +207,7 @@ import { isAxiosError } from "axios"
 import { type ButtonProps, NButton } from "naive-ui/es/button"
 import { useId } from "vue"
 import { useI18n } from "vue-i18n"
+import UnitField from "./unit-field.vue"
 
 const props = withDefaults(defineProps<IProps>(), {
   buttonType: "ghost",
@@ -248,6 +251,7 @@ interface FormModel {
   displayName: string | null
   description: string | null
   labId: string | null
+  responsibleUnitId: number | null
   parentProjectId: string | null
   readAudience: "members" | "organization"
   type: 1 | 2
@@ -269,7 +273,9 @@ const { loadingState, loadingKeys, startTargetLoading, endTargetLoading } = useL
 const labList = ref<Api.Lab.LabInfo[]>([])
 const parentProjectList = ref<Api.Project.MyProjectInfo[]>([])
 
+const scope = useUnitWorkspace()
 const model = ref<FormModel>({
+  responsibleUnitId: null,
   uid: null,
   description: null,
   displayName: null,
@@ -314,7 +320,7 @@ const selectedLabUid = computed(() => {
 const isParentProjectFixed = computed(() => Boolean(props.parentProject?.id))
 const parentProjectOptions = computed((): SelectOption[] => {
   return parentProjectList.value.map(project => ({
-    label: `${project.name} (${project.uid})`,
+    label: `${project.parent_project_name ? `${project.parent_project_name} / ` : ""}${project.name} (${project.uid})`,
     value: project.id,
   }))
 })
@@ -475,11 +481,11 @@ async function loadParentProjects() {
   try {
     const data = await fetchProjectList({
       labId: model.value.labId,
-      rootOnly: true,
+      rootOnly: false,
       page: 1,
       pageSize: 999,
     })
-    parentProjectList.value = (data?.projects || []).filter(project => !project.parent_project_id)
+    parentProjectList.value = (data?.projects || []).filter(project => (project.depth ?? 0) < 2 && !project.organization_reader && project.can_have_subprojects !== false)
   }
   catch (e) {
     message.error((e as Error).message)
@@ -522,6 +528,7 @@ async function handleConfirm() {
     const { data } = await postNewProject({
       labId,
       parentProjectId: parentProjectId || undefined,
+      responsibleUnitId: model.value.responsibleUnitId || undefined,
       organizationReadable: instanceStore.isSingleLab && model.value.readAudience === "organization",
       copyMembers: parentProjectId ? copyMembers : undefined,
       uid: rawUid,
@@ -591,6 +598,7 @@ watch(
   () => isShown.value,
   async (shown) => {
     if (shown) {
+      model.value.responsibleUnitId = scope.selected && scope.directory.get(scope.selected)?.assignable ? scope.selected : null
       model.value.readAudience = "members"
       emits("modal:open")
       if (instanceStore.isSingleLab) {

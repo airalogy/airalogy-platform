@@ -6,6 +6,7 @@
       <template v-if="!isEmpty">
         <slot :data="list" />
         <n-pagination
+          v-if="!props.hideSinglePage || pageCount > 1 || props.showSizePicker"
           class="mt-auto w-full justify-center pt-4"
           :page="currentPage"
           :page-size="currentPageSize"
@@ -46,6 +47,7 @@ export interface Props {
   pageSize?: number
   pageSizes?: number[]
   showSizePicker?: boolean
+  hideSinglePage?: boolean
   immediate?: boolean
 }
 

@@ -25,7 +25,7 @@
     :sider-visible="siderVisible"
     :sider-width="siderWidth"
     :sider-collapsed-width="siderCollapsedWidth"
-    :footer-visible="!route.meta.hideFooter"
+    :footer-visible="!auth.isLogin && !route.meta.hideFooter"
     :fixed-footer="themeStore.footer.fixed"
     :right-footer="themeStore.footer.right"
     :float-button-props="props.floatButtonProps"
@@ -52,7 +52,7 @@
       <global-content v-if="appStore.isSpinWrapper" :container-content-class="themeStore.content.containerContentClass" :content-class="themeStore.content.contentClass" :show-spin="true" />
       <global-content v-else />
     </slot>
-    <template v-if="!route.meta.hideFooter" #footer>
+    <template #footer>
       <global-footer :max-width="shellMaxWidth" />
     </template>
     <template v-if="$slots.floatButton" #floatButton>

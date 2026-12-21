@@ -10,6 +10,7 @@ from sqlalchemy.orm import aliased, selectinload
 from typing_extensions import Annotated
 
 from app.config import config
+from app.services.unit_scope import project_unit_filter, validate_responsibility
 from app.database import DBSession
 from app.models.group import Group, GroupProject, GroupUser
 from app.models.lab import Lab, LabRole, LabUser
@@ -65,7 +66,8 @@ def get_project_hierarchy_kwargs(
         "parent_project_name": parent_project.name if parent_project else None,
         "children_count": children_count,
         "has_children": children_count > 0,
-        "depth": 1 if project.parent_project_id else 0,
+        "can_have_subprojects": not (parent_project and parent_project.parent_project_id) and not is_protected_default_project(project.uid),
+        "depth": 2 if parent_project and parent_project.parent_project_id else (1 if project.parent_project_id else 0),
     }
 
 
@@ -234,6 +236,9 @@ async def get_projects(
     lab_uid: UidStr | None = None,
     parent_project_id: UUID | None = None,
     root_only: bool = False,
+    unit_id: int | None = None,
+    include_descendants: bool = True,
+    include_shared: bool = False,
     uid: UidStr | None = None,
     name: str | None = None,
     permission_action: Literal["create_protocol"] | None = None,
@@ -268,6 +273,13 @@ async def get_projects(
         conditions.append(Project.parent_project_id == parent_project_id)
     elif root_only:
         conditions.append(Project.parent_project_id.is_(None))
+
+    if unit_id is not None:
+        if current_user is None or lab_id is None:
+            raise HTTPException(422, "An authenticated organization scope is required")
+        conditions.append(await project_unit_filter(
+            db_session, lab_id, current_user.id, unit_id, include_descendants, include_shared
+        ))
 
     # Handle uid
     if uid is not None:
@@ -328,6 +340,7 @@ async def get_projects(
             workspace_access.label("workspace_access"),
             Lab.name.label("lab_name"),
             Lab.uid.label("lab_uid"),
+            ParentProject.parent_project_id.label("grandparent_id"),
             ParentProject.uid.label("parent_project_uid"),
             ParentProject.name.label("parent_project_name"),
             func.coalesce(child_counts_subquery.c.children_count, 0).label(
@@ -352,6 +365,7 @@ async def get_projects(
             Project.id,
             Lab.name,
             Lab.uid,
+            ParentProject.parent_project_id,
             ParentProject.uid,
             ParentProject.name,
             child_counts_subquery.c.children_count,
@@ -387,11 +401,12 @@ async def get_projects(
         projects.append(d.Project.as_dict(
             lab_name=d.lab_name,
             lab_uid=d.lab_uid,
+            can_have_subprojects=not d.grandparent_id and not is_protected_default_project(d.Project.uid),
             parent_project_uid=d.parent_project_uid,
             parent_project_name=d.parent_project_name,
             children_count=d.children_count,
             has_children=d.children_count > 0,
-            depth=1 if d.Project.parent_project_id else 0,
+            depth=2 if d.grandparent_id else (1 if d.Project.parent_project_id else 0),
             users_count=d.users_count,
             protocols_count=d.protocols_count,
         ))
@@ -543,6 +558,7 @@ async def get_project(
 
 
 class ProjectCreateParams(BaseModel):
+    responsible_unit_id: int | None = Field(None, gt=0)
     lab_id: UUID = Field(validation_alias=AliasChoices("organization_id", "lab_id"))
 
     @model_validator(mode="before")
@@ -628,6 +644,9 @@ async def create_project_transaction(params, current_user, db_session):
             detail="Public Projects are disabled in single-Lab mode",
         )
 
+    if params.responsible_unit_id is not None:
+        await validate_responsibility(db_session, lab.id, current_user.id, params.responsible_unit_id)
+
     project_payload = params.model_dump(
         exclude_none=True,
         exclude={"copy_members"},
@@ -690,6 +709,7 @@ async def create_project_transaction(params, current_user, db_session):
 
 
 class ProjectUpdateParams(BaseModel):
+    responsible_unit_id: int | None = Field(None, gt=0)
     name: Annotated[
         str | None,
         StringConstraints(min_length=3, max_length=64, strip_whitespace=True),
@@ -740,7 +760,14 @@ async def update_project(
             status_code=400, detail="Default projects cannot change visibility"
         )
 
-    project.set_attrs(**params.model_dump(exclude_unset=True, exclude_none=True))
+    if "responsible_unit_id" in params.model_fields_set:
+        await db_session.refresh(project, with_for_update=True)
+        await validate_responsibility(
+            db_session, project.lab_id, current_user.id, params.responsible_unit_id,
+            project.responsible_unit_id,
+        )
+        project.responsible_unit_id = params.responsible_unit_id
+    project.set_attrs(**params.model_dump(exclude_unset=True, exclude_none=True, exclude={"responsible_unit_id"}))
     await db_session.commit()
     return project
 

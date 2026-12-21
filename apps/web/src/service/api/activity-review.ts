@@ -4,7 +4,15 @@ import { documentRequest } from "./research-documents"
 export interface Choice { id: string, name: string }
 export interface Organization extends Choice { uid: string }
 export interface Member extends Choice { username: string }
-export interface ReviewScope { lab_id: string, project_id: string | null }
+export interface ReviewScope { lab_id: string, project_id: string | null, unit_id?: number, include_descendants?: boolean }
+export interface UnitMetrics {
+  projects: number
+  records: number
+  meetings: number
+  work: number
+  finance: { books: number, inflow: number, outflow: number } | null
+}
+export interface UnitSummary { team: boolean, total: UnitMetrics, rows: (UnitMetrics & { id: number, name: string | null })[] }
 export interface ReviewWindow extends ReviewScope {
   date_from: string
   date_to: string
@@ -30,6 +38,7 @@ function post<T>(url: string, data: object, signal?: AbortSignal, timeout?: numb
   return documentRequest<T>({ url, method: "POST", data, signal, metadata: { noRetry: true, showError: false }, ...(timeout === undefined ? {} : { timeout }) })
 }
 export const reviewApi = {
+  overview: (data: ReviewWindow, signal?: AbortSignal) => post<UnitSummary>(`${prefix}/unit-overview`, data, signal),
   organizations: (signal?: AbortSignal) => documentRequest<Organization[]>({ url: `${prefix}/organizations`, signal }),
   scope: (data: ReviewScope, signal?: AbortSignal) => post<{ members: Member[], projects: Organization[], can_review_team: boolean, ai_enabled: boolean }>(`${prefix}/scope`, data, signal),
   heatmap: (data: ReviewWindow, signal?: AbortSignal) => post<{ member_id: string, day: string, count: number }[]>(airaSkillPath("activity-heatmap"), data, signal),

@@ -115,6 +115,86 @@ test("the Airalogy product wordmark and a configured organization logo have sepa
   await expect(brand.locator("svg")).toHaveAttribute("viewBox", "0 0 684 184")
 })
 
+test("collapsed sidebar labels follow hover and keyboard focus without covering menus", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1049, height: 860 })
+  await page.goto("/home")
+  const sidebar = page.getByTestId("workspace-sidebar")
+  const hint = page.getByTestId("rail-hint")
+  const home = sidebar.getByTestId("workspace-navigation").getByRole("link", { name: "首页" })
+  const more = sidebar.getByTestId("workspace-more")
+  await expect(page.getByTestId("home-project-card").first()).toBeVisible()
+  // Sample the first frame instead of waiting for a delayed tooltip to appear.
+  await home.evaluate((el) => {
+    el.addEventListener("pointerover", () => {
+      requestAnimationFrame(() => {
+        const label = document.querySelector('[data-testid="rail-hint"]')
+        el.setAttribute("data-first-frame", label?.checkVisibility() ? label.textContent! : "hidden")
+      })
+    }, { once: true })
+  })
+  await home.hover()
+  await expect(home).toHaveAttribute("data-first-frame", "首页")
+  await expect(hint).toHaveText("首页")
+  expect((await hint.boundingBox())!.x).toBeGreaterThan((await sidebar.boundingBox())!.width)
+  await page.screenshot({ path: testInfo.outputPath("sidebar-hover.png") })
+  await page.keyboard.press("Escape")
+  await expect(hint).toBeHidden()
+  await page.mouse.move(400, 200)
+  await home.focus()
+  await page.keyboard.press("Tab")
+  await expect(hint).toHaveText("项目")
+  await more.hover()
+  await expect(hint).toHaveText("更多")
+  await more.click()
+  await expect(hint).toBeHidden()
+  await page.keyboard.press("Escape")
+  await sidebar.getByTestId("workspace-menu-trigger").click()
+  await home.hover()
+  await expect(home).toHaveText("首页")
+  await expect(hint).toBeHidden()
+})
+
+test("organization shortcut stays aligned with sidebar labels in both languages", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 844 })
+  await page.goto("/home")
+  const sidebar = page.getByTestId("workspace-sidebar")
+  const entry = sidebar.getByTestId("organization-management-entry")
+  for (const [lang, text, fullName] of [["zh", "组织管理", "组织管理"], ["en", "Organization", "Organization management"]]) {
+    await page.setViewportSize({ width: 1440, height: 844 })
+    if (lang === "en")
+      await changeHeaderLanguage(page, "English")
+    for (const width of [1440, 820, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      if (width === 320)
+        await page.getByTestId("workspace-menu-trigger").click()
+      await expect(entry).toBeInViewport({ ratio: 1 })
+      await expect(entry).toHaveAccessibleName(fullName)
+      if (width === 820) {
+        await entry.hover()
+        await expect(page.getByTestId("rail-hint")).toHaveText(fullName)
+        await expect(entry).not.toHaveAttribute("title")
+      }
+      else {
+        await expect(entry).toHaveAttribute("title", fullName)
+      }
+      await expect(entry).toHaveText(width === 820 ? "" : text)
+      if (width !== 820) {
+        const bounds = await entry.locator("span").evaluate((label) => {
+          const range = document.createRange()
+          range.selectNodeContents(label)
+          return { lines: range.getClientRects().length, x: range.getBoundingClientRect().x }
+        })
+        const aboutX = await sidebar.getByTestId("workspace-about").locator("span").first().evaluate(el => el.getBoundingClientRect().x)
+        expect(bounds.lines).toBe(1)
+        expect(Math.abs(bounds.x - aboutX)).toBeLessThan(1)
+      }
+      await sidebar.locator(".sidebar-bottom").screenshot({ path: testInfo.outputPath(`sidebar-${lang}-${width}.png`), animations: "disabled" })
+      if (width === 320)
+        await page.getByTestId("collapse-sidebar").click()
+    }
+  }
+})
+
 test("narrow navigation shows the full location and marks the active desktop entry", async ({ page }) => {
   await mockAIEnabled(page, () => true)
   for (const [route, label] of [["/home", "首页"], ["/organization/members", "组织管理"], ["/chat", "全部对话"]]) {
@@ -158,7 +238,8 @@ test("organization display names can be cleared and personal notes stay secondar
     await route.fulfill({ response, json: { ...result, list: result.list.map((u: object) => ({ ...u, user_alias: "Synthetic private note" })) } })
   })
   await page.goto("/organization/members")
-  const row = page.locator(".member-list__item").filter({ has: page.getByRole("button", { name: "操作", exact: true }) }).first()
+  // The owner also has an actions menu, but cannot change their own role.
+  const row = page.locator(".member-list__item").filter({ has: page.getByRole("link", { name: /@dev_collaborator/ }) })
   await expect(row).toBeVisible()
   const profile = row.locator("a").first()
   const accountLink = await profile.getAttribute("href")

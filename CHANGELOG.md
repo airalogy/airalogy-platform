@@ -14,6 +14,32 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Back and Forward now restore the project filter when switching between a unit and all accessible projects.
+
+- Hover over a collapsed sidebar icon or focus it with the keyboard to see its name.
+
+- Browse projects and subprojects in one expandable list with branch lines across all three levels. Project lists hide pagination when everything fits on one page.
+
+- Keep the English Organization shortcut on one line, aligned with the other sidebar labels. The tooltip and accessible name retain the full management label.
+
+- Find units by name or ID, navigate to a parent, and create a subunit in place. On phones the directory collapses after selection and long paths keep the selected unit visible.
+
+- Preserve inventory search and pagination when filtering by unit. Single-organization deployment checks now test the configured depth limit.
+
+- Expose the disabled state of the organization AI switch to assistive technology.
+
+- Open the exact project knowledge entry from a unit workspace even when several notes share a title.
+
+- Report visible activity and authorized ledger cash flows by responsible unit. Scope the existing activity calendar and Aira review to a unit and its subunits.
+
+- Switch unit workspaces from the sidebar to browse authorized projects, knowledge, meetings and inventory. Assign purchase requests independently.
+
+- Preserve the original casing of interface labels in the workspace, editor and file previews.
+
+- The signed-in workspace now uses the full page height. Open **About Airalogy** at the bottom of the sidebar or phone menu for version details, diagnostics, help, the product website and company information. Public and sign-in pages keep their footers. Platform no longer lists partners.
+
+- Support deeper organizational units, custom type labels and optional project responsibility. Filter by branch or directly managed work and navigate three project levels without changing existing grants.
+
 - Navigate the workspace from a collapsible sidebar or a drawer on phones. When AI is enabled, use the persistent Aira button beside New to toggle the current page’s assistant. Resume unfinished issues and Record drafts. Pin and reorder projects, Protocols, documents, issues, drafts and Records together. A pinned draft keeps its place and opens the Record after submission.
 
 - Localized Aira stages, research environments, timelines, approvals and operation previews in Research Automation. Task drafts follow the interface language, allow time for the model to respond and keep edits on failure. The creation preview shows the goal, success criteria and stop conditions before confirmation.

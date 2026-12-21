@@ -35,6 +35,9 @@ export async function fetchProjectList(
     labUid: string
     labId: string
     parentProjectId: string
+    unitId: number
+    includeDescendants: boolean
+    includeShared: boolean
     rootOnly: boolean
     uid: string
     name: string
@@ -56,6 +59,9 @@ export async function fetchProjectList(
       lab_id: labId,
       parent_project_id: parentProjectId || undefined,
       root_only: rootOnly || undefined,
+      unit_id: payload.unitId,
+      include_descendants: payload.includeDescendants,
+      include_shared: payload.includeShared,
       uid: uid || undefined,
       name: name || undefined,
       permission_action: permissionAction || undefined,
@@ -130,6 +136,7 @@ export async function getProjectInfoById(projectId: string | number) {
 }
 
 export async function putProjectInfo(payload: Partial<{
+  responsibleUnitId: number | null
   projectId: string | number
   name: string
   displayName: string
@@ -149,6 +156,7 @@ export async function putProjectInfo(payload: Partial<{
     data: {
       description,
       display_name: displayName,
+      responsible_unit_id: payload.responsibleUnitId,
       name,
       avatar,
       type,
@@ -167,6 +175,7 @@ export async function deleteProject(id: string | number) {
 
 export async function postNewProject(payload: {
   labId: string | number
+  responsibleUnitId?: number | null
   parentProjectId?: string
   copyMembers?: boolean
   organizationReadable?: boolean
@@ -193,6 +202,7 @@ export async function postNewProject(payload: {
     method: "POST",
     data: {
       lab_id: labId,
+      responsible_unit_id: payload.responsibleUnitId,
       parent_project_id: parentProjectId,
       copy_members: copyMembers,
       organization_readable: payload.organizationReadable,

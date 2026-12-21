@@ -842,10 +842,10 @@ export interface InventoryBalanceRow {
   unit: string
 }
 
-export function fetchInventoryBalances(labId: string, q: string, page: number) {
+export function fetchInventoryBalances(labId: string, q: string, page: number, scope?: { unit_id: number, include_descendants: boolean, include_shared: boolean }) {
   return getData<{ items: InventoryBalanceRow[], total: number }>({
     url: libraryUrl(labId, "/inventory/balances"),
-    params: { q, page },
+    params: { q, page, ...scope },
   })
 }
 

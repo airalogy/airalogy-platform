@@ -21,6 +21,7 @@ from app.models.user import User
 from app.routers.chats.utils import check_model_usage
 from app.routers.depends import CurrentUser
 from app.services import activity_review as activity
+from app.services import unit_reporting
 from app.services.chat_models import enabled_chat_model_types
 from app.services.document_browse import date_bounds
 from app.services.model_usage import create_usage_context
@@ -46,6 +47,11 @@ async def scope(data: activity.ReviewScope, user: CurrentUser, db: DBSession):
             {"id": p.id, "uid": p.uid, "name": p.name} for p in ctx.projects.values()
         ],
     }
+
+
+@router.post("/unit-overview")
+async def unit_overview(data: activity.ReviewWindow, user: CurrentUser, db: DBSession):
+    return await unit_reporting.overview(db, user, data)
 
 
 @router.post("/heatmap")
@@ -109,7 +115,8 @@ async def model_json(db, user_id: UUID, data, feature, instructions, payload):
 @router.post("/interpret")
 async def interpret(data: Question, user: CurrentUser, db: DBSession):
     requested_scope = activity.ReviewScope(
-        lab_id=data.lab_id, project_id=data.project_id
+        lab_id=data.lab_id, project_id=data.project_id,
+        unit_id=data.unit_id, include_descendants=data.include_descendants,
     )
     initial = await activity.context(db, user, requested_scope)
     if set(data.members or []) - initial.members.keys():

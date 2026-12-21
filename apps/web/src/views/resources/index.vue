@@ -2559,7 +2559,6 @@ watch([labId, activeSection], loadSection, { immediate: true })
   font-size: 12px;
   font-weight: 700;
   letter-spacing: .1em;
-  text-transform: uppercase;
 }
 
 .resource-library__tabs {

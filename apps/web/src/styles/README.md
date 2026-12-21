@@ -35,7 +35,7 @@ Prefer one semantic class over page-local combinations such as `text-xs text-gra
 
 ## Shared interaction patterns
 
-The application footer is controlled by the current route's `meta.hideFooter`, not cached theme visibility. Record entry/report and full-canvas routes may hide it locally; page components must not change `themeStore.footer.visible`. This keeps temporary focus layouts from hiding company and configured compliance information on other pages or after a reload.
+The signed-in workspace keeps its full height. Place version details and company information in **About Airalogy** at the bottom of the sidebar or phone drawer. Public pages keep the branded footer and authentication pages use its compact variant. Both share version diagnostics, copyright and configured filing links with the dialog. Record and full-canvas routes may suppress the public footer with `meta.hideFooter`. Keep cached theme visibility out of this decision and never change `themeStore.footer.visible` from a page component.
 
 Contained application pages receive a shared 1rem horizontal gutter below the small-screen breakpoint. Full-canvas routes remain exempt. Keep this in the shell rather than adding different phone padding to individual pages.
 
@@ -48,3 +48,5 @@ Use `OperationFeedback` for persistent failure feedback. Keep user input after e
 Core workspace links share one navigation definition for desktop links and the compact, current-module menu. Account controls stay separate. These UI choices do not grant permissions: APIs remain authoritative.
 
 Check the same journey at phone, tablet and desktop widths, with keyboard navigation, long translated text, failure recovery and AI disabled. Do not apply these product UI rules to AIMD document prose.
+
+Use sentence case for English interface labels. Preserve brand names, acronyms, scientific notation, identifiers and user input. Do not force labels to uppercase.

@@ -24,6 +24,7 @@ export interface LabOrganizationalUnit {
   lab_id: string
   parent_unit_id: number | null
   parent_group_id: number | null
+  type_label?: string | null
   unit_type: OrganizationalUnitType
   uid: string
   name: string
@@ -135,7 +136,7 @@ export async function fetchAccessRoles() {
 }
 
 export async function fetchLabOrganizationalUnits(labId: string) {
-  return request<{ organizational_units: LabOrganizationalUnit[] }>({ url: `/access/labs/${labId}/organizational-units` })
+  return request<{ organizational_units: LabOrganizationalUnit[], max_depth?: number }>({ url: `/access/labs/${labId}/organizational-units` })
 }
 
 export async function postOrganizationalUnit(payload: {
@@ -144,6 +145,7 @@ export async function postOrganizationalUnit(payload: {
   name: string
   description: string
   unitType: OrganizationalUnitType
+  typeLabel?: string | null
   parentUnitId?: number | null
 }) {
   return request<LabOrganizationalUnit>({
@@ -155,6 +157,7 @@ export async function postOrganizationalUnit(payload: {
       name: payload.name,
       description: payload.description,
       unit_type: payload.unitType,
+      type_label: payload.typeLabel,
       parent_unit_id: payload.parentUnitId || null,
     },
   })
@@ -164,6 +167,7 @@ export async function putOrganizationalUnit(unitId: number, payload: {
   name?: string
   description?: string
   unitType?: OrganizationalUnitType
+  typeLabel?: string | null
   parentUnitId?: number | null
   updateParent?: boolean
 }) {
@@ -174,6 +178,7 @@ export async function putOrganizationalUnit(unitId: number, payload: {
       name: payload.name,
       description: payload.description,
       unit_type: payload.unitType,
+      type_label: payload.typeLabel,
       parent_unit_id: payload.parentUnitId,
       update_parent: payload.updateParent || false,
     },

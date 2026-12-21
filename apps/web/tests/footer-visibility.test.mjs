@@ -16,7 +16,7 @@ const { render } = await import(`data:text/javascript;base64,${Buffer.from(compi
 
 // Render the actual application-shell template. The layout stub exercises its
 // footerVisible/fullContent contract without loading unrelated UI plugins.
-async function renderShell({ visible = true, hideFooter = false, fullContent = false } = {}) {
+async function renderShell({ isLogin = false, visible = true, hideFooter = false, fullContent = false } = {}) {
   return renderToString(createSSRApp({
     components: {
       AIRALayout: defineComponent({
@@ -29,6 +29,7 @@ async function renderShell({ visible = true, hideFooter = false, fullContent = f
     },
     data: () => ({
       props: {},
+      auth: { isLogin },
       route: { meta: { hideFooter } },
       appStore: { fullContent },
       themeStore: { header: {}, tab: {}, sider: {}, content: {}, footer: { visible } },
@@ -52,7 +53,12 @@ async function renderShell({ visible = true, hideFooter = false, fullContent = f
   }))
 }
 
-test("ordinary pages retain the footer even with an old hidden-footer cache", async () => {
+test("the signed-in workspace omits the footer regardless of stored theme or guest access", async () => {
+  for (const visible of [true, false])
+    assert.doesNotMatch(await renderShell({ isLogin: true, visible }), /<footer\b/)
+})
+
+test("public pages retain the footer even with an old hidden-footer cache", async () => {
   for (const visible of [false, true, undefined])
     assert.match(await renderShell({ visible }), /<footer\b[^>]*>Company and configured compliance information<\/footer>/)
 })

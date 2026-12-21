@@ -4,6 +4,7 @@ import type { WorkspaceProject } from "@/service/api/workspace"
 import type { ProjectCard } from "@/utils/projectWorkspace"
 import type { RouteLocationRaw } from "vue-router"
 import { useSingleLabWorkspace } from "@/composables/useSingleLabWorkspace"
+import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 import { PinnedResourceType } from "@/service/api/pinned-items"
 import { fetchProjectList } from "@/service/api/projects"
 import { fetchUserProjects } from "@/service/api/users"
@@ -20,6 +21,7 @@ import { useI18n } from "vue-i18n"
 const props = defineProps<{ pins: PinnedItem[], pinningKeys: Set<string> }>()
 const emit = defineEmits<{ togglePin: [payload: { resourceType: PinnedResourceType, resourceId: string }] }>()
 const auth = useAuthStore()
+const scope = useUnitWorkspace()
 const instance = useInstanceStore()
 const { canManageLab } = useSingleLabWorkspace()
 const { t } = useI18n()
@@ -40,6 +42,23 @@ async function load() {
   loading.value = true
   error.value = false
   try {
+    if (scope.filter) {
+      const data = await fetchProjectList({ ...scope.filter, page: 1, pageSize: 4 })
+      if (current === sequence && auth.userInfo.id === userId) {
+        cards.value = (data?.projects || []).map(item => ({
+          id: String(item.id),
+          uid: item.uid,
+          name: item.name,
+          lab_uid: item.lab_uid,
+          lab_name: item.lab_name,
+          visited_at: null,
+          pinned_id: null,
+          target: null,
+          lastUsed: 0,
+        }))
+      }
+      return
+    }
     const drafts = await homeDrafts(String(userId))
     const protocolIds = [...new Set(drafts.map(item => item.protocolId).filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))].slice(0, 50)
     const [recent, destinations] = await Promise.all([
@@ -109,7 +128,7 @@ function pinKey(item: ProjectCard) {
 function isPinned(item: ProjectCard) {
   return props.pins.some(pin => pin.resource_type === PinnedResourceType.Project && pin.resource_id === item.id)
 }
-watch(() => auth.userInfo.id, load, { immediate: true })
+watch([() => auth.userInfo.id, () => scope.filter], load, { immediate: true })
 watch(() => props.pins.filter(pin => pin.resource_type === PinnedResourceType.Project).map(pin => pin.id).join(","), load)
 onBeforeUnmount(() => sequence++)
 </script>
@@ -118,7 +137,7 @@ onBeforeUnmount(() => sequence++)
   <section data-testid="home-project-workspaces" :aria-label="t('page.home.workspace.projects')">
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h2 class="aira-type-section-title m-0">
-        {{ t('page.home.workspace.projects') }}
+        {{ t('page.home.workspace.projects') }}<span v-if="scope.filter" class="aira-type-meta ml-2">{{ scope.label(scope.selected) }}</span>
       </h2>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
         <router-link v-if="canManageLab" :to="{ name: 'projects-research-overview' }" class="text-primary hover:underline">
@@ -138,7 +157,7 @@ onBeforeUnmount(() => sequence++)
       <n-skeleton v-for="index in 2" :key="index" height="180px" :sharp="false" />
     </div>
     <template v-else>
-      <p class="aira-type-meta mb-3 mt-0" data-testid="home-project-history-hint">
+      <p v-if="!scope.filter" class="aira-type-meta mb-3 mt-0" data-testid="home-project-history-hint">
         {{ t(hasHistory ? 'page.home.workspace.historyHint' : 'page.home.workspace.firstVisitHint') }}
       </p>
       <router-link v-if="latest" :to="resumeRoute(latest)" class="mb-4 block border border-blue-200 rounded-lg bg-blue-50 p-4 text-primary">

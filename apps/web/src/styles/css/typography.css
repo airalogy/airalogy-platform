@@ -164,9 +164,8 @@ pre {
   color: var(--aira-text-muted);
   font-size: var(--aira-type-meta-size);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: normal;
   line-height: var(--aira-type-meta-line-height);
-  text-transform: uppercase;
 }
 
 .aira-type-eyebrow--accent {

@@ -1,5 +1,5 @@
 <template>
-  <loading-list-wrapper ref="wrapperRef" :fetcher="fetcher">
+  <loading-list-wrapper ref="wrapperRef" :fetcher="fetcher" hide-single-page>
     <template #default="{ data }">
       <project-list :list="data" />
     </template>

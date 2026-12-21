@@ -8,6 +8,7 @@ from sqlalchemy import and_, func, or_, select
 
 from app.database import DBSession
 from app.models.project import Project
+from app.services.unit_scope import project_unit_filter
 from app.models.protocol import Protocol
 from app.models.record import Record
 from app.models.research import ResearchAction, ResearchRun, ResearchTask
@@ -59,6 +60,10 @@ async def inventory_balances(
     q: str = Query(default="", max_length=255),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
+    *,
+    unit_id: int | None = None,
+    include_descendants: bool = True,
+    include_shared: bool = False,
 ):
     await _require(
         db_session, user_id=current_user.id, lab_id=lab_id, capability="inventory.read"
@@ -95,6 +100,13 @@ async def inventory_balances(
             project_visible(ResourceLot.project_id, lab_id, current_user.id),
         )
     )
+    if unit_id is not None:
+        condition = await project_unit_filter(
+            db_session, lab_id, current_user.id, unit_id, include_descendants, include_shared
+        )
+        if unit_id == 0:
+            condition = or_(condition, ResourceLot.project_id.is_(None))
+        query = query.where(Project.deleted_at.is_(None), condition)
     if term := q.strip():
         query = query.where(
             or_(

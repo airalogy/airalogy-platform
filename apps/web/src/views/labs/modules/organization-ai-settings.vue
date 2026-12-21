@@ -9,7 +9,7 @@
       <n-alert v-if="catalog.instance_blocked" type="warning" class="mb-3">{{ t("page.organization.ai.blocked") }}</n-alert>
       <p v-if="catalog.inherited" class="mb-3">{{ t("page.organization.ai.inherited") }}</p>
       <n-form-item :label="t('page.organization.ai.enable')">
-        <n-switch v-model:value="enabled" :disabled="catalog.instance_blocked || Boolean(busy)" :aria-label="t('page.organization.ai.enable')" />
+        <n-switch v-model:value="enabled" :aria-disabled="catalog.instance_blocked || Boolean(busy)" :disabled="catalog.instance_blocked || Boolean(busy)" :aria-label="t('page.organization.ai.enable')" />
       </n-form-item>
       <n-form-item v-if="options.length" :label="t('page.organization.ai.defaultModel')">
         <n-select v-model:value="defaultOption" data-testid="ai-default-model" :options="options" />

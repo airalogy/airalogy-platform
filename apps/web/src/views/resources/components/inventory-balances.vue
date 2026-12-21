@@ -5,7 +5,7 @@ import { fetchInventoryBalances } from "@/service/api/resources"
 import { NButton } from "naive-ui"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps<{ labId: string, revision: number }>()
+const props = defineProps<{ labId: string, revision: number, scope?: Parameters<typeof fetchInventoryBalances>[3] }>()
 const emit = defineEmits<{ open: [id: string] }>()
 const { t, locale } = useI18n()
 const query = ref("")
@@ -18,7 +18,7 @@ const retry = ref(0)
 watch(query, () => {
   page.value = 1
 }, { flush: "sync" })
-watch(() => [props.labId, props.revision, query.value, page.value, retry.value] as const, ([labId, , q, current], _, onCleanup) => {
+watch(() => [props.labId, props.revision, query.value, page.value, retry.value, props.scope] as const, ([labId, , q, current], _, onCleanup) => {
   let active = true
   loading.value = true
   failed.value = false
@@ -26,7 +26,7 @@ watch(() => [props.labId, props.revision, query.value, page.value, retry.value] 
   total.value = 0
   const timer = setTimeout(async () => {
     try {
-      const result = await fetchInventoryBalances(labId, q, current)
+      const result = await fetchInventoryBalances(labId, q, current, props.scope)
       if (active) {
         rows.value = result.items
         total.value = result.total
@@ -48,7 +48,7 @@ watch(() => [props.labId, props.revision, query.value, page.value, retry.value] 
 }, { immediate: true })
 
 const columns = computed<DataTableColumns<InventoryBalanceRow>>(() => [
-  { title: t("page.stock.material"), key: "name", minWidth: 140, render: row => h(NButton, { text: true, type: "primary", onClick: () => emit("open", row.resource_id) }, () => row.name) },
+  { title: t("page.stock.material"), key: "name", minWidth: 140, render: row => props.scope ? row.name : h(NButton, { text: true, type: "primary", onClick: () => emit("open", row.resource_id) }, () => row.name) },
   { title: t("page.resourceLibrary.location"), key: "location", minWidth: 130 },
   { title: t("page.resourceLibrary.available"), key: "available", render: row => `${row.available} ${row.unit}` },
   { title: t("page.stock.onHand"), key: "on_hand", render: row => `${row.on_hand} ${row.unit}` },

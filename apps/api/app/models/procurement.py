@@ -13,6 +13,9 @@ class PurchaseRequest(Base):
     org_id: Mapped[UUID] = mapped_column(
         ForeignKey("labs.id", ondelete="CASCADE"), index=True
     )
+    responsible_unit_id: Mapped[int | None] = mapped_column(
+        ForeignKey("groups.id", ondelete="RESTRICT"), index=True
+    )
     applicant: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     handler: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     item: Mapped[str]

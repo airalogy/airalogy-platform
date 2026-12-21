@@ -6,11 +6,11 @@
     :style="containerStyle"
   >
     <define-actions>
-      <global-add-new />
+      <global-add-new :rail="rail" />
       <n-button
         v-if="instanceStore.aiEnabled" :theme-overrides="buttonThemeOverrides"
         :aria-expanded="inChat ? undefined : aira?.expanded.value" :aria-current="inChat ? 'page' : undefined" data-testid="header-aira"
-        aria-label="Aira" title="Aira" @click="openAira($event.currentTarget as HTMLElement)"
+        aria-label="Aira" :title="rail ? undefined : 'Aira'" @click="openAira($event.currentTarget as HTMLElement)"
       >
         <sparkles-icon v-if="!mobile" aria-hidden="true" />
         <span>Aira</span>
@@ -20,7 +20,7 @@
       <div role="group" :aria-label="$t('icon.lang')" data-testid="header-language-switch" class="header-languages">
         <button
           v-for="(option, index) in otherLanguages" :key="index" type="button"
-          :lang="option.key" :title="option.label" :aria-label="option.label" class="language-button"
+          :lang="option.key" :title="rail ? undefined : option.label" :aria-label="option.label" class="language-button"
           @click="appStore.changeLocale(option.key)"
         >
           <icon-ion-language aria-hidden="true" focusable="false" />
@@ -32,7 +32,7 @@
       <button
         v-if="current" type="button" class="sidebar-toggle pin-current" data-testid="pin-current"
         :aria-pressed="!!active" :disabled="busy || currentLocal"
-        :title="pinLabel" :aria-label="pinLabel" @click="toggleCurrent"
+        :title="rail ? undefined : pinLabel" :aria-label="pinLabel" @click="toggleCurrent"
       >
         <pin-filled v-if="active" /><pin-icon v-else />
       </button>
@@ -41,7 +41,7 @@
     <template v-else>
       <template v-if="mobile">
         <button
-          type="button" class="sidebar-toggle" data-testid="workspace-menu-trigger"
+          ref="menuTrigger" type="button" class="sidebar-toggle" data-testid="workspace-menu-trigger"
           :aria-expanded="drawer" :aria-label="$t('sidebar.open')" :title="$t('sidebar.open')" @click="drawer = true"
         >
           <menu-icon />
@@ -51,7 +51,19 @@
         <reuse-pin />
       </template>
       <define-sidebar>
-        <aside class="workspace-sidebar" :class="{ 'workspace-sidebar--rail': rail }" data-testid="workspace-sidebar" :aria-label="$t('common.workspace')">
+        <aside
+          class="workspace-sidebar" :class="{ 'workspace-sidebar--rail': rail }" data-testid="workspace-sidebar" :aria-label="$t('common.workspace')"
+          @pointerover="showRailHint" @pointerout="leaveRailItem" @focusin="showRailHint" @focusout="hideRailHint"
+          @pointerdown="hideRailHint" @click="hideRailHint" @scroll.capture="hideRailHint"
+        >
+          <n-tooltip
+            v-if="rail && railHint" trigger="manual" show placement="right" :x="railHint.x" :y="railHint.y"
+            :animated="false" :show-arrow="false"
+            :theme-overrides="{ color: '#24344f', borderRadius: '6px', padding: '5px 9px', boxShadow: '0 2px 8px #12244324' }"
+            style="pointer-events: none; font-size: 13px; line-height: 18px"
+          >
+            <span data-testid="rail-hint" aria-hidden="true">{{ railHint.label }}</span>
+          </n-tooltip>
           <div class="sidebar-brand">
             <global-logo class="platform-brand" data-testid="platform-brand" aria-label="Airalogy" :to="{ name: 'home' }" :compact="rail" @click="drawer = false" />
             <button v-if="!rail" class="sidebar-toggle" type="button" data-testid="collapse-sidebar" :aria-label="$t(mobile ? 'common.close' : 'sidebar.collapse')" :title="$t(mobile ? 'common.close' : 'sidebar.collapse')" @click="mobile ? drawer = false : $emit('toggleRail')">
@@ -59,11 +71,24 @@
             </button>
           </div>
           <div class="sidebar-tools">
-            <button v-if="rail" type="button" class="side-action" data-testid="workspace-menu-trigger" :aria-label="$t('sidebar.open')" :title="$t('sidebar.open')" @click="$emit('toggleRail')">
+            <button v-if="rail" type="button" class="side-action" data-testid="workspace-menu-trigger" :aria-label="$t('sidebar.open')" @click="$emit('toggleRail')">
               <panel-open />
             </button>
+            <label v-if="units.units.length && !rail" class="sidebar-organization scope-switch">
+              <n-avatar v-if="workspaceInfo?.logo_url" :src="workspaceInfo.logo_url" :size="24" object-fit="contain" color="transparent" class="shrink-0" />
+              <workspace-nav-icon v-else name="labs-my" />
+              <span class="min-w-0 flex-1">
+                <span v-if="showOrganizationIdentity" class="block truncate" data-testid="single-lab-identity">{{ organizationName }}</span>
+                <span class="aira-type-caption block truncate text-primary" :title="unitLabel">{{ units.selected ? units.displayLabel(units.selected) : unitLabel }}</span>
+              </span>
+              <scope-icon aria-hidden="true" />
+              <select :value="units.selected ?? ''" :aria-label="$t('page.labs.access.unitWorkspace')" data-testid="scope-switch" @change="switchUnit">
+                <option value="">{{ $t("page.labs.access.unitAll") }}</option>
+                <option v-for="option in units.options" :key="option.value" :value="option.value">{{ option.label }}</option>
+              </select>
+            </label>
             <router-link
-              v-if="showOrganizationIdentity && !rail" :to="{ name: 'home' }"
+              v-else-if="showOrganizationIdentity && !rail" :to="{ name: 'home' }"
               class="sidebar-organization" :title="organizationName" data-testid="single-lab-identity"
               @click="drawer = false"
             >
@@ -79,7 +104,7 @@
             <global-menu vertical :rail="rail" @navigate="drawer = false">
               <template #extra>
                 <n-dropdown trigger="click" :options="discoveryOptions" :render-icon="workspaceMenuIcon" :placement="mobile ? 'bottom-start' : 'right-start'" @select="handleSelect">
-                  <button type="button" class="side-action" :aria-label="$t('common.more')" :title="$t('common.more')" data-testid="workspace-more" :aria-current="inMore ? 'page' : undefined">
+                  <button type="button" class="side-action" :aria-label="$t('common.more')" data-testid="workspace-more" :aria-current="inMore ? 'page' : undefined">
                     <dots-icon /><span v-if="!rail">{{ $t('common.more') }}</span>
                   </button>
                 </n-dropdown>
@@ -89,18 +114,29 @@
               <reuse-pin v-if="!mobile" />
             </sidebar-shortcuts>
             <reuse-pin v-else-if="current" />
-            <button v-else type="button" class="side-action mt-2" :aria-label="$t('sidebar.pinned')" :title="$t('sidebar.pinned')" @click="$emit('toggleRail')"><pin-icon /></button>
+            <button v-else type="button" class="side-action mt-2" :aria-label="$t('sidebar.pinned')" @click="$emit('toggleRail')"><pin-icon /></button>
           </div>
           <div class="sidebar-bottom">
             <button
               v-if="showOrganizationManagement" type="button" class="side-action"
               :aria-current="inManagement ? 'page' : undefined" data-testid="organization-management-entry"
-              :aria-label="$t('page.singleLabWorkspace.management')" :title="$t('page.singleLabWorkspace.management')"
+              :aria-label="$t('page.singleLabWorkspace.management')" :title="rail ? undefined : $t('page.singleLabWorkspace.management')"
               @click="handleSelect('organization-management')"
             >
-              <workspace-nav-icon name="organization-management" /><span v-if="!rail">{{ $t('page.singleLabWorkspace.management') }}</span>
+              <workspace-nav-icon name="organization-management" />
+              <span v-if="!rail">{{ $t(instanceStore.usesOrganizationVocabulary ? 'common.organizationNav' : 'page.singleLabWorkspace.management') }}</span>
             </button>
             <reuse-language v-if="!mobile" />
+            <button
+              type="button" class="side-action sidebar-about" data-testid="workspace-about" aria-haspopup="dialog"
+              :aria-label="$t('common.footer.about')" :title="rail ? undefined : aboutTitle" @click="openAbout"
+            >
+              <info-icon aria-hidden="true" />
+              <template v-if="!rail">
+                <span>{{ $t("common.footer.about") }}</span>
+                <span v-if="systemInfo && !error" class="sidebar-version aira-type-caption truncate">{{ versionLabel }}</span>
+              </template>
+            </button>
             <user-avatar v-if="!mobile" sidebar :rail="rail" class="sidebar-account" @select-extra="handleSelect" />
           </div>
         </aside>
@@ -111,6 +147,7 @@
       <teleport v-else-if="!appStore.fullContent" to="body">
         <div class="sidebar-anchor" :class="{ 'sidebar-anchor--rail': rail }"><reuse-sidebar /></div>
       </teleport>
+      <workspace-about v-model:show="showAbout" @after-leave="restoreMenuFocus" />
     </template>
     <div v-if="mobile || !authStore.isLogin" class="header-actions" data-testid="workspace-actions">
       <reuse-actions v-if="authStore.isLogin && mobile" />
@@ -131,6 +168,8 @@ import { useOrganizationTranslation } from "@/composables/useOrganizationTransla
 import { useRouterPush } from "@/composables/useRouterPush"
 
 import { useSingleLabWorkspace } from "@/composables/useSingleLabWorkspace"
+import { useSystemVersion } from "@/composables/useSystemVersion"
+import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 import { useWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { workspaceShortcutsKey } from "@/composables/useWorkspaceShortcuts"
 import GlobalAddNew from "@/layouts/modules/global-add-new/index.vue"
@@ -141,17 +180,20 @@ import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { singleLabManagementEntries, singleLabManagementRoutes, singleLabSharedEntries } from "@/utils/singleLabWorkspace"
 import { workspaceDestination } from "@/utils/workspaceNavigation"
-import { createReusableTemplate } from "@vueuse/core"
+import { createReusableTemplate, onKeyStroke, useEventListener } from "@vueuse/core"
 import DotsIcon from "~icons/tabler/dots"
+import InfoIcon from "~icons/tabler/info-circle"
 import PanelClose from "~icons/tabler/layout-sidebar-left-collapse"
 import PanelOpen from "~icons/tabler/layout-sidebar-left-expand"
 import MenuIcon from "~icons/tabler/menu-2"
 import PinIcon from "~icons/tabler/pin"
 import PinFilled from "~icons/tabler/pin-filled"
+import ScopeIcon from "~icons/tabler/selector"
 import SparklesIcon from "~icons/tabler/sparkles"
 import XIcon from "~icons/tabler/x"
 import SidebarShortcuts from "./components/sidebar-shortcuts.vue"
 import UserAvatar from "./components/user-avatar.vue"
+import WorkspaceAbout from "./components/workspace-about.vue"
 import { buttonThemeOverrides } from "./constants"
 
 defineOptions({ name: "GlobalHeader" })
@@ -171,6 +213,20 @@ const [DefineLanguage, ReuseLanguage] = createReusableTemplate()
 const [DefinePin, ReusePin] = createReusableTemplate()
 const [DefineSidebar, ReuseSidebar] = createReusableTemplate()
 const drawer = ref(false)
+const menuTrigger = ref<HTMLButtonElement | null>(null)
+const showAbout = ref(false)
+const { systemInfo, versionLabel, error } = useSystemVersion()
+const aboutTitle = computed(() => [$t("common.footer.about"), versionLabel.value].join(" · "))
+
+function openAbout() {
+  drawer.value = false
+  showAbout.value = true
+}
+
+function restoreMenuFocus() {
+  menuTrigger.value?.focus({ preventScroll: true })
+}
+
 const shortcuts = inject(workspaceShortcutsKey)!
 const { current, currentTitle, active, busy } = shortcuts
 const currentLocal = computed(() => !!current.value && "local" in current.value && !!current.value.local)
@@ -215,8 +271,54 @@ const appStore = useAppStore()
 const { routerPushByKey } = useRouterPush()
 
 const route = useRoute()
-watch([() => props.mobile, () => route.fullPath, () => authStore.userInfo.id], () => {
+const router = useRouter()
+const units = useUnitWorkspace()
+const unitLabel = computed(() => units.selected === null ? $t("page.labs.access.unitAll") : units.label(units.selected))
+function switchUnit(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  const id = value === "" ? null : Number(value)
+  units.select(id)
   drawer.value = false
+  void router.push({ name: "project-dashboard", query: { unit: id ?? undefined } })
+}
+// A single floating label also covers nested dropdown triggers and shortcuts.
+const railHint = ref<{ label: string, x: number, y: number } | null>(null)
+const railControl = "a[aria-label], button[aria-label]"
+
+function showRailHint(event: PointerEvent | FocusEvent) {
+  if (!props.rail || !(event.target instanceof Element))
+    return
+  const item = event.target.closest(railControl)
+  const label = item?.getAttribute("aria-label")
+  if (!item || !label || (event.relatedTarget instanceof Node && item.contains(event.relatedTarget)))
+    return
+  if (event instanceof PointerEvent ? event.pointerType === "touch" : !item.matches(":focus-visible"))
+    return
+  const rect = item.getBoundingClientRect()
+  railHint.value = { label, x: rect.right + 10, y: rect.top + rect.height / 2 }
+}
+
+function hideRailHint() {
+  railHint.value = null
+}
+
+function leaveRailItem(event: PointerEvent) {
+  if (!railHint.value || !(event.target instanceof Element))
+    return
+  if (!(event.relatedTarget instanceof Node) || !event.target.closest(railControl)?.contains(event.relatedTarget))
+    hideRailHint()
+}
+
+onKeyStroke("Escape", hideRailHint)
+useEventListener("resize", hideRailHint)
+watch(() => props.rail, hideRailHint)
+watch(() => props.mobile, () => {
+  drawer.value = false
+})
+watch([() => route.fullPath, () => authStore.userInfo.id], () => {
+  drawer.value = false
+  showAbout.value = false
+  hideRailHint()
 })
 const inChat = computed(() => route.name === "global-chat")
 const inManagement = computed(() => instanceStore.isSingleLab && singleLabManagementRoutes.has(String(route.name)))
@@ -356,9 +458,12 @@ async function handleSelect(key: string | number) {
 .sidebar-toggle:enabled:hover, .side-action:hover { background: #e6eefb; color: #135ec5; }
 .sidebar-tools { flex: none; padding: 8px 10px 0; }
 .sidebar-scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 10px 14px; scrollbar-width: thin; }
+.scope-switch { position: relative; min-width: 0; }
+.scope-switch select { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; cursor: pointer; }
+.scope-switch:focus-within { outline: 2px solid #2563eb; }
 .sidebar-organization { display: flex; align-items: center; gap: 10px; padding: 11px; background: white; border: 1px solid #dce5f1; border-radius: 10px; color: #203753; margin-bottom: 12px; font-weight: 600; }
-.side-action { width: 100%; min-height: 38px; padding: 0 12px; font-weight: 500; color: inherit; }
-.side-action svg { width: 16px; height: 16px; }
+.side-action { width: 100%; min-height: 38px; padding: 0 12px; font-weight: 500; color: inherit; text-align: start; }
+.side-action svg { width: 16px; height: 16px; flex: none; }
 .side-action[aria-current] { color: #115ed2; background: #e2edff; }
 .sidebar-actions { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
 .sidebar-actions :deep(.n-button) { flex: 1 1 auto; min-height: 36px; border-radius: 8px; font-weight: 500; }
@@ -382,6 +487,8 @@ async function handleSelect(key: string | number) {
 .sidebar-bottom .language-button { width: 100%; justify-content: flex-start; padding: 0 12px; min-height: 36px; gap: 11px; }
 .workspace-sidebar--rail .language-button { justify-content: center; padding: 0; }
 .sidebar-bottom { padding: 8px 10px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid #dfe6f0; }
+.sidebar-about span:first-of-type { flex: none; }
+.sidebar-version { margin-inline-start: auto; min-width: 0; color: #536782; font-variant-numeric: tabular-nums; }
 .sidebar-account { width: 100%; padding: 6px 8px; color: inherit; border-radius: 8px; }
 .sidebar-account:hover { background: #e6eefb; }
 .workspace-sidebar--rail .sidebar-brand, .workspace-sidebar--rail .side-action { justify-content: center; padding: 0; }
@@ -389,6 +496,10 @@ async function handleSelect(key: string | number) {
 .workspace-sidebar--rail .platform-brand :deep(svg) { width: 30px; height: 30px; }
 .workspace-sidebar--rail .sidebar-account { padding: 6px 0; }
 .workspace-sidebar :deep(:focus-visible), .platform-header :deep(:focus-visible) { outline: 2px solid #165bb7; outline-offset: -2px; }
+@media (min-width: 801px) and (max-height: 480px) {
+  .workspace-sidebar { overflow-y: auto; }
+  .sidebar-scroll { min-height: 88px; }
+}
 @media (max-width: 800px) {
   .sidebar-toggle, .side-action { min-height: 44px; }
   .platform-header { gap: 0; }

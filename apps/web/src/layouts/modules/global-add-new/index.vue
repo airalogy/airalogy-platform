@@ -9,7 +9,7 @@
       secondary type="primary"
       class="h-[34px] shrink-0 rounded-2 px-3 max-[374px]:ml-0 max-[374px]:w-11 max-[374px]:px-0"
       :aria-label="$t('common.new')"
-      :title="$t('common.new')"
+      :title="rail ? undefined : $t('common.new')"
       :aria-expanded="isShow && !isModalOpen"
       :loading="openingDocument"
       data-testid="global-create-trigger"
@@ -40,6 +40,7 @@ import { NButton } from "naive-ui"
 import { computed } from "vue"
 
 defineOptions({ name: "GlobalAddNew" })
+defineProps<{ rail?: boolean }>()
 
 const { bool: isShow, setFalse: hideDropdown, setTrue: showDropdown } = useBoolean()
 
