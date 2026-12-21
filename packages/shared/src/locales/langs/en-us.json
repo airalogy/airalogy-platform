@@ -572,14 +572,15 @@
     "memberRoleSaveFailed": "Could not save the role. Please try again.",
     "changeRole": "Change role",
     "footer": {
+      "about": "About Airalogy",
+      "website": "Product website",
       "copyright": "Hangzhou Airalogy Technology Co., Ltd. All rights reserved.",
       "versionDetails": "Version information",
       "versionLoading": "Loading version",
       "versionUnavailable": "Version unavailable",
       "localDevelopment": "Local development",
       "developmentBuild": "Development build",
-      "copyVersionFailed": "Could not copy. Please try again.",
-      "partners": "Partners"
+      "copyVersionFailed": "Could not copy. Please try again."
     },
     "my": "My",
     "readMore": "Read more",

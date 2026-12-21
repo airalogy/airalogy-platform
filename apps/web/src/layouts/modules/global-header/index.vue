@@ -41,7 +41,7 @@
     <template v-else>
       <template v-if="mobile">
         <button
-          type="button" class="sidebar-toggle" data-testid="workspace-menu-trigger"
+          ref="menuTrigger" type="button" class="sidebar-toggle" data-testid="workspace-menu-trigger"
           :aria-expanded="drawer" :aria-label="$t('sidebar.open')" :title="$t('sidebar.open')" @click="drawer = true"
         >
           <menu-icon />
@@ -101,6 +101,16 @@
               <workspace-nav-icon name="organization-management" /><span v-if="!rail">{{ $t('page.singleLabWorkspace.management') }}</span>
             </button>
             <reuse-language v-if="!mobile" />
+            <button
+              type="button" class="side-action sidebar-about" data-testid="workspace-about" aria-haspopup="dialog"
+              :aria-label="$t('common.footer.about')" :title="aboutTitle" @click="openAbout"
+            >
+              <info-icon aria-hidden="true" />
+              <template v-if="!rail">
+                <span>{{ $t("common.footer.about") }}</span>
+                <span v-if="systemInfo && !error" class="sidebar-version aira-type-caption truncate">{{ versionLabel }}</span>
+              </template>
+            </button>
             <user-avatar v-if="!mobile" sidebar :rail="rail" class="sidebar-account" @select-extra="handleSelect" />
           </div>
         </aside>
@@ -111,6 +121,7 @@
       <teleport v-else-if="!appStore.fullContent" to="body">
         <div class="sidebar-anchor" :class="{ 'sidebar-anchor--rail': rail }"><reuse-sidebar /></div>
       </teleport>
+      <workspace-about v-model:show="showAbout" @after-leave="restoreMenuFocus" />
     </template>
     <div v-if="mobile || !authStore.isLogin" class="header-actions" data-testid="workspace-actions">
       <reuse-actions v-if="authStore.isLogin && mobile" />
@@ -131,6 +142,7 @@ import { useOrganizationTranslation } from "@/composables/useOrganizationTransla
 import { useRouterPush } from "@/composables/useRouterPush"
 
 import { useSingleLabWorkspace } from "@/composables/useSingleLabWorkspace"
+import { useSystemVersion } from "@/composables/useSystemVersion"
 import { useWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { workspaceShortcutsKey } from "@/composables/useWorkspaceShortcuts"
 import GlobalAddNew from "@/layouts/modules/global-add-new/index.vue"
@@ -143,6 +155,7 @@ import { singleLabManagementEntries, singleLabManagementRoutes, singleLabSharedE
 import { workspaceDestination } from "@/utils/workspaceNavigation"
 import { createReusableTemplate } from "@vueuse/core"
 import DotsIcon from "~icons/tabler/dots"
+import InfoIcon from "~icons/tabler/info-circle"
 import PanelClose from "~icons/tabler/layout-sidebar-left-collapse"
 import PanelOpen from "~icons/tabler/layout-sidebar-left-expand"
 import MenuIcon from "~icons/tabler/menu-2"
@@ -152,6 +165,7 @@ import SparklesIcon from "~icons/tabler/sparkles"
 import XIcon from "~icons/tabler/x"
 import SidebarShortcuts from "./components/sidebar-shortcuts.vue"
 import UserAvatar from "./components/user-avatar.vue"
+import WorkspaceAbout from "./components/workspace-about.vue"
 import { buttonThemeOverrides } from "./constants"
 
 defineOptions({ name: "GlobalHeader" })
@@ -171,6 +185,20 @@ const [DefineLanguage, ReuseLanguage] = createReusableTemplate()
 const [DefinePin, ReusePin] = createReusableTemplate()
 const [DefineSidebar, ReuseSidebar] = createReusableTemplate()
 const drawer = ref(false)
+const menuTrigger = ref<HTMLButtonElement | null>(null)
+const showAbout = ref(false)
+const { systemInfo, versionLabel, error } = useSystemVersion()
+const aboutTitle = computed(() => [$t("common.footer.about"), versionLabel.value].join(" · "))
+
+function openAbout() {
+  drawer.value = false
+  showAbout.value = true
+}
+
+function restoreMenuFocus() {
+  menuTrigger.value?.focus({ preventScroll: true })
+}
+
 const shortcuts = inject(workspaceShortcutsKey)!
 const { current, currentTitle, active, busy } = shortcuts
 const currentLocal = computed(() => !!current.value && "local" in current.value && !!current.value.local)
@@ -215,8 +243,12 @@ const appStore = useAppStore()
 const { routerPushByKey } = useRouterPush()
 
 const route = useRoute()
-watch([() => props.mobile, () => route.fullPath, () => authStore.userInfo.id], () => {
+watch(() => props.mobile, () => {
   drawer.value = false
+})
+watch([() => route.fullPath, () => authStore.userInfo.id], () => {
+  drawer.value = false
+  showAbout.value = false
 })
 const inChat = computed(() => route.name === "global-chat")
 const inManagement = computed(() => instanceStore.isSingleLab && singleLabManagementRoutes.has(String(route.name)))
@@ -382,6 +414,8 @@ async function handleSelect(key: string | number) {
 .sidebar-bottom .language-button { width: 100%; justify-content: flex-start; padding: 0 12px; min-height: 36px; gap: 11px; }
 .workspace-sidebar--rail .language-button { justify-content: center; padding: 0; }
 .sidebar-bottom { padding: 8px 10px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid #dfe6f0; }
+.sidebar-about svg, .sidebar-about span:first-of-type { flex: none; }
+.sidebar-version { margin-inline-start: auto; min-width: 0; color: #536782; font-variant-numeric: tabular-nums; }
 .sidebar-account { width: 100%; padding: 6px 8px; color: inherit; border-radius: 8px; }
 .sidebar-account:hover { background: #e6eefb; }
 .workspace-sidebar--rail .sidebar-brand, .workspace-sidebar--rail .side-action { justify-content: center; padding: 0; }
@@ -389,6 +423,10 @@ async function handleSelect(key: string | number) {
 .workspace-sidebar--rail .platform-brand :deep(svg) { width: 30px; height: 30px; }
 .workspace-sidebar--rail .sidebar-account { padding: 6px 0; }
 .workspace-sidebar :deep(:focus-visible), .platform-header :deep(:focus-visible) { outline: 2px solid #165bb7; outline-offset: -2px; }
+@media (min-width: 801px) and (max-height: 480px) {
+  .workspace-sidebar { overflow-y: auto; }
+  .sidebar-scroll { min-height: 88px; }
+}
 @media (max-width: 800px) {
   .sidebar-toggle, .side-action { min-height: 44px; }
   .platform-header { gap: 0; }

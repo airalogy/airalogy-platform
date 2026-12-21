@@ -576,6 +576,8 @@ declare namespace I18n {
       memberRoleSaveFailed: string
       changeRole: string
       footer: {
+        about: string
+        website: string
         copyright: string
         versionDetails: string
         versionLoading: string
@@ -583,7 +585,6 @@ declare namespace I18n {
         localDevelopment: string
         developmentBuild: string
         copyVersionFailed: string
-        partners: string
       }
       my: string
       readMore: string

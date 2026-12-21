@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- The signed-in workspace now uses the full page height. Open **About Airalogy** at the bottom of the sidebar or phone menu for version details, diagnostics, help, the product website and company information. Public and sign-in pages keep their footers. Platform no longer lists partners.
+
 - Support deeper organizational units, custom type labels and optional project responsibility. Filter by branch or directly managed work and navigate three project levels without changing existing grants.
 
 - Navigate the workspace from a collapsible sidebar or a drawer on phones. When AI is enabled, use the persistent Aira button beside New to toggle the current page’s assistant. Resume unfinished issues and Record drafts. Pin and reorder projects, Protocols, documents, issues, drafts and Records together. A pinned draft keeps its place and opens the Record after submission.

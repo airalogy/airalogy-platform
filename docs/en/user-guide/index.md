@@ -39,6 +39,8 @@ The signed-in home page leads with **Your projects**: pinned projects first, fol
 
 Use the sidebar to move between Home, Projects, Protocols, Documents, Knowledge and Log. Collapse it beside the logo or open the menu at the top left on a phone. Project tabs stay below the project title. Find New near the top of the sidebar and language and account controls at the bottom. When AI is enabled, click **Aira** beside **New** to open or close the conversation on the right. Aira stays visible when you collapse the sidebar. On phones, tap **Aira** in the toolbar to open the conversation full screen.
 
+Open **About Airalogy** at the bottom of the sidebar to see the version or visit the Help Center. If the sidebar is collapsed, select the circled “i”. On a phone, open the top-left menu first. Select **Copy diagnostics** to share version and build details with support.
+
 ### Keep work within reach
 
 - **Resume** shows recently edited unfinished issues and compatible Record drafts. Open a draft to return to the last field you edited. Distinguish drafts for the same Protocol by their short ID and time. The × hides an entry in this browser. Editing it again brings it back.
