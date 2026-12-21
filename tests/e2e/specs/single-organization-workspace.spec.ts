@@ -115,6 +115,40 @@ test("the Airalogy product wordmark and a configured organization logo have sepa
   await expect(brand.locator("svg")).toHaveAttribute("viewBox", "0 0 684 184")
 })
 
+test("organization shortcut stays aligned with sidebar labels in both languages", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 844 })
+  await page.goto("/home")
+  const sidebar = page.getByTestId("workspace-sidebar")
+  const entry = sidebar.getByTestId("organization-management-entry")
+  for (const [lang, text, fullName] of [["zh", "组织管理", "组织管理"], ["en", "Organization", "Organization management"]]) {
+    await page.setViewportSize({ width: 1440, height: 844 })
+    if (lang === "en")
+      await changeHeaderLanguage(page, "English")
+    for (const width of [1440, 820, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      if (width === 320)
+        await page.getByTestId("workspace-menu-trigger").click()
+      await expect(entry).toBeInViewport({ ratio: 1 })
+      await expect(entry).toHaveAccessibleName(fullName)
+      await expect(entry).toHaveAttribute("title", fullName)
+      await expect(entry).toHaveText(width === 820 ? "" : text)
+      if (width !== 820) {
+        const bounds = await entry.locator("span").evaluate((label) => {
+          const range = document.createRange()
+          range.selectNodeContents(label)
+          return { lines: range.getClientRects().length, x: range.getBoundingClientRect().x }
+        })
+        const aboutX = await sidebar.getByTestId("workspace-about").locator("span").first().evaluate(el => el.getBoundingClientRect().x)
+        expect(bounds.lines).toBe(1)
+        expect(Math.abs(bounds.x - aboutX)).toBeLessThan(1)
+      }
+      await sidebar.locator(".sidebar-bottom").screenshot({ path: testInfo.outputPath(`sidebar-${lang}-${width}.png`), animations: "disabled" })
+      if (width === 320)
+        await page.getByTestId("collapse-sidebar").click()
+    }
+  }
+})
+
 test("narrow navigation shows the full location and marks the active desktop entry", async ({ page }) => {
   await mockAIEnabled(page, () => true)
   for (const [route, label] of [["/home", "首页"], ["/organization/members", "组织管理"], ["/chat", "全部对话"]]) {

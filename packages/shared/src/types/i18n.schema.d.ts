@@ -4677,6 +4677,18 @@ declare namespace I18n {
           peopleAndTeams: string
           peopleDirectory: string
           organizationalUnits: string
+          unitTreeTitle: string
+          unitFind: string
+          unitChild: string
+          unitExpand: string
+          unitCollapse: string
+          unitPath: string
+          unitLimit: string
+          unitNoMembers: string
+          unitRemoveMember: string
+          unitDeleteBlocked: string
+          unitMemberError: string
+          unitParentRequired: string
           unitLabel: string
           unitExample: string
           unitDepth: string

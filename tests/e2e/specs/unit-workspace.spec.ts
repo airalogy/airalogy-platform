@@ -94,6 +94,10 @@ test("project responsibility and access remain independent across branches", asy
   expect((await create(`${review}/unit-overview`, { ...period, include_descendants: false })).total.projects).toBe(0)
   expect((await create(`${review}/scope`, period)).projects).toHaveLength(3)
   expect((await request.post(`${base}${review}/scope`, { headers, data: { ...period, unit_id: sibling.id, project_id: projects[0].id } })).status()).toBe(404)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/projects/my?unit=${leaf}`)
+  await expect(page.getByTestId("unit-filter")).toContainText("Team · Lab")
+  await expect(page.getByRole("link", { name: "Study 3", exact: true }).first()).toBeVisible()
   await page.goto(`/projects/my?unit=${root}`)
   for (const width of [1360, 390]) {
     await page.setViewportSize({ width, height: 844 })
@@ -131,4 +135,56 @@ test("project responsibility and access remain independent across branches", asy
   expect(await count(sibling.id, true, viewer)).toBe(0)
   expect((await request.put(url, { headers, data: { responsible_unit_id: null } })).ok()).toBeTruthy()
   expect(await count(sibling.id)).toBe(0)
+})
+
+test("find a unit, create a child in place and keep the parent selected on blocked deletion", async ({ page, request }) => {
+  test.skip(process.env.E2E_DEPLOYMENT_MODE !== "single_organization", "Uses the structured organization UI")
+  test.setTimeout(120000)
+  const { lab } = await loadFixtures()
+  const base = process.env.E2E_API_URL || "http://127.0.0.1:4100"
+  const session = await request.post(`${base}/signin_by_email`, { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })
+  const headers = { "Auth-Token": (await session.json()).token }
+  const uid = `lab_${Date.now().toString(36)}`
+  const parent = await request.post(`${base}/access/organizational-units`, {
+    headers,
+    data: { lab_id: lab.id, name: "细胞影像实验室", type_label: "实验室", uid },
+  })
+  expect(parent.ok()).toBeTruthy()
+  const parentId = (await parent.json()).id
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  await page.setViewportSize({ width: 390, height: 720 })
+  await page.goto("/organization/organization")
+  const tree = page.locator("#unit-directory")
+  await tree.getByRole("textbox").fill(uid)
+  await expect(tree.locator(".n-tree-node")).toHaveCount(1)
+  await tree.getByText("细胞影像实验室", { exact: true }).click()
+  await expect(tree).toBeHidden()
+  await page.getByTestId("add-subunit").click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByTestId("unit-parent")).toContainText("细胞影像实验室")
+  await dialog.getByTestId("unit-name").locator("input").fill("图像分析组")
+  await dialog.getByTestId("unit-uid").locator("input").fill(`team_${uid}`)
+  const submit = dialog.getByRole("button", { name: "确认" })
+  await expect(submit).toBeInViewport()
+  const created = page.waitForResponse(res => res.url().endsWith("/access/organizational-units") && res.request().method() === "POST")
+  await submit.click()
+  const child = await created
+  expect(child.ok()).toBeTruthy()
+  expect((await child.json()).parent_unit_id).toBe(parentId)
+  const details = page.locator(".organization-detail-pane")
+  await expect(details.getByRole("heading", { name: "图像分析组" })).toBeVisible()
+  await details.getByRole("button", { name: "细胞影像实验室" }).click()
+  await expect(details.getByRole("heading", { name: "细胞影像实验室" })).toBeVisible()
+  await details.getByRole("button", { name: "删除", exact: true }).click()
+  await page.locator(".n-popconfirm").getByRole("button").last().click()
+  await expect(details.getByText(/无法删除/)).toBeVisible()
+  await expect(details.getByRole("heading", { name: "细胞影像实验室" })).toBeVisible()
+  await page.getByRole("button", { name: "展开架构" }).click()
+  await expect(tree.getByRole("textbox")).toHaveValue("")
+  await expect(tree.getByText(/图像分析组/).first()).toBeVisible()
+  await page.setViewportSize({ width: 820, height: 900 })
+  await expect(tree).toBeVisible()
+  await details.getByRole("link", { name: "查看单位项目" }).click()
+  await expect(page.getByTestId("unit-filter")).toContainText("细胞影像实验室")
+  expect(new URL(page.url()).searchParams.get("unit")).toBe(String(parentId))
 })

@@ -33,6 +33,8 @@ Organizations can enable funding and expenses for reimbursements, supplier payme
 
 On a structured single-organization instance, administrators can create a college, department, lab or team under the relevant parent in organization management. Use a custom type label if needed. Small teams can skip this setup.
 
+To add an image analysis team to a lab, search for the lab by name or ID, select it, and choose **Add subunit**. The form selects the lab as the parent. Use the path above the unit name to return to a parent. On phones, tap **Show structure** to switch teams.
+
 1. Select the responsible unit when creating a project or in project settings. Leave it empty for a project managed directly by the institution. Projects support three levels including the root. Each project can have its own responsible unit.
 2. Choose a unit from the sidebar or project list. On phones, open the menu first. Include subunits when needed. Clear the selection to return to all accessible projects.
 3. Use **Manage sharing** to grant a unit a project role. Select **Include shared projects** to see authorized collaborations. Check inherited permissions before moving a unit.

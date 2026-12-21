@@ -60,7 +60,7 @@
             {{ item.name || item.uid }}
           </router-link>
           <span v-if="item.responsible_unit_id && unitScope.labId === item.lab_id" class="aira-type-meta w-full truncate" :title="unitScope.label(item.responsible_unit_id)">
-            {{ unitScope.label(item.responsible_unit_id) }}
+            {{ unitScope.displayLabel(item.responsible_unit_id) }}
           </span>
         </div>
         <span

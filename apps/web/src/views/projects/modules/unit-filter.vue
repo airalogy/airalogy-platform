@@ -1,7 +1,7 @@
 <template>
   <div v-if="scope.units.length" class="unit-filter">
     <n-select
-      :value="scope.selected" clearable filterable :options="scope.options"
+      :value="scope.selected" clearable filterable :render-label="scope.renderLabel" :options="scope.options"
       :placeholder="$t('page.labs.access.unitAll')" :aria-label="$t('page.labs.access.unitOwner')"
       data-testid="unit-filter" @update:value="change"
     />

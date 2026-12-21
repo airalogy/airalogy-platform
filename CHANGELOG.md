@@ -14,6 +14,10 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Keep the English Organization shortcut on one line, aligned with the other sidebar labels. The tooltip and accessible name retain the full management label.
+
+- Find units by name or ID, navigate to a parent, and create a subunit in place. On phones the directory collapses after selection and long paths keep the selected unit visible.
+
 - Preserve inventory search and pagination when filtering by unit. Single-organization deployment checks now test the configured depth limit.
 
 - Expose the disabled state of the organization AI switch to assistive technology.

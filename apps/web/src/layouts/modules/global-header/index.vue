@@ -67,7 +67,7 @@
               <workspace-nav-icon v-else name="labs-my" />
               <span class="min-w-0 flex-1">
                 <span v-if="showOrganizationIdentity" class="block truncate" data-testid="single-lab-identity">{{ organizationName }}</span>
-                <span class="aira-type-caption block truncate text-primary" :title="unitLabel">{{ unitLabel }}</span>
+                <span class="aira-type-caption block truncate text-primary" :title="unitLabel">{{ units.selected ? units.displayLabel(units.selected) : unitLabel }}</span>
               </span>
               <scope-icon aria-hidden="true" />
               <select :value="units.selected ?? ''" :aria-label="$t('page.labs.access.unitWorkspace')" data-testid="scope-switch" @change="switchUnit">
@@ -111,7 +111,8 @@
               :aria-label="$t('page.singleLabWorkspace.management')" :title="$t('page.singleLabWorkspace.management')"
               @click="handleSelect('organization-management')"
             >
-              <workspace-nav-icon name="organization-management" /><span v-if="!rail">{{ $t('page.singleLabWorkspace.management') }}</span>
+              <workspace-nav-icon name="organization-management" />
+              <span v-if="!rail">{{ $t(instanceStore.usesOrganizationVocabulary ? 'common.organizationNav' : 'page.singleLabWorkspace.management') }}</span>
             </button>
             <reuse-language v-if="!mobile" />
             <button
@@ -417,8 +418,8 @@ async function handleSelect(key: string | number) {
 .scope-switch select { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; cursor: pointer; }
 .scope-switch:focus-within { outline: 2px solid #2563eb; }
 .sidebar-organization { display: flex; align-items: center; gap: 10px; padding: 11px; background: white; border: 1px solid #dce5f1; border-radius: 10px; color: #203753; margin-bottom: 12px; font-weight: 600; }
-.side-action { width: 100%; min-height: 38px; padding: 0 12px; font-weight: 500; color: inherit; }
-.side-action svg { width: 16px; height: 16px; }
+.side-action { width: 100%; min-height: 38px; padding: 0 12px; font-weight: 500; color: inherit; text-align: start; }
+.side-action svg { width: 16px; height: 16px; flex: none; }
 .side-action[aria-current] { color: #115ed2; background: #e2edff; }
 .sidebar-actions { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
 .sidebar-actions :deep(.n-button) { flex: 1 1 auto; min-height: 36px; border-radius: 8px; font-weight: 500; }
@@ -442,7 +443,7 @@ async function handleSelect(key: string | number) {
 .sidebar-bottom .language-button { width: 100%; justify-content: flex-start; padding: 0 12px; min-height: 36px; gap: 11px; }
 .workspace-sidebar--rail .language-button { justify-content: center; padding: 0; }
 .sidebar-bottom { padding: 8px 10px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid #dfe6f0; }
-.sidebar-about svg, .sidebar-about span:first-of-type { flex: none; }
+.sidebar-about span:first-of-type { flex: none; }
 .sidebar-version { margin-inline-start: auto; min-width: 0; color: #536782; font-variant-numeric: tabular-nums; }
 .sidebar-account { width: 100%; padding: 6px 8px; color: inherit; border-radius: 8px; }
 .sidebar-account:hover { background: #e6eefb; }

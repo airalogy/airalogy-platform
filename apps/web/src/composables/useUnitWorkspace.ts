@@ -4,7 +4,7 @@ import { request } from "@/service/request"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { defineStore } from "pinia"
-import { computed, ref, watch } from "vue"
+import { computed, h, ref, watch } from "vue"
 
 type DirectoryUnit = Pick<LabOrganizationalUnit, "id" | "parent_unit_id" | "name" | "type_label" | "unit_type" | "uid"> & { assignable: boolean }
 
@@ -31,6 +31,25 @@ export const useUnitWorkspace = defineStore("unit-workspace", () => {
     }
     return path.join(" / ")
   }
+  // Put the selected name first when the path may be longer than the control.
+  function displayLabel(id?: number | null) {
+    const unit = id ? directory.value.get(id) : undefined
+    if (!unit?.parent_unit_id)
+      return label(id)
+    const parent = directory.value.get(unit.parent_unit_id)
+    return parent ? `${unit.name} · ${parent.name}` : unit.name
+  }
+
+  function renderLabel(option: { value?: string | number }, selected: boolean) {
+    const id = Number(option.value)
+    const unit = directory.value.get(id)
+    const path = label(id)
+    const caption = !selected && unit?.parent_unit_id
+      ? `${unit.name} · ${label(unit.parent_unit_id)}`
+      : displayLabel(id)
+    return h("span", { title: path }, caption)
+  }
+
   const choices = computed(() => units.value.map(unit => ({ label: label(unit.id), value: unit.id, disabled: !unit.assignable })).sort((a, b) => a.label.localeCompare(b.label)))
   const options = computed(() => [{ label: label(0), value: 0 }, ...choices.value.map(({ label, value }) => ({ label, value }))])
   const filter = computed(() => selected.value === null || !labId.value
@@ -70,5 +89,5 @@ export const useUnitWorkspace = defineStore("unit-workspace", () => {
     select(null)
     void reload()
   }, { immediate: true })
-  return { labId, selected, units, choices, options, directory, label, descendants, shared, failed, filter, params, select, reload }
+  return { labId, selected, units, choices, options, directory, label, displayLabel, renderLabel, descendants, shared, failed, filter, params, select, reload }
 })

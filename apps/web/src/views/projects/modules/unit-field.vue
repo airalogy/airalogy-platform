@@ -2,7 +2,7 @@
   <n-form-item v-if="scope.units.length && scope.labId === labId" :label="$t('page.labs.access.unitOwner')">
     <div class="w-full min-w-0">
       <n-select
-        v-model:value="value" filterable clearable :options="scope.choices"
+        v-model:value="value" filterable clearable :render-label="scope.renderLabel" :options="scope.choices"
         :disabled="!!original && !scope.directory.get(original)?.assignable"
         :placeholder="$t('page.labs.access.unitRoot')" data-testid="responsible-unit"
       />
