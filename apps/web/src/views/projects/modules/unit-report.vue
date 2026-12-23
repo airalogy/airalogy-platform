@@ -2,12 +2,14 @@
 import type { UnitMetrics, UnitSummary } from "@/service/api/activity-review"
 import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 import { reviewApi } from "@/service/api/activity-review"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { periodBounds } from "@/utils/activity-review-period"
 import { documentTimeZone, localDocumentDate } from "@/utils/documentBrowse"
 import { useI18n } from "vue-i18n"
 
 const props = defineProps<{ labId: string }>()
 const emit = defineEmits<{ open: [id: number] }>()
+const features = useOrganizationModules()
 const scope = useUnitWorkspace()
 const { t, locale } = useI18n()
 const dates = reactive(periodBounds("month", localDocumentDate(new Date())))
@@ -15,12 +17,12 @@ const valid = computed(() => !!dates.from && !!dates.to && dates.from <= dates.t
 const retry = ref(0)
 const failed = ref(false)
 const result = shallowRef<UnitSummary>()
-const columns = computed(() => [
+const columns = computed(() => ([
   { key: "projects", label: t("page.labs.access.unitProjects") },
   { key: "records", label: t("page.labs.access.unitRecords") },
   { key: "meetings", label: t("page.labs.access.unitMeetings") },
   { key: "work", label: t("page.labs.access.unitWork") },
-] as const)
+] as const).filter(col => col.key === "projects" || col.key === "records" || features.enabled(col.key)))
 const cash = computed(() => [
   { key: "inflow", label: t("page.labs.access.unitFlowIn") },
   { key: "outflow", label: t("page.labs.access.unitFlowOut") },

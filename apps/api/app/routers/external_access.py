@@ -27,13 +27,14 @@ from app.models.project import Project
 from app.routers.depends import CurrentUser
 from app.routers.permission import check_user_permission
 from app.services import external_access as service
+from app.services import external_writing as writing
 from app.services.external_collaboration import COLLABORATION_TOOLS
 from app.services import external_meeting_uploads as meeting_uploads
 from app.services.external_research_contracts import RESEARCH_TOOLS
 
 from app.services import external_project_ledger as ledger
 
-SCOPED_TOOLS = {**RESEARCH_TOOLS, **COLLABORATION_TOOLS, **meeting_uploads.TOOLS, **ledger.TOOLS}
+SCOPED_TOOLS = {**RESEARCH_TOOLS, **COLLABORATION_TOOLS, **meeting_uploads.TOOLS, **ledger.TOOLS, **writing.TOOLS}
 
 router = APIRouter(prefix="/external-access", tags=["external-access"])
 mcp_router = APIRouter(tags=["external-access"])
@@ -152,6 +153,16 @@ async def handoff_capabilities(db: DBSession, user: CurrentUser, project_id: UUI
     }
 
 
+@router.post("/writing/options")
+async def writing_options(params: writing.Handoff, db: DBSession, user: CurrentUser):
+    return await writing.options(db, user, params)
+
+
+@router.post("/writing/start")
+async def writing_start(params: writing.Start, db: DBSession, user: CurrentUser):
+    return await writing.start(db, user, params)
+
+
 @router.get("/dashboard")
 async def dashboard(
     db: DBSession,
@@ -224,6 +235,7 @@ async def dashboard(
         await db.scalars(
             select(ExternalOperation)
             .join(ExternalGrant)
+            .where(ExternalOperation.kind.notin_(["writing_session", "personal_draft"]))
             .where(ExternalGrant.user_id == user.id)
             .where(
                 func.coalesce(ExternalOperation.project_id, ExternalGrant.project_id)
@@ -392,7 +404,7 @@ async def revoke(grant_id: UUID, db: DBSession, user: CurrentUser):
             update(ExternalOperation)
             .where(
                 ExternalOperation.grant_id == grant.id,
-                ExternalOperation.state.in_(["pending", "approved"]),
+                ExternalOperation.state.in_(["pending", "approved", "active"]),
             )
             .values(state="revoked", payload={})
         )
@@ -477,6 +489,8 @@ async def decide(
     op.state = "approved" if params.approve else "rejected"
     if params.approve:
         op.approved_at = service.now()
+        if op.kind == "document_edit":
+            await writing.apply_edit(db, access, op)
     else:
         op.payload = {}
     service.audit(
@@ -500,8 +514,8 @@ TOOLS = {
         ["task"],
     ),
     "list_protocols": (
-        "List accessible Protocols in the authorized project, 50 at a time.",
-        ["offset"],
+        "List visible Protocols by name or UID substring q, 50 candidates per page. Follow next_offset even on empty pages.",
+        ["offset", "q"],
     ),
     "get_protocol": (
         "Read safe Protocol field structure and canonical CSV template; never attachments or secrets.",
@@ -510,6 +524,12 @@ TOOLS = {
     "list_records": (
         "Read latest permitted Record values, 50 at a time. Structured values require records:complex. Omitted fields are not permission to infer them.",
         ["protocol_id", "offset"],
+    ),
+    "search_records": (
+        "Search latest visible Records in one project or protocol, newest first. Filter by number, "
+        "inclusive revision dates in IANA time_zone and q in permitted variables, steps and checks. "
+        "Always follow next_offset even on empty pages (50 candidates per page).",
+        ["protocol_id", "q", "number", "date_from", "date_to", "time_zone", "offset"],
     ),
     "preview_import": (
         "Preview canonical CSV using get_protocol.csv_template. Include observed step/check values and existing authorized FileIds. For shared files supply their source_record_ids. The user must approve in Platform within 15 minutes.",
@@ -557,6 +577,7 @@ async def visible_tools(db, access):
         "access_context",
         ledger.CHECK_CONTRACT_RECEIPT,
         *context["collaboration_tools"],
+        *context.get("writing_tools", []),
         *context["meeting_upload_tools"],
         *context["cash_tools"],
     ]
@@ -587,6 +608,7 @@ async def visible_tools(db, access):
     names.extend(["list_protocols", "get_protocol"])
     required = {
         "list_records": {"records:read"},
+        "search_records": {"records:read"},
         "preview_import": {"records:import"},
         "preview_revision": {"records:revise", "records:read"},
         "list_record_files": {"files:read", "records:read", "records:export"},
@@ -630,6 +652,10 @@ def delegated_schema(name, multi):
             if name == ledger.CHECK_CONTRACT_RECEIPT
             else [ledger.REQUIRED[name]]
         )
+    elif name in writing.REQUIRED:
+        required = [writing.REQUIRED[name]]
+    elif name == "search_records":
+        required = ["protocols:read", "records:read"]
     elif name == "publish_new_protocol":
         required = sorted(service.PROTOCOL_AUTHOR_SCOPES | {service.DIRECT_NEW_PROTOCOL})
     elif name in meeting_uploads.TOOLS:
@@ -638,6 +664,8 @@ def delegated_schema(name, multi):
             required.append(meeting_uploads.DIRECT_SCOPE)
     elif name in COLLABORATION_TOOLS:
         required = ["collaboration:read"]
+        if name == "search_meeting_transcripts":
+            required.append("transcripts:search")
         if not COLLABORATION_TOOLS[name][2]:
             required.append("collaboration:write")
     if required:
@@ -655,7 +683,12 @@ def delegated_schema(name, multi):
     return result
 
 
-OPTIONAL_TOOL_FIELDS = {"offset", "source_record_ids", "task"}
+OPTIONAL_TOOL_FIELDS = {"offset", "source_record_ids", "task", "q", "number", "date_from", "date_to", "time_zone"}
+
+
+def required_fields(name, fields):
+    return [key for key in fields if key not in OPTIONAL_TOOL_FIELDS
+            and not (name == "search_records" and key == "protocol_id")]
 
 
 def tool_schema(name):
@@ -681,9 +714,7 @@ def tool_schema(name):
             "type": "object",
             "properties": {key: schema["properties"][key] for key in fields},
             "additionalProperties": False,
-            "required": [
-                key for key in fields if key not in OPTIONAL_TOOL_FIELDS
-            ],
+            "required": required_fields(name, fields),
         },
         "annotations": {
             "readOnlyHint": name
@@ -702,7 +733,7 @@ def parse_args(name, arguments):
         service.fail("unknown_tool", 404)
     if not isinstance(arguments, dict) or set(arguments) - set(TOOLS[name][1]):
         service.fail("invalid_tool_arguments", 422)
-    required = set(TOOLS[name][1]) - OPTIONAL_TOOL_FIELDS
+    required = required_fields(name, TOOLS[name][1])
     if any(arguments.get(key) is None for key in required):
         service.fail("missing_tool_arguments", 422)
     return service.ToolInput.model_validate(arguments)

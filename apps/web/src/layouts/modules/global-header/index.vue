@@ -6,9 +6,9 @@
     :style="containerStyle"
   >
     <define-actions>
-      <global-add-new :rail="rail" />
+      <global-add-new :rail="rail" :reports="pinned.some(entry => entry.key === 'work-reports')" />
       <n-button
-        v-if="instanceStore.aiEnabled" :theme-overrides="buttonThemeOverrides"
+        v-if="aira?.available.value ?? instanceStore.aiEnabled" :theme-overrides="buttonThemeOverrides"
         :aria-expanded="inChat ? undefined : aira?.expanded.value" :aria-current="inChat ? 'page' : undefined" data-testid="header-aira"
         aria-label="Aira" :title="rail ? undefined : 'Aira'" @click="openAira($event.currentTarget as HTMLElement)"
       >
@@ -48,8 +48,16 @@
         </button>
         <global-logo class="platform-brand mobile-brand" :compact="true" aria-label="Airalogy" :to="{ name: 'home' }" />
         <span class="section-label truncate" data-testid="workspace-location">{{ currentSectionLabel }}</span>
+        <span v-if="previewLabel" class="preview-mobile" :title="previewLabel">{{ $t("common.footer.localShort") }}</span>
         <reuse-pin />
       </template>
+      <define-more>
+        <workspace-more
+          :entries="navigationEntries" :pinned="pinned" :active-key="activeExtra" :mobile="mobile"
+          :busy="navigationBusy" :error="pinError" @retry="refresh" @toggle="toggle"
+          @close="closeMore" @navigate="moreOpen = false; drawer = false"
+        />
+      </define-more>
       <define-sidebar>
         <aside
           class="workspace-sidebar" :class="{ 'workspace-sidebar--rail': rail }" data-testid="workspace-sidebar" :aria-label="$t('common.workspace')"
@@ -71,6 +79,10 @@
             </button>
           </div>
           <div class="sidebar-tools">
+            <div v-if="previewLabel" class="preview-badge" data-testid="local-preview" :title="previewLabel">
+              <span aria-hidden="true" />
+              <span :class="{ 'sr-only': rail }">{{ previewLabel }}</span>
+            </div>
             <button v-if="rail" type="button" class="side-action" data-testid="workspace-menu-trigger" :aria-label="$t('sidebar.open')" @click="$emit('toggleRail')">
               <panel-open />
             </button>
@@ -101,20 +113,35 @@
             </div>
           </div>
           <div class="sidebar-scroll">
-            <global-menu vertical :rail="rail" @navigate="drawer = false">
-              <template #extra>
-                <n-dropdown trigger="click" :options="discoveryOptions" :render-icon="workspaceMenuIcon" :placement="mobile ? 'bottom-start' : 'right-start'" @select="handleSelect">
-                  <button type="button" class="side-action" :aria-label="$t('common.more')" data-testid="workspace-more" :aria-current="inMore ? 'page' : undefined">
-                    <dots-icon /><span v-if="!rail">{{ $t('common.more') }}</span>
-                  </button>
-                </n-dropdown>
-              </template>
-            </global-menu>
-            <sidebar-shortcuts v-if="!rail" :shortcuts="shortcuts" @navigate="drawer = false">
-              <reuse-pin v-if="!mobile" />
-            </sidebar-shortcuts>
-            <reuse-pin v-else-if="current" />
-            <button v-else type="button" class="side-action mt-2" :aria-label="$t('sidebar.pinned')" @click="$emit('toggleRail')"><pin-icon /></button>
+            <reuse-more v-if="mobile && moreOpen" />
+            <template v-else>
+              <global-menu vertical :rail="rail" :pinned="pinned" :active-extra="activeExtra" @navigate="drawer = false">
+                <template #extra>
+                  <n-popover
+                    :show="!mobile && moreOpen" trigger="click" placement="right-start" :show-arrow="false"
+                    :style="{ padding: 0, borderRadius: '12px' }" @update:show="setMore"
+                  >
+                    <template #trigger>
+                      <button
+                        type="button" class="side-action more-trigger" :aria-label="$t('common.more')" data-testid="workspace-more"
+                        :aria-expanded="moreOpen" :aria-current="inMore ? 'page' : undefined"
+                        @keydown.esc.prevent="closeMore" @keydown.down.prevent="setMore(true)"
+                      >
+                        <dots-icon /><span v-if="!rail">{{ $t('common.more') }}</span>
+                      </button>
+                    </template>
+                    <reuse-more v-if="!mobile" />
+                  </n-popover>
+                </template>
+              </global-menu>
+              <sidebar-shortcuts v-if="!rail" :shortcuts="shortcuts" @navigate="drawer = false">
+                <reuse-pin v-if="!mobile" />
+              </sidebar-shortcuts>
+              <reuse-pin v-else-if="current" />
+              <button v-else type="button" class="side-action mt-2" :aria-label="$t('sidebar.pinned')" @click="$emit('toggleRail')">
+                <pin-icon />
+              </button>
+            </template>
           </div>
           <div class="sidebar-bottom">
             <button
@@ -141,11 +168,13 @@
           </div>
         </aside>
       </define-sidebar>
-      <n-drawer v-if="mobile" v-model:show="drawer" placement="left" width="min(310px, 88vw)">
+      <n-drawer v-if="mobile" v-model:show="drawer" :close-on-esc="!moreOpen" placement="left" width="min(310px, 88vw)">
         <reuse-sidebar />
       </n-drawer>
       <teleport v-else-if="!appStore.fullContent" to="body">
-        <div class="sidebar-anchor" :class="{ 'sidebar-anchor--rail': rail }"><reuse-sidebar /></div>
+        <div class="sidebar-anchor" :class="{ 'sidebar-anchor--rail': rail }">
+          <reuse-sidebar />
+        </div>
       </teleport>
       <workspace-about v-model:show="showAbout" @after-leave="restoreMenuFocus" />
     </template>
@@ -154,19 +183,24 @@
       <reuse-language v-if="!authStore.isLogin || mobile" />
       <user-avatar v-if="authStore.isLogin && mobile" :extra-options="accountOptions" @select-extra="handleSelect" />
       <template v-else-if="!authStore.isLogin">
-        <n-button :theme-overrides="buttonThemeOverrides" @click="routerPushByKey('login')">{{ $t('common.login') }}</n-button>
-        <n-button v-if="instanceStore.signupMode === 'open'" type="primary" @click="routerPushByKey('sign-up')">{{ $t('common.signup') }}</n-button>
+        <n-button :theme-overrides="buttonThemeOverrides" @click="routerPushByKey('login')">
+          {{ $t('common.login') }}
+        </n-button>
+        <n-button v-if="instanceStore.signupMode === 'open'" type="primary" @click="routerPushByKey('sign-up')">
+          {{ $t('common.signup') }}
+        </n-button>
       </template>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
+import type { NavigationEntry } from "@/composables/useNavigationPins"
 import type { DropdownOption } from "naive-ui"
 import { workspaceMenuIcon, WorkspaceNavIcon } from "@/components/common/workspace-navigation-icons"
+import { useNavigationPins } from "@/composables/useNavigationPins"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { useRouterPush } from "@/composables/useRouterPush"
-
 import { useSingleLabWorkspace } from "@/composables/useSingleLabWorkspace"
 import { useSystemVersion } from "@/composables/useSystemVersion"
 import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
@@ -178,6 +212,7 @@ import { readOps } from "@/service/api/project-operations"
 import { useAppStore } from "@/store/modules/app"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { singleLabManagementEntries, singleLabManagementRoutes, singleLabSharedEntries } from "@/utils/singleLabWorkspace"
 import { workspaceDestination } from "@/utils/workspaceNavigation"
 import { createReusableTemplate, onKeyStroke, useEventListener } from "@vueuse/core"
@@ -194,25 +229,26 @@ import XIcon from "~icons/tabler/x"
 import SidebarShortcuts from "./components/sidebar-shortcuts.vue"
 import UserAvatar from "./components/user-avatar.vue"
 import WorkspaceAbout from "./components/workspace-about.vue"
+import WorkspaceMore from "./components/workspace-more.vue"
 import { buttonThemeOverrides } from "./constants"
 
 defineOptions({ name: "GlobalHeader" })
-
 const props = withDefaults(defineProps<IProps>(), {
   showLogo: true,
   showMenu: false,
   showMenuToggler: false,
 })
-
 defineEmits<{ toggleRail: [] }>()
-
+const features = useOrganizationModules()
 const { t: $t } = useOrganizationTranslation()
 
 const [DefineActions, ReuseActions] = createReusableTemplate()
 const [DefineLanguage, ReuseLanguage] = createReusableTemplate()
 const [DefinePin, ReusePin] = createReusableTemplate()
+const [DefineMore, ReuseMore] = createReusableTemplate()
 const [DefineSidebar, ReuseSidebar] = createReusableTemplate()
 const drawer = ref(false)
+const moreOpen = ref(false)
 const menuTrigger = ref<HTMLButtonElement | null>(null)
 const showAbout = ref(false)
 const { systemInfo, versionLabel, error } = useSystemVersion()
@@ -268,8 +304,17 @@ const showOrganizationIdentity = computed(() =>
 )
 const showOrganizationManagement = computed(() => authStore.isLogin && instanceStore.isSingleLab && Boolean(instanceStore.lab) && canManageLab.value)
 const appStore = useAppStore()
-const { routerPushByKey } = useRouterPush()
+const previewDay = import.meta.env.DEV && import.meta.env.VITE_PREVIEW_DAY
+const previewLabel = computed(() => {
+  if (!previewDay)
+    return ""
+  if (import.meta.env.VITE_PRIVATE_PREVIEW === "1")
+    return $t("common.footer.privatePreview", { day: previewDay })
+  const local = $t(appStore.locale === "en-US" && previewDay !== "demo" ? "common.footer.localShort" : "common.footer.localDevelopment")
+  return previewDay === "demo" ? local : [local, $t("common.footer.previewSnapshot", { day: previewDay })].join(" · ")
+})
 
+const { routerPushByKey } = useRouterPush()
 const route = useRoute()
 const router = useRouter()
 const units = useUnitWorkspace()
@@ -286,7 +331,7 @@ const railHint = ref<{ label: string, x: number, y: number } | null>(null)
 const railControl = "a[aria-label], button[aria-label]"
 
 function showRailHint(event: PointerEvent | FocusEvent) {
-  if (!props.rail || !(event.target instanceof Element))
+  if (!props.rail || moreOpen.value || !(event.target instanceof Element))
     return
   const item = event.target.closest(railControl)
   const label = item?.getAttribute("aria-label")
@@ -309,7 +354,11 @@ function leaveRailItem(event: PointerEvent) {
     hideRailHint()
 }
 
-onKeyStroke("Escape", hideRailHint)
+onKeyStroke("Escape", () => {
+  hideRailHint()
+  if (moreOpen.value)
+    closeMore()
+})
 useEventListener("resize", hideRailHint)
 watch(() => props.rail, hideRailHint)
 watch(() => props.mobile, () => {
@@ -322,29 +371,9 @@ watch([() => route.fullPath, () => authStore.userInfo.id], () => {
 })
 const inChat = computed(() => route.name === "global-chat")
 const inManagement = computed(() => instanceStore.isSingleLab && singleLabManagementRoutes.has(String(route.name)))
-const currentSectionLabel = computed(() => {
-  if (inChat.value)
-    return $t("common.allChats")
-  if (inManagement.value) {
-    if (!canManageLab.value)
-      return $t("page.labs.members")
-    return $t(instanceStore.usesOrganizationVocabulary ? "common.organizationNav" : "common.lab")
-  }
-  const section = workspaceDestination(String(route.name))
-  switch (section) {
-    case "home": return $t("route.home")
-    case "project-dashboard": return $t("common.projectsLabel")
-    case "protocols-my": return $t("common.protocolsLabel")
-    case "research-documents": return $t("page.documentUx.documents")
-    case "knowledge-home": return $t("page.knowledge.title")
-    case "profile-records": return $t("page.recordDiary.tab")
-    case "labs-my": return $t("common.labsLabel")
-    default: return $t("common.workspace")
-  }
-})
 function openAira(trigger?: HTMLElement) {
   if (inChat.value) {
-    document.querySelector<HTMLElement>('[data-testid="chat-input"] [contenteditable="true"]')?.focus()
+    document.querySelector<HTMLElement>("[data-testid=\"chat-input\"] [contenteditable=\"true\"]")?.focus()
     return
   }
   aira?.toggle(trigger)
@@ -371,58 +400,103 @@ watch([() => instanceStore.isSingleLab ? instanceStore.lab?.id : null, () => aut
   }
   catch { /* Optional organization feature */ }
 }, { immediate: true })
-const discoveryOptions = computed<DropdownOption[]>(() => [
-  ...(!instanceStore.isSingleLab ? [{ label: $t("common.hub"), key: "hub" }] : []),
-  ...(instanceStore.isSingleLab && instanceStore.lab
-    ? [
-        ...(financeEnabled.value ? [{ label: $t("page.finance.title"), key: "lab-finance" }] : []),
-        ...singleLabSharedEntries.map(entry => ({ label: $t(entry.label), key: entry.name })),
-        ...(!canManageLab.value
-          ? [{
-              label: $t("page.singleLabWorkspace.membersAccess"),
-              key: "lab-management",
-              children: singleLabManagementEntries(instanceStore.isStructuredLab, false).map(entry => ({ label: $t(entry.label), key: entry.name })),
-            }]
-          : []),
-        { type: "divider" as const, key: "workspace-divider" },
-      ]
-    : []),
-  { label: $t("page.help.title"), key: "help" },
-])
+const navigationEntries = computed<NavigationEntry[]>(() => {
+  const entries: NavigationEntry[] = [
+    { key: "work-calendar", label: $t("workCenter.calendar"), to: { name: "my-work", query: { view: "calendar" } } },
+    { key: "my-meetings", label: $t("page.home.workspace.section.meetings"), to: { name: "my-work", query: { view: "meetings", scope: "mine", period: "all" } } },
+    { key: "work-reports", label: $t("writing.reportCollection"), to: { name: "my-work", query: { view: "reports" } } },
+    { key: "knowledge-home", label: $t("page.knowledge.title"), to: { name: "knowledge-home" } },
+    { key: "profile-records", label: $t("page.recordDiary.tab"), to: { name: "profile-records", params: { username: authStore.userInfo.username } } },
+  ]
+  if (!instanceStore.isSingleLab) {
+    entries.push({ key: "hub", label: $t("common.hub"), to: { name: "hub" }, group: "shared" })
+  }
+  else if (instanceStore.lab) {
+    const params = { labUid: instanceStore.lab.uid }
+    entries.push(
+      { key: "stock", label: $t("moduleCenter.names.inventory"), to: { name: "lab-resources", params: { ...params, section: "inventory" } }, group: "shared" },
+      { key: "purchases", label: $t("moduleCenter.names.procurement"), to: { name: "lab-resources", params: { ...params, section: "procurement" } }, group: "shared" },
+    )
+    if (financeEnabled.value)
+      entries.push({ key: "lab-finance", label: $t("page.finance.title"), to: { name: "lab-finance", params }, group: "shared" })
+    for (const { name, label } of singleLabSharedEntries)
+      entries.push({ key: name, label: $t(name === "lab-resources" ? "sidebar.resourceLibrary" : label), to: { name, params }, group: "shared" })
+    if (!canManageLab.value) {
+      for (const { name, label } of singleLabManagementEntries(instanceStore.isStructuredLab, false)) {
+        entries.push({ key: name, label: $t(label), to: { name, params }, group: "members", heading: $t("page.singleLabWorkspace.membersAccess") })
+      }
+    }
+  }
+  entries.push({ key: "help", label: $t("page.help.title"), to: { name: "help-center" }, group: "help" })
+  return entries.filter(item => features.allows(item.key))
+})
+
+const { pinned, busy: navigationBusy, error: pinError, toggle, refresh } = useNavigationPins(navigationEntries)
+const activeExtra = computed(() => {
+  if (route.name === "my-work") {
+    if (route.query.task || route.query.view === "todos")
+      return undefined
+    const key = route.query.view === "calendar" ? "work-calendar" : route.query.view === "reports" ? "work-reports" : "my-meetings"
+    return pinned.value.some(entry => entry.key === key) ? key : undefined
+  }
+  if (route.name === "lab-resources" && ["inventory", "procurement"].includes(String(route.params.section))) {
+    const key = route.params.section === "inventory" ? "stock" : "purchases"
+    if (features.allows(key))
+      return key
+  }
+  if (route.name === "help-center")
+    return "help"
+  return navigationEntries.value.find(item => item.key === route.name)?.key
+})
+const currentSectionLabel = computed(() => {
+  if (inChat.value)
+    return $t("common.allChats")
+  if (route.name === "my-work" && route.query.view === "shared" && !route.query.task)
+    return $t("page.myWork.title")
+  const extra = navigationEntries.value.find(entry => entry.key === activeExtra.value)
+  if (extra)
+    return extra.label
+  if (inManagement.value) {
+    if (!canManageLab.value)
+      return $t("page.labs.members")
+    return $t(instanceStore.usesOrganizationVocabulary ? "common.organizationNav" : "common.lab")
+  }
+  const section = workspaceDestination(String(route.name))
+  switch (section) {
+    case "home": return $t("route.home")
+    case "my-work": return $t("workCenter.title")
+    case "project-dashboard": return $t("common.projectsLabel")
+    case "protocols-my": return $t("common.protocolsLabel")
+    case "research-documents": return $t("page.documentUx.documents")
+    case "knowledge-home": return $t("page.knowledge.title")
+    case "profile-records": return $t("page.recordDiary.tab")
+    case "labs-my": return $t("common.labsLabel")
+    default: return $t("common.workspace")
+  }
+})
+const inMore = computed(() => !!activeExtra.value && !pinned.value.some(item => item.key === activeExtra.value))
+function setMore(show: boolean) {
+  hideRailHint()
+  moreOpen.value = show
+  if (props.mobile && show)
+    nextTick(() => document.querySelector(".workspace-sidebar .sidebar-scroll")?.scrollTo(0, 0))
+}
+function closeMore() {
+  setMore(false)
+  nextTick(() => document.querySelector<HTMLElement>(".workspace-sidebar .more-trigger")?.focus())
+}
+watch([drawer, () => props.mobile, () => props.rail, () => route.fullPath, () => authStore.userInfo.id], () => {
+  moreOpen.value = false
+})
 const otherLanguages = computed(() => appStore.localeOptions.filter(option => option.key !== appStore.locale))
 
-const inMore = computed(() => discoveryOptions.value.some(item => item.key === route.name || (item.key === "help" && route.name === "help-center")))
 const accountOptions = computed<DropdownOption[]>(() => [
   ...(props.mobile && showOrganizationManagement.value ? [{ label: $t("page.singleLabWorkspace.management"), key: "organization-management", icon: () => workspaceMenuIcon({ key: "organization-management" }) }] : []),
 ])
 async function handleSelect(key: string | number) {
   drawer.value = false
-  const workspaceEntries = [...singleLabSharedEntries, ...singleLabManagementEntries(instanceStore.isStructuredLab, canManageLab.value)]
-  const entry = workspaceEntries.find(item => item.name === key)
-  if (instanceStore.isSingleLab && instanceStore.lab && entry) {
-    await routerPushByKey(entry.name, { params: { labUid: instanceStore.lab.uid } })
-    return
-  }
-  switch (key) {
-    case "lab-finance":
-      if (financeEnabled.value && instanceStore.lab)
-        await routerPushByKey("lab-finance", { params: { labUid: instanceStore.lab.uid } })
-      break
-    case "organization-management":
-      if (showOrganizationManagement.value && instanceStore.lab)
-        await routerPushByKey("lab-members", { params: { labUid: instanceStore.lab.uid } })
-      break
-    case "labs-my":
-    case "hub":
-      await routerPushByKey(key)
-      break
-    case "profile-records":
-      await routerPushByKey(key, { params: { username: authStore.userInfo.username } })
-      break
-    case "help":
-      await routerPushByKey("help-center")
-      break
-  }
+  if (key === "organization-management" && showOrganizationManagement.value && instanceStore.lab)
+    await routerPushByKey("lab-members", { params: { labUid: instanceStore.lab.uid } })
 }
 </script>
 
@@ -456,6 +530,13 @@ async function handleSelect(key: string | number) {
 .pin-current[aria-pressed="true"] { color: #1968dd; }
 .sidebar-toggle:disabled { opacity: .5; cursor: default; }
 .sidebar-toggle:enabled:hover, .side-action:hover { background: #e6eefb; color: #135ec5; }
+.preview-badge, .preview-mobile {
+  display: flex; align-items: center; gap: 6px; color: #91400c; font-size: 12px; line-height: 17px;
+  font-weight: 600; padding: 5px 8px; border-radius: 7px; background: #fff3db;
+}
+.preview-badge { margin-bottom: 8px; justify-content: center; }
+.preview-badge span:first-child { background: #de730c; border-radius: 50%; width: 7px; height: 7px; flex: none; }
+.preview-mobile { flex-shrink: 0; padding: 3px 5px; }
 .sidebar-tools { flex: none; padding: 8px 10px 0; }
 .sidebar-scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 10px 14px; scrollbar-width: thin; }
 .scope-switch { position: relative; min-width: 0; }

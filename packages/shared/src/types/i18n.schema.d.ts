@@ -3,6 +3,202 @@
 
 declare namespace I18n {
   interface Schema {
+    moduleCenter: {
+      inventoryOff: string
+      resourceHint: string
+      purchaseHint: string
+      title: string
+      description: string
+      manage: string
+      show: string
+      hide: string
+      locked: string
+      configured: string
+      enabled: string
+      disabled: string
+      needs: string
+      setup: string
+      integrationHint: string
+      retention: string
+      scope: string
+      confirm: string
+      off: string
+      saved: string
+      error: string
+      conflict: string
+      failed: string
+      unavailable: string
+      meetingsOff: string
+      automationOff: string
+      reportsOff: string
+      group: {
+        core: string
+        collaboration: string
+        resources: string
+        business: string
+        intelligence: string
+        scenarios: string
+        integrations: string
+      }
+      names: {
+        workspace: string
+        work: string
+        meetings: string
+        literature: string
+        inventory: string
+        procurement: string
+        finance: string
+        operations: string
+        aira: string
+        automation: string
+        reports: string
+        kits: string
+        feishu: string
+      }
+      permission: {
+        member: string
+        project: string
+        participant: string
+        library: string
+        stock: string
+        finance: string
+        book: string
+        model: string
+        research: string
+        review: string
+        connection: string
+      }
+      core: string
+    }
+    documentLocations: {
+      selectedHint: string
+      missing: string
+      pick: string
+      title: string
+      location: string
+      all: string
+      projects: string
+      projectPlaceholder: string
+      labPlaceholder: string
+      allHint: string
+      projectsHint: string
+      private: string
+      destination: string
+      projectRequired: string
+      noLocation: string
+      allEmpty: string
+      allEmptyHint: string
+      updated: string
+    }
+    workCenter: {
+      title: string
+      todos: string
+      meetings: string
+      review: string
+      reports: string
+      reviewHint: string
+      reportsHint: string
+      adjust: string
+      week: string
+      month: string
+      custom: string
+      weekRange: string
+      monthRange: string
+      customRange: string
+      recent: string
+      newReport: string
+      noReports: string
+      reportsError: string
+      back: string
+      draft: string
+      submitted: string
+      updated: string
+      thisWeek: string
+      other: string
+      hold: string
+      urgentReview: string
+      today: string
+      overdue: string
+      empty: string
+      emptyHint: string
+      reset: string
+      openReview: string
+      chooseDates: string
+      calendar: string
+    }
+    writing: {
+      open: string
+      selection: string
+      whole: string
+      intro: string
+      help: string
+      privacy: string
+      shared: string
+      polish: string
+      shorten: string
+      expand: string
+      translate: string
+      ask: string
+      polishPrompt: string
+      shortenPrompt: string
+      expandPrompt: string
+      translatePrompt: string
+      askPrompt: string
+      prompt: string
+      send: string
+      stop: string
+      clear: string
+      selectionError: string
+      loading: string
+      saved: string
+      suggestion: string
+      diff: string
+      before: string
+      after: string
+      apply: string
+      undo: string
+      undone: string
+      dismiss: string
+      dismissed: string
+      copy: string
+      copied: string
+      failed: string
+      changed: string
+      locked: string
+      blocked: string
+      long: string
+      unchanged: string
+      summary: string
+      reverse: string
+      week: string
+      month: string
+      year: string
+      custom: string
+      generate: string
+      manual: string
+      outline: string
+      draft: string
+      prepare: string
+      private: string
+      reportHint: string
+      save: string
+      generating: string
+      empty: string
+      progress: string
+      blocker: string
+      plan: string
+      evidence: string
+      verify: string
+      reportPrompt: string
+      reportError: string
+      reportSaveError: string
+      sourceCount: string
+      reportTitle: string
+      reportBody: string
+      reportLimit: string
+      reportCollection: string
+      editExisting: string
+    }
     sidebar: {
       draft: string
       open: string
@@ -11,6 +207,13 @@ declare namespace I18n {
       resume: string
       pin: string
       unpin: string
+      resourceLibrary: string
+      navigationHint: string
+      pinNavigation: string
+      unpinNavigation: string
+      navigationRetry: string
+      navigationError: string
+      backToNavigation: string
       syncFirst: string
       hidden: string
       error: string
@@ -582,6 +785,10 @@ declare namespace I18n {
         versionDetails: string
         versionLoading: string
         versionUnavailable: string
+        localShort: string
+        previewAiraNotice: string
+        privatePreview: string
+        previewSnapshot: string
         localDevelopment: string
         developmentBuild: string
         copyVersionFailed: string
@@ -710,6 +917,19 @@ declare namespace I18n {
     }
     page: {
       activityReview: {
+        openAira: string
+        activeScope: string
+        starters: string
+        askProgress: string
+        askBlockers: string
+        askFollowUp: string
+        draft: string
+        analyzing: string
+        prompt: string
+        followUp: string
+        selectedScope: string
+        calendarOnly: string
+        privacy: string
         periodView: string
         week: string
         month: string
@@ -747,8 +967,6 @@ declare namespace I18n {
         aiDisabled: string
         analysisFailed: string
         defaultQuestion: string
-        analyze: string
-        confirmScope: string
         progress: string
         blocker: string
         help_requested: string
@@ -1257,6 +1475,51 @@ declare namespace I18n {
         devDep: string
       }
       home: {
+        desk: {
+          morning: string
+          afternoon: string
+          evening: string
+          welcome: string
+          resume: string
+          frequent: string
+          available: string
+          todos: string
+          more: string
+          schedule: string
+          next: string
+          all: string
+          today: string
+          review: string
+          overdue: string
+          reviewDue: string
+          starting: string
+          clear: string
+          none: string
+          free: string
+          calendar: string
+          sync: string
+          draft: string
+          record: string
+          edit: string
+          follow: string
+          again: string
+          plan: string
+          brief: string
+          planPrompt: string
+          briefPrompt: string
+          promptTip: string
+          note: string
+          intro: string
+          join: string
+          joinHelp: string
+          failed: string
+          noSchedule: string
+          activity: string
+          untitled: string
+          due: string
+          allDay: string
+          reviewTitle: string
+        }
         dashboardTitle: string
         projectCount: string
         todo: string
@@ -6169,6 +6432,7 @@ declare namespace I18n {
         typeHint: string
         types: {
           company: string
+          university: string
           institution: string
           laboratory: string
           other: string
@@ -6380,6 +6644,16 @@ declare namespace I18n {
         teamHelp: string
       }
       actions: {
+        on_hold: string
+        on_holdHint: string
+        resume: string
+        optionalReason: string
+        undo: string
+        undone: string
+        finished: string
+        report: string
+        reportHint: string
+        back: string
         plan: string
         this: string
         next: string
@@ -6435,11 +6709,33 @@ declare namespace I18n {
         statusFilter: string
         nothing: string
         allPlans: string
-        separate: string
         planChange: string
         discard: string
       }
       projectWork: {
+        filters: string
+        related: string
+        noRelated: string
+        sort: string
+        updated_desc: string
+        updated_asc: string
+        created_desc: string
+        created_asc: string
+        due: string
+        updated: string
+        created: string
+        allTime: string
+        today: string
+        week: string
+        month: string
+        custom: string
+        dateStart: string
+        dateEnd: string
+        badDates: string
+        held: string
+        updatedAt: string
+        createdAt: string
+        dueDate: string
         peopleView: string
         peopleSchedule: string
         nextSteps: string
@@ -6527,7 +6823,19 @@ declare namespace I18n {
         myWork: string
         open: string
         noAssigned: string
+        transitions: {
+          reset: string
+          pending: string
+          in_progress: string
+          on_hold: string
+          resume: string
+          blocked: string
+          in_review: string
+          done: string
+          cancelled: string
+        }
         states: {
+          on_hold: string
           pending: string
           in_progress: string
           blocked: string
@@ -6714,6 +7022,10 @@ declare namespace I18n {
         actionDetails: string
         noDate: string
         recordSaved: string
+        addItem: string
+        newItem: string
+        expandClosed: string
+        hideClosed: string
       }
       projectAira: {
         chooseAvailable: string
@@ -7329,6 +7641,7 @@ declare namespace I18n {
         citationMissing: string
         citationRestricted: string
         invalidTask: string
+        selectedHint: string
       }
       myWork: {
         shared: string
@@ -8176,6 +8489,32 @@ declare namespace I18n {
         saveHint: string
       }
     }
+    externalWriting: {
+      preset: string
+      read: string
+      assist: string
+      transcript: string
+      first: string
+      document: string
+      report: string
+      review: string
+      choose: string
+      projects: string
+      partial: string
+      reviewPrivacy: string
+      documentPrivacy: string
+      prepare: string
+      unavailable: string
+      reviewTask: string
+      reportTask: string
+      documentTask: string
+      edit: string
+      confirmHint: string
+      shared: string
+      private: string
+      apply: string
+      applied: string
+    }
     handoff: {
       continue: string
       meeting: string
@@ -8411,6 +8750,39 @@ declare namespace I18n {
       "notUsed": string
       "unavailable": string
       "close": string
+    }
+    workCalendar: {
+      restricted: string
+      completed: string
+      due: string
+      scheduled: string
+      projectsFailed: string
+      today: string
+      allDay: string
+      project: string
+      projects: string
+      day: string
+      week: string
+      month: string
+      meeting: string
+      task: string
+      research: string
+      personal: string
+      create: string
+      edit: string
+      title: string
+      start: string
+      end: string
+      note: string
+      private: string
+      confirm: string
+      invalid: string
+      conflict: string
+      failed: string
+      empty: string
+      previous: string
+      next: string
+      pick: string
     }
   }
 }

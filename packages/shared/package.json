@@ -99,6 +99,7 @@
     "naive-ui": "catalog:",
     "nanoid": "catalog:",
     "pinia": "catalog:",
+    "typescript": "catalog:",
     "unplugin-auto-import": "^0.17.5",
     "unplugin-icons": "catalog:",
     "unplugin-vue-components": "catalog:",

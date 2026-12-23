@@ -50,9 +50,15 @@ In a project, open **More** to pin a section or choose **Customize navigation** 
 
 ## Continue from Home
 
-The signed-in home page leads with **Your projects**: pinned projects first, followed by your own recent visits. Without visit history, it offers available projects and explains how to start. Another member updating a project does not change your personal recency order.
+**Continue working** brings back Record drafts, documents and issues. If you have only browsed a project, use **Return to last visit**. On your first visit you can start a personal document or choose an available project.
 
-Use the sidebar to move between Home, Projects, Protocols, Documents, Knowledge and Log. Collapse it beside the logo or open the menu at the top left on a phone. Project tabs stay below the project title. Find New near the top of the sidebar and language and account controls at the bottom. When AI is enabled, click **Aira** beside **New** to open or close the conversation on the right. Aira stays visible when you collapse the sidebar. On phones, tap **Aira** in the toolbar to open the conversation full screen.
+**My to-dos** combines project issues, research tasks, manual steps, approvals and meeting actions. Select a filter and use **View all** to keep that filter in the full list. Look above your recent work for a meeting about to start or a review due today or overdue. If Aira is enabled, review the suggested daily plan or meeting prompt before sending it.
+
+Use the sidebar to move between **Home**, **Work**, **Projects**, **Protocols** and **Documents**. **Work** opens your to-dos. Switch to **Meetings** to see your calendar and shared minutes, **Review** to check activity or **Reports** to write and reopen reports.
+
+Open **More** and select the pin beside an entry such as **Meetings**, **Work reports**, **Knowledge** or **Log**. Shortcuts appear above **More** in the order you pin them. Select the filled pin again to remove a shortcut. On phones, open the top-left menu first. Navigation pins follow your account across devices, respect current access and do not count toward the **Pinned** item limit.
+
+Frequent projects follow your recent activity. Pinned projects appear in Pinned. Collapse the sidebar beside the logo or open the menu at the top left on a phone. Project tabs stay below the project title. Find New near the top of the sidebar and language and account controls at the bottom. When AI is enabled, click **Aira** beside **New** to open or close the conversation on the right. Aira stays visible when you collapse the sidebar. On phones, tap **Aira** in the toolbar to open the conversation full screen.
 
 Open **About Airalogy** at the bottom of the sidebar to see the version or visit the Help Center. If the sidebar is collapsed, select the circled “i”. On a phone, open the top-left menu first. Select **Copy diagnostics** to share version and build details with support.
 
@@ -70,7 +76,7 @@ Ask Aira on Home opens a side panel. All chats in the panel opens the dedicated 
 - **Continue** opens the last document, Protocol page or Record report. The Protocols and Documents shortcuts retain the project context.
 - A compatible Record draft on this browser offers **Continue Record**, labeled **Saved on this device**. Visit history never uploads draft values. Another device can reopen a recent page, but cannot restore unsynchronized values from the original browser.
 - **My documents** remains separate: personal writing is visible only to you and does not require a Project.
-- The attention area shows real assigned work, approvals and result reviews. Other pinned resources and activity appear below.
+- Expand recent activity or pin settings at the bottom of Home for details.
 
 History is private to the account and retains up to 50 projects; project pins reuse existing resource pins. Every history read rechecks permissions, so deleted or inaccessible assets no longer expose their titles or links. Migration `0081_project_visits` adds navigation history without changing research data.
 

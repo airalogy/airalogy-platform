@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
+from app.services.organization_modules import require_module
 from app.config import config
 from app.database import DBSession
 from app.models.chat import ChatModel
@@ -834,6 +835,7 @@ async def _validate_task_draft(
         project=project,
         capability="research.create",
     )
+    await require_module(db_session, project.lab_id, "automation")
     lab = await db_session.get(Lab, project.lab_id)
     if lab is None:
         raise HTTPException(status_code=404, detail="Lab not found")
@@ -2166,6 +2168,7 @@ async def draft_research_task_with_aira(
         project=project,
         capability="research.create",
     )
+    await require_module(db_session, project.lab_id, "automation")
     enabled = enabled_chat_model_types()
     if not enabled:
         raise HTTPException(
@@ -2651,6 +2654,7 @@ async def preview_research_run(
     task, project, lab = await _task_context(
         db_session, current_user, task_id, "research.run"
     )
+    await require_module(db_session, project.lab_id, "automation")
     source_run, next_run_number, command = await _validate_new_run(
         db_session, task=task, params=params, current_user=current_user
     )
@@ -2693,6 +2697,7 @@ async def create_research_run(
     task, project, lab = await _task_context(
         db_session, current_user, task_id, "research.run"
     )
+    await require_module(db_session, project.lab_id, "automation")
     task = (
         await db_session.scalars(
             select(ResearchTask)
@@ -2811,6 +2816,7 @@ async def start_research_task(
     task, project, lab = await _task_context(
         db_session, current_user, task_id, "research.run"
     )
+    await require_module(db_session, project.lab_id, "automation")
     if task.revision != params.expected_revision:
         raise HTTPException(status_code=409, detail="Research Task has changed")
     if task.status != ResearchTaskStatus.DRAFT.value:
@@ -3040,6 +3046,7 @@ async def resume_research_task(
     task, project, lab = await _task_context(
         db_session, current_user, task_id, "research.run"
     )
+    await require_module(db_session, project.lab_id, "automation")
     if task.revision != params.expected_revision:
         raise HTTPException(status_code=409, detail="Research Task has changed")
     run = await _latest_run(db_session, task.id)
@@ -4097,6 +4104,7 @@ async def preview_manual_protocol_action(
         position,
         command,
     ) = await _manual_action_context(db_session, current_user, task_id, params)
+    await require_module(db_session, project.lab_id, "automation")
     return {
         "preview_digest": canonical_digest(command),
         "command": command,
@@ -4144,6 +4152,7 @@ async def create_manual_protocol_action(
         position,
         command,
     ) = await _manual_action_context(db_session, current_user, task_id, params)
+    await require_module(db_session, project.lab_id, "automation")
     digest = canonical_digest(command)
     if params.preview_digest != digest:
         raise HTTPException(
@@ -4408,6 +4417,7 @@ async def preview_manual_human_action(
     task, project, lab, run, assignee, command = await _manual_human_action_context(
         db_session, current_user, task_id, params
     )
+    await require_module(db_session, project.lab_id, "automation")
     return {
         "preview_digest": canonical_digest(command),
         "command": command,
@@ -4440,6 +4450,7 @@ async def create_manual_human_action(
     task, project, lab, run, assignee, command = await _manual_human_action_context(
         db_session, current_user, task_id, params
     )
+    await require_module(db_session, project.lab_id, "automation")
     digest = canonical_digest(command)
     if params.preview_digest != digest:
         raise HTTPException(

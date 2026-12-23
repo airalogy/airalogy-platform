@@ -14,7 +14,7 @@ from app.models.knowledge import OwnerScope
 from app.models.lab import Lab
 from app.models.pinned_item import PinnedItem, PinnedResourceType
 from app.models.project import Project
-from app.models.project_visit import ProjectVisit
+from app.models.project_visit import ProjectVisit, WorkspaceNavigationPin
 from app.models.project_work import ProjectWork
 from app.models.protocol import Protocol
 from app.models.protocol_version import ProtocolVersion
@@ -27,6 +27,60 @@ from app.routers.research_documents import _context as document_context
 from app.routers.research_log import _scope_context
 
 router = APIRouter(prefix="/workspace", tags=["workspace"])
+
+
+class NavigationPinChange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    entry: Literal[
+        "my-meetings",
+        "work-calendar",
+        "work-reports",
+        "stock",
+        "purchases",
+        "knowledge-home",
+        "profile-records",
+        "hub",
+        "lab-finance",
+        "lab-knowledge",
+        "lab-resources",
+        "lab-records",
+        "lab-members",
+        "lab-access",
+        "help",
+    ]
+    pinned: bool
+
+
+@router.get("/navigation")
+async def workspace_navigation(user: CurrentUser, db: DBSession):
+    # Keys carry no destination data. Resolve them against the current allowed
+    # menu on each device so changing roles never grants access through a pin.
+    entries = await db.scalars(
+        select(WorkspaceNavigationPin.entry)
+        .where(WorkspaceNavigationPin.user_id == user.id)
+        .order_by(WorkspaceNavigationPin.id)
+    )
+    return {"pinned": list(entries)}
+
+
+@router.put("/navigation")
+async def change_navigation_pin(change: NavigationPinChange, user: CurrentUser, db: DBSession):
+    # Mutate just the chosen entry so concurrent changes to other pins survive.
+    if change.pinned:
+        await db.execute(
+            insert(WorkspaceNavigationPin)
+            .values(user_id=user.id, entry=change.entry)
+            .on_conflict_do_nothing(index_elements=["user_id", "entry"])
+        )
+    else:
+        await db.execute(
+            delete(WorkspaceNavigationPin).where(
+                WorkspaceNavigationPin.user_id == user.id,
+                WorkspaceNavigationPin.entry == change.entry,
+            )
+        )
+    await db.commit()
+    return await workspace_navigation(user, db)
 
 
 class ProjectVisitRequest(BaseModel):

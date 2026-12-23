@@ -9,12 +9,10 @@ from sqlalchemy import func, or_, select
 
 from app.database import DBSession
 from app.models.document_template import DocumentTemplate, DocumentTemplateRevision
-from app.models.lab import Lab, LabUser
-from app.models.project import Project
 from app.models.research_log import ResearchLogScope
 from app.models.user import User
 from app.routers.depends import CurrentUser
-from app.routers.research_log import _scope_conditions, _scope_context
+from app.routers.research_log import _scope_conditions, _scope_context, document_scopes
 from app.services.document_templates import (
     builtin_templates,
     template_context,
@@ -113,61 +111,13 @@ def scope_payload(scope):
 
 @router.get("/scopes")
 async def available_scopes(current_user: CurrentUser, db_session: DBSession):
-    # Query only Labs this user belongs to; re-evaluate explicit Project access.
-    labs = list(
-        (
-            await db_session.scalars(
-                select(Lab)
-                .join(LabUser, LabUser.lab_id == Lab.id)
-                .where(LabUser.user_id == current_user.id)
-                .order_by(Lab.name)
-            )
-        ).all()
-    )
-    candidates = [(ResearchLogScope.PERSONAL, None, None)]
-    candidates += [(ResearchLogScope.LAB, lab.id, None) for lab in labs]
-    projects = (
-        (
-            await db_session.scalars(
-                select(Project)
-                .where(
-                    Project.lab_id.in_([lab.id for lab in labs]),
-                    Project.deleted_at.is_(None),
-                )
-                .order_by(Project.name)
-            )
-        ).all()
-        if labs
-        else []
-    )
-    candidates += [(ResearchLogScope.PROJECT, p.lab_id, p.id) for p in projects]
-    items = []
-    for kind, lab_id, project_id in candidates:
-        try:
-            scope = await _scope_context(
-                db_session,
-                current_user,
-                scope_type=kind,
-                lab_id=lab_id,
-                project_id=project_id,
-                capability="log.read",
-            )
-        except HTTPException:
-            continue
-        can_write = True
-        try:
-            await _scope_context(
-                db_session,
-                current_user,
-                scope_type=kind,
-                lab_id=lab_id,
-                project_id=project_id,
-                capability="log.write",
-            )
-        except HTTPException:
-            can_write = False
-        items.append({**scope_payload(scope), "can_write": can_write})
-    return {"items": items}
+    scopes = await document_scopes(db_session, current_user)
+    return {
+        "items": [
+            {**scope_payload(scope), "can_write": writable}
+            for scope, writable in scopes
+        ]
+    }
 
 
 @router.get("/builtins")

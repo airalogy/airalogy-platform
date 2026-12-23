@@ -13,7 +13,7 @@ export const homeRoute: CustomRoute<HomeNameKey> = {
       component: () => import("@/views/home/activity-review.vue"),
     },
     {
-      meta: { title: "My work", i18nKey: "page.myWork.title", requiresAuth: true },
+      meta: { title: "Work", i18nKey: "workCenter.title", requiresAuth: true },
       path: "my-work",
       name: "my-work",
       component: () => import("@/views/home/my-work.vue"),

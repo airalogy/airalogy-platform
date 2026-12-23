@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import Date, case, cast, exists, func, or_, select
 
 from app.models.meeting import Meeting, MeetingAccess, MeetingParticipant, MeetingWorkLink
 from app.models.project_person import ProjectPerson
@@ -17,6 +17,12 @@ from app.models.research_log import ResearchLogEntry
 
 async def lock_meeting_key(db, identity, kind="meeting"):
     await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"{kind}/{identity}", 0))))
+
+
+def meeting_day(time_zone):
+    # Date-only meetings keep the date recorded by the organizer in every view.
+    zone = case((Meeting.time_precision == "date", Meeting.time_zone), else_=time_zone)
+    return cast(func.timezone(zone, ResearchLogEntry.occurred_at), Date)
 
 
 def attending_account(identity, user_id):

@@ -6,7 +6,8 @@ export type SignupMode = "open" | "invite_only" | "disabled"
 export type LabStructureMode = "flat" | "structured"
 export type DocumentationProfile = "community" | "customer_managed" | "vendor_managed"
 
-export type OrganizationType = "laboratory" | "company" | "institution" | "other"
+export const organizationTypeValues = ["company", "university", "institution", "laboratory", "other"] as const
+export type OrganizationType = typeof organizationTypeValues[number]
 
 export interface InstanceLabInfo {
   organization_type?: OrganizationType

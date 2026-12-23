@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { ResearchLogScopeParams } from "@/service/api/research-log"
+import type { DocumentReadScope } from "@/service/api/research-documents"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { researchDocumentCalendar } from "@/service/api/research-documents"
 import { documentTimeZone, localDocumentDate } from "@/utils/documentBrowse"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps<{ scope: ResearchLogScopeParams, q: string, kind: string, selected?: string }>()
+const props = defineProps<{ scope: DocumentReadScope, q: string, kind: string, selected?: string }>()
 const emit = defineEmits<{ select: [string] }>()
 const { locale } = useI18n()
 const { t } = useOrganizationTranslation()

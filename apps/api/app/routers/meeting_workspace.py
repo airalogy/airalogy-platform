@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import delete, func, select
 
+from app.services.organization_modules import enabled_for, require_module
 from app.services.meeting_rooms import check_scope, reserve, scoped_labs
 from app.database import DBSession
 from app.models.lab import Lab, LabUser
@@ -39,7 +40,7 @@ from app.services.meeting_workspace import (
 )
 from app.services.project_people import organization_accounts
 from app.services.project_work import project_context
-from app.services.project_work_contracts import PUBLIC_STATES, WorkCreate, WorkPlan, WorkState, plan_snapshot
+from app.services.project_work_contracts import OPTIONAL_NOTE_STATES, PUBLIC_STATES, WorkCreate, WorkPlan, WorkState, plan_snapshot
 
 router = APIRouter(prefix="/meeting-workspace", tags=["meetings"])
 
@@ -110,7 +111,7 @@ class State(WorkPlan):
         schedule = {"due", "plan_week", "long_term"} & self.model_fields_set
         if schedule and (len(schedule) != 3 or self.state is not None):
             raise ValueError("Supply a complete plan separately from a status change")
-        if not self.note and self.state not in ("pending", "in_progress", "done"):
+        if not self.note and self.state not in OPTIONAL_NOTE_STATES:
             raise ValueError("Add an explanation")
         return self
 
@@ -119,6 +120,7 @@ class State(WorkPlan):
 async def organizations(user: CurrentUser, db: DBSession):
     rows = await db.execute(
         scoped_labs(user)
+        .where(enabled_for(Lab.id, "meetings"))
         .order_by(Lab.name, Lab.id)
     )
     return rows.mappings().all()
@@ -165,6 +167,7 @@ async def save_room(identity: UUID, data: Room, user: CurrentUser, db: DBSession
     if data.id != identity or not await db.scalar(select(member(data.lab_id, user.id))):
         raise unavailable()
     await check_scope(db, user, data.lab_id)
+    await require_module(db, data.lab_id, "meetings")
     # Serialize creation/retries and revisions without locking other meetings.
     await lock_meeting_key(db, identity)
     space = await db.get(MeetingSpace, identity, with_for_update=True)
@@ -304,6 +307,7 @@ async def add_action(identity: UUID, data: Action, user: CurrentUser, db: DBSess
         from app.routers.project_work import create_work_impl
 
         await project_context(db, user, data.project_id, write=True, lock=True)
+        await require_module(db, space.lab_id, "work")
         # Prevent adopting a pre-existing task with a coincidentally identical create digest.
         if await db.get(ResearchTask, data.id):
             raise HTTPException(409, "Task identity is already in use")
@@ -434,6 +438,13 @@ async def one_task(identity: UUID, user: CurrentUser, db: DBSession):
         raise unavailable()
     item = {**task_view(row), "can_update": user.id in {row.owner_id, row.assignee_id}}
     await display_assignees(db, [item])
+    if row.state == "on_hold":
+        event = MeetingFollowUpEvent
+        item["resume_state"] = await db.scalar(
+            select(event.payload["previous_state"].as_string())
+            .where(event.task_id == row.id, event.payload["state_changed"].as_boolean().is_(True))
+            .order_by(event.revision.desc()).limit(1)
+        )
     return item
 
 
@@ -470,6 +481,8 @@ async def change_state(identity: UUID, data: State, user: CurrentUser, db: DBSes
     )
     if not row or user.id not in {row.owner_id, row.assignee_id}:
         raise unavailable()
+    space = await db.get(MeetingSpace, row.meeting_id)
+    await require_module(db, space.lab_id, "meetings")
     digest = canonical_digest({
         "operation": "schedule" if "due" in data.model_fields_set else "feedback",
         **data.model_dump(mode="json"),

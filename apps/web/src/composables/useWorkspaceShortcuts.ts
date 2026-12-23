@@ -3,16 +3,21 @@ import type { WorkspaceProject } from "@/service/api/workspace"
 import type { RecordDraft } from "@/utils/recordDrafts"
 import type { InjectionKey } from "vue"
 import type { RouteLocationRaw } from "vue-router"
+import { loadHomeWork, loadTodoCount } from "@/service/api/my-work"
 import { createPinnedItem, deletePinnedItem, getPinnedItems, PinnedResourceType as Kind, reorderPinnedItems } from "@/service/api/pinned-items"
+import { fetchProjectList } from "@/service/api/projects"
+import { fetchUserProjects } from "@/service/api/users"
 import { recentProjectWorkspaces, resolveDraftDestinations, unfinishedWorkspaceItems } from "@/service/api/workspace"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
-import { projectVisitForRoute } from "@/utils/projectWorkspace"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
+import { mergeProjectWorkspaces, projectVisitForRoute } from "@/utils/projectWorkspace"
 import { resumeRecording } from "@/utils/recordDrafts"
 import { homeDrafts } from "@/utils/recordingDraftSync"
 import { useDebounceFn, useEventListener, useStorage } from "@vueuse/core"
 import { useMessage } from "naive-ui"
 import { useI18n } from "vue-i18n"
+import { useUnitWorkspace } from "./useUnitWorkspace"
 
 interface Reference {
   kind: Kind
@@ -97,27 +102,93 @@ export const workspaceShortcutsKey: InjectionKey<ReturnType<typeof useWorkspaceS
 export function useWorkspaceShortcuts() {
   const auth = useAuthStore()
   const instance = useInstanceStore()
+  const features = useOrganizationModules()
+  function available(item: Shortcut) {
+    return typeof item.to === "string" || !("name" in item.to) || features.allows(String(item.to.name))
+  }
   const route = useRoute()
   const { t } = useI18n()
   const message = useMessage()
   const owner = computed(() => auth.isLogin ? String(auth.userInfo.id || "") : "")
   const hidden = useStorage<Record<string, number>>(computed(() => `airalogy.sidebar.hidden.${owner.value}`), {})
+  const units = useUnitWorkspace()
   const recent = shallowRef<WorkspaceProject[]>([])
+  const destinations = shallowRef<WorkspaceProject[]>([])
+  const records = shallowRef<RecordDraft[]>([])
+  const scoped = shallowRef<WorkspaceProject[]>([])
+  const draftsLoading = ref(true)
+  const workLoading = ref(true)
+  const historyLoading = ref(true)
+  const overview = shallowRef<Awaited<ReturnType<typeof loadHomeWork>>>()
+  const overviewError = ref(false)
+  const todoCount = ref(0)
+  let queueRead: AbortController | undefined
+  async function loadOverview() {
+    queueRead?.abort()
+    if (!owner.value)
+      return
+    const run = new AbortController()
+    queueRead = run
+    overviewError.value = false
+    try {
+      if (route.name !== "home") {
+        const { total } = await loadTodoCount(run.signal)
+        if (!run.signal.aborted)
+          todoCount.value = total
+        return
+      }
+      const data = await loadHomeWork("all", run.signal)
+      if (!run.signal.aborted) {
+        overview.value = data
+        todoCount.value = data.total
+      }
+    }
+    catch {
+      if (!run.signal.aborted) {
+        overview.value = undefined
+        todoCount.value = 0
+        overviewError.value = true
+      }
+    }
+  }
+  onScopeDispose(() => queueRead?.abort())
+  const historyError = ref(false)
+  const draftError = ref(false)
+  const workError = ref(false)
+  const projects = computed(() => {
+    const cards = mergeProjectWorkspaces(recent.value, destinations.value, records.value)
+      .map(card => card.target && !features.allows(card.target.route.name) ? { ...card, target: null } : card)
+    if (!units.filter && cards.length)
+      return cards
+    const existing = new Map(cards.map(c => [c.id, c]))
+    return scoped.value.map(p => existing.get(p.id) ?? { ...p, lastUsed: 0 })
+      .sort((a, b) => b.lastUsed - a.lastUsed)
+  })
   const drafts = shallowRef<Shortcut[]>([])
-  const work = shallowRef<Shortcut[]>([])
+  const recentWork = shallowRef<Shortcut[]>([])
+  const work = computed(() => recentWork.value.filter(available))
   let workRead = 0
   async function loadWork() {
     const run = ++workRead
     if (!owner.value)
       return
+    workLoading.value = true
     try {
       const { items } = await unfinishedWorkspaceItems()
-      if (run === workRead)
-        work.value = items.flatMap(item => recentLink(item) || [])
+      if (run === workRead) {
+        workError.value = false
+        recentWork.value = items.flatMap(item => recentLink(item) || [])
+      }
     }
     catch {
+      if (run === workRead) {
+        workError.value = true
+        recentWork.value = []
+      }
+    }
+    finally {
       if (run === workRead)
-        work.value = []
+        workLoading.value = false
     }
   }
   const pins = shallowRef<PinnedItem[]>([])
@@ -148,6 +219,7 @@ export function useWorkspaceShortcuts() {
     const run = ++draftRead
     if (!owner.value)
       return
+    draftsLoading.value = true
     try {
       const rows = await homeDrafts(owner.value)
       if (run !== draftRead)
@@ -163,6 +235,9 @@ export function useWorkspaceShortcuts() {
             available.set(p.target.protocol_id, p)
         }
       }
+      draftError.value = false
+      destinations.value = [...available.values()]
+      records.value = rows
       drafts.value = rows.flatMap((draft) => {
         const p = available.get(draft.protocolId)
         const target = p?.target
@@ -172,45 +247,106 @@ export function useWorkspaceShortcuts() {
       })
     }
     catch {
-      if (run === draftRead)
+      if (run === draftRead) {
+        draftError.value = true
         drafts.value = []
+        destinations.value = []
+        records.value = []
+      }
+    }
+    finally {
+      if (run === draftRead)
+        draftsLoading.value = false
     }
   }
   async function loadHistory() {
     const run = ++historyRead
     if (!owner.value)
       return
+    historyLoading.value = true
     try {
       const data = await recentProjectWorkspaces()
-      if (run === historyRead)
-        recent.value = data.items
+      if (run !== historyRead)
+        return
+      const filter = units.filter
+      const available = filter || !data.items.length
+        ? filter || (instance.isSingleLab && instance.lab)
+          ? await fetchProjectList({ page: 1, pageSize: 6, labUid: instance.lab?.uid, ...filter })
+          : await fetchUserProjects(owner.value, { page: 1, pageSize: 6 })
+        : undefined
+      if (run !== historyRead)
+        return
+      historyError.value = available === null
+      recent.value = data.items
+      scoped.value = (available?.projects || []).map(p => ({
+        id: String(p.id),
+        uid: p.uid,
+        name: p.name,
+        lab_uid: p.lab_uid,
+        lab_name: p.lab_name,
+        visited_at: null,
+        pinned_id: null,
+        target: null,
+      }))
     }
     catch {
-      if (run === historyRead)
+      if (run === historyRead) {
+        historyError.value = true
         recent.value = []
+        scoped.value = []
+      }
+    }
+    finally {
+      if (run === historyRead)
+        historyLoading.value = false
     }
   }
   function refresh() {
+    void loadOverview()
     void loadPins()
     void loadHistory()
     void loadWork()
     void loadDrafts()
   }
   watch(owner, () => {
+    overview.value = undefined
+    todoCount.value = 0
+    overviewError.value = false
     recent.value = []
-    work.value = []
+    scoped.value = []
+    records.value = []
+    destinations.value = []
+    workError.value = false
+    draftError.value = false
+    historyError.value = false
+    recentWork.value = []
     drafts.value = []
     pins.value = []
     failed.value = false
     refresh()
   }, { immediate: true, flush: "sync" })
+  watch(() => units.filter, () => {
+    scoped.value = []
+    void loadHistory()
+  }, { flush: "sync" })
+  watch(() => route.name, (name) => {
+    if (name === "home")
+      refresh()
+    else if (name === "my-work")
+      void loadOverview()
+  })
   useEventListener(window, "workspace-visit", (event: Event) => {
     const next = (event as CustomEvent<WorkspaceProject>).detail
     if (owner.value && next)
       recent.value = [next, ...recent.value.filter(p => p.id !== next.id)].slice(0, 60)
   })
-  useEventListener(window, "workspace-pins-changed", loadPins)
+  useEventListener(window, "workspace-pins-changed", () => {
+    void loadPins()
+    void loadHistory()
+  })
+  watch(() => features.catalog?.revision, () => loadOverview())
   useEventListener(window, "workspace-work-changed", () => {
+    void loadOverview()
     void loadWork()
     void loadPins()
   })
@@ -224,14 +360,18 @@ export function useWorkspaceShortcuts() {
   const pinned = computed(() => pins.value.flatMap((p) => {
     if (instance.isSingleLab && p.resource_type === Kind.Lab)
       return []
-    return pinnedLink(p, drafts.value) || []
+    const link = pinnedLink(p, drafts.value)
+    return link && available(link) ? link : []
   }))
+  const frequent = computed(() => projects.value.filter(p => p.lastUsed && !pinned.value.some(item => item.kind === Kind.Project && item.id === p.id))
+    .sort((a, b) => b.lastUsed - a.lastUsed)
+    .slice(0, 4))
   const keys = computed(() => new Set(pinned.value.map(shortcutKey)))
   const candidates = computed(() => {
     const links = [...drafts.value]
     for (const project of recent.value) {
       const link = recentLink(project)
-      if (link)
+      if (link && available(link))
         links.push(link)
       links.push(projectLink(project))
     }
@@ -308,5 +448,5 @@ export function useWorkspaceShortcuts() {
     const order = pins.value.map(p => p.id === swap ? item.pin! : p.id === item.pin ? swap : p.id)
     return mutate(() => reorderPinnedItems(order))
   }
-  return { owner, current, currentTitle, active, pinned, resume, choices, busy, failed, refresh, pin, unpin, move, hide }
+  return { overview, todoCount, overviewError, loadOverview, draftsLoading, workLoading, projects, frequent, historyLoading, historyError, draftError, workError, drafts, work, owner, current, currentTitle, active, pinned, resume, choices, busy, failed, refresh, pin, unpin, move, hide }
 }

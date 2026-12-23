@@ -2,8 +2,11 @@
 import { useUnitWorkspace } from "@/composables/useUnitWorkspace"
 import { templateError } from "@/service/api/document-templates"
 import { documentRequest } from "@/service/api/research-documents"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { useI18n } from "vue-i18n"
 
+const props = defineProps<{ labId: string, unitId?: number, descendants?: boolean }>()
+const features = useOrganizationModules()
 interface Purchase {
   id: string
   responsible_unit_id?: number | null
@@ -18,13 +21,11 @@ interface Purchase {
   purpose: string
   needed_on?: string
 }
-const props = defineProps<{ labId: string, unitId?: number, descendants?: boolean }>()
 const units = useUnitWorkspace()
 const canApply = computed(() => !props.unitId || units.directory.get(props.unitId)?.assignable)
 const { t } = useI18n()
 const endpoint = computed(() => `/organization-procurement/${props.labId}`)
 const ledger = ref<{ manager: boolean, user_id: string, items: Purchase[] }>()
-const expanded = ref(props.unitId !== undefined)
 const showForm = ref(false)
 const busy = ref(false)
 const error = ref("")
@@ -46,11 +47,10 @@ async function load() {
   }
 }
 watch(
-  [() => props.labId, expanded],
+  [() => props.labId, () => props.unitId, () => props.descendants],
   () => {
     ledger.value = undefined
-    if (expanded.value)
-      void load()
+    void load()
   },
   { immediate: true },
 )
@@ -94,24 +94,19 @@ function actions(row: Purchase) {
 
 <template>
   <section class="mb-4 border border-gray-200 rounded-lg p-4" data-testid="procurement">
-    <button
-      class="text-lg text-primary font-semibold"
-      type="button"
-      :aria-expanded="expanded"
-      @click="expanded = !expanded"
-    >
-      {{ t("page.workPlanning.purchase") }} {{ expanded ? "▴" : "▾" }}
-    </button>
-    <div v-if="expanded">
-      <p>{{ t("page.workPlanning.purchaseHint") }}</p>
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <h3 class="aira-type-section-title">{{ t("page.workPlanning.purchase") }}</h3>
+      <n-button v-if="canApply" :type="showForm ? 'default' : 'primary'" :aria-expanded="showForm" @click="showForm = !showForm">
+        {{ t(showForm ? "common.cancel" : "page.workPlanning.purchaseNew") }}
+      </n-button>
+    </header>
+    <p class="aira-type-meta mb-4 mt-2">{{ t(features.enabled("inventory") ? "page.workPlanning.purchaseHint" : "moduleCenter.purchaseHint") }}</p>
+    <div>
       <n-alert v-if="error" type="error">
         {{ error }} <button @click="load">
           {{ t("page.projectWork.reload") }}
         </button>
       </n-alert>
-      <n-button v-if="canApply" size="small" @click="showForm = !showForm">
-        {{ t("page.workPlanning.purchaseNew") }}
-      </n-button>
       <form v-if="showForm" class="grid my-3 gap-3 sm:grid-cols-2" @submit.prevent="update()">
         <label v-if="units.labId === labId && units.units.length && unitId === undefined">{{ t("page.labs.access.unitOwner") }}
           <n-select v-model:value="form.responsible_unit_id" :options="units.choices" clearable filterable :placeholder="units.label(0)" />
@@ -129,7 +124,7 @@ function actions(row: Purchase) {
           {{ t("page.workPlanning.apply") }}
         </n-button>
       </form>
-      <p v-if="ledger && !ledger.items.length">
+      <p v-if="!showForm && ledger && !ledger.items.length" class="border border-dashed border-gray-200 rounded-lg py-8 text-center text-gray-500">
         {{ t("page.workPlanning.empty") }}
       </p>
       <article

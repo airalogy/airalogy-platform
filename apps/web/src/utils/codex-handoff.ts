@@ -35,3 +35,10 @@ export function codexLink(prompt: string, repo: string) {
   const origin = repo ? `&originUrl=${encodeURIComponent(repo)}` : ""
   return `codex://threads/new?prompt=${encodeURIComponent(prompt)}${origin}`
 }
+
+export function writingReference(project: string, handoff: string, multi: boolean) {
+  if (!uuid.test(project) || !uuid.test(handoff))
+    return null
+  const target = multi ? `project_id="${project}", ` : ""
+  return { project, source: `read_writing_context(${target}handoff_id="${handoff}")` }
+}

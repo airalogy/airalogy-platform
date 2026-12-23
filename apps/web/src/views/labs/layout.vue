@@ -1,6 +1,6 @@
 <template>
   <global-layout>
-    <content-layout v-if="tabs.length > 0" :tabs="tabs" show-tab-icons :title="title" :title-icon="LabIcon">
+    <content-layout v-if="tabs.length > 0" wrapper-class="organization-tabs size-full min-w-0 flex-1" :tabs="tabs" show-tab-icons :title="title" :title-icon="LabIcon">
       <template v-if="userLabRole === LabRole.OWNER || userLabRole === LabRole.MANAGER" #suffix>
         <create-lab-modal
           v-if="route.name === 'labs-my' && !instanceStore.isSingleLab" show-icon trigger="New Lab"
@@ -314,4 +314,10 @@ onUnmounted(() => {
 })
 </script>
 
-<style scoped lang="sass"></style>
+<style scoped lang="sass">
+@media (max-width: 480px)
+  :deep(.organization-tabs > .n-tabs-nav .n-tabs-tab)
+    font-size: 14px
+    svg
+      display: none
+</style>

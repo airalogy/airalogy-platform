@@ -7,7 +7,7 @@ import ts from "typescript"
 
 const source = readFileSync(new URL("../src/utils/codex-handoff.ts", import.meta.url), "utf8")
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
-const { codexLink, handoffReference, validRepo } = await import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`)
+const { codexLink, handoffReference, validRepo, writingReference } = await import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`)
 const project = "a1234567-1234-1234-1234-123456789012"
 const id = "01234567-1234-1234-1234-123456789012"
 
@@ -33,4 +33,11 @@ test("local chat links encode one prompt and only an optional safe remote", () =
     assert.equal(validRepo(invalid), false)
     assert.equal(codexLink(prompt, invalid), null)
   }
+})
+
+test("writing handoffs include only validated references for the matching connection", () => {
+  assert.deepEqual(writingReference(project, id, false), { project, source: `read_writing_context(handoff_id="${id}")` })
+  assert.deepEqual(writingReference(project, id, true), { project, source: `read_writing_context(project_id="${project}", handoff_id="${id}")` })
+  assert.equal(writingReference(project, `${id}&title=other`, false), null)
+  assert.equal(writingReference(`${project}\nother`, id, true), null)
 })

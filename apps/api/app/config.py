@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     ORGANIZATION_MAX_UNIT_DEPTH: int = Field(default=10, ge=3, le=32)
     ORGANIZATION_STRUCTURE_MODE: Literal["flat", "structured"] | None = None
     SINGLE_ORGANIZATION_TYPE: (
-        Literal["laboratory", "company", "institution", "other"] | None
+        Literal["laboratory", "company", "university", "institution", "other"] | None
     ) = None
     INITIAL_ADMIN_TOKEN: str = ""
     INVITATION_TTL_HOURS: int = 168

@@ -18,6 +18,7 @@ from sqlalchemy import Text, and_, cast, exists, or_, select
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.exc import IntegrityError
 
+from app.services.organization_modules import require_module
 from app.config import config
 from app.database import DBSession
 from app.libs.file_storage import (
@@ -437,6 +438,8 @@ async def preview_paper_import(
         project_id=params.project_id,
         capability="knowledge.import",
     )
+    if scope.lab_id:
+        await require_module(db_session, scope.lab_id, "literature")
     validate_visibility(scope, params.visibility)
     metadata = params.metadata
     if params.source_type == "doi" and not str(metadata.get("title") or "").strip():
@@ -494,6 +497,8 @@ async def preview_pdf_import(
         project_id=project_id,
         capability="knowledge.import",
     )
+    if scope.lab_id:
+        await require_module(db_session, scope.lab_id, "literature")
     validate_visibility(scope, visibility)
     data = await file.read(config.KNOWLEDGE_PDF_MAX_BYTES + 1)
     if not data:
@@ -658,7 +663,7 @@ async def confirm_paper_import(
         return await _entry_payload(db_session, current_user, entry)
     if draft.status != ImportDraftStatus.PENDING.value or draft.expires_at <= utcnow():
         raise HTTPException(status_code=409, detail="Import preview has expired")
-    await resolve_scope(
+    scope = await resolve_scope(
         db_session,
         current_user,
         scope_type=OwnerScope(draft.scope_type),
@@ -666,6 +671,8 @@ async def confirm_paper_import(
         project_id=draft.project_id,
         capability="knowledge.import",
     )
+    if scope.lab_id:
+        await require_module(db_session, scope.lab_id, "literature")
     candidates = await _duplicate_papers(db_session, current_user, draft.parsed_paper)
     current_candidate_ids = sorted(str(item.id) for item in candidates)
     preview = import_preview_payload(draft)
@@ -983,6 +990,8 @@ async def update_paper_entry(
     if entry is None or entry.archived_at is not None:
         raise HTTPException(status_code=404, detail="Paper not found")
     await authorize_library_entry(db_session, current_user, entry, "knowledge.create")
+    if entry.lab_id:
+        await require_module(db_session, entry.lab_id, "literature")
     if params.tags is not None:
         entry.tags = _normalize_tags(params.tags)
     if params.notes is not None:
@@ -1067,6 +1076,8 @@ async def link_paper_to_project(
         project_id=project.id,
         capability="knowledge.create",
     )
+    if project.lab_id:
+        await require_module(db_session, project.lab_id, "literature")
     if entry.lab_id is not None and entry.lab_id != project.lab_id:
         raise HTTPException(
             status_code=422, detail="Paper and Project must belong to the same Lab"
@@ -1130,6 +1141,8 @@ async def create_collection(
         project_id=params.project_id,
         capability="knowledge.manage",
     )
+    if scope.lab_id:
+        await require_module(db_session, scope.lab_id, "literature")
     collection = PaperCollection(
         **scope.model_values(),
         name=params.name.strip(),
@@ -1159,6 +1172,8 @@ async def assign_collection_entries(
         project_id=collection.project_id,
         capability="knowledge.manage",
     )
+    if scope.lab_id:
+        await require_module(db_session, scope.lab_id, "literature")
     entries = list(
         (
             await db_session.scalars(
@@ -1217,6 +1232,8 @@ async def _collection_and_entry(
         project_id=collection.project_id,
         capability="knowledge.manage",
     )
+    if scope.lab_id:
+        await require_module(db_session, scope.lab_id, "literature")
     matches_scope = await db_session.scalar(
         select(PaperLibraryEntry.id).where(
             PaperLibraryEntry.id == entry.id,

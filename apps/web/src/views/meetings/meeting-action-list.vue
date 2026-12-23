@@ -3,38 +3,82 @@ import type { Task } from "@/service/api/meeting-workspace"
 import type { Meeting, MeetingMember } from "@/service/api/meetings"
 import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork } from "@/service/api/project-work"
+import PersonAvatar from "@/components/common/person-avatar.vue"
 import { localDocumentDate } from "@/utils/documentBrowse"
 import ActionPanel from "@/views/project-work/action-panel.vue"
 import { closed, period } from "@/views/project-work/action-plan"
 import ActionStatus from "@/views/project-work/action-status.vue"
+import { onDetachedUndo } from "@/views/project-work/completion"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import ListIcon from "~icons/tabler/list-check"
+import LockIcon from "~icons/tabler/lock"
 import MessageIcon from "~icons/tabler/message-circle"
-import UserIcon from "~icons/tabler/user"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps<{ meeting: Meeting, members: MeetingMember[], people: ProjectPerson[] }>()
-const emit = defineEmits<{ saved: [item: ProjectWork] }>()
+const props = defineProps<{
+  meeting?: Meeting
+  members?: MeetingMember[]
+  people?: ProjectPerson[]
+  tasks: Task[]
+  loaded: boolean
+}>()
+const emit = defineEmits<{ saved: [item: ProjectWork], refresh: [] }>()
 const route = useRoute()
 const { t } = useI18n()
 const tr = (key: string) => t(`page.actions.${key}`)
 const filter = ref("all")
 const owner = ref<string | null>(null)
-const active = ref("")
-const rows = computed(() => (props.meeting.work || []).map(({ item }) => {
-  const person = props.people.find(p => p.id === item.assignee_person_id)
-  const account = item.assignee_user_id || person?.user_id
-  const member = props.members.find(m => m.id === account)
-  const name = item.assignee_name || person?.display_name || person?.name || item.people_snapshot?.find(p => p.id === item.assignee_person_id)?.name
-    || member?.name || member?.username || t(account ? "page.projectWork.formerMember" : "page.projectWork.unassigned")
-  return {
-    item,
-    name,
-    key: account || item.assignee_person_id || "none",
-    group: closed(item.state) ? "closed" : period(item),
-  }
-}))
+const active = ref<{ id: string, restricted: boolean }>()
+const showClosed = ref(false)
+const rows = computed(() => {
+  const linked = (props.meeting?.work ?? []).map(({ item }) => {
+    const person = props.people?.find(p => p.id === item.assignee_person_id)
+    const account = item.assignee_user_id || person?.user_id
+    const member = props.members?.find(m => m.id === account)
+    const name = item.assignee_name || person?.display_name || person?.name || item.people_snapshot?.find(p => p.id === item.assignee_person_id)?.name
+      || member?.name || member?.username || t(account ? "page.projectWork.formerMember" : "page.projectWork.unassigned")
+    return {
+      item,
+      task: undefined as Task | undefined,
+      name,
+      avatar: member?.avatar_url,
+      key: account || item.assignee_person_id || "none",
+      group: item.state === "on_hold" ? "on_hold" : closed(item.state) ? "closed" : period(item),
+    }
+  })
+  const ids = new Set(linked.map(row => row.item.id))
+  const extra = props.tasks.filter(task => !ids.has(task.id)).map((task) => {
+    const item = {
+      id: task.id,
+      title: task.title,
+      work_number: task.work_number,
+      state: task.state,
+      planned_end: task.due,
+      plan_week: task.plan_week,
+      long_term: task.long_term,
+      assignee_user_id: task.assignee_id,
+      assignee_person_id: null,
+      deadline_note: "",
+      next_step: "",
+      blocker: "",
+    }
+    const member = props.members?.find(m => m.id === task.assignee_id)
+    return {
+      item,
+      task,
+      name: task.assignee_name || member?.name || t("page.projectWork.unassigned"),
+      avatar: member?.avatar_url,
+      key: task.assignee_id || "none",
+      group: item.state === "on_hold" ? "on_hold" : closed(item.state) ? "closed" : period(item),
+    }
+  })
+  return [...linked, ...extra]
+})
 const owners = computed(() => Array.from(new Map(rows.value.map(r => [r.key, { label: r.name, value: r.key }])).values()))
+watch([owners, () => props.loaded], ([values, loaded]) => {
+  if (loaded && !values.some(option => option.value === owner.value))
+    owner.value = null
+})
 const selected = computed(() => rows.value.filter(r => !owner.value || r.key === owner.value))
 const done = computed(() => selected.value.filter(r => r.item.state === "done").length)
 const cancelled = computed(() => selected.value.filter(r => r.item.state === "cancelled").length)
@@ -43,28 +87,39 @@ const counts = computed(() => {
   const complete = done.value + cancelled.value
   return { all, open: all - complete, closed: complete }
 })
-const groups = computed(() => ["earlier", "this", "next", "later", "long", "unscheduled", "closed"]
+const groups = computed(() => ["earlier", "this", "next", "later", "long", "unscheduled", "on_hold", "closed"]
   .filter(key => filter.value === "all" || (filter.value === "closed") === (key === "closed"))
   .map(key => ({ key, entries: selected.value.filter(r => r.group === key) }))
   .filter(group => group.entries.length))
+onDetachedUndo(saved)
 function saved(item: ProjectWork | Task) {
-  if ("project_id" in item)
+  if ("project_id" in item && props.meeting?.work?.some(w => w.item.id === item.id))
     emit("saved", item)
+  else if (props.tasks.some(task => task.id === item.id))
+    emit("refresh")
 }
 </script>
 
 <template>
   <div class="actions">
     <header>
-      <h2 class="aira-type-section-title"><list-icon />{{ t("page.meetings.actions") }}</h2>
+      <h2 class="aira-type-section-title">
+        <list-icon />{{ t("page.meetings.actions") }} <span class="count">{{ rows.length }}</span>
+      </h2>
+      <slot name="tools" />
+    </header>
+    <slot />
+    <template v-if="!rows.length">
+      <p v-if="loaded" class="aira-type-meta mt-3">
+        {{ t("page.meetings.noLinkedWork") }}
+      </p>
+    </template>
+    <template v-else>
       <div v-if="rows.length" class="progress">
         <span class="track" aria-hidden="true"><span :style="{ width: `${done / Math.max(1, counts.all - cancelled) * 100}%` }" /></span>
         {{ t("page.actions.progress", { done, total: counts.all - cancelled }) }}
         <span v-if="cancelled"> · {{ t("page.actions.dropped", { n: cancelled }) }}</span>
       </div>
-    </header>
-    <p v-if="!rows.length" class="aira-type-meta">{{ t("page.meetings.noLinkedWork") }}</p>
-    <template v-else>
       <div class="toolbar">
         <div class="switch" role="group" :aria-label="tr('statusFilter')">
           <button v-for="(count, key) in counts" :key="key" type="button" :aria-pressed="filter === key" @click="filter = key">
@@ -73,18 +128,28 @@ function saved(item: ProjectWork | Task) {
         </div>
         <n-select v-model:value="owner" clearable filterable :placeholder="tr('owners')" :aria-label="tr('owners')" size="small" :options="owners" class="owner-filter" />
       </div>
-      <p v-if="!groups.length" class="aira-type-meta">{{ tr("nothing") }}</p>
+      <p v-if="!groups.length" class="aira-type-meta">
+        {{ tr("nothing") }}
+      </p>
       <section v-for="group in groups" :key="group.key" :data-testid="`group-${group.key}`">
-        <h3>{{ tr(group.key) }} <span>{{ group.entries.length }}</span></h3>
-        <ul>
-          <li v-for="{ item, name } in group.entries" :key="item.id">
+        <button v-if="group.key === 'closed' && filter === 'all'" type="button" class="closed-toggle" :aria-expanded="showClosed" :aria-label="t(showClosed ? 'page.meetings.hideClosed' : 'page.meetings.expandClosed')" @click="showClosed = !showClosed">
+          {{ showClosed ? '▾' : '▸' }} {{ tr(group.key) }} · {{ group.entries.length }}
+        </button>
+        <h3 v-else>
+          {{ tr(group.key) }} <span>{{ group.entries.length }}</span>
+        </h3>
+        <ul v-if="group.key !== 'closed' || filter === 'closed' || showClosed">
+          <li v-for="{ item, task, name, avatar } in group.entries" :key="item.id">
             <div class="info">
               <div class="title">
                 <action-status class="badge" :state="item.state" />
-                <span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span><router-link :to="{ name: 'project-work', params: route.params, query: { item: item.id } }">{{ item.title }}</router-link>
+                <span v-if="task && task.audience !== 'project'" class="locked"><lock-icon aria-hidden="true" />{{ t(`page.meetingSpace.${task.audience}`) }}</span>
+                <span v-if="item.work_number" class="mr-1 text-sm text-gray-500 font-mono">#{{ item.work_number }}</span><router-link :to="task ? task.href || { name: 'my-work', query: { task: task.id } } : { name: 'project-work', params: route.params, query: { item: item.id } }">
+                  {{ item.title }}
+                </router-link>
               </div>
               <div class="metadata">
-                <span><user-icon />{{ name }}</span>
+                <span><person-avatar :name="name" :src="avatar" :unassigned="!item.assignee_user_id && !item.assignee_person_id" />{{ name }}</span>
                 <span v-if="item.plan_week && !['this', 'next'].includes(group.key)"><calendar-icon />{{ t("page.actions.weekOf", { date: item.plan_week }) }}</span>
                 <span v-if="item.planned_end" :class="{ late: !closed(item.state) && item.planned_end < localDocumentDate() }">
                   <calendar-icon />{{ t("page.myWork.due", { day: item.planned_end }) }}
@@ -93,20 +158,29 @@ function saved(item: ProjectWork | Task) {
                 <span v-if="item.deadline_note">{{ item.deadline_note }}</span>
               </div>
             </div>
-            <button type="button" class="follow" :aria-label="`${tr('follow')} · ${item.title}`" @click="active = item.id">
+            <button type="button" class="follow" :aria-label="`${tr('follow')} · ${item.title}`" @click="active = { id: item.id, restricted: !!task && task.audience !== 'project' }">
               <message-icon />{{ tr("follow") }}
             </button>
-            <p v-if="item.blocker && item.state === 'blocked'" class="late">{{ t("page.projectWork.blocker") }} · {{ item.blocker }}</p>
-            <p v-if="item.next_step && !closed(item.state)">{{ t("page.projectWork.nextStep") }} · {{ item.next_step }}</p>
+            <p v-if="item.blocker && item.state === 'blocked'" class="late">
+              {{ t("page.projectWork.blocker") }} · {{ item.blocker }}
+            </p>
+            <p v-if="item.next_step && !closed(item.state)">
+              {{ t("page.projectWork.nextStep") }} · {{ item.next_step }}
+            </p>
           </li>
         </ul>
       </section>
     </template>
-    <action-panel v-if="active" :id="active" :key="active" @saved="saved" @close="active = ''" />
+    <action-panel v-if="active" :id="active.id" :key="active.id" :restricted="active.restricted" @saved="saved" @close="active = undefined" />
   </div>
 </template>
 
 <style scoped>
+.count,.locked { display:inline-flex; align-items:center; gap:.25rem; font-weight:500; font-size:.8rem; padding:.1rem .45rem; border-radius:6px; background:#edf3fa; color:#486080; }
+.locked { background:#f4effb; color:#684291; }
+.closed-toggle { display:block; padding:.7rem 0; color:var(--aira-text-secondary); font-weight:550; }
+.progress { margin-top:.8rem; }
+
 .actions { min-width:0; color:var(--aira-text-primary); overflow-wrap:anywhere; }
 header, h2, .progress, .toolbar, .switch, h3, li, .title, .metadata, .metadata span, .follow { display:flex; align-items:center; gap:.5rem; }
 header, .toolbar { justify-content:space-between; flex-wrap:wrap; }

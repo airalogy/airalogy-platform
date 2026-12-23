@@ -33,6 +33,7 @@
   padding: 0.875rem 0;
   font-weight: 600;
 }
+.n-button.n-button--primary-type:focus-visible,
 .aira-disclosure > summary:focus-visible {
   outline: 2px solid #0084e2;
   outline-offset: 2px;

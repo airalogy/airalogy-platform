@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ProjectPerson } from "@/service/api/project-people"
 import type { ScheduleChange, ScheduleRow } from "@/utils/workSchedule"
+import PersonAvatar from "@/components/common/person-avatar.vue"
 import { templateError } from "@/service/api/document-templates"
 import { documentRequest } from "@/service/api/research-documents"
 import { useAuthStore } from "@/store/modules/auth"
@@ -8,17 +9,19 @@ import { localDay, scheduleImpact, shiftDay } from "@/utils/workSchedule"
 import Gantt from "frappe-gantt"
 import { useI18n } from "vue-i18n"
 import ActionStatus from "./action-status.vue"
+import { type DateFilter, filterSchedule } from "./work-filters"
 
 const props = defineProps<{
   projectId: string
   team: boolean
   canWrite: boolean
-  members: { id: string, name: string }[]
+  members: { id: string, name: string, avatar_url?: string | null }[]
   people: ProjectPerson[]
   q: string
   mine: boolean
   person: string | null
   state: string
+  dates: DateFilter
   refreshKey: number
 }>()
 const emit = defineEmits<{ open: [id: string], saved: [] }>()
@@ -82,7 +85,7 @@ async function load() {
 }
 watch(() => [props.projectId, props.refreshKey], load, { immediate: true })
 const visible = computed(() =>
-  rows.value.filter((r) => {
+  filterSchedule(rows.value, props.dates).filter((r) => {
     const person = props.person?.split(":")
     const uid = String(auth.userInfo.id)
     return (
@@ -403,7 +406,8 @@ const groups = computed(() => {
       <div v-else class="grid gap-3 sm:grid-cols-2">
         <section v-for="group in groups" :key="group.key" class="min-w-0 border border-gray-200 rounded-lg p-3">
           <h3 class="mb-3 mt-0 flex items-center justify-between gap-2 text-base font-semibold">
-            <span class="break-words">{{ group.name }}</span><span class="text-sm text-gray-500">{{ group.owned.length + group.participating.length }}</span>
+            <person-avatar :name="group.name" :src="members.find(m => m.id === group.key)?.avatar_url" :unassigned="!group.key" />
+            <span class="flex-1 break-words">{{ group.name }}</span><span class="text-sm text-gray-500">{{ group.owned.length + group.participating.length }}</span>
           </h3>
           <div v-for="kind in ['owned', 'participating'] as const" :key="kind">
             <details v-if="group[kind].length" open>

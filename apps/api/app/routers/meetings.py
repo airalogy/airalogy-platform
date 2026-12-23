@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, or_, select
 
+from app.services.organization_modules import require_module
 from app.config import config
 from app.services.meeting_rooms import reserve
 from app.database import DBSession
@@ -38,6 +39,7 @@ from app.services.document_browse import date_bounds
 from app.services.knowledge import canonical_digest
 from app.services.meeting_drafts import ConversationTurn, DraftTurn, draft_meeting
 from app.services.meetings import (
+    meeting_day,
     MeetingContent,
     attending_account,
     authorize_meeting,
@@ -113,6 +115,8 @@ async def context(db, user, identity, permission="read", lock=False):
         db, user, entry.project_id, write=permission != "read"
     )
     meeting = await authorize_meeting(db, user, entry, permission)
+    if permission != "read":
+        await require_module(db, project.lab_id, "meetings")
     if meeting is None:
         raise HTTPException(404, "Meeting unavailable")
     return entry, meeting, project
@@ -334,9 +338,11 @@ async def meeting_members(
         if await has_research_capability(
             db_session, user=user, project=project, capability="log.read"
         ):
+            await user.load_avatar_attachment()
             result.append(
                 {
                     "id": user.id,
+                    "avatar_url": user.avatar_url,
                     "name": user.name,
                     "display_name": display_name,
                     "username": user.username,
@@ -405,9 +411,9 @@ async def list_meetings(
     if status:
         query = query.where(Meeting.status == status)
     if start:
-        query = query.where(ResearchLogEntry.occurred_at >= start)
+        query = query.where(meeting_day(time_zone) >= date_from)
     if end:
-        query = query.where(ResearchLogEntry.occurred_at < end)
+        query = query.where(meeting_day(time_zone) <= date_to)
     total = await db_session.scalar(select(func.count()).select_from(query.subquery()))
     rows = (
         await db_session.execute(
@@ -481,6 +487,8 @@ def conversation_detail(chat):
 
 async def chat_scope(db, user, project_id, meeting_id, *, question=False):
     project = await project_context(db, user, project_id, write=not question)
+    if meeting_id or not question:
+        await require_module(db, project.lab_id, "meetings")
     if meeting_id:
         _, _, meeting_project = await context(db, user, meeting_id)
         if meeting_project.id != project.id:
@@ -763,6 +771,7 @@ async def create_meeting_impl(
     project = await project_context(
         db_session, current_user, data.project_id, write=True, lock=True
     )
+    await require_module(db_session, project.lab_id, "meetings")
     # Preserve the create digest used by clients before format selection.
     definition = data.model_dump(mode="json", exclude={"body_format"} if data.body_format != "md" else set())
     if data.booking is None:
@@ -926,6 +935,7 @@ async def create_action_impl(
         db_session, current_user, meeting_id, "comment", lock=True
     )
     await project_context(db_session, current_user, project.id, write=True, lock=True)
+    await require_module(db_session, project.lab_id, "work")
     link = await db_session.get(MeetingWorkLink, (meeting_id, data.id))
     if not link and entry.revision != data.expected_revision:
         raise HTTPException(
@@ -962,6 +972,7 @@ async def action_batch_impl(meeting_id, data, current_user, db_session):
         db_session, current_user, meeting_id, "comment", lock=True
     )
     await project_context(db_session, current_user, project.id, write=True, lock=True)
+    await require_module(db_session, project.lab_id, "work")
     digest = canonical_digest(data.model_dump(mode="json"))
     receipt = await db_session.get(MeetingActionBatch, data.request_id)
     if receipt:

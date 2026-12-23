@@ -37,7 +37,7 @@ export function eligibleScope(scope: string, projects: Project[], ongoing: boole
   function allows(p: Project) {
     if (["records:import", "records:revise"].includes(scope))
       return p.can_record !== false
-    if (scope === "collaboration:read")
+    if (["collaboration:read", "review:read", "writing:assist", "transcripts:search"].includes(scope))
       return p.can_collaborate !== false
     if (scope === "collaboration:write" || scope === "meetings:upload" || scope === directMeetingScope)
       return p.can_collaborate !== false && p.can_write_collaboration !== false
@@ -82,6 +82,9 @@ const scopeLabels = {
   "contracts:read": "externalAccess.readContracts",
   "contracts:create": "externalAccess.createContracts",
   "cash:link": "externalAccess.linkReceipt",
+  "review:read": "externalWriting.read",
+  "writing:assist": "externalWriting.assist",
+  "transcripts:search": "externalWriting.transcript",
   "collaboration:read": "externalAccess.readCollaboration",
   "collaboration:write": "externalAccess.writeCollaboration",
   "protocols:read": "externalAccess.readProtocols",

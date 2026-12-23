@@ -8,17 +8,19 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 WorkState = Literal[
-    "pending", "in_progress", "blocked", "in_review", "done", "cancelled"
+    "pending", "in_progress", "on_hold", "blocked", "in_review", "done", "cancelled"
 ]
 STORED_STATES = {
     "pending": "draft",
     "in_progress": "active",
     "blocked": "paused",
+    "on_hold": "on_hold",
     "in_review": "review_required",
     "done": "completed",
     "cancelled": "cancelled",
 }
 PUBLIC_STATES = {value: key for key, value in STORED_STATES.items()}
+OPTIONAL_NOTE_STATES = {"pending", "in_progress", "on_hold", "done"}
 
 
 class EvidenceLink(BaseModel):
@@ -155,13 +157,13 @@ class WorkStateChange(BaseModel):
     state: WorkState
     expected_revision: int = Field(ge=1)
     request_id: UUID
-    change_reason: str = Field(min_length=1, max_length=4000)
+    change_reason: str = Field(default="", max_length=4000)
     blocker: str | None = Field(default=None, max_length=4000)
     acceptance: str | None = Field(default=None, max_length=10000)
 
     @model_validator(mode="after")
     def relevant_fields(self):
-        if not self.change_reason.strip():
+        if self.state not in OPTIONAL_NOTE_STATES and not self.change_reason.strip():
             raise ValueError("Explain the change")
         if self.blocker is not None and self.state != "blocked":
             raise ValueError("Only a blocked move can change the blocker")

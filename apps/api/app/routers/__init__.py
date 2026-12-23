@@ -72,6 +72,7 @@ from .meeting_workspace import router as meeting_workspace_router
 from .meeting_sources import router as meeting_sources_router
 from .activity_review import router as activity_review_router
 from .my_work import router as my_work_router
+from .personal_events import router as personal_events_router
 from .oauth import router as oauth_router
 from .organizations import router as organizations_router
 from .pinned_items import router as pinned_items_router
@@ -108,6 +109,7 @@ from .research_compute_jobs import (
 from .research_compute_runners import router as research_compute_runners_router
 from .research_compute_runners import runtime_router as research_compute_runtime_router
 from .research_documents import router as research_documents_router
+from .document_writing import router as document_writing_router
 from .survey_notes import router as survey_notes_router
 from .research_executor_bindings import router as research_executor_bindings_router
 from .research_human_executors import router as research_human_executors_router
@@ -386,6 +388,7 @@ app.include_router(meetings_router)
 app.include_router(meeting_workspace_router)
 app.include_router(meeting_sources_router)
 app.include_router(my_work_router)
+app.include_router(personal_events_router)
 app.include_router(aira_skills_router)
 app.include_router(activity_review_router)
 app.include_router(groups_router)
@@ -437,6 +440,7 @@ app.include_router(research_service_jobs_router)
 app.include_router(knowledge_router)
 app.include_router(research_documents_router)
 app.include_router(survey_notes_router)
+app.include_router(document_writing_router)
 app.include_router(workspace_router)
 app.include_router(document_templates_router)
 app.include_router(research_materials_router)

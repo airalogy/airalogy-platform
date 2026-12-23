@@ -2,6 +2,7 @@
 import { type Task, workspaceGet } from "@/service/api/meeting-workspace"
 import ActionPanel from "@/views/project-work/action-panel.vue"
 import ActionStatus from "@/views/project-work/action-status.vue"
+import { onDetachedUndo } from "@/views/project-work/completion"
 import { useI18n } from "vue-i18n"
 
 const props = defineProps<{ id?: string }>()
@@ -21,6 +22,7 @@ async function load() {
   }
 }
 onMounted(load)
+onDetachedUndo(load)
 </script>
 
 <template>

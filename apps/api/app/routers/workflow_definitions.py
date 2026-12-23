@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import select
 
+from app.services.organization_modules import require_module
 from app.database import DBSession
 from app.models.protocol import Protocol, ProtocolKind
 from app.models.protocol_version import ProtocolVersion
@@ -368,6 +369,7 @@ async def run_preview(db, user, definition_id, params, *, lock=False):
     await require_research_capability(
         db, user=user, project=project, capability="research.run"
     )
+    await require_module(db, project.lab_id, "automation")
     revision = await db.get(WorkflowRevision, params.workflow_revision_id)
     if revision is None or revision.definition_id != item.id:
         raise HTTPException(404, "Workflow revision not found")

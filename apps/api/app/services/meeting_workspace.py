@@ -1,6 +1,7 @@
 from fastapi import HTTPException
 from sqlalchemy import delete, or_, select
 
+from app.services.organization_modules import require_module
 from app.models.lab import LabUser
 from app.services.meetings import attending_account
 from app.models.meeting_workspace import (
@@ -85,6 +86,8 @@ async def sources(db, user, identity, *, write=False, owner=False, initialize=Tr
             or not await db.scalar(select(participant(identity, user.id)))
         ):
             raise unavailable()
+        if write or owner:
+            await require_module(db, space.lab_id, "meetings")
         return space
     entry, _, project = await meetings.context(
         db, user, identity, "manage" if write or owner else "read", lock=write

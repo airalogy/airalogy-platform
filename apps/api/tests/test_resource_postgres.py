@@ -856,7 +856,31 @@ async def exercise_project_inventory():
                 }
             ]
             assert usage["total"] == 1
+            # Inventory access does not grant access to a private project's records.
+            from app.config import config
+            if config.effective_lab_structure_mode == "flat":
+                assert usage["items"][0]["record"] is None
+            db.add(ProjectUser(
+                project_id=project.id, user_id=owner_id,
+                role=ProjectRole.OWNER, create_user_id=owner_id,
+            ))
+            await db.commit()
+            usage = await inventory_views.project_inventory_usage(
+                lab, project.id, owner, db, 1, 25
+            )
             assert usage["items"][0]["record"]["version"] == record.version
+            from app.services.organization_modules import set_module
+            from app.services.resource_inventory import InventoryError
+
+            await set_module(db, lab, owner_id, "inventory", False, 0)
+            with pytest.raises(HTTPException) as disabled:
+                await api.inventory_operation(lab, "receipt", receipt, owner, db)
+            assert disabled.value.status_code == 403
+            with pytest.raises(InventoryError, match="disabled"):
+                await reserve_inventory(
+                    db, lab_id=lab, resource_id=material, container_id=shared, quantity="1",
+                    unit="mL", actor_user_id=owner_id, idempotency_key="disabled",
+                )
             balance = await db.get(InventoryBalance, shared)
             assert (balance.on_hand, balance.reserved, balance.available) == (8, 3, 5)
             await db.delete(membership)

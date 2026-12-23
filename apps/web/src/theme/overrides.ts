@@ -15,6 +15,24 @@ export const themeOverrides: ConfigProviderProps["themeOverrides"] = {
   // },
 
   Button: {
+    // Solid actions use a deeper blue for white labels. Links and tabs keep the brand color.
+    textColorPrimary: "#FFFFFF",
+    textColorHoverPrimary: "#FFFFFF",
+    textColorFocusPrimary: "#FFFFFF",
+    textColorPressedPrimary: "#FFFFFF",
+    colorPrimary: "#1765D6",
+    colorHoverPrimary: "#1258BF",
+    colorFocusPrimary: "#1258BF",
+    colorPressedPrimary: "#104999",
+    colorDisabledPrimary: "#A0C0FE",
+    textColorDisabledPrimary: "#FFFFFF",
+
+    borderPrimary: "1px solid transparent",
+    borderHoverPrimary: "1px solid transparent",
+    borderFocusPrimary: "1px solid transparent",
+    borderPressedPrimary: "1px solid transparent",
+    borderDisabledPrimary: "1px solid transparent",
+
     /** Large */
     fontSizeLarge: "16px",
     heightLarge: "48px",
@@ -25,7 +43,7 @@ export const themeOverrides: ConfigProviderProps["themeOverrides"] = {
     /** Medium */
     fontSizeMedium: "14px",
     heightMedium: "40px",
-    borderRadiusMedium: "6px",
+    borderRadiusMedium: "8px",
     paddingMedium: "12px",
     iconMarginMedium: "6px",
 
@@ -132,20 +150,6 @@ export const lightThemeOverrides: ConfigProviderProps["themeOverrides"] = {
     textColorPressed: "#1A79FF",
     borderFocus: "#4181FD",
 
-    /** Primary */
-    textColorPrimary: "#FFFFFF",
-    textColorFocusPrimary: "#FFFFFF",
-    textColorPressedPrimary: "#FFFFFF",
-
-    colorPrimary: "#1A79FF",
-    colorHoverPrimary: "#4181FD",
-    colorPressedPrimary: "#1454D4",
-    colorDisabledPrimary: "#A0C0FE",
-
-    borderPrimary: "#1A79FF",
-    borderHoverPrimary: "1px solid #4181FD",
-    borderPressedPrimary: "#1454D4",
-
     /** Secondary */
     colorSecondary: "#1A79FF",
     colorSecondaryHover: "#F1F6FF",
@@ -173,7 +177,6 @@ export const lightThemeOverrides: ConfigProviderProps["themeOverrides"] = {
 
     /** Disabled */
     // colorDisabled: "#A0C0FE",
-    textColorDisabledPrimary: "#FFFFFF",
     borderDisabled: "#E5E6EB",
   },
   Tabs: {

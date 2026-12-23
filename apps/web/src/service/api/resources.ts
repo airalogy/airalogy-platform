@@ -4,6 +4,7 @@ export type ResourceLibrarySection =
   | "overview"
   | "resources"
   | "inventory"
+  | "procurement"
   | "locations"
   | "bookings"
   | "gateways"

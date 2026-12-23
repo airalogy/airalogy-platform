@@ -12,6 +12,7 @@ async function post(api: APIRequestContext, path: string, data: unknown, token =
 }
 
 test("personal timeline and work queue follow project and meeting permissions", async ({ page, request }) => {
+  test.setTimeout(120000)
   const id = randomUUID().slice(0, 8)
   const password = "AiralogyDev123!"
   const owner = await post(request, "/signin_by_email", { email: process.env.E2E_OWNER_EMAIL || "dev.owner@airalogy.dev", password: process.env.E2E_OWNER_PASSWORD || password })
@@ -48,6 +49,13 @@ test("personal timeline and work queue follow project and meeting permissions", 
     expect(response.ok(), `GET ${path} (${response.status()})`).toBeTruthy()
     return response.json()
   }
+  const calendar = "/my-work/calendar?date_from=2021-01-18&date_to=2021-01-24"
+  const week = await get(`${calendar}&project_ids=${[first.id, second.id].join(",")}`)
+  expect(week.meetings.map((m: { id: string }) => m.id).sort()).toEqual([meeting.id, other.id].sort())
+  expect(week.todos.map((m: { id: string }) => m.id)).toEqual([task.id])
+  const selected = await get(`${calendar}&project_ids=${second.id}`)
+  expect(selected.meetings.map((m: { id: string }) => m.id)).toEqual([other.id])
+  expect(selected.todos).toHaveLength(0)
   const mine = await get("/my-work?view=meetings&period=past")
   expect(mine.items.map((m: { id: string }) => m.id).sort()).toEqual([meeting.id, other.id].sort())
   const visible = await get("/my-work?view=meetings&period=past&scope=visible")
@@ -71,8 +79,21 @@ test("personal timeline and work queue follow project and meeting permissions", 
   await page.getByTestId("login-password").locator("input").fill(password)
   await page.getByTestId("login-submit").click()
   await expect(page.getByTestId("my-work-summary")).toContainText(task.title)
-  await page.getByTestId("my-work-summary").getByRole("link", { name: /我的会议/ }).click()
-  await expect(page).toHaveURL(/period=all/)
+  await page.getByTestId("my-work-summary").getByRole("link", { name: /查看日历/ }).click()
+  await expect(page).toHaveURL(/view=calendar/)
+  const calendarView = page.getByTestId("work-calendar")
+  await expect(calendarView).toBeVisible()
+  await page.goto(`/my-work?view=calendar&mode=week&date=2021-01-18&project=${second.id}`)
+  await expect(calendarView.getByText(other.title, { exact: true })).toBeVisible()
+  await expect(calendarView.getByText(task.title, { exact: true })).toHaveCount(0)
+  await calendarView.locator(".projects").click()
+  await page.locator(".n-base-select-option").filter({ hasText: first.name }).click()
+  await page.keyboard.press("Escape")
+  await expect(calendarView.getByText(task.title, { exact: true })).toBeVisible()
+  await expect(calendarView.getByText(other.title, { exact: true })).toBeVisible()
+  await expect(calendarView.getByText(secret.title, { exact: true })).toHaveCount(0)
+  await calendarView.getByText(task.title, { exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(task.id))
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 850 })
     await page.goto("/my-work?period=past")
@@ -97,6 +118,7 @@ test("personal timeline and work queue follow project and meeting permissions", 
   } })
   expect(move.ok(), `Change state (${move.status()})`).toBeTruthy()
   expect((await get("/my-work?view=todos")).items).toHaveLength(0)
+  expect((await get(calendar)).todos).toHaveLength(0)
   const updated = await get(`/my-work?period=past&project_id=${first.id}`)
   expect(updated.items.find((m: { id: string }) => m.id === meeting.id).open_count).toBe(0)
 })

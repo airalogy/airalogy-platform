@@ -66,15 +66,17 @@ test("core navigation is discoverable, keyboard operable and bounded at every br
       await expect(nav).toBeHidden()
       await trigger.press("Enter")
     }
-    await expect(nav.getByRole("link", { name: "Knowledge", exact: true })).toHaveAttribute("aria-current", "page")
-    await nav.getByRole("link", { name: "Log", exact: true }).press("Enter")
+    const more = page.getByTestId("workspace-more")
+    await expect(more).toHaveAttribute("aria-current", "page")
+    await more.press("Enter")
+    await page.getByTestId("workspace-more-panel").getByRole("link", { name: "Log", exact: true }).click()
     await expect(page).toHaveURL(/\/users\/[^/]+\/records/)
     if (width <= 800)
       await expect(header.getByTestId("workspace-location")).toHaveText("Log")
     if (width <= 800)
       await expect(nav).toBeHidden()
     else
-      await expect(nav.getByRole("link", { name: "Log", exact: true })).toHaveAttribute("aria-current", "page")
+      await expect(more).toHaveAttribute("aria-current", "page")
     await expect(page.getByRole("heading", { name: "My Log", exact: true })).toBeVisible()
   }
 })
@@ -160,15 +162,12 @@ test("manual Task errors preserve the form and narrow-screen footer remains visi
 })
 
 test("home uses a compact truthful empty state and project-led continuation", async ({ page }) => {
-  // Pin a genuinely empty response shape so this visual contract is independent of other journeys.
-  for (const [endpoint, key] of [["research-tasks", "tasks"], ["research-work-items", "work_items"], ["research-approvals", "approvals"]]) {
-    await page.route(`**/api/${endpoint}?*`, route => route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({ [key]: [], total_count: 0 }),
-    }))
-  }
+  await page.route("**/api/my-work?*view=home*", route => route.fulfill({ json: { todos: [], meetings: [], total: 0 } }))
+  await page.route("**/api/research-documents/recent**", route => route.fulfill({ json: { items: [
+    { id: "personal", title: "Personal log", updated_at: new Date().toISOString() },
+  ] } }))
   await page.goto("/home")
-  await expect(page.getByTestId("workbench-loading")).toHaveCount(0)
+  await expect(page.getByTestId("home-continue")).toContainText("Personal log")
   await expect(page.getByTestId("workbench-clear")).toBeVisible()
   await expect(page.getByTestId("workbench-attention")).toHaveCount(0)
   await expect(page.getByTestId("home-project-workspaces")).toBeVisible()

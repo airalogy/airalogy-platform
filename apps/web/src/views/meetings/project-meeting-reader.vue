@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Meeting } from "@/service/api/meetings"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import CodexHandoff from "@/views/external-access/components/codex-handoff.vue"
 import WorkReferences from "@/views/project-work/work-references.vue"
 import CalendarIcon from "~icons/tabler/calendar-event"
@@ -15,6 +16,7 @@ import { useI18n } from "vue-i18n"
 const props = defineProps<{ meeting: Meeting }>()
 defineEmits<{ download: [], history: [], citation: [event: MouseEvent] }>()
 const sources = defineModel<boolean>("sources", { required: true })
+const features = useOrganizationModules()
 const { t, locale } = useI18n()
 const when = computed(() => {
   const m = props.meeting
@@ -66,7 +68,7 @@ const repeatsTitle = computed(() => {
         </n-tag>
         <span><calendar-icon /><time :datetime="meeting.occurred_at || meeting.scheduled_at || undefined">{{ when }}</time></span>
         <span><lock-icon v-if="meeting.visibility === 'selected'" /><users-icon v-else />{{ t(`page.meetings.visibility.${meeting.visibility}`) }}</span>
-        <a class="work-jump" href="#meeting-actions">{{ t("page.meetings.linkedWorkShort") }}<template v-if="meeting.work?.length"> ({{ meeting.work.length }})</template></a>
+        <a v-if="features.enabled('work') || meeting.can_read_sources" class="work-jump" href="#meeting-actions">{{ t("page.meetings.linkedWorkShort") }}</a>
       </div>
       <dl v-if="attendees.size" class="attendees">
         <div v-for="[status, names] in attendees" :key="status">

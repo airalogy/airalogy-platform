@@ -413,7 +413,7 @@ async def new_operation(
             boundary.fail("idempotency_key_conflict", 409)
         await authorize_operation(db, access, existing)
         view = boundary.operation_view(existing)
-        if existing.kind == "meeting_upload" and view["state"] == "pending":
+        if existing.kind in ("meeting_upload", "document_edit") and view["state"] == "pending":
             view["confirmation_url"] = await confirmation_url(db, access, existing)
         return view
     await boundary.expire_operations(db, access.grant.id)
@@ -469,7 +469,7 @@ async def project_analysis_path(db, access):
 async def confirmation_url(db, access, op):
     from app.config import config
 
-    if op.kind == "meeting_upload":
+    if op.kind in ("meeting_upload", "document_edit"):
         from urllib.parse import quote
 
         return f"{config.SITE_URL.rstrip('/')}/users/{quote(access.user.username, safe='')}/settings?operation_id={op.id}"
@@ -526,6 +526,12 @@ async def authorize_operation(db, access, op):
         boundary.fail("operation_integrity_failed", 409)
     if op.policy_revision != access.policy.revision:
         boundary.fail("policy_changed_preview_again", 409)
+    if op.kind == "document_edit":
+        from app.services.external_writing import check_edit
+
+        return await check_edit(db, access, op)
+    if op.kind in ("writing_session", "personal_draft"):
+        boundary.fail("operation_not_found", 404)
     if op.kind == "meeting_upload":
         from app.services.external_meeting_uploads import authorized_target
 

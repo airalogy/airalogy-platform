@@ -60,14 +60,16 @@ import { SettingsCard } from "@/components/common/settings"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { request } from "@/service/request"
 import { useInstanceStore } from "@/store/modules/instance"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { isAxiosError } from "axios"
 
+const props = defineProps<{ labId: string, uid: string }>()
+const features = useOrganizationModules()
 type Provider = "qwen" | "openai"
 interface Service { id: string, name: string, provider: Provider, base_url: string, models: string[], has_key: boolean }
 interface Catalog { services: Service[], default_service_id: string | null, model: string | null, enabled: boolean, revision: number, inherited: boolean, instance_blocked: boolean, allowed_base_urls: string[] }
 interface Draft extends Service { modelText: string, key: string, clear_key: boolean }
 
-const props = defineProps<{ labId: string, uid: string }>()
 const { t } = useOrganizationTranslation()
 const store = useInstanceStore()
 const path = computed(() => `/organizations/${props.labId}/ai-settings/catalog`)
@@ -206,6 +208,7 @@ async function save() {
     if (store.isSingleLab)
       await store.load()
     await store.loadOrganizationAI(props.uid)
+    await features.refresh()
   }
   else {
     handleError(error)

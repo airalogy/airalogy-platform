@@ -15,8 +15,10 @@ import { useI18n } from "vue-i18n"
 const props = defineProps<{ shortcuts: ReturnType<typeof useWorkspaceShortcuts> }>()
 defineEmits<{ navigate: [] }>()
 const { t, locale } = useI18n()
-const { owner, current, choices, pinned, resume, busy, failed, hide, pin, unpin, move, refresh } = props.shortcuts
+const { owner, current, choices, frequent, pinned, resume, busy, failed, hide, pin, unpin, move, refresh } = props.shortcuts
 const closed = useStorage(computed(() => `airalogy.sidebar.sections.${owner.value}`), { resume: false, pinned: false })
+const projectsClosed = useStorage(computed(() => `airalogy.sidebar.projects.${owner.value}`), false)
+const route = useRoute()
 const compactHeight = useMediaQuery("(max-height: 900px)")
 const previewLimit = computed(() => compactHeight.value ? 2 : 3)
 const more = ref(false)
@@ -24,9 +26,13 @@ const adding = ref(false)
 const query = ref("")
 const icons = ["", "labs-my", "project-dashboard", "protocols-my", "profile-records", "research-documents", "project-work"]
 const groups = computed(() => [
-  { key: "resume" as const, items: more.value ? resume.value : resume.value.slice(0, previewLimit.value) },
   { key: "pinned" as const, items: pinned.value },
+  { key: "resume" as const, items: more.value ? resume.value : resume.value.slice(0, previewLimit.value) },
 ])
+function projectColor(id: string) {
+  const value = Array.from(id).reduce((n, char) => (n * 31 + char.charCodeAt(0)) >>> 0, 0)
+  return ["#397bea", "#139284", "#9869dc", "#ca8235", "#5a73c1"][value % 5]
+}
 function subtitle(item: Shortcut) {
   const kind = t(`sidebar.type${item.kind}`)
   if (item.draft && item.time) {
@@ -56,6 +62,24 @@ function choose(item: Shortcut) {
 </script>
 
 <template>
+  <section v-if="frequent.length" class="shortcut-group" data-testid="sidebar-frequent">
+    <div class="group-header">
+      <button type="button" class="toggle" :aria-expanded="!projectsClosed" @click="projectsClosed = !projectsClosed">
+        <chevron-icon :class="{ rotated: projectsClosed }" />{{ t('page.home.desk.frequent') }}
+      </button>
+    </div>
+    <template v-if="!projectsClosed">
+      <router-link
+        v-for="project in frequent" :key="project.id"
+        :class="{ selected: route.params.projectUid === project.uid && (!route.params.labUid || route.params.labUid === project.lab_uid) }"
+        :title="project.name" class="quick-project"
+        :to="{ name: 'project-overview', params: { projectUid: project.uid, labUid: project.lab_uid } }" @click="$emit('navigate')"
+      >
+        <span class="project-mark" :style="{ background: projectColor(project.id) }" />
+        <span class="truncate">{{ project.name }}</span>
+      </router-link>
+    </template>
+  </section>
   <template v-for="group in groups" :key="group.key">
     <section v-if="group.items.length || group.key === 'pinned'" class="shortcut-group" :data-testid="`sidebar-${group.key}`">
       <div class="group-header">
@@ -117,6 +141,10 @@ function choose(item: Shortcut) {
 </template>
 
 <style scoped>
+.quick-project { display:flex; align-items:center; gap:12px; min-height:34px; padding:0 12px; border-radius:8px; color:inherit; }
+.quick-project:hover, .quick-project.selected { color:#125bbb; background:#e6effc; }
+.project-mark { flex:none; width:9px; height:9px; border-radius:3px; margin-inline:3px; }
+@media(max-width:800px) { .quick-project { min-height:44px; } }
 .shortcut-group { padding-top: 10px; margin-top: 12px; border-top: 1px solid #e1e7f1; }
 .group-header, .shortcut, .action, .toggle, .destination { display: flex; align-items: center; }
 button { border: none; padding: 0; background: none; cursor: pointer; font: inherit; color: inherit; }

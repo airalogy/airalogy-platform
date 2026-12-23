@@ -68,7 +68,7 @@
         </template>
       </tooltip-button>
       <slot name="input-prefix" />
-      <chat-input ref="chatInput" :placeholder="inputPlaceholder" :source="props.source" :submit-handler="props.submitHandler" />
+      <chat-input ref="chatInput" v-model:suggestion="suggestion" :placeholder="inputPlaceholder" :source="props.source" :submit-handler="props.submitHandler" />
       <p class="py-2 text-center text-xs text-gray-500">
         {{ $t("chat.airaDisclaimer") }}
       </p>
@@ -139,6 +139,7 @@ const {
   currentMessagePath,
 } = useOrProvideChatInfoStore(toRefs(props), emit)
 
+const suggestion = defineModel<string>("suggestion")
 const chatInput = ref<{ insertExample: (text: string) => void } | null>(null)
 const activeRecorder = inject(recorderTurnKey, undefined)
 const inputPlaceholder = computed(() => {

@@ -22,11 +22,15 @@ test_files=(
   tests/test_collaboration_usability.py
   tests/test_project_people_migration_postgres.py
   tests/test_meetings.py
+  tests/test_meeting_workspace.py
+  tests/test_meeting_booking.py
+  tests/test_my_work.py
   tests/test_project_answers.py
   tests/test_meeting_migration_postgres.py
   tests/test_project_work.py
   tests/test_project_work_migration_postgres.py
   tests/test_organization_finance_postgres.py
+  tests/test_organization_modules.py
   tests/test_organization_postgres.py
   tests/test_aira_memory_postgres.py
   tests/test_protocol_rating_postgres.py
@@ -37,6 +41,7 @@ test_files=(
   tests/test_research_documents_postgres.py
   tests/test_research_document_migration_postgres.py
   tests/test_external_access_postgres.py
+  tests/test_external_writing_postgres.py
   tests/test_external_project_ledger_postgres.py
   tests/test_external_research_postgres.py
   tests/test_external_onboarding_postgres.py

@@ -2,13 +2,14 @@
   <nav :aria-label="$t('common.workspaceNavigation')" :class="{ 'workspace-nav--wide': wide }" class="workspace-nav" data-testid="workspace-navigation">
     <div v-if="props.vertical" class="workspace-nav__stack" :class="{ 'workspace-nav__stack--rail': props.rail }">
       <router-link
-        v-for="item in items" :key="item.name" :to="destination(item.name)"
-        class="workspace-nav__menu-link"
-        :aria-label="item.label" :aria-current="activeName === item.name ? 'page' : undefined"
+        v-for="item in verticalItems" :key="item.key" :to="item.to"
+        class="workspace-nav__menu-link" :data-testid="`nav-entry-${item.key}`"
+        :aria-label="item.label" :aria-current="(activeExtra || activeName) === item.key ? 'page' : undefined"
         @click="$emit('navigate')"
       >
-        <workspace-nav-icon :name="item.name" />
+        <workspace-nav-icon :name="item.key" />
         <span v-if="!props.rail">{{ item.label }}</span>
+        <span v-if="item.key === 'my-work' && count && !props.rail" class="todo-count">{{ count > 99 ? '99+' : count }}</span>
       </router-link>
       <slot name="extra" />
     </div>
@@ -54,42 +55,49 @@
 </template>
 
 <script setup lang="ts">
+import type { NavigationEntry } from "@/composables/useNavigationPins"
 import type { ButtonProps } from "naive-ui"
 import { WorkspaceNavIcon } from "@/components/common/workspace-navigation-icons"
-import { useAuthStore } from "@/store/modules/auth"
+import { workspaceShortcutsKey } from "@/composables/useWorkspaceShortcuts"
 import { useInstanceStore } from "@/store/modules/instance"
 import { workspaceDestination } from "@/utils/workspaceNavigation"
 import { $t } from "@airalogy/shared/locales"
 import { useMediaQuery } from "@vueuse/core"
 import { buttonThemeOverrides } from "../global-header/constants"
 
-const props = defineProps<{ vertical?: boolean, rail?: boolean, compact?: boolean, label?: string, buttonThemeOverrides?: ButtonProps["themeOverrides"] }>()
+const props = defineProps<{ pinned?: NavigationEntry[], activeExtra?: string, vertical?: boolean, rail?: boolean, compact?: boolean, label?: string, buttonThemeOverrides?: ButtonProps["themeOverrides"] }>()
 defineEmits<{ navigate: [] }>()
 const route = useRoute()
-const auth = useAuthStore()
+const shortcuts = inject(workspaceShortcutsKey, null)
+const count = computed(() => shortcuts?.todoCount.value || 0)
 const instance = useInstanceStore()
 const desktop = useMediaQuery("(min-width: 1280px)")
 const wide = computed(() => desktop.value && !props.compact)
 const expanded = ref(false)
 const primaryItems = computed<Array<{ name: App.Global.RouteNameKey, label: string }>>(() => [
   { name: "home", label: $t("route.home") },
+  { name: "my-work", label: $t("workCenter.title") },
   { name: "project-dashboard", label: $t("common.projectsLabel") },
   { name: "protocols-my", label: $t("common.protocolsLabel") },
   { name: "research-documents", label: $t("page.documentUx.documents") },
-  { name: "knowledge-home", label: $t("page.knowledge.title") },
 ])
 const items = computed<Array<{ name: App.Global.RouteNameKey, label: string }>>(() => [
   ...primaryItems.value,
-  { name: "profile-records", label: $t("page.recordDiary.tab") },
   ...(!instance.isSingleLab ? [{ name: "labs-my" as const, label: $t("common.labsLabel") }] : []),
+])
+const verticalItems = computed<NavigationEntry[]>(() => [
+  ...items.value.map(item => ({ key: item.name, label: item.label, to: destination(item.name) })),
+  ...(props.pinned ?? []),
 ])
 const activeName = computed(() => workspaceDestination(String(route.name || "")))
 const activeItem = computed(() => items.value.find(item => item.name === activeName.value))
 const activeLabel = computed(() => activeItem.value?.label || $t("common.workspace"))
 
 function destination(name: App.Global.RouteNameKey) {
-  return name === "profile-records"
-    ? { name, params: { username: auth.userInfo.username } }
+  if (name === "research-documents")
+    return { name, query: { tab: "documents", range: "all" } }
+  return name === "my-work"
+    ? { name, query: { view: "todos", scope: "mine", period: "all" } }
     : { name }
 }
 watch(() => route.fullPath, () => {
@@ -124,6 +132,7 @@ watch(() => route.fullPath, () => {
 .workspace-nav__menu-link { padding: 0.625rem 0.75rem; border-radius: 0.375rem; color: inherit; text-decoration: none; }
 .workspace-nav__menu-link:hover, .workspace-nav__menu-link[aria-current] { background: #edf5ff; color: #0067b3; }
 .workspace-nav a:focus-visible { outline: 2px solid #165bb7; outline-offset: 2px; }
+.todo-count { margin-left:auto; padding:1px 7px; border-radius:7px; font-size:12px; background:#e1ebfe; color:#195cba; }
 .workspace-nav__stack { display: grid; gap: 2px; }
 .workspace-nav__stack .workspace-nav__menu-link {
   padding: 0 12px; min-height: 38px; gap: 11px; border-radius: 8px; font-weight: 500; color: #354962;

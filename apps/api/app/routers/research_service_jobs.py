@@ -32,6 +32,7 @@ from app.models.research_execution import (
     ResearchServiceQuote,
     ResearchServiceResultAsset,
 )
+from app.services.organization_modules import require_module
 from app.services.inventory_access import lot_matches_project
 from app.models.resource import Resource, ResourceContainer, ResourceVisibility
 from app.models.user import User
@@ -458,6 +459,7 @@ async def preview_service_action(
     task, project, lab, run = await _active_task_context(
         db_session, current_user, task_id
     )
+    await require_module(db_session, task.lab_id, "automation")
     try:
         pinned, provider, _offering, revision = await pinned_service_job_context(
             db_session,
@@ -515,6 +517,7 @@ async def create_service_action(
     task, _project_context, _lab, run = await _active_task_context(
         db_session, current_user, task_id
     )
+    await require_module(db_session, task.lab_id, "automation")
     try:
         pinned, provider, offering, revision = await pinned_service_job_context(
             db_session,

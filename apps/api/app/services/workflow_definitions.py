@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 from sqlalchemy import select, text
 
+from app.services.organization_modules import require_module
 from app.models.project import Project
 from app.models.protocol import Protocol, ProtocolKind
 from app.models.protocol_version import ProtocolVersion
@@ -383,6 +384,7 @@ async def definition_payload(db, user, item, project, *, history=False):
 
 async def preview_draft(db, user, draft, *, lock=False):
     project = await scope(db, user, draft.project_id, "research.create")
+    await require_module(db, project.lab_id, "automation")
     item = None
     if draft.definition_id is not None:
         item, _ = await definition(db, user, draft.definition_id, write=True, lock=lock)

@@ -4,8 +4,10 @@ from copy import deepcopy
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import case, func, or_, select, tuple_
+from sqlalchemy.orm import aliased
 
+from app.services.organization_modules import require_module
 from app.models.analysis import AnalysisRun
 from app.models.knowledge import ResearchFile
 from app.models.lab import Lab
@@ -14,7 +16,7 @@ from app.models.project_work import ProjectWork
 from app.models.protocol import Protocol
 from app.models.protocol_version import ProtocolVersion
 from app.models.record import Record
-from app.models.research import ResearchTask
+from app.models.research import ResearchEvent, ResearchTask
 from app.models.research_document import ResearchDocument
 from app.models.research_log import ResearchLogEntry, ResearchLogRevision
 from app.routers.permission import check_user_permission
@@ -23,6 +25,39 @@ from app.services.knowledge import authorize_research_file
 from app.services.project_work_contracts import PUBLIC_STATES, EvidenceLink, plan_snapshot
 from app.services.record_analyses import authorize_snapshot
 from app.services.research_runtime import require_research_capability
+
+
+def previous_work_state(event):
+    """Read older transitions without rewriting the audit trail or relying on page boundaries."""
+    earlier = aliased(ResearchEvent)
+    previous = (
+        select(earlier.payload["snapshot"]["state"].as_string())
+        .where(
+            earlier.task_id == event.task_id,
+            earlier.kind.in_(("work.created", "work.updated")),
+            earlier.payload["snapshot"]["state"].as_string().is_not(None),
+            tuple_(earlier.created_at, earlier.id) < tuple_(event.created_at, event.id),
+        )
+        .order_by(earlier.created_at.desc(), earlier.id.desc())
+        .limit(1)
+        .correlate(event)
+        .scalar_subquery()
+    )
+    return case((
+        (event.kind == "work.updated") & event.payload["state_changed"].as_boolean().is_(True),
+        func.coalesce(event.payload["previous_state"].as_string(), previous),
+    ))
+
+
+def work_activity_condition(event):
+    """Progress visible in the diary, team heatmap and Aira review.
+
+    Comments, rescheduling and text corrections remain in item history only.
+    """
+    return or_(
+        event.kind.in_(("work.created", "work.progress", "work.decision", "work.test", "work.acceptance")),
+        (event.kind == "work.updated") & event.payload["state_changed"].as_boolean().is_(True),
+    )
 
 
 async def project_context(db, user, project_id, *, write=False, lock=False):
@@ -50,6 +85,7 @@ async def work_context(db, user, task_id, *, write=False):
         raise HTTPException(404, "Work item not found")
     project = await project_context(db, user, task.project_id, write=write, lock=write)
     if write:
+        await require_module(db, project.lab_id, "work")
         await db.refresh(task)
         await db.refresh(detail)
     return task, detail, project

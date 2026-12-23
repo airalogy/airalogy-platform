@@ -81,5 +81,6 @@ export async function openWorkspaceLog(page: Page, label: "Log" | "日志") {
   await nav.or(menu).first().waitFor({ state: "visible" })
   if (!await nav.isVisible())
     await menu.click()
-  await nav.getByRole("link", { name: label, exact: true }).click()
+  await page.getByTestId("workspace-more").click()
+  await page.getByTestId("workspace-more-panel").getByRole("link", { name: label, exact: true }).click()
 }

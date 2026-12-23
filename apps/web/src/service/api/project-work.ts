@@ -4,11 +4,14 @@ import { documentRequest } from "./research-documents"
 export const workStates = [
   "pending",
   "in_progress",
+  "on_hold",
   "blocked",
   "in_review",
   "done",
   "cancelled",
 ] as const
+export const workSorts = ["updated_desc", "created_desc", "created_asc", "due", "updated_asc"] as const
+export type WorkSort = (typeof workSorts)[number]
 export const workKinds = ["requirement", "task", "bug", "milestone"] as const
 export type WorkState = (typeof workStates)[number]
 export interface WorkEvidence {
@@ -52,6 +55,7 @@ export interface WorkContent {
   evidence: WorkEvidence[]
 }
 export interface ProjectWork extends WorkContent {
+  resume_state?: WorkState | null
   work_number?: number | null
   assignee_name?: string | null
   next_work_title?: string
@@ -85,6 +89,7 @@ export interface WorkEvent {
     supersedes?: string
     reason?: string
     state?: WorkState
+    previous_state?: WorkState
     state_changed?: boolean
     schedule_changed?: boolean
     previous_plan?: Pick<WorkContent, "plan_week" | "long_term" | "planned_end">
@@ -143,6 +148,10 @@ export function listProjectWork(params: {
   assignee_id?: string
   overview_order?: boolean
   active_only?: boolean
+  sort?: WorkSort
+  group_hold?: boolean
+  since?: string
+  until?: string
   q?: string
   page?: number
   page_size?: number
@@ -202,7 +211,7 @@ export function moveProjectWork(id: string, data: {
 }
 
 export async function projectWorkMembers(projectId: string) {
-  const result = await documentRequest<{ members: { id: string, name: string, username: string, display_name?: string }[] }>({
+  const result = await documentRequest<{ members: { id: string, name: string, username: string, display_name?: string, avatar_url?: string | null }[] }>({
     url: "/project-work/members",
     params: { project_id: projectId },
   })

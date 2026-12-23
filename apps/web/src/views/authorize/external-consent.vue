@@ -29,6 +29,8 @@ const requestedScopes = computed(() => info.value?.scopes.filter(s => scopeForTa
 const approvedScopes = ref<string[]>([])
 const reviewed = ref(false)
 function eligible(scope: string) {
+  if (scope === "transcripts:search" && !requestedScopes.value.includes("collaboration:read"))
+    return false
   if (scope === directProtocolScope && (organizationMode.value || target.value.mode !== "single" || !protocolAuthorScopes.every(s => requestedScopes.value.includes(s))))
     return false
   if (scope === directMeetingScope && (organizationMode.value || target.value.mode !== "single" || !requestedScopes.value.includes("meetings:upload")))
@@ -79,6 +81,8 @@ watch(projects, (items) => {
 })
 const sourceReady = computed(() => !sameTargetGrants.value.length || (sourceId.value !== null && baseline.value.every(s => approvedScopes.value.includes(s))))
 function setScopes(scopes: string[]) {
+  if (scopes.includes("transcripts:search") && requestedScopes.value.includes("collaboration:read"))
+    scopes = [...scopes, "collaboration:read"]
   if (!protocolAuthorScopes.every(s => scopes.includes(s)))
     scopes = scopes.filter(s => s !== directProtocolScope)
   if (!scopes.includes("meetings:upload"))
@@ -105,7 +109,7 @@ function applyPreset() {
 watch([requestedScopes, projectId, target, sourceId], () => {
   approvedScopes.value = sameTargetGrants.value.length && sourceId.value !== newGrant
     ? baseline.value.filter(s => requestedScopes.value.includes(s) && eligible(s))
-    : requestedScopes.value.filter(s => eligible(s) && (!["contracts:read", "contracts:create", "cash:link", "meetings:upload", directMeetingScope, directProtocolScope].includes(s) || (s === "meetings:upload" && requestedScopes.value.length === 1)))
+    : requestedScopes.value.filter(s => eligible(s) && (!["review:read", "writing:assist", "transcripts:search", "contracts:read", "contracts:create", "cash:link", "meetings:upload", directMeetingScope, directProtocolScope].includes(s) || (s === "meetings:upload" && requestedScopes.value.length === 1)))
   reviewed.value = false
 })
 watch(approvedScopes, () => {

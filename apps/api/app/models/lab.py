@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import IntEnum, StrEnum
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from app.models.attachment import Attachment
@@ -13,6 +13,7 @@ from .base import Base
 class OrganizationType(StrEnum):
     LABORATORY = "laboratory"
     COMPANY = "company"
+    UNIVERSITY = "university"
     INSTITUTION = "institution"
     OTHER = "other"
 
@@ -23,11 +24,22 @@ class LabRole(IntEnum):
     MEMBER = 3
 
 
+class OrganizationModuleChange(Base):
+    __tablename__ = "organization_module_changes"
+
+    lab_id: Mapped[UUID] = mapped_column(ForeignKey("labs.id", ondelete="CASCADE"), primary_key=True)
+    revision: Mapped[int] = mapped_column(primary_key=True)
+    module: Mapped[str] = mapped_column(String(48))
+    enabled: Mapped[bool]
+    changed_by: Mapped[UUID]
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Lab(Base):
     __tablename__ = "labs"
     __table_args__ = (
         CheckConstraint(
-            "organization_type IN ('laboratory', 'company', 'institution', 'other')",
+            "organization_type IN ('laboratory', 'company', 'university', 'institution', 'other')",
             name="ck_labs_organization_type",
         ),
     )

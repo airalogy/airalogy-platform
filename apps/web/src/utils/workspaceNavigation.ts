@@ -12,7 +12,9 @@ export function workspaceDestination(name: string) {
     return "labs-my"
   if (name === "research-task-detail" || name === "research-work-item-detail")
     return "project-dashboard"
-  if (name.startsWith("research-") || name === "my-work")
+  if (name === "my-work" || name === "activity-review")
+    return "my-work"
+  if (name.startsWith("research-"))
     return "home"
   if (name.includes("protocol"))
     return "protocols-my"

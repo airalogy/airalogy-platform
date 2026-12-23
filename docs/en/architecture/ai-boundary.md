@@ -24,7 +24,13 @@ Global chat renders the capability directory from the same manifest. Its totals 
 
 To register a capability, add its descriptor, use its ID in the typed domain client and run the catalog contract tests. Add a chat entry only when its safe landing page can accept an explicit handoff. Chat prompts are transferred once in memory, scoped to the account and destination, so refreshing the page cannot replay them.
 
+### Contextual Aira
+
+Use the workspace Aira panel for page-specific assistance. Bind the page context through `ContextAiraPanel` and use `useWorkspaceAira` for shortcuts to the same panel. On mobile the panel opens as a drawer. Users send questions explicitly. Each service continues to enforce its permissions, resolve sources and confirm writes.
+
 ### Activity review
+
+The work center, project teams and organizational units share one review panel. Opening it, picking a suggestion, handing off a chat question or selecting a member does not start analysis. Each submission uses the selected scope. Follow-ups include up to three prior questions and their grouped source identifiers. The server matches identifiers against each freshly authorized batch and ignores stale references. Client-supplied answers, excerpts and links cannot serve as evidence. Changing scope cancels pending requests and clears results. Report drafts use only material from the selected period.
 
 The Platform API owns the member and project checks. SQL produces both calendar counts and drill-down from the same visible events. A Record revision, a held meeting, and an update to a project work item each contribute at most one cell count per member. An invitation alone does not establish attendance. Organization meeting rosters distinguish listed participants from confirmed project meeting attendees. The calendar counts events associated with a person; formal minutes may describe other people's work. Work events use their ledger date. Historical questions about later developments can retrieve subsequent visible sources separately.
 

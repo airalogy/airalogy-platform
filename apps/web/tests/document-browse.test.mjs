@@ -34,6 +34,13 @@ test("returning from editing preserves browsing filters but never forwards arbit
   assert.deepEqual(documentBrowseQuery({ q: "Synthetic", from: "2026-11-07", page: "2", read: "doc", redirect: "https://invalid.test", project_id: "untrusted" }), { q: "Synthetic", from: "2026-11-07", page: "2", read: "doc" })
 })
 
+test("only a project collection keeps the selected project filters when returning", () => {
+  const query = { range: "projects", project_ids: "first,second", q: "Progress" }
+  assert.deepEqual(documentBrowseQuery(query), query)
+  assert.deepEqual(documentBrowseQuery({ ...query, range: "all" }), { range: "all", q: "Progress" })
+  assert.deepEqual(documentBrowseQuery({ ...query, range: "unknown" }), { q: "Progress" })
+})
+
 async function loadUtility(name) {
   const input = readFileSync(new URL(`../src/utils/${name}.ts`, import.meta.url), "utf8")
   const output = ts.transpileModule(input, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
@@ -44,10 +51,12 @@ test("document routes retain their workspace location instead of matching resear
   const { workspaceDestination } = await loadUtility("workspaceNavigation")
   for (const name of ["research-documents", "research-document-detail"])
     assert.equal(workspaceDestination(name), "research-documents")
-  for (const name of ["research-tasks", "research-work-items", "research-approvals", "research-notifications", "my-work"])
+  for (const name of ["research-tasks", "research-work-items", "research-approvals", "research-notifications"])
     assert.equal(workspaceDestination(name), "home")
   for (const name of ["project-research", "research-task-detail", "research-work-item-detail"])
     assert.equal(workspaceDestination(name), "project-dashboard")
+  assert.equal(workspaceDestination("my-work"), "my-work")
+  assert.equal(workspaceDestination("activity-review"), "my-work")
   assert.equal(workspaceDestination("project-documents"), "project-dashboard")
   assert.equal(workspaceDestination("projects-research-overview"), "project-dashboard")
   assert.equal(workspaceDestination("lab-research-overview"), "labs-my")

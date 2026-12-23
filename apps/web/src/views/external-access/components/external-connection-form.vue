@@ -56,6 +56,7 @@ const presets: Record<string, string[]> = {
   register: ["projects:find", "projects:create"],
   cash: ["cash:read"],
   contractReceipt: contractReceiptScopes,
+  writing: ["collaboration:read", "review:read", "writing:assist"],
   collaborate: ["collaboration:read", "collaboration:write"],
   read: ["protocols:read", "records:read"],
   analyze: ["protocols:read", "records:read", "records:export", "analysis:read", "analysis:write"],
@@ -69,6 +70,8 @@ const firstTask = computed(() => {
     return $t("externalResearch.directTask")
   if (scopes.includes(directMeetingScope))
     return $t("externalAccess.firstDirectUpload")
+  if (scopes.includes("writing:assist") && scopes.includes("review:read"))
+    return $t("externalWriting.first")
   if (projectMeetingScopes.every(scope => scopes.includes(scope)))
     return $t("externalAccess.firstProjectMeeting")
   if (scopes.includes("meetings:upload"))
@@ -117,7 +120,7 @@ watch(selectedScopes, (scopes) => {
     required.delete(directProtocolScope)
   if (!scopes.includes("meetings:upload"))
     required.delete(directMeetingScope)
-  if (scopes.includes("collaboration:write"))
+  if (scopes.includes("collaboration:write") || scopes.includes("transcripts:search"))
     required.add("collaboration:read")
   if (scopes.some(s => ["records:export", "analysis:read", "analysis:write"].includes(s))) {
     required.add("records:export")
@@ -235,6 +238,9 @@ onBeforeUnmount(dismiss)
       </n-form-item>
       <n-form-item v-else :label="$t('externalOnboarding.purpose')">
         <div class="grid w-full gap-2 sm:grid-cols-2">
+          <n-button data-testid="external-preset-writing" :disabled="!presets.writing.every(allowed)" :aria-pressed="preset === 'writing'" :type="preset === 'writing' ? 'primary' : 'default'" @click="applyPreset('writing')">
+            {{ $t("externalWriting.preset") }}
+          </n-button>
           <n-button data-testid="external-preset-project-meetings" :disabled="!projectMeetingScopes.every(allowed)" :aria-pressed="preset === 'projectMeetings'" :type="preset === 'projectMeetings' ? 'primary' : 'default'" @click="applyPreset('projectMeetings')">
             {{ $t("externalAccess.projectMeetingsPreset") }}
           </n-button>

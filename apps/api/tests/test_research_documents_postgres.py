@@ -435,3 +435,125 @@ def test_plain_markdown_preserves_literal_aimd_across_copy_export_and_submit():
                 submission = await api.submit_document(data.id, api.RevisionRequest(expected_revision=1), seed.owner, db)
                 assert submission["snapshot"]["content"]["body_format"] == "md"
     asyncio.run(exercise())
+
+
+def test_work_reports_across_languages_are_private_and_filtered_before_pagination():
+    async def exercise():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            async with sessions() as db:
+                for user, kind, collection in (
+                    (seed.owner, "progress", "工作报告"),
+                    (seed.owner, "progress", "Work reports"),
+                    (seed.owner, "progress", "Other"),
+                    (seed.owner, "document", "工作报告"),
+                    (seed.recorder, "progress", "Work reports"),
+                ):
+                    await api.create_document(
+                        api.DocumentCreate(
+                            scope_type="personal", kind=kind, title="Same title",
+                            collection=collection, body="Report test",
+                        ),
+                        user, db,
+                    )
+                found = set()
+                for page in (1, 2):
+                    result = await api.list_documents(
+                        seed.owner, db, ResearchLogScope.PERSONAL, q="", kind="",
+                        page=page, page_size=1, time_zone="UTC", work_reports=True,
+                    )
+                    assert result["total_count"] == 2
+                    found.add(result["items"][0]["collection"])
+                assert found == {"工作报告", "Work reports"}
+
+    asyncio.run(exercise())
+
+
+def test_combined_document_locations_apply_access_before_paging_and_calendar():
+    from datetime import date, datetime
+
+    from app.models.project import ProjectUser
+    from sqlalchemy import delete
+
+    async def exercise():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            async with sessions() as db:
+                for day, (author, location) in enumerate((
+                    (seed.recorder, {}),
+                    (seed.owner, {"lab_id": seed.lab.id}),
+                    (seed.owner, {"project_id": seed.project.id}),
+                    (seed.owner, {}),
+                ), 1):
+                    kind = "lab" if "lab_id" in location else "project" if location else "personal"
+                    await api.create_document(
+                        api.DocumentCreate(
+                            scope_type=kind, **location, title=f"Scope demo {day}",
+                            occurred_at=datetime.fromisoformat(f"2026-06-0{day}T12:00:00+00:00"),
+                        ), author, db,
+                    )
+
+                async def page(user, view="all", **params):
+                    return await api.list_documents(
+                        user, db, view, q="Scope demo", kind="", order="recorded",
+                        time_zone="UTC", page_size=1, page=params.pop("page", 1), **params,
+                    )
+
+                result = await page(seed.recorder)
+                assert result["total_count"] == 3 and not result["can_write"]
+                assert result["items"][0]["scope_name"] == f"{seed.lab.name} / {seed.project.name}"
+                assert (await page(seed.recorder, page=2))["items"][0]["scope_type"] == "lab"
+                assert (await page(seed.recorder, page=3))["items"][0]["title"] == "Scope demo 1"
+                assert (await page(seed.recorder, "projects"))["total_count"] == 1
+                other_projects = []
+                for index in range(2):
+                    project = api.Project(
+                        id=uuid4(), lab_id=seed.lab.id, uid=f"test_{uuid4().hex}",
+                        name=f"Other {index}", create_user_id=seed.owner.id,
+                        type=seed.project.type, permission_type=seed.project.permission_type,
+                    )
+                    db.add(project)
+                    await db.flush()
+                    other_projects.append(project.id)
+                    await api.create_document(
+                        api.DocumentCreate(
+                            scope_type="project", project_id=project.id,
+                            title=f"Scope demo extra {index}", body="Other",
+                            occurred_at=datetime.fromisoformat("2026-06-05T12:00:00+00:00"),
+                        ), seed.owner, db,
+                    )
+                selected = [seed.project.id, other_projects[0], seed.project.id]
+                partial = await page(seed.owner, "projects", project_ids=selected)
+                assert partial["total_count"] == 2
+                assert partial["items"][0]["project_id"] == other_projects[0]
+                assert (await page(seed.owner, "projects"))["total_count"] == 3
+                limited = await page(seed.recorder, "projects", project_ids=selected)
+                assert limited["total_count"] == 1
+                assert limited["items"][0]["project_id"] == seed.project.id
+                assert not (await page(seed.recorder, "projects", project_ids=other_projects))["items"]
+                days = await api.document_calendar(
+                    seed.owner, db, "projects", date(2026, 6, 1), q="Scope demo",
+                    time_zone="UTC", kind="", project_ids=selected,
+                )
+                assert days["days"] == [
+                    {"date": "2026-06-03", "count": 1}, {"date": "2026-06-05", "count": 1},
+                ]
+                assert (await page(seed.outsider))["total_count"] == 0
+                with pytest.raises(HTTPException) as mixed:
+                    await page(seed.recorder, project_id=seed.project.id)
+                assert mixed.value.status_code == 422
+                await db.execute(delete(ProjectUser).where(
+                    ProjectUser.project_id == seed.project.id, ProjectUser.user_id == seed.recorder.id
+                ))
+                await db.commit()
+                assert (await page(seed.recorder, "projects"))["total_count"] == 0
+                calendar = await api.document_calendar(
+                    seed.recorder, db, "all", date(2026, 6, 1), q="Scope demo",
+                    time_zone="UTC", kind="",
+                )
+                assert calendar["days"] == [
+                    {"date": "2026-06-01", "count": 1},
+                    {"date": "2026-06-02", "count": 1},
+                ]
+
+    asyncio.run(exercise())

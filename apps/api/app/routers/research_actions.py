@@ -32,6 +32,7 @@ from app.models.research_execution import (
 )
 from app.models.user import User
 from app.routers.depends import CurrentUser
+from app.services.organization_modules import require_module
 from app.services.research_autonomy_evaluations import (
     tool_autonomy_target,
     wait_autonomy_target,
@@ -154,6 +155,8 @@ async def _active_task_context(
     await require_research_capability(
         db_session, user=current_user, project=project, capability=capability
     )
+    if capability != "research.read":
+        await require_module(db_session, project.lab_id, "automation")
     lab = await db_session.get(Lab, task.lab_id)
     if lab is None:
         raise HTTPException(status_code=404, detail="Lab not found")

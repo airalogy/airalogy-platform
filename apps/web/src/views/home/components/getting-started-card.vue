@@ -21,14 +21,9 @@ function dismiss() {
 </script>
 
 <template>
-  <aside v-if="!dismissed" class="flex flex-wrap items-center justify-between gap-3 border border-blue-100 rounded-xl bg-blue-50 p-4" data-testid="learning-intro">
+  <aside v-if="!dismissed" class="flex w-full flex-wrap items-center justify-between gap-2 border-t border-blue-100 pt-3" data-testid="learning-intro">
     <div class="min-w-0">
-      <p class="m-0 font-semibold">
-        {{ $t("page.learning.firstVisit") }}
-      </p>
-      <p class="mb-0 mt-1 text-sm text-gray-600">
-        {{ $t("page.learning.intro") }}
-      </p>
+      <p class="m-0 text-sm text-gray-600">{{ $t("page.learning.firstVisit") }}</p>
     </div>
     <div class="flex flex-wrap items-center gap-4">
       <learning-link />

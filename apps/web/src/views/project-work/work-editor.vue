@@ -10,6 +10,7 @@ import {
   blankWork,
   getProjectWork,
   listProjectWork,
+  moveProjectWork,
   projectWorkHistory,
   projectWorkMembers,
   projectWorkSources,
@@ -21,17 +22,21 @@ import {
 } from "@/service/api/project-work"
 import { createResearchDocument } from "@/service/api/research-documents"
 import { useAuthStore } from "@/store/modules/auth"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
+import { workActivityKey } from "@/utils/workActivity"
 import CodexHandoff from "@/views/external-access/components/codex-handoff.vue"
 import WorkReferences from "@/views/project-work/work-references.vue"
 import { useDialog } from "naive-ui"
 import { useI18n } from "vue-i18n"
 import ActionPanel from "./action-panel.vue"
+import { useCompletionUndo } from "./completion"
 import EvidenceLinks from "./evidence-links.vue"
 import PlanPicker from "./plan-picker.vue"
 import WorkSnapshot from "./work-snapshot.vue"
 
 const props = defineProps<{
   itemId?: string
+  followOnOpen?: boolean
   projectId: string
   projectName: string
   labId: string
@@ -39,6 +44,7 @@ const props = defineProps<{
   items: ProjectWork[]
 }>()
 const emit = defineEmits<{ close: [], saved: [id: string] }>()
+const features = useOrganizationModules()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -61,7 +67,8 @@ const comparison = ref<ProjectWork>()
 const form = ref<WorkContent>(blankWork())
 const currentItem = ref<ProjectWork>()
 const editing = ref(!props.itemId)
-const tracking = ref(false)
+const offerUndo = useCompletionUndo()
+const composer = ref<InstanceType<typeof ActionPanel>>()
 
 const id = ref(props.itemId || crypto.randomUUID())
 const revision = ref(0)
@@ -71,10 +78,18 @@ const busy = ref(false)
 const loading = ref(true)
 const error = ref("")
 const notice = ref("")
-const panel = ref<"details" | "activity">("details")
+type Panel = "details" | "activity" | "follow" | "links"
+const panel = ref<Panel>(props.followOnOpen ? "follow" : "details")
 const editorElement = ref<HTMLElement>()
+async function switchPanel(next: Panel) {
+  if (busy.value || next === panel.value || (composer.value && !await composer.value.leave()))
+    return
+  panel.value = next
+  await nextTick()
+  editorElement.value?.scrollIntoView({ block: "start" })
+}
 const reason = ref("")
-const members = ref<{ id: string, name: string, username: string }[]>([])
+const members = ref<{ id: string, name: string, username: string, avatar_url?: string | null }[]>([])
 const events = ref<WorkEvent[]>([])
 const eventPage = ref(1)
 const eventTotal = ref(0)
@@ -321,6 +336,12 @@ async function load() {
     loading.value = false
   }
 }
+const optionalChange = computed(() => {
+  const before = currentItem.value
+  if (!before || before.state === form.value.state || !["pending", "on_hold", "in_progress", "done"].includes(form.value.state))
+    return false
+  return JSON.stringify({ ...form.value, state: before.state }) === savedContent.value
+})
 async function save() {
   if (!editing.value || busy.value || !canWrite.value)
     return
@@ -332,7 +353,7 @@ async function save() {
       ? ["blockerRequired", "work-blocker"]
       : form.value.state === "done" && !form.value.acceptance.trim()
         ? ["acceptanceRequired", "work-acceptance"]
-        : revision.value && !reason.value.trim()
+        : revision.value && !optionalChange.value && !reason.value.trim()
           ? ["reasonRequired", "work-change-reason"]
           : null
   if (missing) {
@@ -353,15 +374,36 @@ async function save() {
     saveRequest = { signature, id: crypto.randomUUID() }
   busy.value = true
   try {
-    const result = await saveProjectWork(
-      form.value,
-      id.value,
-      props.projectId,
-      revision.value,
-      saveRequest.id,
-      reason.value,
-      follow.value,
-    )
+    const result = optionalChange.value
+      ? await moveProjectWork(id.value, {
+        state: form.value.state,
+        expected_revision: revision.value,
+        request_id: saveRequest.id,
+        change_reason: reason.value.trim(),
+      })
+      : await saveProjectWork(
+        form.value,
+        id.value,
+        props.projectId,
+        revision.value,
+        saveRequest.id,
+        reason.value,
+        follow.value,
+      )
+    if (result.state === "done" && currentItem.value) {
+      offerUndo(currentItem.value, async () => {
+        if (dirty.value || editing.value) {
+          notifySaved(id.value)
+          return
+        }
+        try {
+          await followed(await getProjectWork(id.value))
+        }
+        catch {
+          error.value = t("page.projectWork.failed")
+        }
+      })
+    }
     form.value = workContent(result)
     revision.value = result.revision
     savedContent.value = JSON.stringify(form.value)
@@ -467,27 +509,37 @@ function confirmLeave(): Promise<boolean> {
       onNegativeClick: () => resolve(false),
       onClose: () => resolve(false),
       onMaskClick: () => resolve(false),
+      onEsc: () => resolve(false),
     })
   })
 }
-async function requestClose() {
+let leavePrompt: Promise<boolean> | undefined
+function canLeave() {
   if (busy.value)
-    return
+    return false
   storeDraft()
-  if (!unsaved.value || (await confirmLeave()))
+  if (!unsaved.value)
+    return true
+  leavePrompt ??= confirmLeave().finally(() => {
+    leavePrompt = undefined
+  })
+  return leavePrompt
+}
+async function requestClose() {
+  // Existing issues close by removing ?item. Let that navigation prompt once.
+  // A new issue can be open without a route change, so guard it here.
+  if (!busy.value && (props.itemId || await canLeave()))
     emit("close")
 }
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (unsaved.value) {
+  if (unsaved.value || composer.value?.unsaved) {
     storeDraft()
     event.preventDefault()
     event.returnValue = ""
   }
 }
-onBeforeRouteLeave(async () => {
-  storeDraft()
-  return !unsaved.value || (await confirmLeave())
-})
+onBeforeRouteLeave(canLeave)
+onBeforeRouteUpdate((to, from) => !props.itemId || to.query.item === from.query.item || canLeave())
 watch([form, reason, activity], storeDraft, { deep: true })
 watch(
   () => activity.kind,
@@ -545,10 +597,11 @@ async function createPlan() {
     :show="true"
     :width="760"
     class="max-w-full"
-    :mask-closable="false"
-    @update:show="requestClose"
+    :mask-closable="!busy"
+    @update:show="!$event && requestClose()"
   >
     <n-drawer-content
+      class="issue-drawer"
       data-testid="work-editor"
       :title="itemId ? t('page.projectWork.detail') + (currentItem?.work_number ? ` #${currentItem.work_number}` : '') : t('page.projectWork.new')"
       closable
@@ -565,13 +618,31 @@ async function createPlan() {
             {{ t("page.projectWork.quickStartHint") }}
           </p>
           <div v-if="revision" class="issue-panels" role="group" :aria-label="t('page.projectWork.detail')">
-            <n-button quaternary :aria-pressed="panel === 'details'" data-testid="work-details-tab" @click="panel = 'details'">
+            <n-button quaternary :aria-pressed="panel === 'details'" data-testid="work-details-tab" @click="switchPanel('details')">
               {{ t("page.projectWork.detailsTab") }}
             </n-button>
-            <n-button quaternary :aria-pressed="panel === 'activity'" data-testid="work-activity-tab" @click="panel = 'activity'">
+            <n-button quaternary :disabled="editing" :aria-pressed="panel === 'follow'" data-testid="work-follow-tab" @click="switchPanel('follow')">
+              {{ t("page.actions.follow") }}
+            </n-button>
+            <n-button quaternary :aria-pressed="panel === 'activity'" data-testid="work-activity-tab" @click="switchPanel('activity')">
               {{ t("page.projectWork.activityTab") }}
             </n-button>
+            <n-button quaternary :aria-pressed="panel === 'links'" data-testid="work-links-tab" @click="switchPanel('links')">
+              {{ t("page.projectWork.related") }}
+            </n-button>
           </div>
+          <action-panel v-if="revision && panel === 'follow'" :id="id" ref="composer" embedded @saved="followed" />
+          <section v-if="currentItem && panel === 'links'" class="space-y-4">
+            <strong>{{ t("page.projectWork.evidence") }}</strong>
+            <evidence-links v-if="currentItem.evidence.length" :model-value="currentItem.evidence" :project-id="projectId" />
+            <p v-else class="text-gray-500">{{ t("page.projectWork.noRelated") }}</p>
+            <section v-if="currentItem.recordings?.length">
+              <strong>{{ t("page.workPlanning.records") }}</strong>
+              <div v-for="(rec, index) in currentItem.recordings" :key="rec.id || index">
+                <router-link v-if="rec.href" :to="rec.href" class="text-primary">{{ rec.label }}</router-link><span v-else>—</span>
+              </div>
+            </section>
+          </section>
           <n-alert v-if="recovered" type="warning">
             {{ t("page.projectWork.localDraft") }}
             <n-button size="small" @click="restoreDraft">
@@ -591,7 +662,7 @@ async function createPlan() {
           <p v-if="notice" role="status" class="text-green-700">
             {{ notice }}
           </p>
-          <div v-if="currentItem?.meetings?.length && panel === 'details'" class="grid gap-1">
+          <div v-if="features.enabled('meetings') && currentItem?.meetings?.length && (panel === 'details' || panel === 'links')" class="grid gap-1">
             <router-link v-for="meeting in currentItem.meetings" :key="meeting.id" :to="meeting.href || { name: 'project-meetings', params: { ...$route.params }, query: { meeting: meeting.id } }" class="text-primary hover:underline">
               {{ t(meeting.relation === 'created' ? 'page.myWork.created' : 'page.myWork.discussed') }} · {{ meeting.title }}
             </router-link>
@@ -750,7 +821,7 @@ async function createPlan() {
                   /></label>
                 </div>
               </details>
-              <label v-if="revision" class="block">{{ t("page.projectWork.changeReason") }} *<n-input
+              <label v-if="revision" class="block">{{ optionalChange ? t("page.actions.optionalReason") : `${t("page.projectWork.changeReason")} *` }}<n-input
                 v-model:value="reason"
                 :disabled="!canWrite || busy"
                 data-testid="work-change-reason"
@@ -842,7 +913,7 @@ async function createPlan() {
                 data-testid="work-event"
               >
                 <div class="flex flex-wrap gap-x-2 text-sm">
-                  <strong>{{ t(`page.projectWork.events.${event.kind}`) }}</strong><span>{{ event.actor }}</span><time>{{ new Date(event.created_at).toLocaleString() }}</time>
+                  <strong>{{ t(workActivityKey(event.kind, event.payload.state_changed ? event.payload.snapshot?.state : undefined, event.payload.previous_state)) }}</strong><span>{{ event.actor }}</span><time>{{ new Date(event.created_at).toLocaleString() }}</time>
                 </div>
                 <p v-if="event.payload.outcome" class="font-semibold">
                   {{
@@ -880,7 +951,7 @@ async function createPlan() {
                     {{
                       t("page.projectWork.version", { revision: event.payload.snapshot.revision })
                     }}
-                    · {{ event.payload.reason }}
+                    <template v-if="event.payload.reason">· {{ event.payload.reason }}</template>
                   </summary><work-snapshot :item="event.payload.snapshot" :members="members" :items="items" :project-id="projectId" />
                 </details>
               </li>
@@ -895,7 +966,7 @@ async function createPlan() {
           </section>
         </div>
       </n-spin>
-      <template v-if="canWrite && !loading" #footer>
+      <template v-if="canWrite && !loading && (panel === 'details' || panel === 'activity')" #footer>
         <div class="w-full flex flex-wrap items-center justify-between gap-3" data-testid="work-editor-footer">
           <span class="text-sm text-gray-500">{{
             !revision ? t("page.projectWork.notCreated") : unsaved ? t("page.projectWork.unsaved") : t("page.projectWork.version", { revision })
@@ -904,7 +975,7 @@ async function createPlan() {
             <n-button :disabled="busy" data-testid="work-edit" @click="editing = true; notice = ''">
               {{ t("common.edit") }}
             </n-button>
-            <n-button type="primary" :disabled="busy" data-testid="work-follow" @click="tracking = true">
+            <n-button type="primary" :disabled="busy" data-testid="work-follow" @click="switchPanel('follow')">
               {{ t("page.actions.follow") }}
             </n-button>
           </div>
@@ -923,7 +994,6 @@ async function createPlan() {
       </template>
     </n-drawer-content>
   </n-drawer>
-  <action-panel v-if="tracking" :id="id" @close="tracking = false" @saved="followed" />
   <n-modal
     :show="Boolean(comparison)"
     preset="card"
@@ -963,15 +1033,25 @@ async function createPlan() {
 .issue-location svg, .issue-section svg { flex: none; width: 17px; height: 17px; }
 .issue-section { border-top: 1px solid #e6ebf2; padding-top: 18px; color: #233654; font-size: 1rem; font-weight: 600; }
 .issue-section svg { color: #246fc5; }
-.issue-panels { display: flex; border-bottom: 1px solid #e0e6ef; gap: 8px; }
+.issue-panels { display: flex; flex-wrap: wrap; border-bottom: 1px solid #e0e6ef; gap: 8px; }
 .issue-panels :deep(.n-button) { padding: 0 10px 8px; min-height: 38px; white-space: normal; line-height: 1.25; }
 .issue-panels [aria-pressed="true"] { color: #1262ca; box-shadow: inset 0 -2px #1677ff; border-radius: 0; font-weight: 600; }
 .issue-editor fieldset label { display: block; min-width: 0; font-size: .94rem; color: #40516a; line-height: 1.7; }
 .issue-editor fieldset label :deep(.n-input), .issue-editor fieldset label :deep(.n-select), .work-date { margin-top: 4px; }
 .issue-editor fieldset > label :deep(.n-input), .work-date { border-radius: 7px; }
 .work-links { border-top: 1px solid #e6ebf2; padding-top: 16px; }
+@media (max-width: 760px) {
+  .issue-drawer :deep(.n-drawer-header__close) {
+    width: 44px;
+    height: 44px;
+    margin-block: -12px;
+    margin-inline-end: -12px;
+    flex-shrink: 0;
+  }
+}
 @media (max-width: 480px) {
-  .issue-panels :deep(.n-button) { flex: 1; height: auto; min-height: 44px; padding: 6px; }
+  .issue-panels { gap: 2px; }
+  .issue-panels :deep(.n-button) { flex: 1 1 auto; height: auto; min-height: 44px; padding: 6px; }
   .issue-panels :deep(.n-button__content) { white-space: normal; text-align: center; }
 }
 

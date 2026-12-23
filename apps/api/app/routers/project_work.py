@@ -2,12 +2,14 @@
 
 import re
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID, uuid4, uuid5
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.services.organization_modules import require_module
 from app.database import DBSession
 from app.models.lab import Lab
 from app.models.project_work import PlannedRecord, ProjectWork, WorkCounter
@@ -20,6 +22,7 @@ from app.services.organization_overview import organization_project_overview
 from app.services.project_people import organization_accounts, organization_names
 from app.services.project_work import (
     evidence_view,
+    previous_work_state,
     project_context,
     safe_evidence,
     validate_evidence,
@@ -28,6 +31,7 @@ from app.services.project_work import (
     work_snapshot,
 )
 from app.services.project_work_contracts import (
+    PUBLIC_STATES,
     STORED_STATES,
     ScheduleChange,
     WorkActivity,
@@ -386,9 +390,11 @@ async def members(current_user: CurrentUser, db_session: DBSession, project_id: 
         if await has_research_capability(
             db_session, user=user, project=project, capability="log.write"
         ):
+            await user.load_avatar_attachment()
             result.append(
                 {
                     "id": str(user.id),
+                    "avatar_url": user.avatar_url,
                     "name": user.name,
                     "username": user.username,
                     "display_name": display_name,
@@ -408,6 +414,10 @@ async def list_work(
     assignee_id: UUID | None = None,
     active_only: bool = False,
     overview_order: bool = False,
+    sort: Literal["updated_desc", "updated_asc", "created_desc", "created_asc", "due"] = "updated_desc",
+    since: datetime | None = None,
+    until: datetime | None = None,
+    group_hold: bool = False,
     q: str = Query(default="", max_length=255),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=40, ge=1, le=100),
@@ -449,6 +459,18 @@ async def list_work(
                 ),
             )
         )
+    # Local calendar boundaries come from the client, including the offset at
+    # each midnight. The upper bound is exclusive, even across DST changes.
+    if any(d is not None and d.tzinfo is None for d in (since, until)):
+        raise HTTPException(422, "Include the local timezone offset")
+    if since and until and since >= until:
+        raise HTTPException(422, "Invalid work date range")
+    clock = ResearchTask.created_at if sort.startswith("created") else ResearchTask.updated_at
+    column = ProjectWork.planned_end if sort == "due" else clock
+    if since:
+        conditions.append(column >= (since.date() if sort == "due" else since.astimezone(UTC)))
+    if until:
+        conditions.append(column < (until.date() if sort == "due" else until.astimezone(UTC)))
     if active_only:
         conditions.append(ResearchTask.status.not_in(["completed", "cancelled"]))
     if state:
@@ -490,7 +512,9 @@ async def list_work(
     total = await db_session.scalar(
         select(func.count()).select_from(base_query.subquery())
     )
-    order = [ResearchTask.updated_at.desc(), ResearchTask.id]
+    order = [column.desc() if sort.endswith("desc") else column.asc().nulls_last(), ResearchTask.id]
+    if group_hold:
+        order.insert(0, case((ResearchTask.status == STORED_STATES["on_hold"], 1), else_=0))
     if overview_order:
         order = [
             case((ResearchTask.status == STORED_STATES["in_progress"], 0), else_=1),
@@ -540,6 +564,16 @@ async def get_work(task_id: UUID, current_user: CurrentUser, db_session: DBSessi
         db_session, current_user, project, work_snapshot(task, detail)
     )
     result["project_uid"] = project.uid
+    if task.status == STORED_STATES["on_hold"]:
+        result["resume_state"] = await db_session.scalar(
+            select(previous_work_state(ResearchEvent))
+            .where(
+                ResearchEvent.task_id == task.id,
+                ResearchEvent.kind == "work.updated",
+                ResearchEvent.payload["state_changed"].as_boolean().is_(True),
+            )
+            .order_by(ResearchEvent.created_at.desc(), ResearchEvent.id.desc()).limit(1)
+        )
     if detail.assignee_user_id:
         names = await organization_names(db_session, project.lab_id, [detail.assignee_user_id])
         result["assignee_name"] = names.get(detail.assignee_user_id)
@@ -638,9 +672,10 @@ async def move_work_impl(
         detail.blocker = data.blocker.strip()
     if data.acceptance is not None:
         task.success_criteria = [data.acceptance.strip()]
+    previous_state = PUBLIC_STATES[task.status]
     apply_state(task, data.state)
     return await finish_update(
-        db_session, current_user, project, task, detail, data, digest, True
+        db_session, current_user, project, task, detail, data, digest, True, previous_state=previous_state
     )
 
 
@@ -682,8 +717,8 @@ async def activity(
         select(func.count()).select_from(ResearchEvent).where(*conditions)
     )
     events = (
-        await db_session.scalars(
-            select(ResearchEvent)
+        await db_session.execute(
+            select(ResearchEvent, previous_work_state(ResearchEvent))
             .where(*conditions)
             .order_by(ResearchEvent.created_at.desc(), ResearchEvent.id.desc())
             .offset((page - 1) * 30)
@@ -691,8 +726,10 @@ async def activity(
         )
     ).all()
     result = []
-    for event in events:
+    for event, previous_state in events:
         payload = dict(event.payload)
+        if previous_state:
+            payload["previous_state"] = previous_state
         payload.pop("request_digest", None)
         if "snapshot" in payload:
             payload["snapshot"] = await visible_snapshot(
@@ -786,6 +823,7 @@ async def create_work_impl(
     project = await project_context(
         db_session, current_user, data.project_id, write=True, lock=True
     )
+    await require_module(db_session, project.lab_id, "work")
     digest = canonical_digest(data.model_dump(mode="json"))
     existing = await db_session.get(ResearchTask, data.id)
     if existing:
@@ -884,7 +922,8 @@ async def update_work_impl(
             "Work changed in another window. Your edits were not saved; compare the current version before retrying.",
         )
     await validate_content(db_session, current_user, project, data, task_id)
-    state_changed = task.status != STORED_STATES[data.state]
+    previous_state = PUBLIC_STATES[task.status]
+    state_changed = previous_state != data.state
     apply_content(task, detail, data)
     from app.services.project_people import require_person
 
@@ -895,12 +934,12 @@ async def update_work_impl(
         for p in [await require_person(db_session, project.id, identity)]
     ]
     return await finish_update(
-        db_session, current_user, project, task, detail, data, digest, state_changed
+        db_session, current_user, project, task, detail, data, digest, state_changed, previous_state=previous_state
     )
 
 
 async def finish_update(
-    db_session, current_user, project, task, detail, data, digest, state_changed, *, previous_plan=None
+    db_session, current_user, project, task, detail, data, digest, state_changed, *, previous_plan=None, previous_state=None
 ):
     task.revision += 1
     await db_session.flush()
@@ -914,6 +953,7 @@ async def finish_update(
             "snapshot": snapshot,
             "reason": data.change_reason,
             "state_changed": state_changed,
+            **({"previous_state": previous_state} if state_changed else {}),
             **({"schedule_changed": True, "previous_plan": previous_plan} if previous_plan else {}),
             "request_digest": digest,
         },

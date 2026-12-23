@@ -14,6 +14,31 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Work → Calendar combines meetings, dated work and private personal events across projects. Switch between day, week and month, select multiple projects or pin Calendar in the sidebar.
+- Meeting details combine shared and restricted items in one list. Choose the audience when creating an item, link existing work, revisit earlier meetings and add comments in Discussion.
+
+- Codex and other authorized MCP clients can search project meeting minutes, separately authorized transcripts, Protocols, permitted Record fields and context assets. Work review and document handoffs support source-linked personal report drafts and user-confirmed edits with revision checks.
+- Activity review and team heatmaps use the shared Aira panel for questions, follow-ups, source checks and report drafts. Opening the panel or choosing a suggested question leaves it unsent. Review prompts distinguish unstarted items from ongoing work. Reports separate recorded plans from Aira suggestions.
+- Added organization feature management for work items, meetings, literature, inventory, procurement, research automation, work reports and Feishu meetings. Home, sidebar, project, work and Aira entry points follow these settings. Disabling preserves existing data, permissions and personal pins. Inventory and procurement can be pinned separately.
+- Document center now searches all visible documents or selected projects, identifies each document’s location and saves new work to one explicit destination. Templates have a single tab in the center.
+- Shared primary buttons use a deeper blue for clearer white labels and a visible keyboard focus outline.
+
+- Open Work for to-dos grouped by urgency and schedule, meetings and shared minutes, activity review and private reports. Pin Reports from More for direct access. Reports stay in the original personal documents across languages.
+
+- Write with Aira in editable documents. Discuss text, refine a selection, compare proposed changes and undo edits. The AIMD editor retains source formatting when the visual document is unchanged.
+- Create private weekly, monthly, annual and custom reports from Activity review with cited activities. Start with Aira, an activity list or a blank outline.
+
+- Shortened workspace labels in English and Chinese. Pin entries from More to the main navigation across devices, separately from pinned resources.
+- Home brings recent work, personal to-dos, review deadlines and upcoming meetings together. The sidebar adds frequent projects and cross-project shortcuts. Aira can prepare an editable plan or meeting prompt without sending it.
+- Single-organization setup and settings support University as a display type. Existing memberships, permissions and project assignments stay unchanged.
+
+- Private local previews can opt into Aira and show a model data notice. New conversations wait until streaming finishes before loading memory controls, avoiding a premature request for an unsaved chat.
+
+- Project issues open on unfinished work and remember the view, filters and sort per project and account. The list aligns timestamps and assignee avatars in compact columns, supports filtering by creation, update or due date, and groups on-hold items at the bottom.
+- Follow up in the issue drawer, put work on hold, resume it and undo quick completion for issues and meeting tasks. The research log, heatmap and Aira review now distinguish progress from ordinary edits, schedule changes and discussion.
+
+- Added an isolated, single-organization development preview with offline structural imports. Authorized checkouts can also import private project and issue history using an external provider. Private copies use a separate local login and a dated sidebar label.
+
 - Back and Forward now restore the project filter when switching between a unit and all accessible projects.
 
 - Hover over a collapsed sidebar icon or focus it with the keyboard to see its name.

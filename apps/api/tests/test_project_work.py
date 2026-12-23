@@ -815,3 +815,103 @@ def test_schedule_only_change_keeps_status_assignee_and_evidence():
                 await send(422, expected_revision=5, request_id=str(uuid4()))
 
     asyncio.run(run())
+
+
+@integration
+def test_hold_resume_dates_and_shared_activity_rules():
+    from datetime import UTC, datetime, timedelta
+
+    from app.routers import activity_review
+    from app.services.activity_review import DetailRequest
+
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions, public=True)
+            owner = {"Auth-Token": create_access_token(seed.owner)}
+            project = str(seed.project.id)
+            async with client(sessions) as http:
+                async def create(**fields):
+                    response = await http.post("/project-work", headers=owner, json=draft(seed.project, **fields))
+                    assert response.status_code == 200, response.text
+                    return response.json()
+
+                first = await create(acceptance="Verify delivery", planned_end="2026-12-31")
+                second = await create()
+                path = f"/project-work/{first['id']}"
+                current = first
+
+                async def move(state, code=200, **fields):
+                    nonlocal current
+                    data = dict(state=state, expected_revision=current["revision"], request_id=str(uuid4()))
+                    response = await http.patch(path + "/state", headers=owner, json={**data, **fields})
+                    assert response.status_code == code, response.text
+                    if code == 200:
+                        current = response.json()
+                        assert current["state"] == state
+
+                async def rows(**filters):
+                    result = await http.get("/project-work", headers=owner, params={"project_id": project, **filters})
+                    assert result.status_code == 200, result.text
+                    return [r["id"] for r in result.json()["items"]]
+
+                await move("blocked", 422, blocker="Waiting")
+                await move("cancelled", 422, change_reason="   ")
+                await move("in_review", 422)
+                await move("in_progress")
+                await move("on_hold")
+                edited = await http.put(path, headers=owner, json=update(current, title="Typo corrected"))
+                assert edited.status_code == 200, edited.text
+                current = edited.json()
+                assert (await http.get(path, headers=owner)).json()["resume_state"] == "in_progress"
+                assert await rows(state="on_hold") == [first["id"]]
+                assert await rows(active_only=True, group_hold=True, page_size=1) == [second["id"]]
+                assert await rows(sort="created_asc") == [first["id"], second["id"]]
+                assert await rows(sort="created_desc", page_size=1) == [second["id"]]
+                assert await rows(sort="updated_asc", page_size=1) == [second["id"]]
+                assert await rows(sort="updated_desc", page_size=1) == [first["id"]]
+                assert await rows(sort="due", since="2026-12-31T00:00:00Z", until="2027-01-01T00:00:00Z") == [first["id"]]
+                assert await rows(sort="created_desc", until=second["created_at"]) == [first["id"]]
+                assert await rows(sort="updated_desc", since=current["updated_at"]) == [first["id"]]
+                invalid = await http.get("/project-work", headers=owner, params={"since": "2026-12-21"})
+                assert invalid.status_code == 422
+                await move("in_progress")
+                await move("done")
+                assert await rows(active_only=True) == [second["id"]]
+                await move("in_progress", 409, expected_revision=current["revision"] - 1)
+                # Reproduce a pre-upgrade event at insert time. The audit trail is append-only.
+                from unittest.mock import patch
+
+                append = project_work.append_event
+
+                async def append_legacy(db, user, task, kind, payload, request_id):
+                    assert payload.pop("previous_state") == "done"
+                    return await append(db, user, task, kind, payload, request_id)
+
+                with patch.object(project_work, "append_event", append_legacy):
+                    await move("pending")
+                history = (await http.get(path + "/activity", headers=owner)).json()["events"]
+                assert history[0]["payload"]["previous_state"] == "done"
+                for kind in ["comment", "progress"]:
+                    result = await http.post(path + "/activity", headers=owner, json={
+                        "kind": kind, "body": kind, "expected_revision": current["revision"], "request_id": str(uuid4())
+                    })
+                    assert result.status_code == 200, result.text
+                    current = (await http.get(path, headers=owner)).json()
+                log = (await http.get("/research-log/timeline", headers=owner, params={
+                    "scope_type": "project", "project_id": project, "source": "research",
+                })).json()["items"]
+                assert len(log) == 8
+                assert any(e["payload"].get("previous_state") == "on_hold" for e in log)
+                assert (await http.get(path + "/activity", headers=owner)).json()["total"] == 9
+                async with sessions() as db:
+                    actor = await db.merge(seed.owner)
+                    today = datetime.now(UTC).date()
+                    review = DetailRequest(lab_id=seed.lab.id, project_id=seed.project.id,
+                                           date_from=today - timedelta(days=1), date_to=today,
+                                           members=[actor.id], time_zone="UTC")
+                    sources = (await activity_review.detail(review, actor, db))["items"]
+                    assert len(sources) == sum(r["count"] for r in await activity_review.heatmap(review, actor, db)) == 8
+                    assert any(e["state"] == "done" and e["previous_state"] == "in_progress" for e in sources)
+                    assert [e["work_event"] for e in sources].count("work.updated") == 5
+
+    asyncio.run(run())

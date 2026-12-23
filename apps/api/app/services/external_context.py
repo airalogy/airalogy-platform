@@ -110,6 +110,8 @@ async def list_assets(db, access, args):
     for identity in ids[:50]:
         try:
             result = await asset(db, access, args.kind, identity)
+            if args.q.strip().casefold() not in (result["title"] + "\n" + result["body"]).casefold():
+                continue
             items.append({k: v for k, v in result.items() if k != "body"})
         except HTTPException as error:
             if error.status_code not in (403, 404):

@@ -3,6 +3,7 @@ import type { ExternalAnalysis, ExternalDashboard, ExternalOperation } from "@/s
 import { decideExternalOperation, deleteExternalOAuthClient, downloadExternalAnalysisFile, getExternalAnalysis, getExternalDashboard, getExternalOperation, listExternalOAuthClients, registerExternalOAuthClient, revokeExternalGrant } from "@/service/api/external-access"
 import { useAuthStore } from "@/store/modules/auth"
 import CodexHandoff from "@/views/external-access/components/codex-handoff.vue"
+import DocumentEditDiff from "@/views/external-access/components/document-edit-diff.vue"
 import ExternalConnectionForm from "@/views/external-access/components/external-connection-form.vue"
 import ExternalGuideLink from "@/views/external-access/components/external-guide-link.vue"
 import { scopeLabel } from "@/views/external-access/components/project-coverage"
@@ -121,7 +122,7 @@ async function decide(approve: boolean) {
   loading.value = true
   try {
     current.value = await decideExternalOperation(current.value.id, current.value.digest, approve)
-    message.success($t(approve ? "externalAccess.approvedHint" : "externalAccess.rejected"))
+    message.success($t(approve ? current.value.kind === "document_edit" ? "externalWriting.applied" : "externalAccess.approvedHint" : "externalAccess.rejected"))
     await refresh()
   }
   catch {
@@ -248,12 +249,20 @@ onMounted(async () => {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <label for="handoff-mode">{{ $t("handoff.preference") }}</label>
           <select id="handoff-mode" v-model="handoffMode" class="max-w-full border rounded-md bg-transparent px-3 py-2">
-            <option value="open">{{ $t("handoff.open") }}</option>
-            <option value="copy">{{ $t("handoff.preferCopy") }}</option>
-            <option value="hidden">{{ $t("handoff.hidden") }}</option>
+            <option value="open">
+              {{ $t("handoff.open") }}
+            </option>
+            <option value="copy">
+              {{ $t("handoff.preferCopy") }}
+            </option>
+            <option value="hidden">
+              {{ $t("handoff.hidden") }}
+            </option>
           </select>
         </div>
-        <p class="text-sm color-text-secondary">{{ $t("handoff.preferenceHint") }}</p>
+        <p class="text-sm color-text-secondary">
+          {{ $t("handoff.preferenceHint") }}
+        </p>
         <external-connection-form :key="connectionKey" :organizations="dashboard.organizations" :projects="dashboard.projects" :failed="failed" @created="refresh" />
       </template>
       <section class="space-y-3">
@@ -270,7 +279,7 @@ onMounted(async () => {
         </p>
         <div v-for="operation in visibleOperations" :key="operation.id" :data-testid="`external-operation-${operation.id}`" class="flex flex-wrap items-center justify-between gap-3 border-b py-3">
           <div class="min-w-0 flex-1 break-all">
-            {{ operation.kind === 'meeting_upload' ? $t('externalAccess.meetingUpload') : operation.kind === 'protocol' ? $t('externalResearch.protocolReview') : operation.kind === 'analysis' ? $t('externalResearch.writeAnalysis') : operation.kind === 'import' ? $t('externalAccess.importRecords') : $t('externalAccess.reviseRecords') }}
+            {{ operation.kind === 'document_edit' ? $t('externalWriting.edit') : operation.kind === 'meeting_upload' ? $t('externalAccess.meetingUpload') : operation.kind === 'protocol' ? $t('externalResearch.protocolReview') : operation.kind === 'analysis' ? $t('externalResearch.writeAnalysis') : operation.kind === 'import' ? $t('externalAccess.importRecords') : $t('externalAccess.reviseRecords') }}
             <span class="ml-2">{{ states[operation.state] || operation.state }}</span>
             <div class="text-xs color-text-secondary">
               {{ operation.id }}
@@ -384,12 +393,16 @@ onMounted(async () => {
     <n-modal :show="Boolean(current)" data-testid="external-operation-dialog" preset="card" :title="$t('externalAccess.review')" class="max-h-[85vh] max-w-[calc(100vw-32px)] w-200 overflow-auto" @update:show="value => { if (!value) { current = null; clearQuery('operation_id') } }">
       <div v-if="current" class="min-w-0 space-y-4">
         <n-alert v-if="current.kind !== 'protocol'" type="warning">
-          {{ $t("externalAccess.reviewHint") }}
+          {{ $t(current.kind === 'document_edit' ? 'externalWriting.confirmHint' : 'externalAccess.reviewHint') }}
         </n-alert>
         <p>{{ current.tool_name }} · {{ states[current.state] || current.state }}</p>
         <dl v-if="current.summary" class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 break-words">
           <dt>{{ $t('externalAccess.destination') }}</dt><dd class="min-w-0">
-            <template v-if="current.kind === 'meeting_upload'">
+            <template v-if="current.kind === 'document_edit'">
+              {{ current.summary.title }} · v{{ current.summary.expected_version }}
+              · {{ $t(current.summary.scope_type === 'project' ? 'externalWriting.shared' : 'externalWriting.private') }}
+            </template>
+            <template v-else-if="current.kind === 'meeting_upload'">
               <a :href="current.summary.meeting_url" target="_blank" rel="noopener noreferrer" class="text-primary underline">{{ current.summary.title }}</a>
               · v{{ current.summary.expected_version }} · {{ current.summary.filename }}
             </template>
@@ -410,6 +423,10 @@ onMounted(async () => {
           </template>
           <dt>{{ $t('externalAccess.expires') }}</dt><dd>{{ new Date(current.expires_at).toLocaleString() }}</dd>
         </dl>
+        <document-edit-diff
+          v-if="current.kind === 'document_edit' && current.payload?.body"
+          :before="current.payload.before || ''" :after="current.payload.body"
+        />
         <section v-if="current.kind === 'meeting_upload'" class="space-y-2">
           <p>{{ $t(current.summary?.audience === 'participants' ? 'externalAccess.meetingParticipants' : current.summary?.audience === 'selected' ? 'externalAccess.meetingSelected' : 'externalAccess.meetingProject') }}</p>
           <p v-if="current.summary?.transcript_format">
@@ -495,7 +512,7 @@ onMounted(async () => {
               {{ $t("externalAccess.reject") }}
             </n-button>
             <n-button type="primary" :disabled="!reviewed || loading" :loading="loading" @click="decide(true)">
-              {{ $t("externalAccess.approve") }}
+              {{ $t(current.kind === 'document_edit' ? 'externalWriting.apply' : 'externalAccess.approve') }}
             </n-button>
           </div>
         </template>

@@ -44,7 +44,7 @@ def test_booking_access_and_organization_agenda():
                     return res.json()
                 identity = str(uuid4())
                 meeting = dict(id=identity, project_id=str(seed.project.id), status="planned", title="Weekly review",
-                               scheduled_at=START, booking=BOOKING, participants=[{"user_id":str(seed.analyst.id),"attendance":"invited"}])
+                               scheduled_at=START, booking=BOOKING | {"ends_at": "2032-04-01T11:00:00+08:00"}, participants=[{"user_id":str(seed.analyst.id),"attendance":"invited"}])
                 assert (await call("POST","/meetings",json=meeting))["booking"]["join_url"] == BOOKING["join_url"]
                 for who, visible in [(seed.analyst, True), (seed.recorder,False)]:
                     response = await call("GET", f"/meetings/{identity}", who)
@@ -57,6 +57,16 @@ def test_booking_access_and_organization_agenda():
                 assert (await call("GET",path,seed.analyst))["booking"]["join_url"] == BOOKING["join_url"]
                 await call("PUT",path+"/share",json={"revision":1,"users":[str(seed.recorder.id)]})
                 assert "booking" not in await call("GET",path,seed.recorder)
+                calendar = "/my-work/calendar?date_from=2032-04-01&date_to=2032-04-01"
+                full = await call("GET", calendar, seed.analyst)
+                assert {row["id"] for row in full["meetings"]} == {identity, room_id}
+                assert all(row["time_precision"] == "datetime" and row["ends_at"] for row in full["meetings"])
+                assert BOOKING["join_url"] not in str(full)
+                assert not (await call("GET", calendar, seed.recorder))["meetings"]
+                # At UTC-2 both start yesterday. The room ends at midnight and only the project overlaps.
+                overlap = await call("GET", calendar + "&time_zone=America/Noronha", seed.analyst)
+                assert [row["id"] for row in overlap["meetings"]] == [identity]
                 result = await call("PUT",path,json=room | {"booking_status":"cancelled","expected_revision":1})
                 assert result["booking_status"] == "cancelled"
+                assert [row["id"] for row in (await call("GET", calendar))["meetings"]] == [identity]
     asyncio.run(run())

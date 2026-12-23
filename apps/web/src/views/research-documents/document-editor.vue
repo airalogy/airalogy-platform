@@ -7,6 +7,7 @@ import type {
   Material,
   ResearchDocument,
 } from "@/service/api/research-documents"
+import type { AimdChange, AimdSelection } from "@/utils/documentSelection"
 import type { AimdProtocolRecordData } from "@airalogy/aimd-recorder"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
@@ -26,21 +27,26 @@ import {
   validateResearchDocument,
 } from "@/service/api/research-documents"
 import { useInstanceStore } from "@/store/modules/instance"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { documentBrowseQuery, documentDateInstant, localDocumentDate } from "@/utils/documentBrowse"
+import { aimdSourceSelection, aimdVisualSelection, applyAimdChange } from "@/utils/documentSelection"
 import { downloadBlob } from "@/utils/downloadBlob"
 import { preserveVisualFenceMetadata } from "@/utils/recorderMarkdown"
 import { createResearchDocumentId } from "@/utils/research-document-id"
+import CodexWriting from "@/views/external-access/components/codex-writing.vue"
 import { AimdEditor } from "@airalogy/aimd-editor/vue"
 import { AimdRecorderWysiwygSurface } from "@airalogy/aimd-recorder"
 import { useDialog } from "naive-ui"
 import { useI18n } from "vue-i18n"
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router"
 import DocumentAudience from "./document-audience.vue"
+import DocumentWriting from "./document-writing.vue"
 import MaterialLibrary from "./material-library.vue"
 import SnapshotPreview from "./snapshot-preview.vue"
 import SurveyNoteDialog from "./survey-note-dialog.vue"
 import TemplateEditorDialog from "./template-editor-dialog.vue"
 
+const features = useOrganizationModules()
 const instance = useInstanceStore()
 const surveyOpen = ref(false)
 const { locale } = useI18n()
@@ -56,6 +62,7 @@ const surfaceRevision = ref(0)
 const visualSurface = ref<InstanceType<typeof AimdRecorderWysiwygSurface>>()
 const visualPending = ref(false)
 let visualLastMarkdown: string | undefined
+let initialVisual: { serialized: string, source: string } | undefined
 const loading = ref(true)
 const saving = ref(false)
 const busy = ref(false)
@@ -105,7 +112,17 @@ const scope = computed(() =>
     : undefined,
 )
 const editable = computed(() => Boolean(doc.value?.can_edit))
-const returnTarget = computed(() => ({ name: "research-documents" as const, query: { tab: "documents", ...documentBrowseQuery(route.query), ...(doc.value?.project_id ? { project_id: doc.value.project_id } : doc.value?.lab_id ? { lab_id: doc.value.lab_id } : {}) } }))
+const fromReports = computed(() => features.enabled("reports") && route.query.from === "work-reports")
+const returnTarget = computed(() => {
+  if (fromReports.value)
+    return { name: "my-work" as const, query: { view: "reports" } }
+  const filters = documentBrowseQuery(route.query)
+  if (!filters.range && doc.value?.project_id)
+    filters.project_id = doc.value.project_id
+  else if (!filters.range && doc.value?.lab_id)
+    filters.lab_id = doc.value.lab_id
+  return { name: "research-documents" as const, query: { tab: "documents", ...filters } }
+})
 function changeDate(day: string) {
   if (!form.value || !editable.value)
     return
@@ -144,8 +161,103 @@ function contentOf(value: ResearchDocument): DocumentContent {
     occurred_at: value.occurred_at,
   }
 }
+const writer = ref<InstanceType<typeof DocumentWriting>>()
+const importInput = ref<HTMLInputElement>()
+const writingSurface = ref<HTMLElement>()
+const sourceEditor = ref<InstanceType<typeof AimdEditor>>()
+let revisionNote = ""
+
+function selectedPassage() {
+  if (mode.value === "wysiwyg" && window.getSelection()?.isCollapsed)
+    return
+  flushVisualContent()
+  if (!form.value || !editable.value)
+    return
+  const body = form.value.body
+  let range: AimdSelection | undefined
+  if (form.value.body_format === "md") {
+    if (mode.value === "source") {
+      const input = writingSurface.value?.querySelector("textarea")
+      if (input && input.selectionStart !== input.selectionEnd)
+        range = { from: input.selectionStart, to: input.selectionEnd }
+    }
+    else {
+      const text = window.getSelection()?.toString()
+      if (text) {
+        const from = body.indexOf(text)
+        if (from < 0 || from !== body.lastIndexOf(text))
+          throw new RangeError("Ambiguous selection")
+        range = { from, to: from + text.length }
+      }
+    }
+  }
+  else if (mode.value === "source") {
+    const editor = sourceEditor.value?.getMonacoEditor()
+    if (editor)
+      range = aimdSourceSelection(body, editor)
+  }
+  else {
+    const editor = visualSurface.value?.getEditor?.()
+    editor?.action((ctx) => {
+      const view = ctx.get("editorView") as { state: Parameters<typeof aimdVisualSelection>[1] }
+      range = aimdVisualSelection(body, view.state, ctx.get("serializer") as Parameters<typeof aimdVisualSelection>[2])
+    })
+  }
+  return range && { body, range }
+}
+
+async function writingSnapshot() {
+  if (!doc.value || !editable.value || busy.value || changePreview.value || submitPreview.value)
+    return
+  const id = doc.value.id
+  if (await save() && !dirty.value && doc.value?.id === id)
+    return { body: doc.value.body, revision: doc.value.revision }
+}
+
+function writeChange(change: AimdChange, undo: boolean, revision?: number) {
+  flushVisualContent()
+  if (!doc.value || !form.value || !editable.value || saveError.value || busy.value || saving.value
+    || changePreview.value || submitPreview.value || (revision !== undefined && doc.value.revision !== revision)) {
+    return false
+  }
+  let text: string
+  try {
+    text = applyAimdChange(form.value.body, change, undo)
+  }
+  catch {
+    return false
+  }
+  if (text.length > 200_000)
+    return false
+  revisionNote = t(undo ? "writing.reverse" : "writing.summary")
+  updateBody(text)
+  initialVisual = undefined
+  visualLastMarkdown = undefined
+  surfaceRevision.value++
+  return true
+}
+
+let selectionFrame = 0
+function captureSelection() {
+  if (!writer.value)
+    return
+  // ProseMirror consumes native selectionchange after keyup and pointerup.
+  // Wait for that transaction before mapping a selection to Markdown.
+  cancelAnimationFrame(selectionFrame)
+  selectionFrame = requestAnimationFrame(() => writer.value?.capture())
+}
+function trackSelection() {
+  const selection = window.getSelection()
+  if (mode.value === "wysiwyg" && selection && !selection.isCollapsed
+    && writingSurface.value?.contains(selection.anchorNode) && writingSurface.value.contains(selection.focusNode)) {
+    captureSelection()
+  }
+}
+
 function apply(value: ResearchDocument) {
+  revisionNote = ""
   visualPending.value = false
+  initialVisual = undefined
   visualLastMarkdown = undefined
   doc.value = value
   form.value = contentOf(value)
@@ -212,6 +324,7 @@ function onVisualReady({ milkdown }: { milkdown: VisualEditor }) {
   // The initial serializer output may normalize whitespace. Viewing a document
   // alone must not create a revision or rewrite its original Markdown.
   visualLastMarkdown = readVisualMarkdown(milkdown)
+  initialVisual = form.value ? { serialized: visualLastMarkdown, source: form.value.body } : undefined
 }
 function flushVisualContent() {
   if (mode.value !== "wysiwyg" || !editable.value)
@@ -256,11 +369,13 @@ async function save(confirmImpact = false): Promise<boolean> {
     const result = await saveResearchDocument(id, {
       ...content,
       expected_revision: revision,
+      change_summary: revisionNote || undefined,
       preview_digest: preview.preview_digest,
     })
     if (doc.value?.id !== id)
       return false
     // A late save response updates the revision, never newer in-flight typing.
+    revisionNote = ""
     doc.value = result
     savedHash.value = hash
     changePreview.value = undefined
@@ -286,8 +401,16 @@ async function openSurvey() {
 function updateBody(content: string, visual = false) {
   if (!form.value || !editable.value)
     return
+  if (visual && content === visualLastMarkdown) {
+    visualPending.value = false
+    return
+  }
   try {
-    form.value.body = visual ? preserveVisualFenceMetadata(form.value.body, content) : content
+    // Undo can restore the initial visual document with a normalized serialization.
+    if (visual && initialVisual?.serialized === content)
+      form.value.body = initialVisual.source
+    else
+      form.value.body = visual ? preserveVisualFenceMetadata(form.value.body, content) : content
     visualPending.value = false
     if (visual)
       visualLastMarkdown = content
@@ -315,6 +438,7 @@ function updateValues(value: AimdProtocolRecordData) {
 function switchMode(value: "source" | "wysiwyg") {
   flushVisualContent()
   mode.value = value
+  writer.value?.clear()
   if (value === "wysiwyg")
     surfaceRevision.value++
 }
@@ -586,10 +710,15 @@ watch(
   { deep: true },
 )
 watch(() => route.params.documentId, load, { immediate: true })
-onMounted(() => window.addEventListener("beforeunload", beforeUnload))
+onMounted(() => {
+  window.addEventListener("beforeunload", beforeUnload)
+  document.addEventListener("selectionchange", trackSelection)
+})
 onBeforeUnmount(() => {
   generation++
   clearTimeout(timeout)
+  cancelAnimationFrame(selectionFrame)
+  document.removeEventListener("selectionchange", trackSelection)
   window.removeEventListener("beforeunload", beforeUnload)
 })
 </script>
@@ -613,16 +742,27 @@ onBeforeUnmount(() => {
           </router-link>
         </n-alert>
         <header class="mb-5 space-y-3" data-testid="document-editor-header">
-          <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="document-actions flex flex-wrap items-center justify-between gap-3">
             <n-button quaternary data-testid="document-back" @click="router.push(returnTarget)">
-              {{ t('page.documentBrowse.backList') }}
+              {{ t(fromReports ? 'workCenter.back' : 'page.documentBrowse.backList') }}
             </n-button>
             <div class="flex flex-wrap items-center gap-2">
               <span class="aira-type-meta" :class="{ 'text-red-600': saveError }" role="status" aria-live="polite" data-testid="document-save-state">{{ t(saveError ? 'page.documentUx.saveFailed' : saving ? 'page.researchDocuments.saving' : dirty ? 'page.researchDocuments.unsaved' : 'page.researchDocuments.saved') }}</span>
               <n-button v-if="saveError && editable" size="small" :loading="saving" data-testid="document-save-retry" @click="save()">
                 {{ t('common.retry') }}
               </n-button>
-              <n-button v-if="editable && !doc.meeting_id && instance.aiEnabled" quaternary :disabled="busy || saving" data-testid="document-continue-survey" @click="openSurvey">{{ t('page.survey.continue') }}</n-button>
+              <document-writing
+                v-if="editable && !doc.meeting_id && instance.aiEnabled" :key="doc.id" ref="writer" :doc="doc"
+                :snapshot="writingSnapshot" :selection="selectedPassage" :replace="writeChange"
+              />
+              <codex-writing
+                v-if="editable && !doc.meeting_id && doc.state === 'draft' && doc.scope_type !== 'lab'"
+                :document-id="doc.id" :revision="doc.revision" :label="doc.title"
+                :disabled="saving || busy || dirty || Boolean(saveError || changePreview || submitPreview)"
+              />
+              <n-button v-if="editable && !doc.meeting_id && instance.aiEnabled" quaternary :disabled="busy || saving" data-testid="document-continue-survey" @click="openSurvey()">
+                {{ t('page.survey.continue') }}
+              </n-button>
               <n-button quaternary :aria-expanded="showDetails" aria-controls="document-details" data-testid="document-details-toggle" @click="showDetails = !showDetails">
                 {{ t('page.documentUx.details') }}
               </n-button>
@@ -709,8 +849,15 @@ onBeforeUnmount(() => {
               <label v-if="editable">{{ t("page.meetingSpace.format") }}
                 <select v-model="form.body_format" :disabled="Object.values(form.record_data).some(group => Object.keys(group || {}).length)"><option value="aimd">AIMD</option><option value="md">Markdown</option></select>
               </label>
-              <label v-if="editable">{{ t("page.meetingSpace.importDoc") }} <input type="file" accept=".md,.aimd" @change="importSource"></label>
-              <n-button size="small" @click="downloadSource">{{ t("page.meetingSpace.export") }} .{{ form.body_format }}</n-button>
+              <template v-if="editable">
+                <input ref="importInput" hidden type="file" accept=".md,.aimd" @change="importSource">
+                <n-button size="small" @click="importInput?.click()">
+                  {{ t("page.meetingSpace.importDoc") }}
+                </n-button>
+              </template>
+              <n-button size="small" @click="downloadSource">
+                {{ t("page.meetingSpace.export") }} .{{ form.body_format }}
+              </n-button>
               <n-button v-if="editable && mode === 'source' && form.body_format !== 'md'" size="small" :disabled="saving || busy" @click="showField = true">
                 {{ t('page.researchDocuments.addField') }}
               </n-button>
@@ -730,36 +877,39 @@ onBeforeUnmount(() => {
                 {{ t("page.researchDocuments.source") }}
               </n-button>
             </div>
-            <template v-if="form.body_format === 'md'">
-              <n-input v-if="mode === 'source'" type="textarea" :readonly="!editable" :value="form.body" :autosize="{ minRows: 10 }" @update:value="updateBody($event)" />
-              <document-markdown v-else :body="form.body" format="md" />
-            </template>
-            <aimd-editor
-              v-else-if="mode === 'source'"
-              :model-value="form.body"
-              mode="source"
-              :readonly="!editable"
-              :locale="locale"
-              :min-height="400"
-              :keep-inactive-editors-mounted="false"
-              @update:model-value="updateBody($event)"
-              @update:mode="switchMode"
-            />
-            <aimd-recorder-wysiwyg-surface
-              v-else
-              :key="`${doc.id}:${surfaceRevision}`"
-              ref="visualSurface"
-              :content="form.body"
-              :model-value="form.record_data"
-              :readonly="!editable"
-              :locale="locale"
-              :min-height="400"
-              :request-collector-permission="denyCollector"
-              @ready="onVisualReady"
-              @input="markVisualInput"
-              @update:content="updateBody($event, true)"
-              @update:model-value="updateValues"
-            />
+            <div ref="writingSurface" class="min-w-0" @pointerup.capture="captureSelection" @keyup.capture="captureSelection" @select="captureSelection">
+              <template v-if="form.body_format === 'md'">
+                <n-input v-if="mode === 'source'" type="textarea" :readonly="!editable" :value="form.body" :autosize="{ minRows: 10 }" @update:value="updateBody($event)" />
+                <document-markdown v-else :body="form.body" format="md" />
+              </template>
+              <aimd-editor
+                v-else-if="mode === 'source'"
+                ref="sourceEditor"
+                :model-value="form.body"
+                mode="source"
+                :readonly="!editable"
+                :locale="locale"
+                :min-height="400"
+                :keep-inactive-editors-mounted="false"
+                @update:model-value="updateBody($event)"
+                @update:mode="switchMode"
+              />
+              <aimd-recorder-wysiwyg-surface
+                v-else
+                :key="`${doc.id}:${surfaceRevision}`"
+                ref="visualSurface"
+                :content="form.body"
+                :model-value="form.record_data"
+                :readonly="!editable"
+                :locale="locale"
+                :min-height="400"
+                :request-collector-permission="denyCollector"
+                @ready="onVisualReady"
+                @input="markVisualInput"
+                @update:content="flushVisualContent()"
+                @update:model-value="updateValues"
+              />
+            </div>
           </section>
           <aside v-if="showDetails" id="document-details" class="min-w-0 space-y-4" data-testid="document-details">
             <p class="aira-type-meta">
@@ -1080,5 +1230,12 @@ onBeforeUnmount(() => {
   .document-columns {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+@media (max-width: 620px) {
+  .document-title { --n-font-size: 21px !important; }
+  .document-actions > div { display: contents; }
+  .document-actions { justify-content: flex-start; gap: 4px 6px; }
+  .document-actions :deep(.n-button) { padding-inline: 8px; font-size: 13px; }
+  .document-actions [data-testid="document-save-state"] { margin-right: auto; }
 }
 </style>

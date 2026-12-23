@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.services.organization_modules import require_module
 from app.database import DBSession
 from app.models.meeting_room import MeetingRoom, RoomReservation
 from app.routers.depends import CurrentUser
@@ -136,6 +137,7 @@ async def persist(db, row, data):
 @router.post("")
 async def create_room(lab_id: UUID, data: Details, user: CurrentUser, db: DBSession):
     await check_scope(db, user, lab_id, manage=True)
+    await require_module(db, lab_id, "meetings")
     row = MeetingRoom(lab_id=lab_id)
     db.add(row)
     return await persist(db, row, data)
@@ -146,6 +148,7 @@ async def update_room(
     lab_id: UUID, room_id: UUID, data: Details, user: CurrentUser, db: DBSession
 ):
     await check_scope(db, user, lab_id, manage=True)
+    await require_module(db, lab_id, "meetings")
     row = await db.scalar(
         select(MeetingRoom)
         .where(MeetingRoom.lab_id == lab_id, MeetingRoom.id == room_id)

@@ -47,7 +47,7 @@ test("focused document writing keeps save recovery, scope, navigation and advanc
   await expect(page).toHaveURL(/research-documents\?/)
   await expect(page.getByTestId("research-document-link").filter({ hasText: documentTitle })).toBeVisible()
   await page.goto("/home")
-  await page.getByTestId("home-recent-documents").getByRole("link", { name: documentTitle, exact: true }).click()
+  await page.getByTestId("home-continue").getByRole("link", { name: documentTitle, exact: true }).click()
   await expect(page.getByTestId("document-title").locator("textarea")).toHaveValue(documentTitle)
 })
 

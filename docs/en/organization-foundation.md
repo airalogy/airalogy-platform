@@ -1,8 +1,29 @@
 # Organizations and single-organization workspaces
 
-An Airalogy Platform organization can represent a company, research institution, or independent laboratory. It owns membership, projects and policy boundaries. Projects remain the daily work entry point; optional organizational units do not introduce a mandatory department/laboratory navigation hierarchy. Organization type does not restrict Protocols, documents, knowledge or scenario kits.
+An Airalogy Platform organization can represent a company, university, research institution, or independent laboratory. It owns membership, projects and policy boundaries. Projects remain the daily work entry point; optional organizational units do not introduce a mandatory department/laboratory navigation hierarchy. Organization type does not restrict Protocols, documents, knowledge or scenario kits.
 
 This is the compatibility foundation for Issue #25. Issue #26 covers the subsequent R&D workbench. Neither BD nor an identity server is required.
+
+## Feature management
+
+Owners and managers open **Organization management → Settings → Feature management**. In a multi-organization installation, open the corresponding organization’s settings. Organization type only changes terminology. An upgrade preserves existing availability, dedicated settings and integration configuration.
+
+| Layer | Controls |
+| --- | --- |
+| Core | Organization, membership, permissions, projects, protocols, records and documents stay available. |
+| Optional modules | Work items, meetings, shared literature, inventory, procurement and research automation have independent switches. Finance, project finances and Aira show their current state. Select **Manage** to edit roles, projects or models in the existing settings. |
+| Scenario kits | Work reports controls report entry points in Work, activity review and quick creation. Existing weekly, monthly and custom reports remain in personal documents. Manage other kits individually in the kit catalog. |
+| Integrations | Feishu requires deployment configuration, both the Meetings and Feishu switches, and individual authorization. Turning off meetings pauses Feishu while retaining its preference. Scheduled external events are not automatically cancelled. |
+
+Members can pin entries from **More** or customize their project navigation. Existing permissions still apply. Turning a feature off preserves pins and history. Turn it back on to return through the same entry points and saved links. Authorized history, logs and read APIs remain accessible. Manage user access and third-party consent separately if revocation is required.
+
+Personal meeting follow-ups and running research tasks can still appear in To-dos when project work items are off. Personal literature remains available when shared literature is off. Review reservations and experiments before turning off inventory. New reservations and record submissions that change stock will be blocked. Existing reservations can still be released. Turning off research automation prevents new starts but does not terminate running tasks. Task details still allow pause and cancellation.
+
+### Adding a feature
+
+Declare a stable key, layer, group, permission description, entry points, prerequisites and configuration authority in `CATALOG` in `apps/api/app/services/organization_modules.py`. Use that catalog for views, shortcuts and Aira skills. Keep the existing permission checks and apply policy for the resource’s actual organization before mutations. Filter mixed feeds before counting and pagination. Test both languages, disable and restore, missing permissions and organization isolation. Prefer composing scenarios from existing features without adding default home or top-level navigation entries.
+
+Migration `0121_organization_modules` stores the revision, actor, timestamp and target value for each change. Concurrent edits use revision checks. Downgrade stops when decisions exist to prevent losing policy. Verify backups and a recovery plan before rollback.
 
 ## New company installation
 
@@ -37,11 +58,13 @@ Personal documents stay private, and organization type does not expand Restricte
 
 Back up and rehearse the upgrade on an isolated copy first. Do not rerun bootstrap, recreate users, or change an existing UID.
 
+Migration `0119_university` adds University as a display type. Administrators can use organization units for faculties, departments and labs. The migration leaves the hierarchy intact and prevents downgrade while any organization uses this type.
+
 Migration `0085_organization_foundation` adds a constrained `organization_type` column to `labs`, defaulting existing rows to `laboratory`. UUIDs, membership, foreign keys, projects, assets and permission grants are preserved. Bootstrap still rejects any instance containing users or organizations.
 
 To use an existing single-lab instance as a company workspace, preserve its original organization and default project UIDs, select `single_organization` after upgrade verification, and explicitly change its stored type in Settings. Environment type is a bootstrap default, not an override of existing data. The new mode changes future invitation defaults; review them before inviting people.
 
-`SINGLE_ORGANIZATION_{UID,NAME,DESCRIPTION,DEFAULT_PROJECT_UID,DEFAULT_PROJECT_NAME}` are the canonical aliases of the corresponding `SINGLE_LAB_*` keys. `ORGANIZATION_STRUCTURE_MODE` aliases `LAB_STRUCTURE_MODE`. Conflicting new/legacy values fail startup. `SINGLE_ORGANIZATION_TYPE` accepts `company`, `institution`, `laboratory`, or `other`. Old configuration remains usable without renaming; community multi-organization behavior remains compatible.
+`SINGLE_ORGANIZATION_{UID,NAME,DESCRIPTION,DEFAULT_PROJECT_UID,DEFAULT_PROJECT_NAME}` are the canonical aliases of the corresponding `SINGLE_LAB_*` keys. `ORGANIZATION_STRUCTURE_MODE` aliases `LAB_STRUCTURE_MODE`. Conflicting new/legacy values fail startup. `SINGLE_ORGANIZATION_TYPE` accepts `company`, `university`, `institution`, `laboratory`, or `other`. Old configuration remains usable without renaming; community multi-organization behavior remains compatible.
 
 ## Compatibility contract and impact inventory
 

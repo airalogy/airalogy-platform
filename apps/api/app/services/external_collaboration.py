@@ -1,5 +1,7 @@
 """Daily coordination within one explicit project grant; no membership changes."""
 
+import re
+from datetime import date
 from typing import Literal
 from uuid import UUID
 
@@ -18,7 +20,90 @@ class Empty(Strict):
 
 class Browse(Strict):
     q: str = Field(default="", max_length=200)
-    page: int = Field(default=1, ge=1)
+    page: int = Field(default=1, ge=1, le=100000)
+
+
+class MeetingSearch(Browse):
+    status: Literal["held", "planned", "cancelled"] | None = None
+    date_from: date | None = None
+    date_to: date | None = None
+    time_zone: str = Field(default="UTC", max_length=64)
+    participant_id: UUID | None = None
+
+
+class WorkSearch(Browse):
+    mine: bool = False
+    active_only: bool = False
+
+
+class TranscriptSearch(Strict):
+    q: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    meeting_id: UUID | None = None
+    date_from: date | None = None
+    date_to: date | None = None
+    time_zone: str = Field(default="UTC", max_length=64)
+    offset: int = Field(default=0, ge=0, le=1000000)
+
+
+def excerpt(text, keyword):
+    match = re.search(re.escape(keyword), text, re.IGNORECASE)
+    if not match:
+        return None
+    start, end = max(0, match.start() - 90), match.end() + 110
+    return ("…" if start else "") + text[start:end] + ("…" if end < len(text) else "")
+
+
+async def transcript_matches(db, access, args, base):
+    from sqlalchemy import JSON, column, func, or_, select, true
+
+    from app.models.meeting import Meeting
+    from app.models.meeting_workspace import MeetingSpace, MeetingTranscript
+    from app.models.research_log import ResearchLogEntry as Entry
+    from app.services.document_browse import date_bounds
+    from app.services.external_access import scope
+    from app.services.meetings import attending_account, meeting_day, meeting_read_condition
+
+    scope(access, "transcripts:search")
+    start, end = date_bounds(args.date_from, args.date_to, args.time_zone)
+    cue = func.json_array_elements(MeetingTranscript.cues).table_valued(
+        column("value", JSON), with_ordinality="ordinality"
+    ).lateral()
+    text = cue.c.value["text"].as_string()
+    query = (
+        select(Entry.id, Entry.title, Entry.occurred_at, MeetingTranscript.revision,
+               cue.c.ordinality, cue.c.value)
+        .select_from(Entry)
+        .join(Meeting, Meeting.document_id == Entry.id)
+        .join(MeetingSpace, (MeetingSpace.id == Entry.id) & (MeetingSpace.project_meeting_id == Entry.id))
+        .join(MeetingTranscript, MeetingTranscript.meeting_id == Entry.id)
+        .join(cue, true())
+        .where(
+            Entry.project_id == access.project.id, Entry.archived_at.is_(None),
+            meeting_read_condition(access.user.id), Meeting.status == "held",
+            or_(Entry.created_by_user_id == access.user.id, attending_account(Entry.id, access.user.id)),
+            text.icontains(args.q, autoescape=True),
+        )
+    )
+    if args.meeting_id:
+        query = query.where(Entry.id == args.meeting_id)
+    if start:
+        query = query.where(meeting_day(args.time_zone) >= args.date_from)
+    if end:
+        query = query.where(meeting_day(args.time_zone) <= args.date_to)
+    rows = (await db.execute(query.order_by(
+        Entry.occurred_at.desc(), Entry.id.desc(), cue.c.ordinality
+    ).offset(args.offset).limit(21))).all()
+    return {
+        "items": [
+            {"meeting_id": identity, "title": title, "occurred_at": when,
+             "revision": revision, "segment": position, "speaker": segment.get("speaker"),
+             "start_ms": segment.get("start"), "end_ms": segment.get("end"),
+             "excerpt": excerpt(segment["text"], args.q),
+             "url": f"{base}/meetings?meeting={identity}"}
+            for identity, title, when, revision, position, segment in rows[:20]
+        ],
+        "next_offset": args.offset + 20 if len(rows) > 20 else None,
+    }
 
 
 class Identity(Strict):
@@ -95,8 +180,16 @@ COLLABORATION_TOOLS = {
         True,
     ),
     "list_meetings": (
-        "Search meetings visible to this account in the authorized project.",
-        Browse,
+        "Search visible project meetings by title or minutes. Newest first, 20 per page. "
+        "Use status=held for recent meetings, inclusive local dates and IANA time_zone. "
+        "Read get_meeting for minutes and linked work.",
+        MeetingSearch,
+        True,
+    ),
+    "search_meeting_transcripts": (
+        "Find quoted speech in accessible held project meeting transcripts by literal keyword. "
+        "Returns matching segments and original timestamps when available, not minutes or audio.",
+        TranscriptSearch,
         True,
     ),
     "get_meeting": (
@@ -125,8 +218,9 @@ COLLABORATION_TOOLS = {
         False,
     ),
     "list_project_work": (
-        "Search work in the authorized project before creating duplicates.",
-        Browse,
+        "Search project work by title or number, newest updates first. Use active_only "
+        "for unfinished items and mine for assignments to this account. 40 per page.",
+        WorkSearch,
         True,
     ),
     "get_project_work": ("Read current task content and revision.", Identity, True),
@@ -201,29 +295,44 @@ async def tool_call(db, access, name, args):
         return {**result, "saved": True, "url": base + "/work"}
     if name == "list_project_people":
         return await list_people(db, access.user, project.id)
+    if name == "search_meeting_transcripts":
+        return await transcript_matches(db, access, args, base)
     if name == "list_meetings":
         result = await meetings.list_meetings(
             access.user,
             db,
             project.id,
             q=args.q,
-            participant_id=None,
-            status=None,
-            date_from=None,
-            date_to=None,
-            time_zone="UTC",
+            participant_id=args.participant_id,
+            status=args.status,
+            date_from=args.date_from,
+            date_to=args.date_to,
+            time_zone=args.time_zone,
             page=args.page,
             page_size=20,
         )
+        if args.q and result["items"]:
+            from sqlalchemy import select
+
+            from app.models.research_log import ResearchLogEntry as Entry
+            from app.services.meetings import meeting_read_condition
+
+            bodies = dict((await db.execute(select(Entry.id, Entry.body).where(
+                Entry.id.in_([item["id"] for item in result["items"]]),
+                Entry.project_id == project.id, Entry.archived_at.is_(None),
+                meeting_read_condition(access.user.id),
+            ))).all())
+            for item in result["items"]:
+                item["minutes_excerpt"] = excerpt(bodies.get(item["id"], ""), args.q)
     elif name == "list_project_work":
         result = await project_work.list_work(
             access.user,
             db,
             project_id=project.id,
             state=None,
-            mine=False,
+            mine=args.mine,
             person_id=None,
-            active_only=False,
+            active_only=args.active_only,
             q=args.q,
             page=args.page,
             page_size=40,

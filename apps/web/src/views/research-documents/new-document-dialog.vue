@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DocumentTemplate, TemplateScope } from "@/service/api/document-templates"
+import type { DocumentRange } from "@/service/api/research-documents"
 import type { ResearchLogScopeParams } from "@/service/api/research-log"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { builtinTemplates, getDocumentTemplate, listDocumentTemplates, scopeKey, scopeParams, templateError, templateScopes } from "@/service/api/document-templates"
@@ -13,7 +14,7 @@ import { useI18n } from "vue-i18n"
 import DocumentAudience from "./document-audience.vue"
 import DocumentSelect from "./document-select.vue"
 
-const props = defineProps<{ scope: ResearchLogScopeParams }>()
+const props = defineProps<{ scope: ResearchLogScopeParams, range?: DocumentRange, projectIds?: string[] }>()
 const emit = defineEmits<{ close: [] }>()
 const { locale } = useI18n()
 const { t } = useOrganizationTranslation()
@@ -41,14 +42,25 @@ const protocols = ref<{ label: string, value: string }[]>([])
 let sequence = 0
 let pending: { key: string, id: string } | undefined
 const label = (s: TemplateScope) => `${t(`page.documentTemplates.${s.scope_type}`)}${s.name ? ` · ${s.name}` : ""}`
+const destinationKey = ref<string | null>(props.range === "projects" ? null : "personal")
+const destinations = computed(() => scopes.value.filter(s =>
+  s.can_write && (props.range !== "projects" || (s.project_id && (!props.projectIds?.length || props.projectIds.includes(s.project_id)))),
+))
+const chosen = computed(() => destinations.value.find(s => scopeKey(s) === destinationKey.value))
+const destination = computed(() => props.range && chosen.value ? scopeParams(chosen.value) : props.scope)
+function changeDestination(key: string) {
+  destinationKey.value = key
+  if (source.value === "protocol")
+    void chooseSource(false)
+}
 const options = computed(() => [
   { value: "builtin", label: t("page.documentTemplates.builtin") },
   ...scopes.value.map(s => ({ value: scopeKey(s), label: label(s) })),
-  ...(props.scope.project_id ? [{ value: "protocol", label: t("page.researchDocuments.fromProtocol") }] : []),
+  ...(destination.value.project_id ? [{ value: "protocol", label: t("page.researchDocuments.fromProtocol") }] : []),
 ])
 const destinationLabel = computed(() => {
-  const s = scopes.value.find(s => scopeKey(s) === scopeKey(props.scope))
-  return s ? label(s) : t(`page.documentTemplates.${props.scope.scope_type}`)
+  const s = scopes.value.find(s => scopeKey(s) === scopeKey(destination.value))
+  return s ? label(s) : t(`page.documentTemplates.${destination.value.scope_type}`)
 })
 async function loadRecent() {
   let ids: string[] = []
@@ -70,7 +82,7 @@ function rememberTemplate() {
 }
 async function chooseSource(library: boolean) {
   browsingTemplates.value = library
-  source.value = library ? scopeKey(props.scope) : "builtin"
+  source.value = library ? scopeKey(destination.value) : "builtin"
   q.value = ""
   await load(true)
 }
@@ -84,7 +96,7 @@ async function load(reset = false) {
   loading.value = true
   try {
     if (source.value === "protocol") {
-      const result = await researchProtocolSources(props.scope.project_id!, q.value)
+      const result = await researchProtocolSources(destination.value.project_id!, q.value)
       if (ticket !== sequence)
         return
       protocols.value = result.items.map(p => ({ value: p.id, label: `${p.name} · ${p.version}` }))
@@ -110,7 +122,7 @@ async function load(reset = false) {
   }
 }
 async function create() {
-  if (busy.value || loading.value || (!selected.value && !protocol.value))
+  if ((props.range && !chosen.value) || busy.value || loading.value || (!selected.value && !protocol.value))
     return
   if (!documentDateInstant(recordedDate.value, openedAt)) {
     error.value = t("page.documentBrowse.invalidDate")
@@ -119,7 +131,7 @@ async function create() {
   busy.value = true
   error.value = ""
   const data = {
-    ...scopeParams(props.scope),
+    ...scopeParams(destination.value),
     occurred_at: documentDateInstant(recordedDate.value, openedAt),
     title: title.value.trim() || suggestedTitle.value,
     ...(source.value === "protocol"
@@ -150,7 +162,17 @@ onBeforeUnmount(() => sequence++)
 
 <template>
   <n-modal :show="true" preset="card" class="aira-dialog new-document-dialog" :title="t('page.researchDocuments.new')" :mask-closable="!busy" data-testid="new-document-dialog" @update:show="!busy && emit('close')">
-    <document-audience :scope="scope" :name="destinationLabel" class="mb-3" />
+    <label v-if="range" class="mb-2 block">
+      <span class="mb-1 block font-medium">{{ t("documentLocations.destination") }}</span>
+      <n-select
+        :value="destinationKey" filterable :disabled="busy" data-testid="document-destination"
+        :options="destinations.map(s => ({ value: scopeKey(s), label: label(s) }))"
+        :placeholder="t('documentLocations.projectPlaceholder')" :aria-label="t('documentLocations.destination')"
+        @update:value="changeDestination"
+      />
+    </label>
+    <document-audience v-if="!range || chosen" :scope="destination" :name="destinationLabel" class="mb-3" />
+    <p v-else-if="scopes.length" class="aira-type-meta mb-3">{{ t(destinations.length ? "documentLocations.projectRequired" : "documentLocations.noLocation") }}</p>
     <n-alert v-if="error" type="error" role="alert" class="mb-3">
       {{ error }} <n-button @click="load()">
         {{ t('common.retry') }}
@@ -227,7 +249,7 @@ onBeforeUnmount(() => sequence++)
       <n-button :disabled="busy" @click="emit('close')">
         {{ t('common.cancel') }}
       </n-button>
-      <n-button type="primary" :loading="busy" :disabled="loading || (source === 'protocol' ? !protocol : !selected)" data-testid="create-document-confirm" @click="create">
+      <n-button type="primary" :loading="busy" :disabled="Boolean(range && !chosen) || loading || (source === 'protocol' ? !protocol : !selected)" data-testid="create-document-confirm" @click="create">
         {{ t('page.documentTemplates.createDocument') }}
       </n-button>
     </div>

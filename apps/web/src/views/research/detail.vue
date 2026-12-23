@@ -23,6 +23,9 @@
 
     <n-spin v-else :show="loading && !task" class="min-h-80">
       <template v-if="task">
+        <n-alert v-if="!automationEnabled" type="info" class="mb-3">
+          {{ $t("moduleCenter.automationOff") }}
+        </n-alert>
         <header class="task-heading">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
@@ -42,13 +45,13 @@
             </p>
           </div>
           <div class="task-actions">
-            <n-button v-if="task.permissions.can_run && task.status === 'draft'" type="primary" :loading="mutating" @click="startTask">
+            <n-button v-if="automationEnabled && task.permissions.can_run && task.status === 'draft'" type="primary" :loading="mutating" @click="startTask">
               {{ task.ai_available && hasAiraCapabilities ? $t("page.research.startWithAira") : $t("page.research.startTask") }}
             </n-button>
             <n-button v-if="task.permissions.can_run && task.status === 'active'" :loading="mutating" @click="pauseTask">
               {{ $t("page.research.pause") }}
             </n-button>
-            <n-button v-if="task.permissions.can_run && (task.status === 'paused' || task.status === 'failed')" type="primary" :loading="mutating" @click="resumeTask">
+            <n-button v-if="automationEnabled && task.permissions.can_run && (task.status === 'paused' || task.status === 'failed')" type="primary" :loading="mutating" @click="resumeTask">
               {{ $t("page.research.resume") }}
             </n-button>
             <n-button v-if="canReview" type="primary" :loading="mutating" @click="openReviewModal">
@@ -1183,6 +1186,7 @@ import {
 } from "@/service/api/research-tasks"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { bindingLabel, executorPolicyLabel, knowledgeKindLabel, toolLabel, useResearchLabels } from "@/views/research/labels"
 import { $t } from "@airalogy/shared/locales"
 import { useDialog } from "naive-ui"
@@ -1210,6 +1214,7 @@ import ResearchServiceActionModal from "./components/research-service-action-mod
 import ResearchServiceJobActions from "./components/research-service-job-actions.vue"
 import ResearchWaitEventSignal from "./components/research-wait-event-signal.vue"
 
+const features = useOrganizationModules()
 const route = useRoute()
 const router = useRouter()
 const dialog = useDialog()
@@ -1277,7 +1282,8 @@ const hasAiraCapabilities = computed(() => Boolean(
   || task.value?.resources.some(item => item.available)
   || task.value?.services.some(item => item.available),
 ))
-const canAddAction = computed(() => task.value?.permissions.can_run && ["active", "paused"].includes(task.value?.status || ""))
+const automationEnabled = computed(() => features.enabled("automation"))
+const canAddAction = computed(() => automationEnabled.value && task.value?.permissions.can_run && ["active", "paused"].includes(task.value?.status || ""))
 const canAddDigitalAction = computed(() => task.value?.permissions.can_run && task.value?.status === "active")
 const canAddServiceAction = computed(() => Boolean(
   task.value?.status === "active"
@@ -1330,7 +1336,8 @@ const reviewReady = computed(() => {
     || Boolean(assessment.source_evidence_ids.length && assessment.replication_evidence_ids.length)
 })
 const canCreateRun = computed(() => Boolean(
-  task.value?.permissions.can_run
+  automationEnabled.value
+  && task.value?.permissions.can_run
   && latestRun.value
   && ["completed", "failed", "cancelled"].includes(task.value.status)
   && ["completed", "failed", "cancelled"].includes(latestRun.value.status),

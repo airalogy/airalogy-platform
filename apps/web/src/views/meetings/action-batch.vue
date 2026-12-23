@@ -14,14 +14,25 @@ const titles = ref("")
 const busy = ref(false)
 const error = ref("")
 let requestId = crypto.randomUUID()
-const dirty = computed(() => rows.value.length > 0 || Boolean(titles.value.trim()))
+const empty = (row: MeetingActionDraft) => JSON.stringify(row) === JSON.stringify({ ...blankWork(), id: row.id })
+const dirty = computed(() => rows.value.some(row => !empty(row)) || Boolean(titles.value.trim()))
 watch(dirty, value => emit("dirty", value), { immediate: true })
 watch(rows, value => emit("rows", value), { deep: true, immediate: true })
 function add(title = "") {
   if (rows.value.length < 50)
     rows.value.push({ ...blankWork(), id: crypto.randomUUID(), title })
 }
+function start() {
+  if (!rows.value.length)
+    add()
+}
+function removeEmptyRow() {
+  if (!props.draft && rows.value.length === 1 && empty(rows.value[0]))
+    rows.value = []
+}
 function appendSuggestions(values: string[]) {
+  if (values.length)
+    removeEmptyRow()
   const known = new Set([...rows.value.map(row => row.title.trim()), ...(props.meeting.work || []).map(link => link.item.title.trim())])
   const additions = [...new Set(values.map(value => value.trim()))].filter(value => value && !known.has(value))
   if (rows.value.length + additions.length > 50)
@@ -29,9 +40,11 @@ function appendSuggestions(values: string[]) {
   additions.forEach(add)
   return true
 }
-defineExpose({ appendSuggestions })
+defineExpose({ appendSuggestions, start })
 function importTitles() {
   const values = titles.value.split(/\r?\n/).map(v => v.replace(/^\s*(?:[-*]|\d+[.)、])\s*/, "").trim()).filter(Boolean)
+  if (values.length)
+    removeEmptyRow()
   if (values.length + rows.value.length > 50) {
     error.value = t("page.meetings.batchLimit")
     return
@@ -72,18 +85,28 @@ async function save() {
 
 <template>
   <section class="mt-4 space-y-3" data-testid="meeting-action-batch">
-    <h3 v-if="showHeading" class="text-base font-medium">{{ t("page.meetings.batchTitle") }}</h3>
-    <p class="text-sm text-gray-500">{{ t("page.meetings.actionAudience") }}</p>
+    <h3 v-if="showHeading" class="text-base font-medium">
+      {{ t("page.meetings.batchTitle") }}
+    </h3>
+    <p class="text-sm text-gray-500">
+      {{ t("page.meetings.actionAudience") }}
+    </p>
     <details>
-      <summary class="cursor-pointer text-sm">{{ t("page.meetings.pasteTitles") }}</summary>
+      <summary class="cursor-pointer text-sm">
+        {{ t("page.meetings.pasteTitles") }}
+      </summary>
       <n-input v-model:value="titles" class="my-2" type="textarea" :disabled="busy || disabled" :placeholder="t('page.meetings.onePerLine')" />
-      <n-button size="small" :disabled="!titles.trim() || busy || disabled" @click="importTitles">{{ t("page.meetings.addRows") }}</n-button>
+      <n-button size="small" :disabled="!titles.trim() || busy || disabled" @click="importTitles">
+        {{ t("page.meetings.addRows") }}
+      </n-button>
     </details>
     <article v-for="(row, index) in rows" :key="row.id" class="border rounded-lg p-3 space-y-3" :data-testid="`meeting-action-row-${index}`">
       <div class="flex items-start gap-2">
         <span class="pt-1 text-gray-500">{{ index + 1 }}</span>
         <n-input v-model:value="row.title" :maxlength="255" :disabled="busy || disabled" :placeholder="t('page.meetings.actionTitle')" data-testid="meeting-action-title" />
-        <n-button quaternary :disabled="busy || disabled" @click="rows.splice(index, 1)">{{ t("common.delete") }}</n-button>
+        <n-button quaternary :disabled="busy || disabled" @click="rows.splice(index, 1)">
+          {{ t("common.delete") }}
+        </n-button>
       </div>
       <div class="grid gap-3 sm:grid-cols-2">
         <label>{{ t("page.projectWork.assignee") }}<people-picker :model-value="row.assignee_person_id ? `person:${row.assignee_person_id}` : row.assignee_user_id ? `user:${row.assignee_user_id}` : null" :project-id="meeting.project_id" :members="members.filter(m => m.can_write)" :disabled="busy || disabled" @update:model-value="choose(row, $event)" /></label>
@@ -95,7 +118,9 @@ async function save() {
         <label class="sm:col-span-2">{{ t("page.projectWork.deadlineNote") }}<n-input v-model:value="row.deadline_note" :maxlength="1000" :disabled="busy || disabled" /></label>
       </div>
       <details>
-        <summary class="cursor-pointer text-sm">{{ t("page.meetings.actionDetails") }}</summary>
+        <summary class="cursor-pointer text-sm">
+          {{ t("page.meetings.actionDetails") }}
+        </summary>
         <div class="mt-3 space-y-3">
           <label class="block">{{ t("page.projectWork.collaborators") }}<people-picker :model-value="[...row.collaborator_ids.map(id => `user:${id}`), ...row.collaborator_person_ids.map(id => `person:${id}`)]" multiple :project-id="meeting.project_id" :members="members.filter(m => m.can_write)" :disabled="busy || disabled" @update:model-value="choose(row, $event, true)" /></label>
           <label class="block">{{ t("page.projectWork.goal") }}<n-input v-model:value="row.goal" type="textarea" :maxlength="20000" :disabled="busy || disabled" /></label>
@@ -103,10 +128,16 @@ async function save() {
         </div>
       </details>
     </article>
-    <p v-if="error" class="text-sm text-red-600" role="alert">{{ error }}</p>
+    <p v-if="error" class="text-sm text-red-600" role="alert">
+      {{ error }}
+    </p>
     <div class="flex flex-wrap gap-2">
-      <n-button :disabled="busy || disabled || rows.length >= 50" @click="add()" data-testid="meeting-add-action-row">{{ t("page.meetings.addActionRow") }}</n-button>
-      <n-button v-if="rows.length && !draft" type="primary" :loading="busy" :disabled="disabled || rows.some(row => !row.title.trim())" @click="save" data-testid="meeting-create-action">{{ t("page.meetings.saveActions", { count: rows.length }) }}</n-button>
+      <n-button :disabled="busy || disabled || rows.length >= 50" data-testid="meeting-add-action-row" @click="add()">
+        {{ t("page.meetings.addActionRow") }}
+      </n-button>
+      <n-button v-if="rows.length && !draft" type="primary" :loading="busy" :disabled="disabled || rows.some(row => !row.title.trim())" data-testid="meeting-create-action" @click="save">
+        {{ t("page.meetings.saveActions", { count: rows.length }) }}
+      </n-button>
     </div>
   </section>
 </template>

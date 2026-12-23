@@ -43,6 +43,7 @@ export interface Meeting extends MeetingContent {
   work?: { relation: string, source_revision: number, item: ProjectWork }[]
 }
 export interface MeetingMember {
+  avatar_url?: string | null
   id: string
   name: string
   username: string

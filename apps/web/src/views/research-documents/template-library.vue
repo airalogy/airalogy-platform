@@ -3,6 +3,7 @@ import type { DocumentTemplate } from "@/service/api/document-templates"
 import type { ResearchLogScopeParams } from "@/service/api/research-log"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { archiveDocumentTemplate, listDocumentTemplates, scopeKey, templateError } from "@/service/api/document-templates"
+import PlusIcon from "~icons/tabler/plus"
 import TemplateEditorDialog from "./template-editor-dialog.vue"
 
 const props = defineProps<{ scope: ResearchLogScopeParams }>()
@@ -74,6 +75,9 @@ watch(() => JSON.stringify(props.scope), () => {
         {{ t('page.documentTemplates.library') }}
       </h2>
       <n-button v-if="canWrite" type="primary" data-testid="new-document-template" @click="editing = null">
+        <template #icon>
+          <n-icon :component="PlusIcon" />
+        </template>
         {{ t('page.documentTemplates.create') }}
       </n-button>
     </div>

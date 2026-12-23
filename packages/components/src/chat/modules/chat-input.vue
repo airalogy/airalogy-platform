@@ -845,6 +845,16 @@ function insertExample(text: string) {
 }
 defineExpose({ insertExample })
 
+// Home passes an editable suggestion, never a submit request. The editor
+// can mount after its panel, particularly on the first visit.
+const suggestion = defineModel<string>("suggestion")
+watch([suggestion, editor, loading], ([text, input, busy]) => {
+  if (text && input && !busy) {
+    insertExample(text)
+    suggestion.value = ""
+  }
+}, { immediate: true, flush: "post" })
+
 watch(prompt, (value) => {
   editor.value?.commands.setContent(value)
   editor.value?.commands.focus("end")

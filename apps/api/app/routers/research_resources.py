@@ -29,6 +29,7 @@ from app.models.research_execution import (
     ResearchResourceReservation,
     ResearchResourceReservationStatus,
 )
+from app.services.organization_modules import require_module
 from app.services.inventory_access import lot_matches_project
 from app.models.resource import (
     BookingStatus,
@@ -161,6 +162,7 @@ async def _active_task_context(
     )
     if task.status != ResearchTaskStatus.ACTIVE.value:
         raise HTTPException(status_code=409, detail="Research Task must be active")
+    await require_module(db_session, project.lab_id, "automation")
     lab = await db_session.get(Lab, task.lab_id)
     if lab is None:
         raise HTTPException(status_code=404, detail="Lab not found")

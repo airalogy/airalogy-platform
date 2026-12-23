@@ -58,6 +58,7 @@ import { fetchResourceCapabilities } from "@/service/api/resources"
 import { fetchUserProjects } from "@/service/api/users"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { useClosableMessage } from "@airalogy/composables"
 import CreateProjectModal from "./modules/create-project-modal.vue"
 import ProjectList from "./modules/project-list.vue"
@@ -68,7 +69,7 @@ import UnitResources from "./modules/unit-resources.vue"
 defineOptions({
   name: "ProjectDashboard",
 })
-
+const features = useOrganizationModules()
 const ActivityReview = defineAsyncComponent(() => import("@/views/home/activity-review.vue"))
 const wrapperRef = ref<{ reload: () => void }>()
 const scope = useUnitWorkspace()
@@ -97,15 +98,19 @@ const views = computed(() => [
   ...scope.filter
     ? [
         { id: "knowledge" as const, label: $t("page.labs.access.unitKnowledge") },
-        { id: "meetings" as const, label: $t("page.labs.access.unitMeetings") },
-        ...inventory.value ? [{ id: "inventory" as const, label: $t("page.labs.access.unitStock") }] : [],
-        { id: "purchase" as const, label: $t("page.workPlanning.purchase") },
+        ...features.enabled("meetings") ? [{ id: "meetings" as const, label: $t("page.labs.access.unitMeetings") }] : [],
+        ...inventory.value && features.enabled("inventory") ? [{ id: "inventory" as const, label: $t("page.labs.access.unitStock") }] : [],
+        ...features.enabled("procurement") ? [{ id: "purchase" as const, label: $t("page.workPlanning.purchase") }] : [],
       ]
     : [],
   { id: "report", label: $t(scope.filter ? "page.labs.access.unitReport" : "page.labs.access.unitOverview") },
   { id: "review", label: $t("page.labs.access.unitReview") },
 ] as const)
 const section = ref<typeof views.value[number]["id"]>("projects")
+watch(views, (items) => {
+  if (!items.some(item => item.id === section.value))
+    section.value = "projects"
+})
 const router = useRouter()
 function drill(unit: number) {
   scope.select(unit)

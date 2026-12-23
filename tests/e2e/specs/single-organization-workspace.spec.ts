@@ -17,6 +17,7 @@ test("company home, navigation and management remain usable at mobile and deskto
   await page.goto("/home")
   await expect(page.getByTestId("single-lab-identity")).toHaveText("Dev R&D Company")
   await expect(page.getByTestId("home-project-card").first()).toBeVisible()
+  await page.getByTestId("home-resources").locator("summary").click()
   await expect(page.getByTestId("home-resources").getByRole("link", { name: "库存", exact: true })).toHaveAttribute("href", "/organization/resources/inventory")
   await expect(page.getByTestId("home-resources")).toContainText("组织日志")
   await expect(page.getByTestId("home-resources")).not.toContainText("实验室")
@@ -115,6 +116,66 @@ test("the Airalogy product wordmark and a configured organization logo have sepa
   await expect(brand.locator("svg")).toHaveAttribute("viewBox", "0 0 684 184")
 })
 
+test("navigation pins follow More across desktop, rail, locale and phone", async ({ page }) => {
+  // Only the entries available to this user may be promoted from More.
+  const pinned = new Set(["hub", "lab-access"])
+  let fail = true
+  await page.route("**/api/workspace/navigation", async (route) => {
+    if (route.request().method() === "PUT") {
+      const { entry, pinned: value } = route.request().postDataJSON()
+      if (fail) {
+        fail = false
+        return route.fulfill({ status: 503, json: { detail: "Unavailable" } })
+      }
+      if (value)
+        pinned.add(entry)
+      else
+        pinned.delete(entry)
+    }
+    return route.fulfill({ json: { pinned: Array.from(pinned) } })
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/home")
+  const nav = page.getByTestId("workspace-navigation")
+  const more = page.getByTestId("workspace-more")
+  const panel = page.getByTestId("workspace-more-panel")
+  const pin = panel.getByTestId("nav-pin-my-meetings")
+  const meetings = nav.getByTestId("nav-entry-my-meetings")
+  await more.press("Enter")
+  await expect(pin).toHaveAttribute("aria-disabled", "false")
+  await expect(nav.getByTestId("nav-entry-hub")).toHaveCount(0)
+  await expect(nav.getByTestId("nav-entry-lab-access")).toHaveCount(0)
+  await pin.click()
+  await expect(panel.getByRole("alert")).toBeVisible()
+  await expect(meetings).toHaveCount(0)
+  await pin.press("Enter")
+  await expect(pin).toHaveAttribute("aria-pressed", "true")
+  await expect(meetings).toHaveText("会议")
+  await expect(page).toHaveURL(/\/home$/)
+  await page.keyboard.press("Escape")
+  await expect(more).toBeFocused()
+  await page.reload()
+  await meetings.click()
+  await expect(page).toHaveURL(/view=meetings/)
+  await expect(nav.locator("[aria-current=page]")).toHaveCount(1)
+  await expect(meetings).toHaveAttribute("aria-current", "page")
+  await changeHeaderLanguage(page, "English")
+  await expect(meetings).toHaveAccessibleName("Meetings")
+  await page.setViewportSize({ width: 1049, height: 860 })
+  await meetings.hover()
+  await expect(page.getByTestId("rail-hint")).toHaveText("Meetings")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByTestId("workspace-menu-trigger").click()
+  await more.click()
+  await expect(pin).toHaveAccessibleName("Unpin Meetings from main navigation")
+  await pin.click()
+  await expect(pin).toHaveAttribute("aria-pressed", "false")
+  await panel.getByTestId("workspace-more-back").click()
+  await expect(meetings).toHaveCount(0)
+  await expect(more).toHaveAttribute("aria-current", "page")
+  expect(Array.from(pinned)).toEqual(["hub", "lab-access"])
+})
+
 test("collapsed sidebar labels follow hover and keyboard focus without covering menus", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1049, height: 860 })
   await page.goto("/home")
@@ -141,6 +202,8 @@ test("collapsed sidebar labels follow hover and keyboard focus without covering 
   await expect(hint).toBeHidden()
   await page.mouse.move(400, 200)
   await home.focus()
+  await page.keyboard.press("Tab")
+  await expect(hint).toHaveText("工作")
   await page.keyboard.press("Tab")
   await expect(hint).toHaveText("项目")
   await more.hover()
@@ -389,16 +452,19 @@ test("project research can be searched by goal and state and returns to the same
 
 test("home links a pending research review to its task and labels the project", async ({ page }) => {
   const taskId = "a182eb65-e9e7-4a1c-9d3c-66d513994d67"
-  await page.route(/\/api\/research-tasks\?/, route => route.fulfill({ json: {
-    tasks: [{ id: taskId, title: "复核成像结果", project: { name: "细胞成像项目" } }],
-    total_count: 1,
+  await page.route("**/api/my-work?*view=home*", route => route.fulfill({ json: {
+    todos: [{ id: taskId, title: "复核成像结果", project: "细胞成像项目", kind: "research", status: "review_required", href: `/research/tasks/${taskId}` }],
+    total: 1,
+    meetings: [],
   } }))
   await page.goto("/home")
   const panel = page.getByTestId("home-attention-panel")
   const review = panel.locator(".workbench-task").filter({ hasText: "复核成像结果" })
   await expect(review).toContainText("细胞成像项目")
-  await expect(review.getByRole("link", { name: "复核成像结果" })).toHaveAttribute("href", `/research/tasks/${taskId}`)
-  await expect(panel.getByRole("link", { name: /待我处理/ })).toHaveAttribute("href", "/my-work?view=todos&scope=mine&period=all")
+  await expect(review).toHaveAttribute("href", `/research/tasks/${taskId}`)
+  await expect(panel.getByRole("link", { name: /查看全部/ })).toHaveAttribute("href", "/my-work?view=todos&scope=mine&period=all")
+  await panel.getByRole("button", { name: "待审核" }).click()
+  await expect(panel.getByRole("link", { name: /查看全部/ })).toHaveAttribute("href", /focus=review/)
   await expect(page.getByTestId("home-resources").locator('a[href="/research/tasks"]')).toHaveCount(0)
 })
 
@@ -544,21 +610,22 @@ test("workspace header separates navigation from creation and opens Aira on the 
     expect(await controls.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
     if (width >= 1280) {
       const nav = page.getByTestId("workspace-navigation")
-      await expect(nav.getByRole("link")).toHaveText(["首页", "项目", "协议", "文档", "知识", "日志"])
+      await expect(nav.getByRole("link").locator("span:first-of-type")).toHaveText(["首页", "工作", "项目", "协议", "文档"])
       const more = page.getByTestId("workspace-more")
       const moreBox = (await more.boundingBox())!
       const createBox = (await create.boundingBox())!
       expect(createBox.y + createBox.height).toBeLessThan(moreBox.y)
       expect(createBox.x + createBox.width).toBeLessThanOrEqual((await controls.boundingBox())!.width)
       await more.click()
-      const menu = page.locator(".n-dropdown-menu:visible")
+      const menu = page.getByTestId("workspace-more-panel")
       await expect(menu.getByText("组织日志", { exact: true })).toBeVisible()
       await expect(menu.getByText(/科研任务|科研自动化/)).toHaveCount(0)
       await more.click()
     }
     else {
       await page.getByTestId("workspace-menu-trigger").click()
-      await expect(page.getByRole("link", { name: "日志", exact: true }).last()).toBeVisible()
+      await page.getByTestId("workspace-more").click()
+      await expect(page.getByTestId("workspace-more-panel").getByRole("link", { name: "日志", exact: true })).toBeVisible()
       await expect(page.getByRole("link", { name: /科研任务|科研自动化/ })).toHaveCount(0)
       await page.getByTestId("collapse-sidebar").click()
     }

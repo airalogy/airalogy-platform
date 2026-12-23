@@ -1,26 +1,11 @@
 <template>
   <div data-testid="home-workspace" class="my-6 min-w-0 lg:my-8 space-y-6">
-    <getting-started-card />
     <main data-testid="home-work" class="min-w-0">
       <task-workbench :pins="pinnedItems" :pinning-keys="pinningKeys" @toggle-pin="handleTogglePin" />
     </main>
-    <section data-testid="home-resources" class="border border-gray-200 rounded-xl bg-gray-50 p-4">
-      <nav class="flex flex-wrap items-center gap-x-6 gap-y-3" :aria-label="$t('page.home.workspace.resources')">
-        <span class="aira-type-label">{{ $t('page.home.workspace.resources') }}</span>
-        <router-link v-for="entry in resourceEntries" :key="entry.name" :to="{ name: entry.name, params: entry.params }" class="text-primary hover:underline">
-          {{ $t(entry.label) }}
-        </router-link>
-      </nav>
-      <details class="mt-4">
-        <summary class="cursor-pointer text-gray-600">
-          {{ $t('page.home.workspace.pinnedResources') }}
-        </summary>
-        <pinned-items class="mt-3" :items="pinnedItems" :loading="pinnedLoading" :pinning-keys="pinningKeys" :max-count="maxPinnedCount" :hide-projects="true" @toggle-pin="handleTogglePin" @reorder-pinned="handleReorderPinned" />
-      </details>
-    </section>
     <details v-if="loading || totalCount > 0" class="min-w-0" data-testid="home-activity">
       <summary class="aira-type-card-title mb-3 cursor-pointer">
-        {{ $t('page.home.activities') }}
+        {{ $t('page.home.desk.activity') }}
       </summary>
       <n-spin :show="loading" class="min-h-20">
         <activity-card v-for="item in activityList" :key="item.id" v-bind="item" :loading="loading && totalCount === 0" />
@@ -28,6 +13,16 @@
           {{ $t('page.home.loadMore') }}
         </n-button>
       </n-spin>
+    </details>
+    <details data-testid="home-resources" class="min-w-0 border-t border-gray-200 pt-3 text-sm">
+      <summary class="cursor-pointer text-gray-600">{{ $t('page.home.workspace.pinnedResources') }}</summary>
+      <nav class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3" :aria-label="$t('page.home.workspace.resources')">
+        <span class="aira-type-label">{{ $t('page.home.workspace.resources') }}</span>
+        <router-link v-for="entry in resourceEntries" :key="entry.name" :to="{ name: entry.name, params: entry.params }" class="text-primary hover:underline">
+          {{ $t(entry.label) }}
+        </router-link>
+      </nav>
+      <pinned-items class="mt-3" :items="pinnedItems" :loading="pinnedLoading" :pinning-keys="pinningKeys" :max-count="maxPinnedCount" :hide-projects="true" @toggle-pin="handleTogglePin" @reorder-pinned="handleReorderPinned" />
     </details>
     <testing-notification-dialog v-if="!instanceStore.isSingleLab" v-model:show="showTestingDialog" @get-started="handleGetStarted" @dismiss="handleDismissDialog" />
   </div>
@@ -53,7 +48,6 @@ import { singleLabSharedEntries } from "@/utils/singleLabWorkspace"
 import TestingNotificationDialog from "@/views/auth/components/testing-notification-dialog.vue"
 import { useClosableMessage, useLoading } from "@airalogy/composables"
 import ActivityCard, { type IProps as ICardItem } from "./components/activity-card.vue"
-import GettingStartedCard from "./components/getting-started-card.vue"
 import PinnedItems from "./components/pinned-items.vue"
 import TaskWorkbench from "./components/task-workbench.vue"
 
@@ -68,7 +62,6 @@ const resourceEntries = computed(() => [
       ? { name: entry.name, label: "page.resourceLibrary.inventory", params: { labUid: instanceStore.lab!.uid, section: "inventory" } }
       : { ...entry, params: { labUid: instanceStore.lab!.uid } })
     : [{ name: "labs-my", label: "common.labs" }]),
-  { name: "protocols-my", label: "page.home.workspace.section.protocols" },
   { name: "knowledge-home", label: instanceStore.isSingleLab ? "page.knowledge.myKnowledge" : "page.home.workspace.section.knowledge" },
 ] as { name: App.Global.RouteNameKey, label: I18n.I18nKey, params?: { labUid: string } }[])
 
