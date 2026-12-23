@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     )
 
     APP_ENV: str = "development"
+    LOCAL_PREVIEW: bool = False
+
+    @property
+    def private_preview(self) -> bool:
+        return self.LOCAL_PREVIEW and "_p_" in self.DATABASE_URL.rsplit("/", 1)[-1]
+
     DATABASE_URL: str
     LEGACY_ACTIVITY_TIME_ZONE: str | None = None
     SECRET_KEY: str
@@ -530,8 +536,43 @@ class ProdSettings(Settings):
     APP_ENV: str = "production"
 
 
-config = (
-    ProdSettings()
-    if os.getenv("APP_ENV", "development") == "production"
-    else Settings()
-)
+def load_runtime_settings() -> Settings:
+    if os.getenv("LOCAL_PREVIEW") == "1":
+        # Alembic and the reload child import this before constructing engines.
+        # Reject URL parameters, alternate hosts, Unix sockets and database names.
+        patterns = {
+            "DATABASE_URL": r"postgresql\+asyncpg://preview:[a-f0-9]{64}@127\.0\.0\.1:55472/preview_[a-f0-9]{16}_(?:p_)?[a-f0-9]{12}",
+            "REDIS_URL": r"redis://:[a-f0-9]{64}@127\.0\.0\.1:56472/0",
+            "MINIO_ENDPOINT": r"127\.0\.0\.1:59472",
+            "MINIO_BUCKET": r"preview-[a-f0-9]{16}-(?:p-)?[a-f0-9]{12}",
+        }
+        if any(not re.fullmatch(pattern, os.getenv(name, "")) for name, pattern in patterns.items()):
+            raise RuntimeError("Refusing non-preview storage configuration")
+        database = os.environ["DATABASE_URL"].rsplit("/", 1)[-1]
+        if database.replace("_", "-") != os.environ["MINIO_BUCKET"]:
+            raise RuntimeError("Mismatched preview storage")
+        if os.getenv("APP_ENV") != "development" or os.getenv("STORAGE_BACKEND") != "minio":
+            raise RuntimeError("Invalid local preview mode")
+        # Allow only a model configured by the owner of this local copy. Never
+        # inherit workstation credentials, endpoints or a production .env file.
+        allow_org_ai = (
+            "_p_" in database
+            and os.getenv("SIGNUP_MODE") == "disabled"
+            and os.getenv("LOCAL_PREVIEW_ORGANIZATION_AI") == "1"
+            and not os.getenv("AI_ENABLED")
+        )
+        return Settings(
+            _env_file=None,
+            AI_ENABLED=None if allow_org_ai else False,
+            DASHSCOPE_API_KEY="", DASHSCOPE_BASE_URL="",
+            OPENAI_API_KEY="", OPENAI_BASE_URL="", ENABLE_GPT_MODEL=False,
+            MASTERBRAIN_CALL_MODE="package", CHAT_API_ENDPOINT="",
+            ORGANIZATION_AI_ALLOWED_BASE_URLS="",
+            SMS_LOGIN_ENABLED=False,
+            RESEARCH_EMAIL_NOTIFICATIONS_ENABLED=False,
+        )
+    cls = ProdSettings if os.getenv("APP_ENV") == "production" else Settings
+    return cls(LOCAL_PREVIEW=False)
+
+
+config = load_runtime_settings()

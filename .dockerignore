@@ -1,4 +1,6 @@
 .git
+**/airalogy-preview.json
+**/*.airalogy-preview.json
 .github
 .husky
 .agents

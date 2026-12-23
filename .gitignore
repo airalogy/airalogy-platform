@@ -41,6 +41,8 @@ Thumbs.db
 
 # Local private operational files (never commit)
 /.private/
+airalogy-preview.json
+*.airalogy-preview.json
 
 # Husky
 .husky/_

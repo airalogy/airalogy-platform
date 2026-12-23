@@ -149,7 +149,7 @@ from .workflow_definitions import router as workflow_definitions_router
 from .workflow_files import router as workflow_files_router
 from .workspace import router as workspace_router
 
-if config.APP_ENV != "production":
+if config.APP_ENV != "production" and not config.private_preview:
     from .dev_fixtures import router as dev_fixtures_router
 
 log_path = Path(config.LOG_FILE)
@@ -160,7 +160,7 @@ log_path.parent.mkdir(parents=True, exist_ok=True)
 async def lifespan(_: FastAPI):
     configure_platform_usage_tracking()
     resource_job_stop = asyncio.Event()
-    resource_job_task = asyncio.create_task(
+    resource_job_task = None if config.LOCAL_PREVIEW else asyncio.create_task(
         run_persistent_job_worker(resource_job_stop),
         name="resource-governance-jobs",
     )
@@ -168,7 +168,8 @@ async def lifespan(_: FastAPI):
         yield
     finally:
         resource_job_stop.set()
-        await resource_job_task
+        if resource_job_task is not None:
+            await resource_job_task
         clear_platform_usage_tracking()
         await close_protocol_engine_pool()
 
@@ -310,7 +311,7 @@ async def logger_middleware(request: Request, call_next):
 
 @app.exception_handler(SQLAlchemyError)
 async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
-    if is_external_path(request.url.path) or any(path in request.url.path for path in ("/organization-finance/", "/recording-drafts", "/organization-procurement/", "/meeting-integrations/", "/meetings", "/meeting-workspace/")):
+    if config.private_preview or is_external_path(request.url.path) or any(path in request.url.path for path in ("/organization-finance/", "/recording-drafts", "/organization-procurement/", "/meeting-integrations/", "/meetings", "/meeting-workspace/")):
         logger.error("Restricted request database failure: %s", type(exc).__name__)
         return ORJSONResponse(
             status_code=500,
@@ -339,7 +340,7 @@ async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
-    if is_external_path(request.url.path):
+    if config.private_preview or is_external_path(request.url.path):
         logger.error("External request failure: %s", type(exc).__name__)
     else:
         logger.exception("Unhandled request failed")
@@ -465,7 +466,7 @@ app.include_router(workflow_definitions_router)
 app.include_router(workflow_analysis_methods_router)
 app.include_router(workflow_files_router)
 
-if config.APP_ENV != "production":
+if config.APP_ENV != "production" and not config.private_preview:
     app.include_router(dev_fixtures_router)
 
 app.include_router(aira_memory_router)

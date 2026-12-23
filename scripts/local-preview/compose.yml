@@ -1,0 +1,47 @@
+# Shared by local worktrees. Never use the production Compose project or env file.
+services:
+  db:
+    image: airalogy-platform-e2e-db:latest
+    build:
+      context: ../../apps/api
+      dockerfile: postgresql.Dockerfile
+    environment:
+      POSTGRES_USER: preview
+      POSTGRES_PASSWORD: ${PREVIEW_DB_PASSWORD:?}
+      POSTGRES_DB: postgres
+    ports: ["127.0.0.1:55472:5432"]
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "preview", "-d", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
+  cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${PREVIEW_CACHE_PASSWORD:?}", "--save", ""]
+    ports: ["127.0.0.1:56472:6379"]
+    environment:
+      REDISCLI_AUTH: ${PREVIEW_CACHE_PASSWORD:?}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  files:
+    image: airalogy-platform-object-storage:e2e
+    build:
+      context: ../../deploy/object-storage
+    command: server /data --address ":9200" --console-address ":9201"
+    ports: ["127.0.0.1:59472:9200"]
+    environment:
+      MINIO_ROOT_USER: preview
+      MINIO_ROOT_PASSWORD: ${PREVIEW_STORAGE_PASSWORD:?}
+    volumes: ["objects:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "mc alias set preview http://127.0.0.1:9200 preview $$MINIO_ROOT_PASSWORD >/dev/null && mc ready preview"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
+volumes:
+  database:
+  objects:

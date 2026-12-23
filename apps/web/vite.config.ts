@@ -78,7 +78,8 @@ const sassFileImporter: FileImporter<"sync"> = {
 
 // https://vitejs.dev/config/
 export default defineConfig((configEnv) => {
-  const loadedEnv = loadEnv(configEnv.mode, process.cwd(), "")
+  const preview = process.env.LOCAL_PREVIEW === "1" && configEnv.command === "serve"
+  const loadedEnv = preview ? {} : loadEnv(configEnv.mode, process.cwd(), "")
   const viteEnv = {
     ...loadedEnv,
     ...process.env,
@@ -91,6 +92,7 @@ export default defineConfig((configEnv) => {
   console.log(`[Vite Config] VITE_HTTP_PROXY: ${viteEnv.VITE_HTTP_PROXY}`)
 
   return {
+    envDir: preview ? false : undefined,
     worker: { format: "es" },
     publicDir: configEnv.mode === "agent-preview" ? false : "public",
     build: {
@@ -116,10 +118,30 @@ export default defineConfig((configEnv) => {
     define: { BUILD_TIME: JSON.stringify(BUILD_TIME, null, 0) },
     server: {
       host: "0.0.0.0",
+      fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.private/**", "**/*airalogy-preview.json"] },
       port: 3000,
       open: !process.env.CI,
       proxy: createViteProxy(viteEnv),
       strictPort: true,
+      ...(preview && process.env.VITE_PRIVATE_PREVIEW === "1"
+        ? {
+            cors: false,
+            headers: {
+              "Referrer-Policy": "no-referrer",
+              "Cache-Control": "no-store",
+              "Content-Security-Policy": [
+                "default-src 'self' blob: data:",
+                "connect-src 'self' ws://127.0.0.1:3172 http://127.0.0.1:4172 http://127.0.0.1:59472 blob: data:",
+                "img-src 'self' data: blob: http://127.0.0.1:59472",
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
+                "style-src 'self' 'unsafe-inline'",
+                "form-action 'self'",
+                "frame-ancestors 'none'",
+                "base-uri 'self'",
+              ].join("; "),
+            },
+          }
+        : {}),
       // Remove CORS restrictions in development for external images
       ...(configEnv.mode === "production"
         ? {
