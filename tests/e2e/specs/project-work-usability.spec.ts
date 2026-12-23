@@ -127,28 +127,35 @@ test("activity date and outcome survive reload before body text is entered", asy
   await expect(page).not.toHaveURL(/[?&]item=/)
 })
 
-test("Home lets the researcher continue past the first six assigned items", async ({ page }) => {
+test("The home preview opens the full list of assigned items in the work center", async ({ page }) => {
   const response = await page.request.post("/api/signin_by_email", { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })
   expect(response.ok()).toBeTruthy()
-  const headers = { "Auth-Token": (await response.json()).token }
+  const { token, user } = await response.json()
+  const headers = { "Auth-Token": token }
   const projectResponse = await page.request.get("/api/projects/by_uid", { headers, params: { lab_uid: "dev_lab", project_uid: "quickstart" } })
   expect(projectResponse.ok()).toBeTruthy()
-  const info = await projectResponse.json()
-  const memberResponse = await page.request.get("/api/project-work/members", { headers, params: { project_id: info.id } })
-  expect(memberResponse.ok()).toBeTruthy()
-  const owner = (await memberResponse.json()).members.find((member: { username: string }) => member.username === "dev_owner")
-  expect(owner).toBeTruthy()
   const prefix = `Synthetic assigned pagination ${Date.now()}`
+  const project = await page.request.post("/api/projects", {
+    headers,
+    data: { lab_id: (await projectResponse.json()).lab_id, uid: `queue_${Date.now()}`, name: prefix, type: 1 },
+  })
+  expect(project.ok(), await project.text()).toBeTruthy()
+  const { id } = await project.json()
   for (let index = 0; index < 7; index++) {
-    const created = await page.request.post("/api/project-work", { headers, data: { id: crypto.randomUUID(), project_id: info.id, assignee_user_id: owner.id, title: `${prefix} ${index}` } })
+    const created = await page.request.post("/api/project-work", { headers, data: { id: crypto.randomUUID(), project_id: id, assignee_user_id: user.id, title: `${prefix} ${index}` } })
     expect(created.ok(), await created.text()).toBeTruthy()
   }
   await page.goto("/home")
-  const summary = page.getByTestId("work-summary")
-  await expect(summary.locator("li")).toHaveCount(6)
-  await summary.getByTestId("work-summary-more").click()
-  await expect(summary.locator("li").filter({ hasText: prefix })).toHaveCount(7)
-  await expect(summary.locator('[data-testid="work-summary-more"].n-button--loading')).toHaveCount(0)
+  const summary = page.getByTestId("home-attention-panel")
+  await expect(summary.getByTestId("workbench-attention").getByRole("link")).toHaveCount(5)
+  await summary.getByRole("link", { name: /查看全部/ }).click()
+  await expect(page).toHaveURL(/my-work\?view=todos&scope=mine&period=all/)
+  const select = page.locator(".todo-filters .n-select").nth(1)
+  await select.click()
+  await select.locator("input").fill(prefix)
+  await page.locator(".n-base-select-option").filter({ hasText: prefix }).click()
+  await expect(page).toHaveURL(new RegExp(`project=${id}`))
+  await expect(page.locator("article.todo").filter({ hasText: prefix })).toHaveCount(7)
 })
 
 test("work filters, hold and revision-safe quick completion share a single drawer", async ({ page }, testInfo) => {
