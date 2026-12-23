@@ -36,8 +36,12 @@
       </div>
       <div ref="conversationViewport" class="h-full w-full overflow-x-hidden" :class="{ 'overflow-y-auto overscroll-contain': embedded }">
         <div class="mx-auto max-w-3xl min-h-full w-full flex flex-col">
+          <p v-if="privatePreview && !session?.data.length" class="mx-3 mt-2 mb-1 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="preview-aira-notice">
+            {{ $t("common.footer.previewAiraNotice") }}
+          </p>
           <use-shortcuts v-if="embedded || session?.data.length" />
           <chat-interface
+            v-model:suggestion="suggestion"
             v-model:role="role"
             v-model:full-screen="appStore.fullContent"
             v-model:could-change-role="couldChangeRole"
@@ -103,6 +107,8 @@ defineOptions({
 })
 
 const { embedded = false } = defineProps<{ embedded?: boolean }>()
+const suggestion = defineModel<string>("suggestion")
+const privatePreview = import.meta.env.DEV && import.meta.env.VITE_PRIVATE_PREVIEW === "1"
 const [DefineShortcuts, UseShortcuts] = createReusableTemplate()
 const { actions, open: openSkill, dispatch } = useAiraSceneSkills("workspace")
 function openDirectoryAction(id: string) {

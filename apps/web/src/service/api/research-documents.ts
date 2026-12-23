@@ -47,7 +47,14 @@ export interface ResearchDocument extends DocumentContent, ResearchLogScopeParam
   created_at: string
   updated_at: string
 }
+export type DocumentRange = "all" | "projects"
+export type DocumentReadScope = ResearchLogScopeParams | { scope_type: DocumentRange, project_ids?: string[] }
+
 export interface DocumentSummary {
+  scope_type?: ResearchLogScopeParams["scope_type"]
+  scope_name?: string
+  lab_id?: string | null
+  project_id?: string | null
   meeting_url?: string | null
   meeting_status?: "held" | "planned" | "cancelled" | null
   id: string
@@ -62,6 +69,7 @@ export interface DocumentSummary {
   occurred_at: string
 }
 export interface DocumentBrowseParams {
+  work_reports?: boolean
   q?: string
   kind?: string
   page?: number
@@ -103,16 +111,17 @@ export async function documentRequest<T>(options: Parameters<typeof request<T>>[
   return data
 }
 export function listResearchDocuments(
-  scope: ResearchLogScopeParams,
+  scope: DocumentReadScope,
   params: DocumentBrowseParams = {},
 ) {
   return documentRequest<{ items: DocumentSummary[], total_count: number, has_searchable_items: boolean, can_write: boolean }>({
     url: "/research-documents",
     params: { ...scope, ...params },
+    paramsSerializer: { indexes: null },
   })
 }
-export function researchDocumentCalendar(scope: ResearchLogScopeParams, params: { month: string, q?: string, kind?: string, time_zone: string }) {
-  return documentRequest<{ days: { date: string, count: number }[] }>({ url: "/research-documents/calendar", params: { ...scope, ...params } })
+export function researchDocumentCalendar(scope: DocumentReadScope, params: { month: string, q?: string, kind?: string, time_zone: string }) {
+  return documentRequest<{ days: { date: string, count: number }[] }>({ url: "/research-documents/calendar", params: { ...scope, ...params }, paramsSerializer: { indexes: null } })
 }
 export function createResearchDocument(
   data: Partial<DocumentContent> &
@@ -283,4 +292,24 @@ export function researchProtocolSources(project_id: string, q = "") {
 
 export function researchDocumentSubmissions(id: string) {
   return documentRequest<{ items: { id: string, source_revision: number, snapshot: Record<string, unknown>, created_at: string }[] }>({ url: `/research-documents/${id}/submissions` })
+}
+
+export interface WritingTurn {
+  role: "user" | "assistant"
+  text: string
+}
+
+export function proposeDocumentWriting(
+  id: string,
+  data: { expected_revision: number, locale: string, instruction: string, selection?: number[], history: WritingTurn[] },
+  signal: AbortSignal,
+) {
+  return documentRequest<{ action: "answer" | "replace", message: string, replacement: string | null }>({
+    url: `/aira/document-writing/${id}`,
+    method: "POST",
+    data,
+    signal,
+    timeout: 100_000,
+    metadata: { noRetry: true },
+  })
 }

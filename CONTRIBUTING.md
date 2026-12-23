@@ -4,6 +4,10 @@
 
 Thanks for contributing to Airalogy Platform.
 
+## Local preview
+
+Run `pnpm dev:local` for an isolated single-organization workspace. See [the local preview guide](scripts/local-preview/README.md) for offline imports, optional private providers, separately authorized work history and testing Aira with `pnpm dev:local --aira`.
+
 ## Development Principles
 
 - Keep Community Edition usable as a self-hosted product.

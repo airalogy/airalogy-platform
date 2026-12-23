@@ -64,6 +64,7 @@ from app.routers.research_compute_runners import (
     RunnerToken,
     authenticate_compute_runner,
 )
+from app.services.organization_modules import require_module
 from app.services.analysis_compute import (
     analysis_compute_input_bytes,
     emit_analysis_compute_event,
@@ -281,6 +282,8 @@ async def _task_context(
     await require_research_capability(
         db_session, user=current_user, project=project, capability=capability
     )
+    if capability != "research.read":
+        await require_module(db_session, project.lab_id, "automation")
     lab = await db_session.get(Lab, task.lab_id)
     if lab is None:
         raise HTTPException(status_code=404, detail="Lab not found")

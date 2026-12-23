@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { Meeting, MeetingMember } from "@/service/api/meetings"
+import type { ProjectPerson } from "@/service/api/project-people"
+import type { ProjectWork } from "@/service/api/project-work"
 import {
   type Options,
   roomOptions,
@@ -7,11 +10,13 @@ import {
   workspaceGet,
   workspaceSave,
 } from "@/service/api/meeting-workspace"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { createResearchDocumentId } from "@/utils/research-document-id"
-import ActionPanel from "@/views/project-work/action-panel.vue"
-import ActionStatus from "@/views/project-work/action-status.vue"
 import PlanPicker from "@/views/project-work/plan-picker.vue"
+import ChevronIcon from "~icons/tabler/chevron-down"
+import PlusIcon from "~icons/tabler/plus"
 import { useI18n } from "vue-i18n"
+import MeetingActionList from "./meeting-action-list.vue"
 
 const props = defineProps<{
   id: string
@@ -20,14 +25,66 @@ const props = defineProps<{
   revision: number
   manage: boolean
   suggestions?: string[]
-  personalOnly?: boolean
+  meeting?: Meeting
+  members?: MeetingMember[]
+  people?: ProjectPerson[]
+  editing?: boolean
+  disabled?: boolean
 }>()
+const emit = defineEmits<{ saved: [item: ProjectWork], link: [], openBatch: [], privateDirty: [value: boolean] }>()
+const features = useOrganizationModules()
 const { t } = useI18n()
 const tr = (key: string) => t(`page.meetingSpace.${key}`)
 const tasks = ref<Task[]>([])
+const visibleTasks = computed(() => tasks.value.filter(task => task.audience !== "project" || features.enabled("work")))
 const options = ref<Options>({ people: [], projects: [] })
-const project = ref("")
-const audience = ref("personal")
+const project = ref(props.meeting?.project_id || "")
+const canBatch = computed(() => Boolean(features.enabled("work") && props.meeting?.can_comment && props.meeting.can_create_work))
+const canPrivate = computed(() => props.manage && !props.editing)
+const audience = ref(canBatch.value ? "project" : "personal")
+const mode = ref("")
+const expanded = computed(() => mode.value === "create")
+const batch = computed(() => canBatch.value && audience.value === "project")
+const menu = computed(() => {
+  const items = []
+  if (canBatch.value || canPrivate.value)
+    items.push({ key: "create", label: t("page.meetings.newItem") })
+  if (props.meeting?.can_comment && features.enabled("work"))
+    items.push({ key: "link", label: t("page.meetings.linkExisting") })
+  if (canBatch.value && !props.editing)
+    items.push({ key: "previous", label: t("page.meetings.reviewPrevious") })
+  return items
+})
+function choose(value: string) {
+  mode.value = value
+  if (value === "link")
+    emit("link")
+  if (value === "create" && batch.value)
+    emit("openBatch")
+}
+function close() {
+  mode.value = ""
+}
+function openProject() {
+  if (canBatch.value) {
+    audience.value = "project"
+    mode.value = "create"
+  }
+}
+watch(() => props.editing, (editing) => {
+  if (editing)
+    openProject()
+}, { immediate: true })
+watch([canBatch, canPrivate], () => {
+  if (props.meeting && audience.value === "project" && !canBatch.value)
+    audience.value = "personal"
+  if (props.meeting && !canPrivate.value && !canBatch.value)
+    close()
+})
+watch(() => features.enabled("work"), (enabled) => {
+  if (!enabled && audience.value === "project")
+    audience.value = "personal"
+})
 const assignee = ref<string | null>(null)
 const readers = ref<string[]>([])
 const title = ref("")
@@ -35,39 +92,53 @@ const description = ref("")
 const due = ref("")
 const week = ref<string | null>(null)
 const long = ref(false)
-const active = ref<Task>()
+watch([title, description, due, long, week, readers, assignee], () => {
+  emit("privateDirty", Boolean(title.value.trim() || description.value.trim() || due.value || long.value || week.value || readers.value.length || assignee.value))
+})
 const busy = ref(false)
 const listError = ref(false)
 const optionsError = ref(false)
 const saveError = ref("")
 const loaded = ref(false)
-const expanded = ref(false)
+let sequence = 0
 let key = createResearchDocumentId()
 async function load() {
+  const ticket = ++sequence
   listError.value = false
+  tasks.value = []
+  if (props.meeting && !props.meeting.can_read_sources) {
+    loaded.value = true
+    return
+  }
   loaded.value = false
   try {
-    tasks.value = await workspaceGet<Task[]>(`${spaceUrl(props.id)}/actions`)
-    loaded.value = true
+    const result = await workspaceGet<Task[]>(`${spaceUrl(props.id)}/actions`)
+    if (ticket === sequence) {
+      tasks.value = result
+      loaded.value = true
+    }
   }
   catch {
-    listError.value = true
+    if (ticket === sequence)
+      listError.value = true
   }
 }
-onMounted(load)
+watch([() => props.meeting?.can_read_sources, () => props.revision], load, { immediate: true })
 const optionsAttempt = ref(0)
+watch([() => props.id, () => props.lab, project, canPrivate], () => {
+  readers.value = []
+  assignee.value = null
+})
 watch(
-  [() => props.lab, () => props.manage, expanded, project, optionsAttempt],
+  [() => props.id, () => props.lab, canPrivate, expanded, batch, project, optionsAttempt],
   async (_, __, cleanup) => {
     let current = true
     cleanup(() => {
       current = false
     })
-    readers.value = []
-    assignee.value = null
     optionsError.value = false
     options.value = { people: [], projects: [] }
-    if (!expanded.value || !props.manage || !props.lab)
+    if (!expanded.value || !canPrivate.value || batch.value || !props.lab)
       return
     try {
       const result = await roomOptions(props.lab, project.value)
@@ -81,8 +152,10 @@ watch(
   },
   { immediate: true },
 )
+const valid = computed(() => Boolean(title.value.trim()) && (audience.value !== "project" || Boolean(project.value))
+  && (audience.value !== "selected" || Boolean(assignee.value || readers.value.length)))
 async function save() {
-  if (busy.value)
+  if (busy.value || batch.value || !canPrivate.value || !valid.value || props.disabled)
     return
   busy.value = true
   saveError.value = ""
@@ -104,7 +177,10 @@ async function save() {
     title.value = description.value = due.value = ""
     week.value = null
     long.value = false
-    expanded.value = false
+    readers.value = []
+    assignee.value = null
+    audience.value = canBatch.value ? "project" : "personal"
+    close()
     await load()
   }
   catch (e) {
@@ -117,100 +193,122 @@ async function save() {
 }
 function fromSelection(value: string) {
   title.value = value.slice(0, 255)
-  expanded.value = true
+  audience.value = "personal"
+  mode.value = "create"
 }
-defineExpose({ fromSelection })
+defineExpose({ fromSelection, close, openProject })
 </script>
 
 <template>
-  <section class="follow-ups space-y-3">
-    <header class="tasks-head">
-      <h2 class="aira-type-section-title">{{ tr("actions") }}</h2>
-      <n-button v-if="manage && !expanded" size="small" @click="expanded = true">{{ tr("addTask") }}</n-button>
-    </header>
-    <p v-if="personalOnly" class="aira-type-meta">{{ t("page.actions.separate") }}</p>
-    <action-panel v-if="active" :id="active.id" :key="active.id" :restricted="active.audience !== 'project'" @saved="load" @close="active = undefined" />
-    <div v-if="listError" class="task-error" role="alert">
-      {{ tr("taskListFailed") }}
-      <n-button text @click="load">{{ t("common.retry") }}</n-button>
-    </div>
-    <p v-else-if="loaded && !tasks.length" class="aira-type-meta">{{ tr("noMeetingTasks") }}</p>
-    <ul v-if="tasks.length" class="task-list">
-      <li v-for="item in tasks" :key="item.id">
-        <span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span><router-link :to="item.href || { name: 'my-work', query: { task: item.id } }">
-          {{
-            item.title
-          }}
-        </router-link>
-        <span v-if="item.assignee_name" class="task-state">{{ item.assignee_name }}</span>
-        <action-status :state="item.state" />
-        <span v-if="item.plan_week || item.long_term" class="task-state">{{ item.long_term ? t("page.actions.long") : t("page.actions.weekOf", { date: item.plan_week }) }}</span>
-        <time v-if="item.due" :datetime="item.due">{{ t("page.myWork.due", { day: item.due }) }}</time>
-        <n-button size="small" secondary type="primary" @click="active = item">{{ t("page.actions.follow") }}</n-button>
-      </li>
-    </ul>
-    <div v-if="manage && suggestions?.length" class="flex flex-wrap items-center gap-2">
-      {{ tr("draftTasks") }}
-      <n-button
-        v-for="suggestion in suggestions"
-        :key="suggestion"
-        size="small"
-        @click="fromSelection(suggestion)"
-      >
-        {{ suggestion }}
-      </n-button>
-    </div>
-    <form v-if="expanded && manage" class="task-form grid gap-3" @submit.prevent="save">
-      <div v-if="optionsError" role="alert">
-        {{ tr("taskOptionsFailed") }}
-        <n-button text @click="optionsAttempt++">{{ t("common.retry") }}</n-button>
-      </div>
-      <p v-if="saveError" role="alert">{{ saveError }}</p>
-      <label>{{ tr("taskTitle") }}<n-input v-model:value="title" required maxlength="255" /></label>
-      <label>{{ tr("taskDescription") }}<n-input v-model:value="description" type="textarea" /></label>
-      <label>{{ tr("audience") }}
-        <select v-model="audience"><option value="personal">{{ tr("personal") }}</option><option value="selected">{{ tr("selected") }}</option><option v-if="projects.length && !personalOnly" value="project">{{ tr("project") }}</option></select></label>
-      <label v-if="projects.length">{{ tr("projectLink") }}
-        <select v-model="project" :required="audience === 'project'"><option value="">—</option><option
-          v-for="p in options.projects.filter(p => projects.includes(p.id))"
-          :key="p.id"
-          :value="p.id"
-        >{{ p.name }}</option></select></label>
-      <label v-if="audience !== 'personal'">{{ tr("assignee")
-      }}<n-select
-        v-model:value="assignee"
-        filterable
-        clearable
-        :options="options.people"
-        value-field="id"
-        label-field="name"
-      /></label>
-      <label v-if="audience === 'selected'">{{ tr("alsoRead")
-      }}<n-select
-        v-model:value="readers"
-        multiple
-        filterable
-        :options="options.people"
-        value-field="id"
-        label-field="name"
-      /></label>
-      <div>{{ t("page.actions.plan") }}<plan-picker v-model:week="week" v-model:long-term="long" :disabled="busy" /></div>
-      <label>{{ tr("due") }} <input v-model="due" type="date"></label>
-      <p v-if="audience === 'project'">
-        {{ tr("projectAudience") }}
-      </p>
-      <div>
-        <n-button
-          attr-type="submit"
-          type="primary"
-          :loading="busy"
-          :disabled="!title.trim() || (audience === 'project' && !project)"
-        >
-          {{ tr("addTask") }}
+  <section :id="meeting ? 'meeting-actions' : undefined" class="follow-ups space-y-3">
+    <meeting-action-list :meeting="features.enabled('work') ? meeting : undefined" :members="members" :people="people" :tasks="visibleTasks" :loaded="loaded" @saved="emit('saved', $event)" @refresh="load">
+      <template #tools>
+        <n-dropdown v-if="menu.length > 1" trigger="click" placement="bottom-end" :options="menu" @select="choose">
+          <n-button size="small" type="primary" :disabled="busy || disabled" data-testid="meeting-add-item">
+            <template #icon>
+              <plus-icon />
+            </template>{{ t("page.meetings.addItem") }}<chevron-icon class="ml-1" />
+          </n-button>
+        </n-dropdown>
+        <n-button v-else-if="menu.length" type="primary" size="small" :disabled="busy || disabled" data-testid="meeting-add-item" @click="choose(menu[0].key)">
+          <template #icon>
+            <plus-icon />
+          </template>{{ menu[0].key === 'create' ? t('page.meetings.addItem') : menu[0].label }}
         </n-button>
-        <n-button text :disabled="busy" @click="expanded = false">{{ t("common.cancel") }}</n-button>
+      </template>
+      <div v-if="listError" class="task-error" role="alert">
+        {{ tr("taskListFailed") }}
+        <n-button text @click="load">
+          {{ t("common.retry") }}
+        </n-button>
       </div>
-    </form>
+      <div v-if="canPrivate && suggestions?.length" class="flex flex-wrap items-center gap-2">
+        {{ tr("draftTasks") }}
+        <n-button
+          v-for="suggestion in suggestions"
+          :key="suggestion"
+          size="small"
+          @click="fromSelection(suggestion)"
+        >
+          {{ suggestion }}
+        </n-button>
+      </div>
+      <div v-show="mode" class="composer">
+        <header class="tasks-head">
+          <label v-if="expanded" class="visibility">{{ tr("audience") }}
+            <select v-model="audience" :disabled="busy" data-testid="item-visibility" @change="batch && emit('openBatch')">
+              <option v-if="canBatch || (!meeting && projects.length && features.enabled('work'))" value="project">{{ tr("project") }}</option>
+              <option v-if="canPrivate" value="selected">{{ tr("selected") }}</option>
+              <option v-if="canPrivate" value="personal">{{ tr("personal") }}</option>
+            </select>
+          </label>
+          <strong v-else>{{ menu.find(item => item.key === mode)?.label }}</strong>
+          <n-button size="small" text :disabled="busy" @click="close">
+            {{ t("common.collapse") }}
+          </n-button>
+        </header>
+        <div v-show="expanded && batch">
+          <slot name="project" />
+        </div>
+        <slot v-if="mode === 'link'" name="link" />
+        <slot v-if="mode === 'previous'" name="previous" />
+        <form v-if="expanded && canPrivate && !batch" class="task-form grid gap-3" @submit.prevent="save">
+          <p v-if="audience === 'selected'" class="aira-type-meta">
+            {{ tr("selectedHint") }}
+          </p>
+          <div v-if="optionsError" role="alert">
+            {{ tr("taskOptionsFailed") }}
+            <n-button text @click="optionsAttempt++">
+              {{ t("common.retry") }}
+            </n-button>
+          </div>
+          <p v-if="saveError" role="alert">
+            {{ saveError }}
+          </p>
+          <label>{{ tr("taskTitle") }}<n-input v-model:value="title" required maxlength="255" data-testid="meeting-private-title" /></label>
+          <label>{{ tr("taskDescription") }}<n-input v-model:value="description" type="textarea" /></label>
+          <label v-if="!meeting && projects.length">{{ tr("projectLink") }}
+            <select v-model="project" :required="audience === 'project'"><option value="">—</option><option
+              v-for="p in options.projects.filter(p => projects.includes(p.id))"
+              :key="p.id"
+              :value="p.id"
+            >{{ p.name }}</option></select></label>
+          <label v-if="audience !== 'personal'">{{ tr("assignee")
+          }}<n-select
+            v-model:value="assignee"
+            filterable
+            clearable
+            :options="options.people"
+            value-field="id"
+            label-field="name"
+          /></label>
+          <label v-if="audience === 'selected'">{{ tr("alsoRead")
+          }}<n-select
+            v-model:value="readers"
+            multiple
+            filterable
+            :options="options.people"
+            value-field="id"
+            label-field="name"
+          /></label>
+          <div>{{ t("page.actions.plan") }}<plan-picker v-model:week="week" v-model:long-term="long" :disabled="busy" /></div>
+          <label>{{ tr("due") }} <input v-model="due" type="date"></label>
+          <p v-if="audience === 'project'">
+            {{ tr("projectAudience") }}
+          </p>
+          <div>
+            <n-button
+              attr-type="submit"
+              type="primary"
+              :loading="busy"
+              :disabled="!valid || disabled"
+            >
+              {{ tr("addTask") }}
+            </n-button>
+          </div>
+        </form>
+      </div>
+    </meeting-action-list>
   </section>
 </template>
 
@@ -218,11 +316,11 @@ defineExpose({ fromSelection })
 .tasks-head, .task-error, .task-form > div:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; }
 .tasks-head { justify-content: space-between; }
 .task-error { color: var(--aira-text-secondary); }
-.task-list { padding: 0; margin: 0; list-style: none; }
-.task-list li { display: flex; align-items: baseline; gap: .4rem .8rem; flex-wrap: wrap; padding-block: .55rem; border-top: 1px solid var(--n-border-color, #dce3ec); }
-.task-list a { flex: 1 1 12rem; overflow-wrap: anywhere; color: #2163af; }
-.task-state, .task-list time { font-size: .82rem; color: var(--aira-text-secondary); }
-.task-form { padding-top: .8rem; border-top: 1px solid var(--n-border-color, #dce3ec); }
+.composer { padding:1rem; margin-top:1rem; border:1px solid #dce6f3; border-radius:12px; background:#f8fbff; }
+.visibility { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; font-weight:500; }
+.visibility select { background:white; min-height:2.25rem; padding:0 .65rem; border-radius:7px; border:1px solid #cad7e7; }
+.task-form { padding-top:1rem; }
+@media(max-width:550px) { .composer { padding:.65rem; } .visibility { font-size:.82rem; } }
 .task-form label { display: grid; gap: .25rem; }
 .task-form select, .task-form input[type=date] { width: 100%; min-height: 2.15rem; padding: .25rem .55rem; border: 1px solid var(--n-border-color, #ccd5df); border-radius: .3rem; }
 </style>

@@ -24,6 +24,10 @@ export function queryText(value: unknown) {
 export function documentBrowseQuery(query: Record<string, unknown>) {
   // Only carry document filters, never arbitrary redirect or privilege parameters.
   const result: Record<string, string> = {}
+  if (query.range === "all" || query.range === "projects")
+    result.range = query.range
+  if (result.range === "projects" && queryText(query.project_ids))
+    result.project_ids = queryText(query.project_ids)
   for (const key of ["q", "kind", "order", "from", "to", "page", "read"]) {
     const value = queryText(query[key])
     if (value)

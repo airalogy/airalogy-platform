@@ -1,5 +1,6 @@
 <template>
-  <div class="size-full flex-1 px-10">
+  <div class="size-full min-w-0 flex-1 md:px-6 lg:px-10">
+    <organization-modules v-if="labInfo && canManageLab" :id="String(labInfo.id)" :key="labInfo.id" />
     <n-form
       v-if="labInfo"
       ref="formRef"
@@ -80,7 +81,7 @@
         </n-form-item>
 
         <template #footer>
-          <div class="flex items-center justify-end gap-2">
+          <div class="flex flex-wrap items-center justify-end gap-2">
             <n-button
               size="medium"
               :disabled="submitting"
@@ -106,9 +107,13 @@
     <template v-if="labInfo">
       <workspace-sharing-settings v-if="instanceStore.isSingleLab && canManageLab" :id="String(labInfo.id)" organization />
       <storage-backups v-if="instanceStore.isSingleLab && canManageLab" />
-      <meeting-room-settings v-if="canManageLab" :key="labInfo.id" :lab-id="labInfo.id" class="my-6" />
-      <organization-ai-settings v-if="canManageLab" :key="labInfo.id" :lab-id="labInfo.id" :uid="labInfo.uid" class="my-6" />
-      <kit-catalog :key="labInfo.id" :lab-id="labInfo.id" class="my-6" />
+      <meeting-room-settings v-if="canManageLab && features.enabled('meetings')" :key="labInfo.id" :lab-id="labInfo.id" class="my-6" />
+      <div id="configure-aira" tabindex="-1" class="scroll-mt-4">
+        <organization-ai-settings v-if="canManageLab" :key="labInfo.id" :lab-id="labInfo.id" :uid="labInfo.uid" class="my-6" />
+      </div>
+      <div id="configure-kits" tabindex="-1" class="scroll-mt-4">
+        <kit-catalog :key="labInfo.id" :lab-id="labInfo.id" class="my-6" />
+      </div>
 
       <!-- Danger Zone -->
       <div v-if="!instanceStore.isSingleLab" class="mb-4 mt-6 border-t border-gray-200" />
@@ -190,8 +195,12 @@
         </div>
       </settings-card>
     </template>
-    <finance-settings v-if="labInfo?.id && canManageLab" :org-id="String(labInfo.id)" />
-    <operations-settings v-if="labInfo?.id && canManageLab" :org-id="String(labInfo.id)" />
+    <div id="configure-finance" tabindex="-1" class="scroll-mt-4">
+      <finance-settings v-if="labInfo?.id && canManageLab" :org-id="String(labInfo.id)" />
+    </div>
+    <div id="configure-operations" tabindex="-1" class="scroll-mt-4">
+      <operations-settings v-if="labInfo?.id && canManageLab" :org-id="String(labInfo.id)" />
+    </div>
     <external-access-policy v-if="labInfo?.id" :lab-id="String(labInfo.id)" />
 
     <organization-ownership v-if="labInfo?.id && instanceStore.isSingleOrganization && canManageLab" :key="labInfo.id" />
@@ -255,7 +264,7 @@
           {{ $t("page.labs.settingsPage.forceDeleteFinalWarning") }}
         </div>
 
-        <div class="flex items-center justify-end gap-2">
+        <div class="flex flex-wrap items-center justify-end gap-2">
           <n-button :disabled="forceDeleteSubmitting" @click="closeForceDeleteModal">
             {{ $t("common.cancel") }}
           </n-button>
@@ -288,6 +297,7 @@ import { createOrganizationNameValidator } from "@/composables/useForm"
 import { useLabPermissions } from "@/composables/useLabPermissions"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { useRouterPush } from "@/composables/useRouterPush"
+import { organizationTypeValues } from "@/service/api/instance"
 import {
   deleteLab,
   getLabForceDeleteJob,
@@ -296,6 +306,7 @@ import {
   putLabInfo,
 } from "@/service/api/labs"
 import { useInstanceStore } from "@/store/modules/instance"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import KitCatalog from "@/views/scenario-kits/kit-catalog.vue"
 import { useClosableMessage } from "@airalogy/composables"
 import FinanceSettings from "../organization-finance/settings.vue"
@@ -304,9 +315,11 @@ import { useOrProvideLabInfoStore } from "./hooks/useLabsInfoStore"
 import ExternalAccessPolicy from "./modules/external-access-policy.vue"
 import MeetingRoomSettings from "./modules/meeting-room-settings.vue"
 import OrganizationAiSettings from "./modules/organization-ai-settings.vue"
+import OrganizationModules from "./modules/organization-modules.vue"
 import OrganizationOwnership from "./modules/organization-ownership.vue"
 import StorageBackups from "./modules/storage-backups.vue"
 
+const features = useOrganizationModules()
 const { t: $t } = useOrganizationTranslation()
 
 const { labInfo, fetchLabInfoById } = useOrProvideLabInfoStore(null)
@@ -314,7 +327,7 @@ const { routerPushByKey } = useRouterPush()
 const { canDeleteLab, canManageLab } = useLabPermissions(labInfo)
 const message = useClosableMessage()
 const instanceStore = useInstanceStore()
-const organizationTypes = computed(() => (["company", "institution", "laboratory", "other"] as const)
+const organizationTypes = computed(() => organizationTypeValues
   .map(value => ({ value, label: $t(`page.organization.types.${value}`) })))
 interface FormModel extends BaseFormModel {
   organizationType?: import("@/service/api/instance").OrganizationType

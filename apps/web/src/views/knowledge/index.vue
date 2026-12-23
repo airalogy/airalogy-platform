@@ -25,14 +25,14 @@
           @saved="handleKnowledgeSaved"
         />
         <router-link
-          v-if="projectView === 'items'"
+          v-if="showPapers && projectView === 'items'"
           class="text-primary"
           :to="{ name: 'project-literature', params: route.params }"
         >
           {{ $t("page.knowledge.findPaper") }}
         </router-link>
         <import-paper-modal
-          v-if="contextReady && projectView !== 'items'"
+          v-if="showPapers && contextReady && projectView !== 'items'"
           :scope="scope"
           :scope-label="scopeLabel"
           @imported="handlePaperImported"
@@ -90,7 +90,7 @@
     </n-alert>
 
     <n-tabs v-if="!projectView" v-model:value="activeView" type="line" animated class="mt-6" @update:value="() => loadCurrentView()">
-      <n-tab name="papers" :disabled="!contextReady">
+      <n-tab v-if="showPapers" name="papers" :disabled="!contextReady">
         {{ $t("page.knowledge.papers") }}
       </n-tab>
       <n-tab name="items" :disabled="!contextReady">
@@ -200,7 +200,7 @@
             <p class="aira-type-body aira-text-secondary line-clamp-5 mb-0 mt-3 whitespace-pre-wrap">
               {{ item.body }}
             </p>
-            <div v-if="projectView === 'items' && item.paper_library_entry_ids?.length" class="mt-3 flex flex-wrap gap-3">
+            <div v-if="showPapers && projectView === 'items' && item.paper_library_entry_ids?.length" class="mt-3 flex flex-wrap gap-3">
               <router-link
                 v-for="(id, index) in item.paper_library_entry_ids"
                 :key="id"
@@ -545,11 +545,13 @@ import { getProjectInfo } from "@/service/api/projects"
 import { fetchUserProjects } from "@/service/api/users"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { knowledgeViewFromQuery, researchArtifactTypeKey, researchArtifactVersionLabel } from "@/utils/knowledge-presentation"
 import { useRoute, useRouter } from "vue-router"
 import ImportPaperModal from "./components/import-paper-modal.vue"
 import KnowledgeEditorModal from "./components/knowledge-editor-modal.vue"
 
+const features = useOrganizationModules()
 const { t: $t } = useOrganizationTranslation()
 
 interface KnowledgeEditorHandle {
@@ -686,6 +688,14 @@ const scope = computed<KnowledgeScope>(() => {
   }
   return { scope_type: "personal", visibility: "private" }
 })
+const showPapers = computed(() => scope.value.scope_type === "personal" || features.allows("paper-library"))
+watch([showPapers, activeView], ([show, current]) => {
+  if (!show && current === "papers") {
+    activeView.value = "items"
+    if (contextReady.value)
+      void loadCurrentView()
+  }
+}, { flush: "sync" })
 const scopeLabel = computed(() => {
   if (selectedProject.value)
     return `${selectedProject.value.lab_name || selectedProject.value.lab_uid} / ${selectedProject.value.name}`

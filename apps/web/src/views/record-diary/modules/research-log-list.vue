@@ -80,8 +80,8 @@
           </footer>
         </template>
         <template v-else>
-          <p v-if="item.summary" class="aira-type-body aira-text-secondary mb-0 mt-3">
-            {{ item.asset?.type === "project_work" ? $t(`page.projectWork.events.${item.event_type.replace("work.", "")}` as I18n.I18nKey) : item.summary }}
+          <p v-if="item.asset?.type !== 'project_work' && item.summary" class="aira-type-body aira-text-secondary mb-0 mt-3">
+            {{ item.summary }}
           </p>
           <footer v-if="assetRoute(item)" class="mt-4 flex justify-end">
             <router-link :to="assetRoute(item)!">
@@ -109,6 +109,7 @@ import type { RouteLocationRaw } from "vue-router"
 import ActivitySourceRow from "@/components/common/activity-source-row.vue"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { markdownSummary } from "@/utils/markdown-summary"
+import { workActivityKey } from "@/utils/workActivity"
 import { formatDate } from "@airalogy/shared/utils"
 import { useI18n } from "vue-i18n"
 import ResearchLogField from "./research-log-field.vue"
@@ -144,7 +145,7 @@ function eventLabel(item: ResearchLogTimelineItem) {
   if (item.event_type === "work.meeting_batch")
     return $t("page.researchActivity.batchCreated", { count: Number(item.payload?.count) })
   if (item.asset?.type === "project_work")
-    return $t(`page.projectWork.events.${item.event_type.replace("work.", "")}` as I18n.I18nKey)
+    return $t(workActivityKey(item.event_type, item.payload?.state, item.payload?.previous_state))
   const eventKey = item.event_type.replaceAll(".", "_")
   const key = (item.event_type.includes(".")
     ? `page.recordDiary.event.${eventKey}`

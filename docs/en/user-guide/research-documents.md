@@ -54,7 +54,11 @@ Personal templates are private. Project and Lab templates are restricted to auth
 
 ## Audience and chronological browsing
 
-The scope selector chooses Personal, Project or Lab storage. The list, creation dialog and reading/editor views display the destination and actual audience. Personal documents are private. Project documents are visible to authorized Project members and the Lab Owner/Managers; Lab documents are visible to Lab members. Working drafts follow the same audience. Only the author can revise a document, and public Project visibility does not publish documents.
+Open **Documents** in the sidebar to see **All visible**. Each result shows where it is stored. Select **Personal** for your private notes or **Organization** (**Lab** in multi-lab mode) for shared documents in that space. Select **Project** to search and choose one or more projects. Clear the selection to see all accessible projects. Search, sorting and the calendar follow the selected view.
+
+**New document** saves one copy. In **All visible**, the destination defaults to your personal space. In an all-project or multi-project view, select one writable project first. When viewing a single location, new documents use that location. Check the destination and audience in the dialog before creating a document.
+
+Personal documents are private. Project documents are visible to authorized Project members and the Lab Owner/Managers; Lab documents are visible to Lab members. Working drafts follow the same audience. Only the author can revise a document, and public Project visibility does not publish documents.
 
 Set **Record date** to when the experiment, meeting or research happened, including historical work. Editing prose changes **Updated**, not the record date. Date filters and day headings use your device's timezone, including daylight-saving boundaries. **Recently updated** helps resume work; **By record date** groups notes chronologically. **Browse calendar** shows matching document counts for the selected month and current search/type. Choosing a day applies a date filter; **Clear dates** returns to the wider list.
 
@@ -62,7 +66,7 @@ Select a document to read its prose, saved fields and attachments. Desktop scree
 
 ## Focused writing and optional actions
 
-**Documents** in the main navigation opens personal documents, with Project and Lab scope switching. New documents start with common templates; **Browse more templates** exposes shared templates and the Project's Protocol sources. Recently used custom templates store only identifiers per account on this browser; every opening re-fetches their current content and permissions. Record date defaults to today and can be expanded for historical entries.
+New documents start with common templates; **Browse more templates** exposes shared templates and the Project's Protocol sources. Recently used custom templates store only identifiers per account on this browser; every opening re-fetches their current content and permissions. Record date defaults to today and can be expanded for historical entries.
 
 Writing emphasizes the title and body with visible autosave status, retry on failure and unsaved-change protection. Visual mode uses the SDK's input insertion controls; source mode retains field insertion assistance. **Details** contains tags, collections, attachments and provenance. **More** groups history, submitted results, reuse and file actions. Ordinary writing requires no submission. Expand **Check and submit experiment results** when a fixed result snapshot is needed; validation, preview, confirmation and immutability remain enforced.
 
@@ -70,7 +74,7 @@ Lists emphasize content, search and sorting. **Filters** contains type, dates an
 
 The home workbench retains real task priority and compares the latest document with the latest local Record draft to offer the relevant continuation. Recent documents open directly in the editor. Project overview emphasizes recent content and creation; its Documents tab and new-document action retain the current Project scope.
 
-The document list keeps New document visible for members with write access. More contains document templates and archive import. Empty spaces show a getting-started prompt; populated lists group search, sort and filters in one toolbar. A search with no matches offers to clear the search and filters without creating documents or changing scope.
+Open **Document templates** at the top of the document center to manage templates. Choose a single writable location to import an archive beside **New document**. Inside a project, **More** still contains templates and archive import. Empty spaces show a getting-started prompt; populated lists group search, sort and filters in one toolbar. A search with no matches offers to clear the search and filters without creating documents or changing scope.
 
 Use the header **New → New document** shortcut from any workspace. From a Project, Lab or an existing document, it opens the same template dialog in that explicit scope after checking write access. From Home or other global pages, it starts in private personal storage; having only one Lab does not make personal writing shared. Review the destination and audience before creating. The workspace navigation menu opens existing content; New creates content. Project and Lab creation sit below the everyday content actions.
 
@@ -81,3 +85,23 @@ Select **Turn chat into a research note** in an Aira conversation. Review or tri
 Choose papers from the destination library or enter one reference per line as “paper title, DOI or URL | supporting excerpt”. Aira uses bibliographic data and abstracts for selected papers. URLs and DOIs link back to the original source. This action does not fetch websites or full texts. Review numbered findings and references, edit the draft or ask a follow-up, then choose **Save as document**. Ideas without source support appear under **Discussion and unverified points**.
 
 From the reader or editor of a document you can edit, choose **Continue research with Aira** to ask another question and add sources. Review the proposed addition and select **Append to document** to create a new revision. If the document changed, reload its latest revision and preview again. Draft generation requires Aira in the current scope.
+
+## Write with Aira
+
+Open a document you can edit and choose **Write with Aira**. On desktop you can write alongside the conversation. On a phone, close the panel to return to your text. Select a passage and check the target above the message box. Clear it with × to work on the entire document. If the editor cannot identify your selection, select it again in source mode.
+
+Ask a question or try “Shorten this paragraph and keep the original meaning.” Review the prompt before sending. Small, explicit edits can apply directly to personal drafts. Review the differences before applying shared document changes, larger rewrites or changes to numbers. The editor uses existing autosave and revision history. Undo a recent change from the conversation. If the text changed in the meantime, review the current version and ask again.
+
+Sending a prompt shares relevant text and recent messages with the configured model provider. Follow your organization's data rules. Conversation history lasts for this editing session. Edit linked meeting notes from the meeting page.
+
+## Write a work report
+
+Open **Work → Reports** for a weekly report, monthly report or custom work summary. Weekly and monthly reports start with the current period. Select **Change dates or filters** to change the period or project. Recent reports opens the original personal progress documents in the **Work reports** and **工作报告** collections. Changing the collection or document type may remove a report from this view. You can still find the document in **Documents**.
+
+Pin **Work reports** from **More** to add a shortcut and show **Write a report** in **New**.
+
+You can also start from **Work → Review**.
+
+1. Select the project, people and time range. Choose week, month, year or a custom range for a weekly report, monthly report, annual review or work summary.
+2. Choose **Draft with Aira**, **Use activity list** or **Write manually**. Only the first option makes a new model request. You can also reuse an existing analysis for that period.
+3. Check citations, facts and plans. Add missing information, then save and edit the private draft in your personal documents. Saving does not submit or distribute the report or grant access to its sources.

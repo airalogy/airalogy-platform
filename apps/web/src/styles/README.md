@@ -35,6 +35,8 @@ Prefer one semantic class over page-local combinations such as `text-xs text-gra
 
 ## Shared interaction patterns
 
+Use `<n-button type="primary">` for the main action in a toolbar or dialog. Use a plus icon for creation, a default or quaternary button for secondary actions and `type="error"` for destructive actions. Keep button colors, sizes, radii and interaction states in `../theme/overrides.ts`. Avoid page-specific primary colors. Check white label contrast on the solid fill in normal, hover, keyboard focus and pressed states.
+
 The signed-in workspace keeps its full height. Place version details and company information in **About Airalogy** at the bottom of the sidebar or phone drawer. Public pages keep the branded footer and authentication pages use its compact variant. Both share version diagnostics, copyright and configured filing links with the dialog. Record and full-canvas routes may suppress the public footer with `meta.hideFooter`. Keep cached theme visibility out of this decision and never change `themeStore.footer.visible` from a page component.
 
 Contained application pages receive a shared 1rem horizontal gutter below the small-screen breakpoint. Full-canvas routes remain exempt. Keep this in the shell rather than adding different phone padding to individual pages.

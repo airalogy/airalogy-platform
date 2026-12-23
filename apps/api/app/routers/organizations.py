@@ -7,11 +7,12 @@ period. No second identity, grants, or asset migration is introduced here.
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.config import config
 from app.database import DBSession
-from app.models.lab import Lab
+from app.models.lab import Lab, LabRole
+from app.services import organization_modules
 from app.models.organization import OrganizationType
 from app.models.organization_ai import OrganizationAI
 from app.services import organization_ai as ai
@@ -215,3 +216,39 @@ async def test_ai_settings(
     row = await db_session.get(OrganizationAI, organization_id)
     await db_session.commit()
     return await ai.test_key(row, data)
+
+
+class ModuleChange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    enabled: bool
+    revision: int = Field(ge=0)
+
+
+@router.get("/uid/{organization_uid}/modules")
+async def get_modules(organization_uid: str, current_user: CurrentUser, db_session: DBSession):
+    org = await Lab.find_by(db_session, [Lab.uid == organization_uid])
+    if not org:
+        raise HTTPException(404, "Organization unavailable")
+    labs.require_configured_single_lab(org)
+    member = await labs.require_lab_membership(db_session, org.id, current_user.id)
+    await ai.bind_organization(db_session, org.id)
+    return await organization_modules.catalog(
+        db_session, org.id, user_id=current_user.id, manager=member.role in (LabRole.OWNER, LabRole.MANAGER),
+        ai_enabled=config.effective_ai_enabled,
+    )
+
+
+@router.put("/{organization_id}/modules/{module_key}")
+async def update_module(
+    organization_id: UUID, module_key: str, data: ModuleChange,
+    current_user: CurrentUser, db_session: DBSession,
+):
+    org = await db_session.get(Lab, organization_id)
+    if org is None:
+        raise HTTPException(404, "Organization unavailable")
+    labs.require_configured_single_lab(org)
+    await labs.require_lab_manager(db_session, org.id, current_user.id)
+    await organization_modules.set_module(
+        db_session, org.id, current_user.id, module_key, data.enabled, data.revision
+    )
+    return await get_modules(org.uid, current_user, db_session)

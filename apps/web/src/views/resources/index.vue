@@ -1,12 +1,12 @@
 <template>
   <div class="resource-library" data-testid="resource-library">
-    <section class="resource-library__hero">
+    <section v-if="activeSection !== 'procurement'" class="resource-library__hero">
       <div>
         <p class="resource-library__eyebrow">
           {{ $t("page.resourceLibrary.labWorkspace") }}
         </p>
         <h2>{{ $t("page.resourceLibrary.title") }}</h2>
-        <p>{{ $t("page.resourceLibrary.description") }}</p>
+        <p>{{ $t(features.enabled('inventory') ? 'page.resourceLibrary.description' : 'moduleCenter.resourceHint') }}</p>
       </div>
       <n-space>
         <n-button v-if="canReadResources" secondary @click="openScanModal">
@@ -144,7 +144,11 @@
         </section>
       </template>
 
-      <template v-else-if="activeSection === 'inventory' || activeSection === 'events'">
+      <template v-else-if="activeSection === 'procurement' && features.enabled('procurement') && labId">
+        <organization-procurement :key="labId" :lab-id="labId" />
+      </template>
+
+      <template v-else-if="features.enabled('inventory') && (activeSection === 'inventory' || activeSection === 'events')">
         <section class="resource-library__panel">
           <div class="panel-heading">
             <div>
@@ -167,7 +171,6 @@
             </template>
           </div>
           <template v-if="activeSection === 'inventory' && labId">
-            <organization-procurement :key="labId" :lab-id="labId" />
             <inventory-balances :lab-id="labId" :revision="stockRevision" @open="id => openResource({ id })" />
             <h3 class="mb-3">
               {{ $t("page.resourceLibrary.events") }}
@@ -851,7 +854,7 @@
           </n-collapse>
           <div class="drawer-heading mt-6">
             <h3>{{ $t("page.resourceLibrary.inventoryContainers") }}</h3>
-            <n-space v-if="canOperateResource || canOperateSelectedStock">
+            <n-space v-if="features.enabled('inventory') && (canOperateResource || canOperateSelectedStock)">
               <n-button v-if="canOperateResource" secondary size="small" @click="lotModalVisible = true">
                 {{ $t("page.resourceLibrary.addLot") }}
               </n-button>
@@ -1077,6 +1080,7 @@ import type {
 } from "@/service/api/resources"
 import type { DataTableColumns } from "naive-ui"
 import WorkspaceUsageHelp from "@/components/common/workspace-usage-help.vue"
+import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import {
   commitResourceImport,
   confirmSampleLineage,
@@ -1115,8 +1119,8 @@ import {
   startResourceTypeMigration,
   transferInventory,
 } from "@/service/api/resources"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { useLabInfoStore } from "@/views/labs/hooks/useLabsInfoStore"
-import { $t } from "@airalogy/shared/locales"
 import BellIcon from "~icons/tabler/bell"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import FlaskIcon from "~icons/tabler/flask"
@@ -1127,6 +1131,7 @@ import MapPinIcon from "~icons/tabler/map-pin"
 import PackageIcon from "~icons/tabler/package"
 import PlugIcon from "~icons/tabler/plug-connected"
 import ServerIcon from "~icons/tabler/server"
+import CartIcon from "~icons/tabler/shopping-cart"
 import TagsIcon from "~icons/tabler/tags"
 import { NButton, NTag } from "naive-ui"
 import InventoryBalances from "./components/inventory-balances.vue"
@@ -1135,14 +1140,17 @@ import ResearchInstrumentGatewaysPanel from "./components/research-instrument-ga
 
 defineOptions({ name: "LabResourceLibrary" })
 
+const { t: $t } = useOrganizationTranslation()
 const route = useRoute()
 const router = useRouter()
 const { labInfo } = useLabInfoStore()!
 const labId = computed(() => String(labInfo.value?.id || ""))
 
+const features = useOrganizationModules()
 const sections = [
   { value: "overview", label: "page.resourceLibrary.overview", icon: DashboardIcon },
   { value: "resources", label: "page.resourceLibrary.resources", icon: FlaskIcon },
+  { value: "procurement", label: "moduleCenter.names.procurement", icon: CartIcon },
   { value: "inventory", label: "page.resourceLibrary.inventory", icon: PackageIcon },
   { value: "locations", label: "page.resourceLibrary.locations", icon: MapPinIcon },
   { value: "bookings", label: "page.resourceLibrary.bookings", icon: CalendarIcon },
@@ -1195,9 +1203,12 @@ const canManageResearchCompute = computed(() => hasResourceCapability("research.
 const visibleSections = computed(() => sections.filter(
   section => (
     canReadResources.value
+    || section.value === "procurement"
     || section.value === "services"
     || section.value === "compute"
   )
+  && (section.value !== "procurement" || features.enabled("procurement"))
+  && (!["inventory", "locations", "events"].includes(section.value) || (features.allows("stock") && hasResourceCapability("inventory.read")))
   && (section.value !== "gateways" || canServiceEquipment.value)
   && (section.value !== "services" || canManageResearchServices.value)
   && (section.value !== "compute" || canManageResearchCompute.value),
@@ -1205,8 +1216,12 @@ const visibleSections = computed(() => sections.filter(
 
 const overviewCards = computed(() => [
   { key: "resources", label: $t("page.resourceLibrary.resources"), value: overview.resources, hint: $t("page.resourceLibrary.resourcesHint") },
-  { key: "depleted", label: $t("page.resourceLibrary.depleted"), value: overview.depleted, hint: $t("page.resourceLibrary.depletedHint") },
-  { key: "expiring", label: $t("page.resourceLibrary.expiring"), value: overview.expiring_within_30_days, hint: $t("page.resourceLibrary.expiringHint") },
+  ...features.enabled("inventory")
+    ? [
+        { key: "depleted", label: $t("page.resourceLibrary.depleted"), value: overview.depleted, hint: $t("page.resourceLibrary.depletedHint") },
+        { key: "expiring", label: $t("page.resourceLibrary.expiring"), value: overview.expiring_within_30_days, hint: $t("page.resourceLibrary.expiringHint") },
+      ]
+    : [],
   { key: "bookings", label: $t("page.resourceLibrary.activeBookings"), value: overview.active_bookings, hint: $t("page.resourceLibrary.activeBookingsHint") },
   { key: "reminders", label: $t("page.resourceLibrary.unreadReminders"), value: overview.unread_notifications, hint: $t("page.resourceLibrary.unreadRemindersHint") },
 ])
@@ -1424,15 +1439,23 @@ async function loadSection() {
     return
   loading.value = true
   try {
-    if (!resourceAccess.value)
-      resourceAccess.value = await fetchResourceCapabilities(labId.value)
+    if (!resourceAccess.value) {
+      try {
+        resourceAccess.value = await fetchResourceCapabilities(labId.value)
+      }
+      catch (error) {
+        // Purchase requests only require membership, not resource-library access.
+        if (activeSection.value !== "procurement")
+          throw error
+      }
+    }
     if (!visibleSections.value.some(section => section.value === activeSection.value)) {
       const fallback = visibleSections.value[0]?.value
       if (fallback)
         await navigateSection(fallback)
       return
     }
-    if (!["services", "compute"].includes(activeSection.value) && !resourceTypes.value.length)
+    if (!["services", "compute", "procurement"].includes(activeSection.value) && !resourceTypes.value.length)
       resourceTypes.value = (await fetchResourceTypes(labId.value)).items
     if (activeSection.value === "overview") {
       Object.assign(overview, await fetchResourceOverview(labId.value))
@@ -2525,7 +2548,7 @@ function exportInventory() {
   URL.revokeObjectURL(url)
 }
 
-watch([labId, activeSection], loadSection, { immediate: true })
+watch([labId, activeSection, () => features.allows("stock"), () => features.enabled("procurement")], loadSection, { immediate: true })
 </script>
 
 <style scoped>

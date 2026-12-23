@@ -2,6 +2,7 @@
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { fetchKitShortcuts } from "@/service/api/scenario-kits"
 import { useAuthStore } from "@/store/modules/auth"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import WorkSummary from "@/views/project-work/work-summary.vue"
 import ResearchActivity from "@/views/research-activity/index.vue"
 import { useI18n } from "vue-i18n"
@@ -9,6 +10,7 @@ import { useProjectInfoStore } from "../project-protocols/hooks/useProjectInfoSt
 import DocumentList from "./document-list.vue"
 import MaterialLibrary from "./material-library.vue"
 
+const features = useOrganizationModules()
 const { projectInfo } = useProjectInfoStore()
 const auth = useAuthStore()
 const route = useRoute()
@@ -68,11 +70,16 @@ watchEffect(async (onCleanup) => {
         </p>
       </section>
       <nav v-if="overview" class="flex flex-wrap gap-4 text-primary">
-        <router-link v-for="view in ['plan', 'team']" :key="view" :to="{ name: 'project-work', params: route.params, query: { view } }">
-          {{ t(view === 'plan' ? 'page.workPlanning.schedule' : 'page.workPlanning.team') }} →
+        <router-link :to="{ name: 'my-work', query: { view: 'calendar', project: scope.project_id } }">
+          {{ t("workCalendar.project") }} →
         </router-link>
+        <template v-if="features.enabled('work')">
+          <router-link v-for="view in ['plan', 'team']" :key="view" :to="{ name: 'project-work', params: route.params, query: { view } }">
+            {{ t(view === 'plan' ? 'page.workPlanning.schedule' : 'page.workPlanning.team') }} →
+          </router-link>
+        </template>
       </nav>
-      <work-summary v-if="overview" :project-id="scope.project_id" />
+      <work-summary v-if="overview && features.enabled('work')" :project-id="scope.project_id" />
       <section v-if="overview && shortcuts.length" class="border border-gray-200 rounded-lg p-4" data-testid="project-kit-shortcuts">
         <h2 class="aira-type-section-title mb-2">
           {{ t('page.scenarioKits.workbench') }}

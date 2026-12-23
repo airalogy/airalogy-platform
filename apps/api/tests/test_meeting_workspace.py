@@ -310,6 +310,7 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                 action = dict(
                     id=task_id,
                     title="Send agenda",
+                    due="2023-01-11",
                     audience="selected",
                     expected_revision=1,
                     assignee_id=uid(seed.recorder),
@@ -324,6 +325,11 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                     await call("GET", "/my-work?view=todos", seed.recorder)
                 ).json()["items"]
                 assert [item["id"] for item in todos].count(task_id) == 1
+                calendar = "/my-work/calendar?date_from=2023-01-10&date_to=2023-01-11"
+                assigned = (await call("GET", calendar, seed.recorder)).json()
+                assert [row["id"] for row in assigned["todos"]] == [task_id]
+                assert assigned["meetings"] == [] and "Strategy" not in str(assigned)
+                assert task_id not in (await call("GET", calendar, seed.analyst)).text
                 await call(
                     "PATCH",
                     task,
@@ -356,16 +362,25 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                 assert task_id not in (await call("GET", closed_path, seed.analyst)).text
                 assert history["events"][2]["payload"]["previous_plan"]["long_term"] is False
                 assert [e["payload"]["body"] for e in history["events"]][:3] == ["Duplicate", "Sent", "Later"]
+                await call("PATCH", task, seed.recorder, json=dict(expected_revision=6, state="pending"))
+                await call("PATCH", task, seed.recorder, json=dict(expected_revision=7, state="on_hold"))
+                assert (await call("GET", task, seed.recorder)).json()["resume_state"] == "pending"
+                for state in ["blocked", "cancelled", "in_review"]:
+                    await call("PATCH", task, seed.recorder, 422, json=dict(expected_revision=8, state=state))
+                await call("PATCH", task, seed.recorder, json=dict(expected_revision=8, state="pending"))
+                await call("PATCH", task, seed.recorder, json=dict(expected_revision=9, state="done"))
                 assert not (await call("GET", "/my-work?view=todos&focus=long", seed.recorder)).json()["items"]
                 private_id = str(uuid4())
                 await call(
                     "POST",
                     base + "/actions",
-                    json=dict(id=private_id, title="Private memo", expected_revision=1),
+                    json=dict(id=private_id, title="Private memo", due="2023-01-11", expected_revision=1),
                 )
                 await call(
                     "GET", "/meeting-workspace/tasks/" + private_id, seed.analyst, 404
                 )
+                assert private_id in (await call("GET", calendar)).text
+                assert private_id not in (await call("GET", calendar, seed.analyst)).text
                 mine = (await call("GET", "/my-work?period=past")).json()["items"]
                 assert (
                     next(item["open_count"] for item in mine if item["id"] == room_id)

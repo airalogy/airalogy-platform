@@ -1,6 +1,8 @@
 import type { WorkState } from "@/service/api/project-work"
 
 export interface ScheduleRow {
+  created_at?: string
+  updated_at?: string
   work_number?: number | null
   id: string
   revision: number

@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.services.organization_modules import require_module
 from app.database import DBSession
 from app.models.project_work import ProjectWork
 from app.models.research import ResearchTask
@@ -41,6 +42,8 @@ async def schedule(project_id: UUID, current_user: CurrentUser, db_session: DBSe
                 "work_number": t.work_number,
                 "revision": t.revision,
                 "state": PUBLIC_STATES[t.status],
+                "created_at": t.created_at,
+                "updated_at": t.updated_at,
                 "assignee_user_id": w.assignee_user_id,
                 "assignee_person_id": w.assignee_person_id,
                 "collaborator_ids": w.collaborator_ids,
@@ -74,7 +77,8 @@ async def reschedule(
     current_user: CurrentUser,
     db_session: DBSession,
 ):
-    await project_context(db_session, current_user, project_id, write=True, lock=True)
+    project = await project_context(db_session, current_user, project_id, write=True, lock=True)
+    await require_module(db_session, project.lab_id, "work")
     changes = {x.id: x for x in data.changes}
     if len(changes) != len(data.changes):
         raise HTTPException(422, "Duplicate work item")

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork } from "@/service/api/project-work"
+import PersonAvatar from "@/components/common/person-avatar.vue"
 import { useI18n } from "vue-i18n"
 import ActionStatus from "./action-status.vue"
 import EvidenceLinks from "./evidence-links.vue"
@@ -8,7 +9,7 @@ import EvidenceLinks from "./evidence-links.vue"
 const props = defineProps<{
   item: ProjectWork
   people?: ProjectPerson[]
-  members: { id: string, name: string }[]
+  members: { id: string, name: string, avatar_url?: string | null }[]
   items: ProjectWork[]
   projectId: string
 }>()
@@ -21,6 +22,10 @@ function personName(id: string | null) {
   return props.people?.find(p => p.id === id)?.display_name
     || props.item.people_snapshot?.find(p => p.id === id)?.name
 }
+const ownerAvatar = computed(() => {
+  const uid = props.item.assignee_user_id || props.people?.find(p => p.id === props.item.assignee_person_id)?.user_id
+  return props.members.find(member => member.id === uid)?.avatar_url
+})
 const fields = computed(() => [
   ["priority", t(`page.projectWork.priorities.${props.item.priority}`)],
   ["assignee", props.item.assignee_name || personName(props.item.assignee_person_id) || person(props.item.assignee_user_id)],
@@ -49,7 +54,7 @@ const fields = computed(() => [
       <template v-for="[key, value] in fields" :key="key!">
         <div v-if="value" class="row">
           <dt class="text-sm text-gray-500">{{ t(key === "planProtocol" ? "page.workPlanning.planProtocol" : `page.projectWork.${key}`) }}</dt>
-          <dd class="m-0 whitespace-pre-wrap break-words">{{ value }}</dd>
+          <dd class="m-0 whitespace-pre-wrap break-words"><person-avatar v-if="key === 'assignee'" class="mr-2 align-middle" :src="ownerAvatar" :name="value" :unassigned="!item.assignee_user_id && !item.assignee_person_id" />{{ value }}</dd>
         </div>
       </template>
     </dl>

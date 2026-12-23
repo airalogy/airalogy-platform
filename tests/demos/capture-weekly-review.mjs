@@ -148,8 +148,10 @@ async function captureWeeklyReview() {
     await expect(page.getByText("孔位：C05", { exact: true })).toBeVisible()
     if (liveAI) {
       await page.goto(review)
-      const assistant = panel.locator("section").filter({ has: page.getByRole("heading", { name: "Aira", exact: true }) })
-      await assistant.getByRole("button", { name: "分析所选范围" }).click()
+      await page.getByTestId("review-aira-open").click()
+      const assistant = page.getByTestId("review-aira-panel")
+      await assistant.getByTestId("review-aira-input").fill("这段时间推进了什么，遇到了哪些困难，需要什么帮助？")
+      await assistant.getByTestId("review-aira-send").click()
       const report = assistant.locator('[aria-live="polite"]')
       await expect(report).toContainText("B02", { timeout: 165000 })
       await expect(report.getByRole("link", { name: /C-17 是否进入复测|B02 读板文件/ }).first()).toBeVisible()

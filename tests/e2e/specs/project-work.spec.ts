@@ -121,10 +121,11 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
     }
   }
   await page.goto("/home")
-  const summary = page.getByTestId("work-summary")
+  const summary = page.getByTestId("workbench-attention")
   await expect(summary).toContainText(`${title} unfinished`)
   await summary.getByRole("link", { name: new RegExp(title) }).click()
   await expect(editor).toBeVisible()
+  await expect(editor.getByTestId("work-reader")).toContainText(`${title} unfinished`)
   expect(updatedItem.evidence).toHaveLength(1)
 })
 

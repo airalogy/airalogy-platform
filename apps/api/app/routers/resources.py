@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
+from app.services.organization_modules import require_module
 from app.database import DBSession
 from app.models.project import Project
 from app.models.protocol import Protocol, ProtocolKind
@@ -1735,6 +1736,7 @@ async def create_lot(
         resource_id=resource.id,
         resource_type_id=resource.resource_type_id,
     )
+    await require_module(db_session, lab_id, "inventory")
     if params.project_id and not await can_use_project(
         db_session, lab_id, current_user.id, params.project_id
     ):
@@ -1774,6 +1776,7 @@ async def create_container(
         resource_type_id=resource.resource_type_id,
         location_id=params.location_id,
     )
+    await require_module(db_session, lab_id, "inventory")
     if params.lot_id:
         lot = await db_session.get(ResourceLot, params.lot_id)
         if lot is None or lot.resource_id != resource.id:
@@ -1824,6 +1827,7 @@ async def inventory_operation(
     db_session: DBSession,
 ):
     _, project_id = await _stock_target(db_session, current_user.id, lab_id, params.container_id, params.project_id)
+    await require_module(db_session, lab_id, "inventory")
     try:
         if kind == "count":
             event = await set_inventory_on_hand(
@@ -1886,6 +1890,7 @@ async def inventory_transfer(
     _, destination_project = await _stock_target(
         db_session, current_user.id, lab_id, params.to_container_id
     )
+    await require_module(db_session, lab_id, "inventory")
     if source_project != destination_project:
         raise HTTPException(409, "Transfers must preserve project ownership")
     try:
@@ -1918,6 +1923,7 @@ async def create_reservation(
     container, project_id = await _stock_target(
         db_session, current_user.id, lab_id, params.container_id, params.project_id
     )
+    await require_module(db_session, lab_id, "inventory")
     if container.resource_id != params.resource_id:
         raise HTTPException(422, "Container belongs to another resource")
     try:
@@ -2084,6 +2090,7 @@ async def create_location(
         capability="resource.manage",
         location_id=params.parent_id,
     )
+    await require_module(db_session, lab_id, "inventory")
     parent = (
         await db_session.get(ResourceLocation, params.parent_id)
         if params.parent_id

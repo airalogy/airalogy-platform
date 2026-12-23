@@ -45,7 +45,8 @@ from app.routers.labs import require_configured_single_lab, require_lab_membersh
 from app.services.browser_paths import project_browser_path
 from app.services.document_browse import date_bounds
 from app.services.meeting_workspace import participant
-from app.services.meetings import meeting_read_condition
+from app.services.project_work import previous_work_state, work_activity_condition
+from app.services.meetings import meeting_day, meeting_read_condition
 from app.services.project_people import organization_accounts
 from app.services.unit_scope import project_unit_filter
 from app.services.record_analyses import analysis_scope
@@ -164,7 +165,7 @@ async def event_query(db, ctx, viewer, window):
         return cast(func.timezone(zone, instant), Date)
 
     # The same columns and joins drive counts and evidence. No client-supplied evidence.
-    def event(kind, identity, person, day, project, title, path, relation, excerpt):
+    def event(kind, identity, person, day, project, title, path, relation, excerpt, *, work_event=None):
         return select(
             literal(kind).label("kind"),
             cast(identity, String).label("identity"),
@@ -175,6 +176,9 @@ async def event_query(db, ctx, viewer, window):
             path.label("path"),
             relation.label("relation"),
             excerpt.label("excerpt"),
+            (work_event.kind if work_event is not None else cast(null(), String)).label("work_event"),
+            (work_event.payload["snapshot"]["state"].as_string() if work_event is not None else cast(null(), String)).label("state"),
+            (previous_work_state(work_event) if work_event is not None else cast(null(), String)).label("previous_state"),
         )
 
     start, end = date_bounds(window.date_from, window.date_to, window.time_zone)
@@ -259,19 +263,12 @@ async def event_query(db, ctx, viewer, window):
             .exists()
         ),
     ).subquery()
-    meeting_day = local_day(
-        entry.occurred_at,
-        case(
-            (Meeting.time_precision == "date", Meeting.time_zone),
-            else_=window.time_zone,
-        ),
-    )
     meetings = (
         event(
             "meeting",
             entry.id,
             meeting_people.c.person,
-            meeting_day,
+            meeting_day(window.time_zone),
             entry.project_id,
             entry.title,
             func.concat("/meetings?meeting=", entry.id),
@@ -336,11 +333,12 @@ async def event_query(db, ctx, viewer, window):
                 " · ",
                 e.kind,
                 snap["state"].as_string(),
-                snap["blocker"].as_string(),
-                snap["next_step"].as_string(),
+                literal("blocker: ") + func.nullif(snap["blocker"].as_string(), ""),
+                literal("next_step: ") + func.nullif(snap["next_step"].as_string(), ""),
                 e.payload["body"].as_string(),
                 e.payload["reason"].as_string(),
             ),
+            work_event=e,
         )
         .select_from(e)
         .join(ResearchTask, ResearchTask.id == e.task_id)
@@ -349,7 +347,7 @@ async def event_query(db, ctx, viewer, window):
         .where(
             ResearchTask.project_id.in_(ctx.projects),
             ResearchTask.archived_at.is_(None),
-            e.kind.like("work.%"),
+            work_activity_condition(e),
         )
     )
 
@@ -412,11 +410,21 @@ async def heatmap(db, user, window, ctx):
     return [dict(row) for row in rows.mappings()]
 
 
-async def evidence(db, user, window, ctx, limit, offset=0, *, include_text=False):
+async def evidence(db, user, window, ctx, limit, offset=0, *, include_text=False, project_kinds=None):
     events = await event_query(db, ctx, user, window)
     columns = [c for c in events.c if include_text or c.key != "excerpt"]
+    if project_kinds is not None:
+        # External clients get project events only. Never select raw Record values.
+        columns = [c for c in columns if c.key != "excerpt"]
+        columns.append(case(
+            (events.c.kind.in_(("work", "meeting")), func.left(events.c.excerpt, 2000)),
+            else_=None,
+        ).label("excerpt"))
+    query = select(*columns)
+    if project_kinds is not None:
+        query = query.where(events.c.project_id.in_(ctx.projects), events.c.kind.in_(project_kinds))
     rows = await db.execute(
-        select(*columns)
+        query
         .order_by(
             events.c.day.desc(), events.c.kind, events.c.identity, events.c.member_id
         )

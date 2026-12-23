@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.services.organization_modules import require_module
 from app.database import DBSession
 from app.models.procurement import PurchaseRequest
 from app.routers.depends import CurrentUser
@@ -90,6 +91,7 @@ async def request_purchase(
     org: UUID, data: PurchaseForm, current_user: CurrentUser, db_session: DBSession
 ):
     await organization(db_session, current_user, org, write=True)
+    await require_module(db_session, org, "procurement")
     excluded = {"responsible_unit_id"} if data.responsible_unit_id is None else set()
     digest = canonical_digest(data.model_dump(mode="json", exclude=excluded))
     prior = await db_session.get(PurchaseRequest, data.id)
@@ -135,6 +137,7 @@ async def handle_purchase(
     db_session: DBSession,
 ):
     _, manager, _ = await organization(db_session, current_user, org, write=True)
+    await require_module(db_session, org, "procurement")
     row = await db_session.get(PurchaseRequest, identity)
     if not row or row.org_id != org:
         raise HTTPException(404, "Purchase request unavailable")

@@ -184,7 +184,7 @@ def test_canonical_and_legacy_apis_share_permissions_and_identity(monkeypatch):
                     denied = await http.put(
                         f"/{prefix}/{lab.id}",
                         headers=outsider,
-                        json={"description": "", "organization_type": "company"},
+                        json={"description": "", "organization_type": "university"},
                     )
                     assert denied.status_code == 403
                     read = await http.get(f"/{prefix}/{lab.id}", headers=owner)
@@ -235,12 +235,12 @@ def test_canonical_and_legacy_apis_share_permissions_and_identity(monkeypatch):
                     headers=owner,
                     json={
                         "description": "Synthetic R&D",
-                        "organization_type": "company",
+                        "organization_type": "university",
                     },
                 )
                 assert changed.status_code == 200, changed.text
                 old = await http.get(f"/labs/{lab.id}", headers=owner)
-                assert old.json()["data"]["organization_type"] == "company"
+                assert old.json()["data"]["organization_type"] == "university"
                 status = (await http.get("/instance")).json()
                 assert status["organization"] == status["lab"]
                 assert status["single_organization"] and status["single_lab"]

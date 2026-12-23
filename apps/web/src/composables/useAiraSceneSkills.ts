@@ -5,6 +5,7 @@ import { documentRequest } from "@/service/api/research-documents"
 import { organizationUid } from "@/service/request/organization"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { chatActions, matchChatAction, needsSkillSelection, teamHeatmap } from "@/utils/aira-chat-actions"
 import { defineStore } from "pinia"
 import { useRoute, useRouter } from "vue-router"
@@ -61,6 +62,7 @@ export function useAiraSceneSkills(scene: ChatScene, scope: () => Context = () =
   const route = useRoute()
   const auth = useAuthStore()
   const instance = useInstanceStore()
+  const features = useOrganizationModules()
   const handoff = useAiraSkillHandoff()
   const panel = useWorkspaceAira()
   const projectSkills = shallowRef<Set<string>>()
@@ -91,7 +93,7 @@ export function useAiraSceneSkills(scene: ChatScene, scope: () => Context = () =
     sceneVersion++
   }, { flush: "sync" })
   const actions = computed(() => auth.isLogin && !auth.userInfo.project_guest
-    ? chatActions(scene, instance.aiEnabled).filter(action => scene !== "project" || projectSkills.value?.has(action.id))
+    ? chatActions(scene, instance.aiEnabled).filter(action => features.allows(action.id) && (scene !== "project" || projectSkills.value?.has(action.id)))
     : [])
 
   function targetFor(action: ChatAction, text: string): RouteLocationRaw {
@@ -161,7 +163,7 @@ export function useAiraSceneSkills(scene: ChatScene, scope: () => Context = () =
     const action = actions.value.find(item => item.id === choice)
     return action ? open(action.id, text) : false
   }
-  const canDraftMinutes = computed(() => instance.aiEnabled && projectSkills.value?.has("project-conversation") === true)
+  const canDraftMinutes = computed(() => features.enabled("meetings") && instance.aiEnabled && projectSkills.value?.has("project-conversation") === true)
   const canAnswerProject = computed(() => instance.aiEnabled && projectSkills.value?.has("project-question") === true)
   return { actions, open, dispatch, canDraftMinutes, canAnswerProject }
 }

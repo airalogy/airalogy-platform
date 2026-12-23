@@ -91,7 +91,7 @@ test("project meeting list links the whole row, preserves booking and clears a c
   await expect(page.getByTestId("meeting-reading").getByRole("heading", { name: rows[0].title, exact: true })).toBeVisible()
 })
 
-test("meeting follow-ups omit an empty project filter and persist a personal task", async ({ page }, testInfo) => {
+test("meeting follow-ups use the current project and persist a personal task", async ({ page }, testInfo) => {
   const { path, projectId, headers } = await createMeetingProject(page.request)
   const meetingId = crypto.randomUUID()
   const title = "产品协作周会"
@@ -123,15 +123,15 @@ test("meeting follow-ups omit an empty project filter and persist a personal tas
   await page.route(`**/meeting-workspace/rooms/${meetingId}/actions`, route =>
     route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "Synthetic list error" }) }), { times: 1 })
   await page.goto(`${path}/meetings?meeting=${meetingId}`)
-  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "会议待办", exact: true }) }).last()
+  const section = page.getByTestId("meeting-work")
   const reader = page.getByTestId("meeting-reading")
   await expect(reader.getByRole("heading", { name: title, exact: true })).toBeVisible()
   await expect(reader.getByRole("heading", { name: `${title}会议纪要`, exact: true })).toHaveCount(0)
   await expect(reader.getByRole("heading", { name: "本周进展" })).toBeVisible()
-  await expect(section.getByRole("alert")).toContainText("暂时无法加载会议待办")
-  await expect(section.getByText("暂无会议待办。", { exact: true })).toBeHidden()
+  await expect(section.getByRole("alert")).toContainText("暂时无法加载关联事项")
+  await expect(section.getByText("暂无关联事项", { exact: true })).toBeHidden()
   await section.getByRole("button", { name: "重试" }).click()
-  await expect(section.getByText("暂无会议待办。", { exact: true })).toBeVisible()
+  await expect(section.getByText("暂无关联事项", { exact: true })).toBeVisible()
   await reader.getByRole("button", { name: "录音与逐字稿" }).click()
   await expect(reader.getByRole("button", { name: "录音与逐字稿" })).toHaveAttribute("aria-pressed", "true")
   await expect(reader.getByRole("heading", { name: "本周进展" })).toBeHidden()
@@ -143,10 +143,10 @@ test("meeting follow-ups omit an empty project filter and persist a personal tas
   expect(await readFile((await download.path())!, "utf8")).toBe(body)
   await testInfo.attach("local-meeting-url", { body: page.url(), contentType: "text/plain" })
   const work = page.getByTestId("meeting-work")
-  const toggleLink = work.locator("summary").filter({ hasText: "关联已有事项" })
-  await toggleLink.click()
+  await work.getByTestId("meeting-add-item").click()
+  await page.locator(".n-dropdown-option").filter({ hasText: "关联已有事项" }).click()
   await expect(work.getByText("项目中暂无可关联的事项。")).toBeVisible()
-  await toggleLink.click()
+  await work.locator(".composer .tasks-head button").click()
   for (const width of [390, 848, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(page.getByTestId("meeting-add-action-row")).toBeHidden()
@@ -154,13 +154,15 @@ test("meeting follow-ups omit an empty project filter and persist a personal tas
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
     await page.screenshot({ path: testInfo.outputPath(`project-meeting-${width}.png`), fullPage: true })
     const options = page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/options") && r.url().includes("/meeting-workspace/organizations/"))
-    await section.getByRole("button", { name: "创建待办", exact: true }).click()
+    await work.getByTestId("meeting-add-item").click()
+    await page.locator(".n-dropdown-option").filter({ hasText: "新建事项" }).click()
+    await work.getByTestId("item-visibility").selectOption("personal")
     const response = await options
     expect(response.ok(), await response.text()).toBeTruthy()
-    expect(new URL(response.url()).searchParams.has("project_id")).toBe(false)
+    expect(new URL(response.url()).searchParams.get("project_id")).toBe(projectId)
     const taskTitle = `核对试用反馈（${width}）`
-    await section.getByLabel("待办标题").fill(taskTitle)
-    await section.getByRole("button", { name: "创建待办", exact: true }).click()
+    await section.getByTestId("meeting-private-title").locator("input").fill(taskTitle)
+    await section.getByRole("button", { name: "保存事项", exact: true }).click()
     await expect(section.getByRole("link", { name: taskTitle })).toBeVisible()
     await page.reload()
     await expect(section.getByRole("link", { name: taskTitle })).toBeVisible()
@@ -207,7 +209,7 @@ test("project meeting, participants, comments, shared action and activity day su
   await page.reload()
   await expect(page.getByTestId("meeting-reading")).toContainText(title)
   await expect(page.getByTestId("meeting-reading")).toContainText("Decision remains pending")
-  await page.getByRole("button", { name: "写意见" }).click()
+  await page.getByRole("button", { name: "添加评论" }).click()
   await page
     .getByTestId("meeting-comment")
     .locator("textarea")
@@ -216,8 +218,8 @@ test("project meeting, participants, comments, shared action and activity day su
   await expect(page.getByTestId("meeting-comments")).toContainText(
     "Synthetic participant follow-up",
   )
-  await page.getByTestId("meeting-work").locator("summary").filter({ hasText: "添加行动项" }).click()
-  await page.getByTestId("meeting-add-action-row").click()
+  await page.getByTestId("meeting-add-item").click()
+  await page.locator(".n-dropdown-option").filter({ hasText: "新建事项" }).click()
   await page
     .getByTestId("meeting-action-title")
     .locator("input")
@@ -474,12 +476,12 @@ test("project Aira reviews a temporary meeting draft before saving minutes and a
   expect((await panel.boundingBox())!.x).toBeGreaterThan((await filters.boundingBox())!.x)
   await panel.getByRole("button", { name: "会议草稿" }).click()
   await panel.locator("textarea").fill("Synthetic transcript for a new meeting")
-  await page.locator('.n-tabs-tab[data-name="project-work"]').click()
+  await page.locator(".n-tabs-tab[data-name=\"project-work\"]").click()
   await expect(panel.locator("textarea")).toHaveValue("Synthetic transcript for a new meeting")
   const requestSent = page.waitForRequest(r => r.url().endsWith("/meetings/aira/draft"))
   await panel.getByRole("button", { name: "发送" }).click()
   await requestSent
-  await page.locator('.n-tabs-tab[data-name="project-meetings"]').click()
+  await page.locator(".n-tabs-tab[data-name=\"project-meetings\"]").click()
   await page.getByTestId("meeting-new").click()
   const leftTitle = page.getByTestId("meeting-title").locator("input")
   await leftTitle.fill("Synthetic meeting in progress")
@@ -555,7 +557,7 @@ test("project team follows meetings and separates accounts from named participan
   for (const width of [1440, 876, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 983 })
     await page.goto(`${path}/meetings`)
-    const team = page.locator('.n-tabs-tab[data-name="project-members"]')
+    const team = page.locator(".n-tabs-tab[data-name=\"project-members\"]")
     if (width === 1440) {
       await firstLookup
       try {
@@ -651,7 +653,8 @@ for (const width of [1440, 390]) {
     const work = page.getByTestId("meeting-work")
     await expect(work).toContainText("更换样机后复测")
     await expect(work.getByRole("link", { name: body.title })).toHaveAttribute("href", new RegExp(blocked))
-    await review.locator("summary").click()
+    await work.getByTestId("meeting-add-item").click()
+    await page.locator(".n-dropdown-option").filter({ hasText: "跟进上次会议事项" }).click()
     await review.locator("select").selectOption(previous)
     await expect(review.locator(`input[value="${blocked}"]`)).toBeDisabled()
     await review.locator(`input[value="${other}"]`).check()
@@ -747,14 +750,14 @@ test("organize minutes reviews current unsaved notes and stages the result in th
   })
   await page.goto(`${root}/meetings?meeting=${meeting.id}`)
   await page.getByTestId("meeting-edit").click()
-  const editor = page.getByTestId("meeting-minutes").locator('[contenteditable="true"]').first()
+  const editor = page.getByTestId("meeting-minutes").locator("[contenteditable=\"true\"]").first()
   await editor.fill(notes)
   await page.setViewportSize({ width: 390, height: 844 })
   const original = page.url()
   await page.getByTestId("meeting-organize").click()
   const panel = page.getByTestId("project-aira-panel")
   await expect(panel.locator("textarea")).toHaveValue(new RegExp(notes))
-  await panel.locator('button[type="submit"]').click()
+  await panel.locator("button[type=\"submit\"]").click()
   await expect(panel.getByTestId("aira-proposal")).toContainText(organized)
   await panel.getByRole("button", { name: "将草稿带回当前会议" }).click()
   await expect(editor).toContainText(organized)
@@ -860,7 +863,7 @@ for (const mode of ["visual", "source", "md"] as const) {
     await expect(reading.locator(".minutes")).toHaveText("A第 42 段 · GuestB")
     await page.reload()
     await reading.getByRole("link", { name: "第 42 段 · Guest" }).click()
-    await expect(page.locator('.transcript-cue[aria-current="location"]')).toContainText("Statement number 42")
+    await expect(page.locator(".transcript-cue[aria-current=\"location\"]")).toContainText("Statement number 42")
     await expect(page.locator("audio")).toHaveCount(0)
   })
 }

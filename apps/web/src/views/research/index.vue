@@ -7,12 +7,12 @@
       <n-button quaternary circle :loading="loading" :aria-label="$t('page.research.refresh')" :title="$t('page.research.refresh')" @click="loadCurrentView">
         <template #icon><n-icon><icon-tabler-refresh /></n-icon></template>
       </n-button>
-      <n-button v-if="activeView === 'tasks' && instance.aiEnabled" secondary type="primary" :disabled="projectContextPending" @click="taskCreator?.openAiraBrief('')">
+      <n-button v-if="activeView === 'tasks' && features.enabled('automation') && instance.aiEnabled" secondary type="primary" :disabled="projectContextPending" @click="taskCreator?.openAiraBrief('')">
         <template #icon><n-icon><icon-tabler-sparkles /></n-icon></template>
         {{ $t("page.research.createWithAira") }}
       </n-button>
       <create-research-task-modal
-        v-if="activeView === 'tasks'"
+        v-if="activeView === 'tasks' && features.enabled('automation')"
         ref="taskCreator"
         :project="projectContext"
         :context-loading="projectContextPending"
@@ -291,6 +291,7 @@ import {
   startResearchWorkItem,
 } from "@/service/api/research-tasks"
 import { useInstanceStore } from "@/store/modules/instance"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import CollectionFilters from "@/views/project/collection-filters.vue"
 import CollectionHeader from "@/views/project/collection-header.vue"
 import { useOrProvideProjectInfoStore } from "@/views/project-protocols/hooks/useProjectInfoStore"
@@ -306,6 +307,7 @@ import ResearchApprovalActions from "./components/research-approval-actions.vue"
 import ResearchAutonomyPolicy from "./components/research-autonomy-policy.vue"
 import ResearchExecutorBindings from "./components/research-executor-bindings.vue"
 
+const features = useOrganizationModules()
 const steps = [
   { title: "page.research.setupGoal", hint: "page.research.setupGoalHint", icon: GoalIcon },
   { title: "page.research.setupPlan", hint: "page.research.setupPlanHint", icon: PlanIcon },

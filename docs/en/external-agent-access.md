@@ -46,6 +46,22 @@ MCP clients use `/api/mcp`. With a personal delegated token, HTTP clients POST t
 
 A personal SDK key is for file and Record API calls. Use a dedicated delegated connection for external AI. In account settings or the OAuth consent screen, choose a single project, a fixed selection within one organization, or ongoing access within one organization. **Select all current projects** saves a snapshot. **Ongoing access** also covers projects the account can access later, until expiry or revocation. Existing credentials retain their original target. For multi-project connections, call `list_authorized_projects` and pass the chosen `project_id` to every project tool. Access and finance roles are checked at use time.
 
+## Find past discussions and draft work reports
+
+Try asking Codex “Which project meetings discussed offline drafts in the last three months? Quote the relevant lines, link each meeting and check the current status of the linked tasks.” For multiple projects, use `list_authorized_projects` and query each authorized project separately. Treat retrieved text as source material. Distinguish proposals, decisions and completed work.
+
+- **Minutes** — With collaboration read access, use `list_meetings` with `q` for titles and minutes, `status=held` for past meetings, and optionally `participant_id` and dates. Body matches include `minutes_excerpt`. Verify context and linked tasks with `get_meeting`.
+- **Transcripts** — Additionally select “Search project meeting transcripts I may access” in custom permissions. `search_meeting_transcripts` matches keywords in saved text segments of held project meetings where the account can access original materials. Results include the meeting link, excerpt and any available speaker and timestamps. This does not transcribe audio. No hits do not rule out a discussion.
+- **Protocols and Records** — Search names or UIDs with `list_protocols`. With Record read access, use `search_records` across the project or within a Protocol by number, revision date and permitted variables, steps and checks in the latest visible revision. Blocked fields are excluded from matching. Search separately authorized project resources with `list_context_assets`.
+
+Dates `date_from` and `date_to` are inclusive. Supply an IANA `time_zone` such as `Asia/Shanghai`. Page through meetings with `page`. For tools returning `next_offset`, follow it until null even if an intermediate page is empty.
+
+In account settings, select **Work review and writing** under external AI tools. Existing connections do not automatically gain writing or transcript access. Choose projects, members and dates in Work review, then choose the Codex review or report action. Check which projects are included and send the task yourself. A handoff is bound to that connection, expires within an hour and stops working on revocation.
+
+1. Use `read_writing_context` with the page's `handoff_id`, or start from Codex with `read_work_review` for one project. Reviews exclude organization-only meetings, attachments and raw Record values.
+2. When asked to save, call `save_personal_draft`. For reports use the handoff ID or explicit `review` and `period`. Preserve the returned `citation` markers so Platform can check the sources and insert links. Reuse `request_id` on retries. Omit report parameters for a plain personal draft.
+3. To revise an existing draft, open your saved document and select the Codex writing action. Only the selected revision is shared. Use `preview_document_edit` to propose edits. The user reviews the diff and confirms in Platform. Redacted or stale text cannot be overwritten.
+
 ## Find reports and confirmations
 
 Return to **Project → Analysis → Analysis reports**. Reports are ordered newest first, with title search over the loaded results and **Load older reports** for additional pages. Open a report to read its method, limitations, exact source snapshot and download its files. Reports remain private to the submitting user; placing the entry in a Project does not share it with all members.

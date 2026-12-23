@@ -18,7 +18,7 @@ Creating a design document saves that document first; saving the work item estab
 
 ## State, testing and acceptance are separate
 
-Work states are pending, in progress, blocked, in review, done and cancelled. A blocker needs an explanation. Completing work requires stated completion conditions and completed prerequisites. Reopen completed dependents before reopening a prerequisite.
+Work states are pending, in progress, on hold, blocked, in review, done and cancelled. Use On hold when work can wait. Provide a reason to block, submit for review or cancel an item. Completing work requires stated completion conditions and completed prerequisites. Reopen completed dependents before reopening a prerequisite.
 
 A test result is separately passed, failed or inconclusive and requires evidence, reasoning and actual occurrence time. Business acceptance is an explicit authorized action with its own outcome and evidence. Marking work done creates neither a passing test nor acceptance. Item counts are not project completion percentages.
 
@@ -44,9 +44,13 @@ This guide covers work items, assignments, planned Protocols and the project Gan
 
 Open Issues directly from a Home project card, or create an item from Project overview. A title is enough to create a pending item; add owners, dates and evidence later. The drawer footer keeps the save action and persistence state visible. Missing required fields receive specific feedback and focus.
 
-Saved items separate details from discussion and progress. Switching between these areas preserves input. Save changed details before posting activity so the activity references the current item revision. Activity recovery includes dates, outcomes and evidence even before body text is entered.
+The first visit shows unfinished issues, most recently updated first. On-hold items are folded at the bottom of the list. Filter by On hold to see them directly. Clear filters to see all states.
 
-List, board and plan views share search, assignee and state filters. Filter unfinished items or a specific state; clear filters when no results match. Loading is distinct from an empty project. The assigned-work section on Home can load additional pages beyond its first six items.
+Your browser remembers the view, status, assignee, personal filter, sort and date range for each account and project. Searches are temporary. Select Newest first and Last 7 days to review recent additions. Choose Least recently updated to spot issues that may need attention. Date filters use local calendar days and include both endpoints. Hover over a timestamp for both exact times.
+
+Open an item to see its details, follow-up history, discussions and linked materials in one drawer. Use feedback for questions and Report progress for work completed. Only creation, status changes, progress, decisions, tests and acceptance count in the research log, heatmap and Aira review. Save changed details before posting evidence or formal outcomes.
+
+Choose the completion action to close eligible work immediately. To include a note, type it first, then choose completion and confirm. Undo is available for nine seconds. It records a new transition and checks the revision so it cannot overwrite a colleague’s changes.
 
 ## Organization research overview
 

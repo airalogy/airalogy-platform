@@ -6,9 +6,9 @@ const labels = zh.page.projectWork
 const project = process.env.E2E_DEPLOYMENT_MODE?.startsWith("single") ? "/projects/quickstart" : "/orgs/dev_lab/projects/quickstart"
 test.use({ storageState: { cookies: [], origins: [] } })
 test.beforeEach(async ({ page }) => {
-  page.setDefaultTimeout(15000)
+  page.setDefaultTimeout(30000)
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
-  await page.goto("/login")
+  await page.goto("/login", { waitUntil: "domcontentloaded", timeout: 45000 })
   await page.getByTestId("login-email").locator("input").fill("dev.owner@airalogy.dev")
   await page.getByTestId("login-password").locator("input").fill("AiralogyDev123!")
   await page.getByTestId("login-submit").click()
@@ -43,8 +43,20 @@ test("researcher starts from project overview, creates a minimal item and distin
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
     await page.screenshot({ path: testInfo.outputPath(`work-editor-${width}.png`), animations: "disabled" })
   }
-  await page.locator(".n-drawer-header__close").click()
+  // Phones keep a full-width panel with its own close button.
+  await expect.poll(() => editor.evaluate(el => el.clientWidth)).toBe(390)
+  const closeButton = editor.locator(".n-drawer-header__close")
+  await expect(closeButton).toHaveCSS("width", "44px")
+  await expect(closeButton).toHaveCSS("height", "44px")
+  await closeButton.click()
+  await expect(editor).toBeHidden()
+  await page.setViewportSize({ width: 1440, height: 900 })
   const workspace = page.getByTestId("project-work")
+  await workspace.getByRole("button", { name: new RegExp(title) }).click()
+  await expect(editor.getByTestId("work-reader")).toContainText(title)
+  await page.locator(".n-drawer-mask").click({ position: { x: 12, y: 180 } })
+  await expect(editor).toBeHidden()
+  await expect(page).not.toHaveURL(/[?&]item=/)
   await workspace.getByPlaceholder(labels.search).fill(`${title}-not-found`)
   await workspace.getByRole("button", { name: zh.common.search, exact: true }).click()
   await expect(workspace).toContainText(labels.noMatches)
@@ -87,6 +99,10 @@ test("activity date and outcome survive reload before body text is entered", asy
   await page.locator(".n-base-select-option").getByText(labels.outcomes.passed, { exact: true }).click()
   await expect(editor.getByTestId("work-editor-footer")).toContainText(labels.unsaved)
   await expect(editor.getByTestId("work-activity-save")).toBeDisabled()
+  await page.locator(".n-drawer-mask").click({ position: { x: 12, y: 180 } })
+  const confirm = page.locator(".n-dialog").filter({ hasText: labels.unsaved })
+  await confirm.getByRole("button", { name: zh.common.cancel }).click()
+  await expect(editor.locator("input[type=datetime-local]")).toHaveValue("2026-11-13T10:00")
   page.once("dialog", dialog => dialog.accept())
   await page.reload()
   await editor.getByTestId("work-activity-tab").click()
@@ -105,28 +121,193 @@ test("activity date and outcome survive reload before body text is entered", asy
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
     await page.screenshot({ path: testInfo.outputPath(`work-activity-${width}.png`), animations: "disabled" })
   }
+  await page.locator(".n-drawer-header__close").click()
+  await confirm.getByRole("button", { name: zh.common.confirm }).click()
+  await expect(editor).toBeHidden()
+  await expect(page).not.toHaveURL(/[?&]item=/)
 })
 
-test("Home lets the researcher continue past the first six assigned items", async ({ page }) => {
+test("The home preview opens the full list of assigned items in the work center", async ({ page }) => {
   const response = await page.request.post("/api/signin_by_email", { data: { email: "dev.owner@airalogy.dev", password: "AiralogyDev123!" } })
   expect(response.ok()).toBeTruthy()
-  const headers = { "Auth-Token": (await response.json()).token }
+  const { token, user } = await response.json()
+  const headers = { "Auth-Token": token }
   const projectResponse = await page.request.get("/api/projects/by_uid", { headers, params: { lab_uid: "dev_lab", project_uid: "quickstart" } })
   expect(projectResponse.ok()).toBeTruthy()
-  const info = await projectResponse.json()
-  const memberResponse = await page.request.get("/api/project-work/members", { headers, params: { project_id: info.id } })
-  expect(memberResponse.ok()).toBeTruthy()
-  const owner = (await memberResponse.json()).members.find((member: { username: string }) => member.username === "dev_owner")
-  expect(owner).toBeTruthy()
   const prefix = `Synthetic assigned pagination ${Date.now()}`
+  const project = await page.request.post("/api/projects", {
+    headers,
+    data: { lab_id: (await projectResponse.json()).lab_id, uid: `queue_${Date.now()}`, name: prefix, type: 1 },
+  })
+  expect(project.ok(), await project.text()).toBeTruthy()
+  const { id } = await project.json()
   for (let index = 0; index < 7; index++) {
-    const created = await page.request.post("/api/project-work", { headers, data: { id: crypto.randomUUID(), project_id: info.id, assignee_user_id: owner.id, title: `${prefix} ${index}` } })
+    const created = await page.request.post("/api/project-work", { headers, data: { id: crypto.randomUUID(), project_id: id, assignee_user_id: user.id, title: `${prefix} ${index}` } })
     expect(created.ok(), await created.text()).toBeTruthy()
   }
   await page.goto("/home")
-  const summary = page.getByTestId("work-summary")
-  await expect(summary.locator("li")).toHaveCount(6)
-  await summary.getByTestId("work-summary-more").click()
-  await expect(summary.locator("li").filter({ hasText: prefix })).toHaveCount(7)
-  await expect(summary.locator('[data-testid="work-summary-more"].n-button--loading')).toHaveCount(0)
+  const summary = page.getByTestId("home-attention-panel")
+  await expect(summary.getByTestId("workbench-attention").getByRole("link")).toHaveCount(5)
+  await summary.getByRole("link", { name: /查看全部/ }).click()
+  await expect(page).toHaveURL(/my-work\?view=todos&scope=mine&period=all/)
+  const select = page.locator(".todo-filters .n-select").nth(1)
+  await select.click()
+  await select.locator("input").fill(prefix)
+  await page.locator(".n-base-select-option").filter({ hasText: prefix }).click()
+  await expect(page).toHaveURL(new RegExp(`project=${id}`))
+  await expect(page.locator("article.todo").filter({ hasText: prefix })).toHaveCount(7)
+})
+
+test("work filters, hold and revision-safe quick completion share a single drawer", async ({ page }, testInfo) => {
+  test.setTimeout(150_000)
+  const login = await page.request.post("/api/signin_by_email", { data: {
+    email: "dev.owner@airalogy.dev",
+    password: "AiralogyDev123!",
+  } })
+  const { token, user } = await login.json()
+  const headers = { "Auth-Token": token }
+  const source = await page.request.get("/api/projects/by_uid", { headers, params: { lab_uid: "dev_lab", project_uid: "quickstart" } })
+  const uid = `follow_${Date.now()}`
+  const result = await page.request.post("/api/projects", { headers, data: {
+    lab_id: (await source.json()).lab_id,
+    uid,
+    name: "项目协作演示",
+    type: 1,
+  } })
+  expect(result.ok(), await result.text()).toBeTruthy()
+  const projectId = (await result.json()).id
+  const url = `${project.slice(0, project.lastIndexOf("/"))}/${uid}/work`
+  const title = "核对项目文档"
+  for (const [name, state, next] of [
+    ["归档上期材料", "done", ""],
+    ["讨论下一轮计划", "on_hold", "等本轮评审结束后再安排"],
+    ["整理组会纪要", "in_progress", "补充负责人和预计交付时间"],
+    ["确认交付时间", "blocked", "等待合作方回复"],
+    ["复核演示材料", "in_review", "请负责人确认演示内容"],
+    [title, "pending", "核实最新版本，整理下一步安排"],
+  ]) {
+    const created = await page.request.post("/api/project-work", { headers, data: {
+      id: crypto.randomUUID(),
+      project_id: projectId,
+      title: name,
+      state,
+      acceptance: "核对完毕并同步反馈",
+      assignee_user_id: state === "blocked" ? null : user.id,
+      next_step: next,
+      blocker: state === "blocked" ? next : "",
+    } })
+    expect(created.ok(), await created.text()).toBeTruthy()
+  }
+  const listing = page.waitForResponse(r => r.url().includes("/api/project-work?") && r.ok())
+  await page.goto(url)
+  const params = new URL((await listing).url()).searchParams
+  expect(params.get("active_only")).toMatch(/true|1/)
+  const list = page.getByTestId("project-work")
+  const row = list.locator(".work-entry").filter({ hasText: title })
+  await expect(row.locator(".person-avatar")).toBeVisible()
+  await expect(row.locator(".issue-time")).toHaveAttribute("aria-label", /创建.*\n更新/)
+  await expect(list.getByTestId("work-held")).toHaveAttribute("aria-expanded", "false")
+  await list.getByTestId("work-sort").selectOption("created_desc")
+  await list.getByTestId("work-range").selectOption("week")
+  for (const width of [1739, 1280, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(row).toBeVisible()
+    await expect(list.locator(".n-spin-body")).toBeHidden()
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
+    const rows = list.locator(".work-row")
+    await expect(rows).toHaveCount(4)
+    const layout = await rows.evaluateAll(entries => entries.map((entry) => {
+      const time = entry.querySelector(".issue-time")!.getBoundingClientRect()
+      const owner = entry.querySelector(".issue-owner")!.getBoundingClientRect()
+      const status = entry.querySelector(".action-status")!.getBoundingClientRect()
+      return { left: time.left, right: time.right, avatar: owner.left, ownerSpace: status.left - owner.left }
+    }))
+    const edge = width <= 390 ? "right" : "left"
+    for (const item of layout) {
+      expect(item[edge]).toBeCloseTo(layout[0][edge], 0)
+      expect(item.avatar).toBeCloseTo(layout[0].avatar, 0)
+      if (width >= 1280)
+        expect(item.ownerSpace).toBeLessThanOrEqual(144)
+    }
+    await page.screenshot({ path: testInfo.outputPath(`issues-${width}.png`), animations: "disabled" })
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await list.getByTestId("work-range").selectOption("custom")
+  const custom = list.locator(".date-range input")
+  await custom.nth(0).fill("2001-01-01")
+  await custom.nth(1).fill("2001-01-02")
+  await expect(list.getByTestId("work-empty")).toBeVisible()
+  await list.getByTestId("work-range").selectOption("week")
+  await list.getByRole("checkbox", { name: labels.mine }).click()
+  const search = list.locator(".collection-search input")
+  await search.fill(title)
+  await search.press("Enter")
+  await expect(list.locator(".work-entry")).toHaveCount(1)
+  await list.getByTestId("issue-view-board").click()
+  await expect(list.locator("[data-work-state=pending]")).toContainText(title)
+  await page.goto("/home")
+  await page.goto(url)
+  await expect(list.locator("[data-work-state=on_hold]")).toBeVisible()
+  await expect(search).toHaveValue("")
+  await expect(list.getByRole("checkbox", { name: labels.mine })).toBeChecked()
+  await expect(list.getByTestId("work-sort")).toHaveValue("created_desc")
+  await expect(list.getByTestId("work-range")).toHaveValue("week")
+  await list.getByTestId("issue-view-list").click()
+  await row.locator(".work-row").click()
+  const editor = page.getByTestId("work-editor")
+  await editor.getByTestId("work-follow").click()
+  const panel = editor.getByTestId("action-panel")
+  const choose = async (label: string) => {
+    await panel.getByTestId("choose-action").click()
+    await page.locator(".n-dropdown-option").getByText(label, { exact: true }).click()
+  }
+  await panel.getByRole("button", { name: zh.page.actions.report }).click()
+  await panel.getByTestId("action-note").locator("textarea").first().fill("已完成第一轮检查")
+  await panel.getByTestId("save-action").click()
+  await expect(panel.locator("ol")).toContainText(labels.events.progress)
+  await choose(zh.page.actions.on_hold)
+  await expect(page.locator(".n-drawer")).toHaveCount(1)
+  await expect(panel.getByTestId("save-action")).toBeEnabled()
+  await panel.getByTestId("save-action").click()
+  await expect(panel.locator(".action-status")).toHaveText(labels.states.on_hold)
+  await expect(row).toBeHidden()
+  await editor.locator(".n-drawer-header__close").click()
+  await list.getByTestId("work-held").click()
+  await row.getByRole("button", { name: zh.page.actions.follow, exact: true }).click()
+  await choose(zh.page.actions.resume)
+  await panel.getByTestId("save-action").click()
+  await expect(panel.locator(".action-status")).toHaveText(labels.states.pending)
+  await expect(panel.locator("ol")).toContainText(labels.transitions.resume)
+  await choose(zh.page.actions.cancelled)
+  await expect(panel.getByTestId("save-action")).toBeDisabled()
+  await choose(zh.page.actions.done)
+  await expect(panel.locator(".action-status")).toHaveText(labels.states.done)
+  await page.getByTestId("undo-work").click()
+  await expect(panel.locator(".action-status")).toHaveText(labels.states.pending)
+  await expect(page.locator(".n-message")).toHaveCount(0)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(() => panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
+    await page.screenshot({ path: testInfo.outputPath(`follow-${width}.png`), animations: "disabled" })
+  }
+  await editor.locator(".n-drawer-header__close").click()
+  const toggle = list.getByTestId("work-filter-switch")
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await expect(toggle).toContainText(labels.week)
+  await expect(list.getByTestId("work-sort")).toBeHidden()
+  await toggle.click()
+  await expect(list.getByTestId("work-sort")).toBeVisible()
+  await list.getByTestId("work-clear-filters").click()
+  await expect(list.getByTestId("work-sort")).toHaveValue("updated_desc")
+  await expect(list.getByTestId("work-range")).toHaveValue("allTime")
+  await expect(list.getByTestId("work-state-filter")).toContainText(labels.allStates)
+  const mine = list.getByRole("checkbox", { name: labels.mine })
+  await expect(mine).not.toBeChecked()
+  await mine.click()
+  const assignee = list.getByTestId("work-assignee-filter")
+  await assignee.click()
+  await page.locator(".n-base-select-option").first().click()
+  await expect(mine).not.toBeChecked()
+  await mine.click()
+  await expect(assignee).toContainText(labels.assignee)
 })

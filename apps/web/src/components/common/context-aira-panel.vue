@@ -4,11 +4,11 @@ import { useWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { bubbleMenuEventKey } from "@airalogy/shared/constants/eventKey"
 import AiraSidePanel from "./aira-side-panel.vue"
 
-const props = defineProps<{ title?: string, version?: string, handlesFieldSelection?: boolean }>()
+const props = defineProps<{ title?: string, version?: string, handlesFieldSelection?: boolean, enabledForScope?: boolean }>()
 const emit = defineEmits<{ selectText: [] }>()
 const aira = useWorkspaceAira()!
 const owner = Symbol("contextual assistant")
-const release = aira.bindContext(owner)
+const release = aira.bindContext(owner, props.enabledForScope)
 onScopeDispose(release)
 const { host, visible, mounted, restoreFocus } = aira
 const selections = useEventBus<BubbleMenuEventName, BubbleMenuEventPayload>(bubbleMenuEventKey)

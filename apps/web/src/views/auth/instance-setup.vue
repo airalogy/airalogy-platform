@@ -145,7 +145,7 @@
 <script setup lang="ts">
 import { createOrganizationNameValidator, createPasswordValidator, useFormRules, useNaiveForm } from "@/composables/useForm"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
-import { type OrganizationType, postInstanceBootstrap } from "@/service/api/instance"
+import { type OrganizationType, organizationTypeValues, postInstanceBootstrap } from "@/service/api/instance"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { useClosableMessage, useLoading } from "@airalogy/composables"
@@ -162,7 +162,7 @@ const { formRules: { user }, defaultRequiredRule } = useFormRules()
 const passwordRules = createPasswordValidator()
 const organizationUid = instanceStore.status.default_organization_uid
 
-const organizationTypes = computed(() => (["company", "institution", "laboratory", "other"] as const)
+const organizationTypes = computed(() => organizationTypeValues
   .map(value => ({ value, label: $t(`page.organization.types.${value}`) })))
 const model = reactive({
   projectName: "",

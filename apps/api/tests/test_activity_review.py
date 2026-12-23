@@ -9,6 +9,7 @@ import pytest
 from app.routers import activity_review as api
 from app.routers import meetings, project_work
 from app.services.activity_review import DetailRequest
+from app.services.project_work_contracts import STORED_STATES
 from fastapi import HTTPException
 
 from tests.test_record_analysis_postgres import add_record, database, seed_analysis
@@ -57,6 +58,7 @@ def test_member_review_counts_sources_and_authorization(monkeypatch):
                         title="Equipment queue",
                         state="blocked",
                         blocker="Needs scheduling",
+                        next_step="Reserve two hours",
                         assignee_user_id=analyst.id,
                     ),
                     owner,
@@ -100,6 +102,10 @@ def test_member_review_counts_sources_and_authorization(monkeypatch):
 
                 async def stub(db, user, data, feature, instructions, payload):
                     assert "Selected only" not in str(payload)
+                    labels = payload["work_state_labels"]
+                    assert labels.keys() == STORED_STATES.keys()
+                    assert labels["pending"] == "Not started"
+                    assert labels["in_progress"] == "In progress"
                     return {"findings": [{"text": "Observed progress", "sources": [0]}]}
 
                 monkeypatch.setattr(api, "model_json", stub)
@@ -110,6 +116,51 @@ def test_member_review_counts_sources_and_authorization(monkeypatch):
                 )
                 assert result["reviewed"] == result["total"] == 3
                 assert result["findings"][0]["sources"][0]["href"] == rows[0]["href"]
+
+                async def follow_up(db, user, data, feature, instructions, payload):
+                    labels = payload["work_state_labels"]
+                    assert labels["pending"] == "待开始"
+                    assert labels["in_progress"] == "进行中"
+                    assert labels["blocked"] == "受阻"
+                    work = next(s for s in payload["sources"] if s.get("action") == "work.created")
+                    assert "blocker: Needs scheduling" in work["excerpt"]
+                    assert "next_step: Reserve two hours" in work["excerpt"]
+                    assert payload["previous"] == [{"question": "Review my week", "references": [[0], []]}]
+                    assert "Selected only" not in str(payload)
+                    assert "Observed progress" not in str(payload)
+                    return {"findings": [{"text": "A follow-up", "sources": [0]}]}
+
+                monkeypatch.setattr(api, "model_json", follow_up)
+                visible = rows[0]
+                key = f"{visible['kind']}/{visible['identity']}/{visible['member_id']}"
+                hidden = next(row for row in managed["items"] if row["title"] == "Selected only")
+                private = f"{hidden['kind']}/{hidden['identity']}/{hidden['member_id']}"
+                await db.refresh(analyst)
+                reply = await api.analyze(
+                    api.Question(
+                        **req.model_dump(), question="第一项后来怎么样了？", locale="zh-CN",
+                        previous=[{"question": "Review my week", "references": [[key], [private]]}],
+                    ),
+                    analyst, db,
+                )
+                assert reply["findings"][0]["sources"][0]["href"] == visible["href"]
+
+                async def draft_report(db, user, data, feature, instructions, payload):
+                    assert "separate plan finding" in instructions
+                    assert "work_author" in instructions and "work_assignee" in instructions
+                    work = next(s for s in payload["sources"] if s.get("action") == "work.created")
+                    return {"findings": [{"category": "plan", "text": "Reserve two hours", "sources": [work["id"]]}]}
+
+                monkeypatch.setattr(api, "model_json", draft_report)
+                await db.refresh(analyst)
+                draft = await api.analyze(
+                    api.Question(**req.model_dump(), question="Draft my weekly report", period_only=True),
+                    analyst, db,
+                )
+                plan = draft["findings"][0]
+                assert plan["category"] == "plan"
+                assert plan["sources"][0]["title"] == "Equipment queue"
+                assert "excerpt" not in plan["sources"][0]
 
                 team = api.Question(**req.model_dump(exclude={"members"}), members=None, question="What needs help?")
                 team = team.model_copy(update={"project_id": seed.project.id})

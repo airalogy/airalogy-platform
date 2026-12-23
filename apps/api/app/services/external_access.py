@@ -9,7 +9,7 @@ import json
 import math
 import secrets
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
@@ -53,6 +53,9 @@ SCOPES = {
     "meetings:upload:direct",
     "collaboration:read",
     "collaboration:write",
+    "review:read",
+    "transcripts:search",
+    "writing:assist",
     "protocols:read",
     "records:read",
     "records:import",
@@ -130,6 +133,11 @@ MEETING_TASK_SCOPES = {
 
 
 class ToolInput(StrictModel):
+    q: str = Field(default="", max_length=200)
+    date_from: date | None = None
+    date_to: date | None = None
+    time_zone: str = Field(default="UTC", max_length=64)
+    number: int | None = Field(default=None, ge=1, le=2147483647)
     task: Literal["meeting_materials", "project_meetings"] | None = None
     protocol_id: UUID | None = None
     record_id: UUID | None = None
@@ -169,7 +177,7 @@ def audit(db, user_id, event, grant_id=None, **detail):
 async def expire_operations(db, grant_id=None, *, user_id=None):
     statement = update(ExternalOperation).where(
         ExternalOperation.expires_at <= now(),
-        ExternalOperation.state.in_(["pending", "approved"]),
+        ExternalOperation.state.in_(["pending", "approved", "active"]),
     )
     if grant_id is not None:
         statement = statement.where(ExternalOperation.grant_id == grant_id)
@@ -255,6 +263,8 @@ async def create_grant(db, user, params):
     )
 
     scopes = set(params.scopes)
+    if "transcripts:search" in scopes and "collaboration:read" not in scopes:
+        fail("transcript_search_requires_collaboration_read", 422)
     if DIRECT_NEW_PROTOCOL in scopes and (
         not params.project_id or params.project_coverage or not PROTOCOL_AUTHOR_SCOPES <= scopes
     ):
@@ -1026,6 +1036,9 @@ async def operation_request(db, access, operation_id, *, execute, direct_digest=
         fail("operation_not_found", 404)
     if direct_digest is not None and op.kind != "meeting_upload":
         fail("operation_not_found", 404)
+    if op.kind == "document_edit":
+        # Applying a diff requires the browser decision endpoint.
+        fail("operation_not_found", 404)
     if op.kind != "meeting_upload":
         scope(access, "protocols:read")
         if not access.project:
@@ -1061,6 +1074,7 @@ async def operation_request(db, access, operation_id, *, execute, direct_digest=
 
 
 async def tool_call(db, access, name, args):
+    from app.services import external_writing
     from app.services import external_meeting_uploads as meeting_uploads
     from app.services import external_project_ledger as ledger
     from app.services.external_collaboration import COLLABORATION_TOOLS
@@ -1075,6 +1089,8 @@ async def tool_call(db, access, name, args):
                 "missing_scopes": missing,
                 "connection_reference": str(access.grant.id),
             })
+    if name in external_writing.TOOLS:
+        return await external_writing.call(db, access, name, args)
     if name in ledger.TOOLS:
         try:
             return await ledger.call(db, access, name, args)
@@ -1171,11 +1187,13 @@ async def tool_call(db, access, name, args):
                 access, ledger_role
             ),
             "meeting_upload_tools": meeting_uploads.available_tools(access),
+            "writing_tools": external_writing.available_tools(access, collaboration_read),
             "collaboration_tools": [
                 name
                 for name, (_, _, readonly) in COLLABORATION_TOOLS.items()
                 if ("collaboration:read" if readonly else "collaboration:write")
                 in access.grant.scopes
+                and (name != "search_meeting_transcripts" or "transcripts:search" in access.grant.scopes)
                 and (collaboration_read if readonly else collaboration_write)
             ],
             "expires_at": access.grant.expires_at.isoformat(),
@@ -1187,18 +1205,17 @@ async def tool_call(db, access, name, args):
             "candidate_limits": {"max_files": 50, "max_uncompressed_bytes": 1_000_000},
         }
     if name == "list_protocols":
-        protocols = (
-            await db.scalars(
-                select(Protocol)
-                .where(
-                    Protocol.project_id == access.project.id,
-                    Protocol.deleted_at.is_(None),
-                )
-                .order_by(Protocol.id)
-                .offset(args.offset)
-                .limit(50)
+        query = select(Protocol).where(
+            Protocol.project_id == access.project.id, Protocol.deleted_at.is_(None)
+        )
+        if keyword := args.q.strip():
+            query = query.where(
+                Protocol.name.icontains(keyword, autoescape=True)
+                | Protocol.uid.icontains(keyword, autoescape=True)
             )
-        ).all()
+        protocols = (await db.scalars(
+            query.order_by(Protocol.id).offset(args.offset).limit(50)
+        )).all()
         items = []
         for protocol in protocols:
             try:
@@ -1211,6 +1228,7 @@ async def tool_call(db, access, name, args):
                 {
                     "id": str(protocol.id),
                     "name": protocol.name,
+                    "uid": protocol.uid,
                     "version": protocol.latest_version,
                 }
             )
@@ -1218,6 +1236,8 @@ async def tool_call(db, access, name, args):
             "items": items,
             "next_offset": args.offset + 50 if len(protocols) == 50 else None,
         }
+    if name == "search_records":
+        return await search_records(db, access, args)
     if name in ("get_protocol", "list_records"):
         protocol, version = await protocol_context(db, access, args.protocol_id)
         if name == "get_protocol":
@@ -1256,55 +1276,69 @@ async def tool_call(db, access, name, args):
                 "csv_template": template,
                 "record_import": contract,
             }
-        scope(access, "records:read")
-        # Resolve the current version before applying visibility or pagination.
-        latest = aliased(
-            Record,
-            select(Record)
-            .where(Record.protocol_id == protocol.id)
-            .distinct(Record.id)
-            .order_by(Record.id, Record.version.desc())
-            .subquery(),
-        )
-        rows = (
-            await db.scalars(
-                select(latest)
-                .where(latest.deleted_at.is_(None))
-                .order_by(latest.id)
-                .offset(args.offset)
-                .limit(50)
-            )
-        ).all()
-        items = []
-        for record in rows:
-            try:
-                await check_user_permission(
-                    db,
-                    access.project,
-                    access.user,
-                    "read_record",
-                    protocol=protocol,
-                    record=record,
-                )
-            except HTTPException:
-                continue
-            pv = await db.scalar(
-                select(ProtocolVersion).where(
-                    ProtocolVersion.protocol_id == protocol.id,
-                    ProtocolVersion.version == record.protocol_version,
-                )
-            )
-            if pv:
-                items.append(record_view(access, pv, record))
-        return {
-            "items": items,
-            "next_offset": args.offset + 50 if len(rows) == 50 else None,
-        }
+        return await search_records(db, access, args, protocol)
     if name in ("preview_import", "preview_revision"):
         return await preview_operation(
             db, access, args, "import" if name == "preview_import" else "revision"
         )
     fail("unknown_tool", 404)
+
+
+async def search_records(db, access, args, protocol=None):
+    """Apply content filters to the exact permitted projection, never to raw JSON."""
+    from app.models.activity_time import activity_instant
+    from app.services.document_browse import date_bounds
+
+    scope(access, "records:read")
+    start, end = date_bounds(args.date_from, args.date_to, args.time_zone)
+    candidates = select(Record).join(Protocol, Protocol.id == Record.protocol_id).where(
+        Protocol.project_id == access.project.id, Protocol.deleted_at.is_(None)
+    )
+    if args.protocol_id:
+        candidates = candidates.where(Record.protocol_id == args.protocol_id)
+    # Latest revision first, then soft deletion, time and number. Never resurrect old values.
+    latest = aliased(Record, candidates.distinct(Record.id).order_by(
+        Record.id, Record.version.desc()
+    ).subquery())
+    instant = activity_instant(latest)
+    query = select(latest, instant, Protocol, ProtocolVersion).select_from(latest).join(
+        Protocol, Protocol.id == latest.protocol_id
+    ).join(ProtocolVersion, (ProtocolVersion.protocol_id == latest.protocol_id)
+           & (ProtocolVersion.version == latest.protocol_version)).where(latest.deleted_at.is_(None))
+    if start:
+        query = query.where(instant >= start)
+    if end:
+        query = query.where(instant < end)
+    if args.number is not None:
+        query = query.where(latest.number == args.number)
+    query = query.order_by(latest.id) if protocol else query.order_by(instant.desc(), latest.id)
+    rows = (await db.execute(query.offset(args.offset).limit(51))).all()
+    if protocol is None:
+        lab = await db.get(Lab, access.project.lab_id)
+        base = config.SITE_URL.rstrip("/") + project_browser_path(lab.uid, access.project.uid)
+    items = []
+    keyword = args.q.strip().casefold()
+    for record, created, parent, version in rows[:50]:
+        try:
+            if protocol is None:
+                await check_user_permission(db, access.project, access.user, "read_protocol", protocol=parent)
+            await check_user_permission(db, access.project, access.user, "read_record",
+                                        protocol=parent, record=record)
+        except HTTPException as exc:
+            if exc.status_code not in (403, 404):
+                raise
+            continue
+        view = record_view(access, version, record)
+        visible = {field: view[field] for field in ("var", "step", "check")}
+        if keyword and keyword not in json.dumps(visible, ensure_ascii=False).casefold():
+            continue
+        if protocol:
+            items.append(view)
+        else:
+            url = f"{base}/protocols/{parent.uid}/v{record.protocol_version}/record/{record.id}/v{record.version}"
+            items.append({**view, "number": record.number, "created_at": created.isoformat(), "url": url,
+                          "protocol_id": str(parent.id), "protocol_name": parent.name})
+    return {"items": items, "next_offset": args.offset + 50 if len(rows) > 50 else None}
 
 
 def available_cash_tools(access, role):

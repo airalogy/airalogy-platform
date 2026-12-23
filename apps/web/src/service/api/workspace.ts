@@ -67,3 +67,16 @@ export function unfinishedWorkspaceItems() {
 export function resolveDraftDestinations(protocol_ids: string[]) {
   return documentRequest<{ items: WorkspaceProject[] }>({ url: "/workspace/draft-destinations", method: "POST", data: { protocol_ids } })
 }
+
+export function getNavigationPins(signal: AbortSignal) {
+  return documentRequest<{ pinned: string[] }>({ url: "/workspace/navigation", signal })
+}
+
+export function setNavigationPin(entry: string, pinned: boolean, signal: AbortSignal) {
+  return documentRequest<{ pinned: string[] }>({
+    url: "/workspace/navigation",
+    method: "PUT",
+    data: { entry, pinned },
+    signal,
+  })
+}

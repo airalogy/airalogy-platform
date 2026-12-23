@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ReviewSource } from "@/service/api/activity-review"
 import ActivitySourceRow from "@/components/common/activity-source-row.vue"
+import { workActivityKey } from "@/utils/workActivity"
 import { useI18n } from "vue-i18n"
 
 defineProps<{ sources: ReviewSource[], showDate?: boolean, showMember?: boolean }>()
@@ -19,7 +20,7 @@ function category(kind: string) {
 <template>
   <ul class="review-sources">
     <li v-for="source in sources" :key="[source.kind, source.identity, source.member_id, source.relation].join('/')">
-      <activity-source-row :title="source.title" :to="source.href" :icon="category(source.kind)?.[0]" :category="category(source.kind) && t(category(source.kind)[1])">
+      <activity-source-row :title="source.title" :to="source.href" :icon="category(source.kind)?.[0]" :category="source.work_event ? t(workActivityKey(source.work_event, source.state, source.previous_state)) : category(source.kind) && t(category(source.kind)[1])">
         <time v-if="showDate" :datetime="source.day">{{ source.day }}</time>
         <span v-if="showMember && source.member">{{ source.member }}</span>
         <span>{{ source.project }}</span>

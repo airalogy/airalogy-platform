@@ -16,7 +16,7 @@ const chatConfig = useProvideChatConfigStore()
 chatConfig.mode.value = "embedded"
 useProvideChatProvider(chatConfig)
 
-const { visible, restoreFocus } = useWorkspaceAira()!
+const { visible, restoreFocus, suggestion } = useWorkspaceAira()!
 function close() {
   visible.value = false
   nextTick(restoreFocus)
@@ -44,7 +44,7 @@ function close() {
         </n-button>
       </header>
       <div class="min-h-0 min-w-0 flex-1 px-3">
-        <chat-view embedded />
+        <chat-view v-model:suggestion="suggestion" embedded />
       </div>
     </section>
   </aira-side-panel>

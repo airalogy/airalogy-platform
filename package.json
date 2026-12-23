@@ -9,6 +9,9 @@
   },
   "description": "Airalogy Platform Community Edition monorepo",
   "scripts": {
+    "dev:local": "uv --directory apps/api run --no-env-file --frozen python -I ../../scripts/local-preview/preview.py start",
+    "dev:sync": "uv --directory apps/api run --no-env-file --frozen python -I ../../scripts/local-preview/preview.py sync",
+    "dev:stop": "uv --directory apps/api run --no-env-file --frozen python -I ../../scripts/local-preview/preview.py stop",
     "api:dev": "uv --directory apps/api run uvicorn app.main:app --host 0.0.0.0 --port 4000 --reload --reload-dir app --reload-dir ../../packages/masterbrain/src",
     "api:check": "uv --directory apps/api run --no-sync python -m py_compile app/main.py",
     "api:test": "uv --directory apps/api run --with pytest python -m pytest tests",

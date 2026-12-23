@@ -536,3 +536,36 @@ def test_pins_reauthorize_documents_and_resume_only_unfinished_actor_work(
                 assert (await get_pinned_items(db, s.owner))["total"] == 1
 
     asyncio.run(exercise())
+
+
+def test_navigation_pins_are_personal_ordered_and_idempotent():
+    async def exercise():
+        async with database() as sessions:
+            s = await seed_analysis(sessions)
+
+            async def change(actor, entry, pinned=True):
+                async with sessions() as db:
+                    return (await api.change_navigation_pin(
+                        api.NavigationPinChange(entry=entry, pinned=pinned), actor, db
+                    ))["pinned"]
+
+            assert await change(s.owner, "help") == ["help"]
+            assert await change(s.owner, "my-meetings") == ["help", "my-meetings"]
+            assert await change(s.owner, "help") == ["help", "my-meetings"]
+            assert await change(s.recorder, "help") == ["help"]
+            assert await change(s.recorder, "work-reports") == ["help", "work-reports"]
+            assert await change(s.recorder, "work-reports", False) == ["help"]
+            assert await change(s.recorder, "work-calendar") == ["help", "work-calendar"]
+            assert await change(s.recorder, "work-calendar", False) == ["help"]
+            assert await change(s.owner, "help", False) == ["my-meetings"]
+            assert await change(s.owner, "help", False) == ["my-meetings"]
+            assert await change(s.owner, "help") == ["my-meetings", "help"]
+            async with sessions() as db:
+                assert await api.workspace_navigation(s.recorder, db) == {"pinned": ["help"]}
+                assert await api.workspace_navigation(s.owner, db) == {"pinned": ["my-meetings", "help"]}
+            with pytest.raises(ValidationError):
+                api.NavigationPinChange(entry="https://example.test", pinned=True)
+            with pytest.raises(ValidationError):
+                api.NavigationPinChange(entry="help", pinned=False, user_id=s.owner.id)
+
+    asyncio.run(exercise())

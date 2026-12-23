@@ -1,3 +1,4 @@
+import type { ReviewWindow } from "./activity-review"
 import { request } from "../request"
 
 export interface ExternalPolicy { enabled: boolean, blocked_fields: string[], revision: number }
@@ -22,6 +23,7 @@ export interface ExternalOperation {
   digest?: string
   tool_name?: string
   summary?: {
+    scope_type?: string
     project_name?: string
     transcript_format?: string
     segment_count?: number
@@ -47,7 +49,7 @@ export interface ExternalOperation {
     file_changes?: Array<{ path: string, status: string, diff: string }>
     reason?: string
   }
-  payload?: { content?: string, binary_files?: Record<string, string>, csv?: string, reason?: string, changes?: Record<string, unknown>, report?: string, method?: string, limitations?: string, environment?: Record<string, string>, files?: Array<{ filename: string, kind: string, content_base64: string, sha256: string }> }
+  payload?: { before?: string, body?: string, content?: string, binary_files?: Record<string, string>, csv?: string, reason?: string, changes?: Record<string, unknown>, report?: string, method?: string, limitations?: string, environment?: Record<string, string>, files?: Array<{ filename: string, kind: string, content_base64: string, sha256: string }> }
   result?: { links?: string[] }
 }
 export interface ExternalDashboard {
@@ -111,3 +113,37 @@ export const consentExternalOAuth = (payload: Record<string, unknown>) => data<{
 export const registerExternalOAuthClient = (name: string, redirectUri: string) => data<{ client_id: string }>({ url: "/external-access/oauth/clients", method: "POST", data: { name, redirect_uris: [redirectUri] } })
 export const listExternalOAuthClients = () => data<{ items: Array<{ client_id: string, name: string, redirect_uris: string[] }> }>({ url: "/external-access/oauth/clients" })
 export const deleteExternalOAuthClient = (id: string) => data<{ deleted: boolean }>({ url: `/external-access/oauth/clients/${id}`, method: "DELETE" })
+
+export interface WritingTarget {
+  window?: ReviewWindow
+  document_id?: string
+  revision?: number
+  period?: string
+  locale: string
+}
+export interface WritingConnection {
+  name: string
+  grant_id: string
+  project_id: string
+  projects: { id: string, name: string }[]
+  partial: boolean
+}
+export interface WritingSession {
+  handoff_id: string
+  project_id: string
+  multi: boolean
+  expires_at: string
+}
+export const writingConnections = (target: WritingTarget) => data<WritingConnection[]>({ url: "/external-access/writing/options", method: "POST", data: target })
+export function startWriting(target: WritingTarget, connection: WritingConnection) {
+  return data<WritingSession>({
+    url: "/external-access/writing/start",
+    method: "POST",
+    data: {
+      ...target,
+      grant_id: connection.grant_id,
+      project_id: connection.project_id,
+      project_ids: connection.projects.map(project => project.id),
+    },
+  })
+}

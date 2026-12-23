@@ -14,5 +14,7 @@ const { t } = useI18n()
 .in_progress { background:#e6f2ff; color:#135eb6; }
 .done { background:#daf7ee; color:#086348; }
 .in_review { background:#efedff; color:#5946b5; }
-.blocked { background:#fff0db; color:#904700; }
+.blocked { background:#ffebeb; color:#ac2828; }
+.cancelled { background:#eceef2; color:#495160; }
+.on_hold { background:#fff0db; color:#904700; }
 </style>

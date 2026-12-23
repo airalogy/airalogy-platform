@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Date, cast, func, or_, select
+from sqlalchemy import Date, and_, cast, func, or_, select
 
 from app.config import config
 from app.database import DBSession
@@ -44,7 +44,7 @@ from app.models.research_log import (
 from app.models.user import User
 from app.routers.depends import CurrentUser
 from app.routers.permission import check_user_permission
-from app.routers.research_log import _scope_conditions, _scope_context, _snapshot
+from app.routers.research_log import _scope_conditions, _scope_context, _snapshot, document_scopes
 from app.routers.research_materials import (
     cleanup_material_uploads,
     material_content_type,
@@ -272,16 +272,53 @@ def _save_revision(db, entry, doc, user, summary):
     )
 
 
-def browse_query(scope, q, kind, date_from, date_to, time_zone, user_id=None):
+DocumentView = ResearchLogScope | Literal["all", "projects"]
+
+
+async def _browse_scopes(db, user, scope_type: DocumentView, lab_id, project_id, project_ids):
+    if project_ids is not None and scope_type != "projects":
+        raise HTTPException(422, "Multiple project IDs require the projects view")
+    if scope_type in ("all", "projects"):
+        if lab_id is not None or project_id is not None:
+            raise HTTPException(422, "Choose one document location or an aggregate view")
+        locations = await document_scopes(
+            db, user, read_only=True, project_ids=project_ids
+        )
+        return [s for s, _ in locations if scope_type == "all" or s.project]
+    scope = await _scope_context(
+        db, user, scope_type=scope_type, lab_id=lab_id, project_id=project_id,
+        capability="log.read",
+    )
+    return [scope]
+
+
+def browse_query(scopes, q, kind, date_from, date_to, time_zone, user_id):
     start, end = date_bounds(date_from, date_to, time_zone)
+    # Filter the union before counting, sorting or paging. Empty IN sets match nothing.
+    locations = [
+        and_(
+            ResearchLogEntry.scope_type == ResearchLogScope.PROJECT,
+            ResearchLogEntry.project_id.in_([s.project_id for s in scopes if s.project]),
+        ),
+        and_(
+            ResearchLogEntry.scope_type == ResearchLogScope.LAB,
+            ResearchLogEntry.lab_id.in_([
+                s.lab_id for s in scopes if s.scope_type == ResearchLogScope.LAB
+            ]),
+        ),
+    ]
+    locations.extend(
+        and_(*_scope_conditions(ResearchLogEntry, s))
+        for s in scopes if s.scope_type == ResearchLogScope.PERSONAL
+    )
     filters = [
-        *_scope_conditions(ResearchLogEntry, scope),
+        or_(*locations),
         ResearchLogEntry.archived_at.is_(None),
     ]
     if user_id is not None:
         filters.append(meeting_read_condition(user_id))
     q = q.strip()
-    if scope.project and not q and kind != "meeting":
+    if any(s.project for s in scopes) and not q and kind != "meeting":
         filters.append(
             ~select(Meeting.document_id)
             .where(Meeting.document_id == ResearchLogEntry.id)
@@ -311,28 +348,24 @@ def browse_query(scope, q, kind, date_from, date_to, time_zone, user_id=None):
 async def document_calendar(
     current_user: CurrentUser,
     db_session: DBSession,
-    scope_type: ResearchLogScope,
+    scope_type: DocumentView,
     month: date,
     lab_id: UUID | None = None,
     project_id: UUID | None = None,
     q: str = Query(default="", max_length=200),
     kind: str = Query(default="", max_length=32),
     time_zone: str = Query(default="UTC", max_length=64),
+    project_ids: Annotated[list[UUID] | None, Query()] = None,
 ):
-    scope = await _scope_context(
-        db_session,
-        current_user,
-        scope_type=scope_type,
-        lab_id=lab_id,
-        project_id=project_id,
-        capability="log.read",
+    scopes = await _browse_scopes(
+        db_session, current_user, scope_type, lab_id, project_id, project_ids
     )
     first = month.replace(day=1)
     if first.year == 9999 and first.month == 12:
         raise HTTPException(422, "Month is outside the supported range")
     next_month = date(first.year + first.month // 12, first.month % 12 + 1, 1)
     source = browse_query(
-        scope,
+        scopes,
         q,
         kind,
         first,
@@ -355,7 +388,7 @@ async def document_calendar(
 async def list_documents(
     current_user: CurrentUser,
     db_session: DBSession,
-    scope_type: ResearchLogScope,
+    scope_type: DocumentView,
     lab_id: UUID | None = None,
     project_id: UUID | None = None,
     q: str = Query(default="", max_length=200),
@@ -366,16 +399,21 @@ async def list_documents(
     date_from: date | None = None,
     date_to: date | None = None,
     time_zone: str = Query(default="UTC", max_length=64),
+    work_reports: bool = False,
+    project_ids: Annotated[list[UUID] | None, Query()] = None,
 ):
-    scope = await _scope_context(
-        db_session,
-        current_user,
-        scope_type=scope_type,
-        lab_id=lab_id,
-        project_id=project_id,
-        capability="log.read",
+    scopes = await _browse_scopes(
+        db_session, current_user, scope_type, lab_id, project_id, project_ids
     )
-    query = browse_query(scope, q, kind, date_from, date_to, time_zone, current_user.id)
+    query = browse_query(scopes, q, kind, date_from, date_to, time_zone, current_user.id)
+    if work_reports:
+        # Reports are personal progress documents. The original collection name
+        # is persisted in the author's UI language, even after switching locale.
+        query = query.where(
+            ResearchLogEntry.scope_type == ResearchLogScope.PERSONAL,
+            ResearchLogEntry.kind == "progress",
+            ResearchDocument.collection.in_(("工作报告", "Work reports")),
+        )
     total = await db_session.scalar(select(func.count()).select_from(query.subquery()))
     rows = (
         await db_session.execute(
@@ -391,18 +429,20 @@ async def list_documents(
             .limit(page_size)
         )
     ).all()
-    can_write = True
-    try:
-        await _scope_context(
-            db_session,
-            current_user,
-            scope_type=scope_type,
-            lab_id=lab_id,
-            project_id=project_id,
-            capability="log.write",
-        )
-    except HTTPException:
-        can_write = False
+    can_write = False
+    if scope_type not in ("all", "projects"):
+        try:
+            await _scope_context(
+                db_session,
+                current_user,
+                scope_type=scope_type,
+                lab_id=lab_id,
+                project_id=project_id,
+                capability="log.write",
+            )
+            can_write = True
+        except HTTPException:
+            pass
     items = []
     meeting_statuses = dict(
         (
@@ -413,15 +453,23 @@ async def list_documents(
             )
         ).all()
     )
-    meeting_path = (
-        project_browser_path(scope.lab.uid, scope.project.uid) + "/meetings"
-        if scope.project and meeting_statuses
-        else None
-    )
+    by_location = {(s.scope_type, s.project_id or s.lab_id): s for s in scopes}
     for entry, doc in rows:
+        location = by_location[(entry.scope_type, entry.project_id or entry.lab_id)]
+        meeting_path = (
+            project_browser_path(location.lab.uid, location.project.uid) + "/meetings"
+            if location.project and entry.id in meeting_statuses
+            else None
+        )
         items.append(
             {
                 "id": str(entry.id),
+                "scope_type": entry.scope_type,
+                "lab_id": entry.lab_id,
+                "project_id": entry.project_id,
+                "scope_name": " / ".join(
+                    x.name for x in (location.lab, location.project) if x
+                ),
                 "title": entry.title,
                 "kind": entry.kind,
                 "state": doc.state,
@@ -439,9 +487,9 @@ async def list_documents(
         )
     # A project containing only meetings still needs a usable document search.
     has_searchable_items = bool(total)
-    if not total and scope.project and not (q.strip() or kind or date_from or date_to):
+    if not total and any(s.project for s in scopes) and not (q.strip() or kind or date_from or date_to):
         visible_meetings = browse_query(
-            scope, "", "meeting", None, None, time_zone, current_user.id
+            scopes, "", "meeting", None, None, time_zone, current_user.id
         )
         has_searchable_items = bool(
             await db_session.scalar(select(visible_meetings.exists()))
@@ -540,6 +588,12 @@ async def protocol_sources(
 async def create_document(
     params: DocumentCreate, current_user: CurrentUser, db_session: DBSession
 ):
+    entry, doc = await create_document_in_transaction(params, current_user, db_session)
+    await db_session.commit()
+    return await _payload(db_session, current_user, entry, doc)
+
+
+async def create_document_in_transaction(params, current_user, db_session):
     scope = await _scope_context(
         db_session,
         current_user,
@@ -559,7 +613,7 @@ async def create_document(
             getattr(entry, key) != value for key, value in scope.model_values().items()
         ):
             raise HTTPException(409, "Creation key belongs to another scope")
-        return await _payload(db_session, current_user, entry, doc)
+        return entry, doc
     if await db_session.get(ResearchLogEntry, params.id):
         raise HTTPException(409, "Creation key already exists")
     origin = {}
@@ -684,8 +738,7 @@ async def create_document(
     await db_session.flush()
     db_session.add(doc)
     _save_revision(db_session, entry, doc, current_user, "Created")
-    await db_session.commit()
-    return await _payload(db_session, current_user, entry, doc)
+    return entry, doc
 
 
 @router.post("/import")
@@ -867,6 +920,14 @@ async def update_document(
     current_user: CurrentUser,
     db_session: DBSession,
 ):
+    entry, doc = await update_document_in_transaction(
+        document_id, params, current_user, db_session
+    )
+    await db_session.commit()
+    return await _payload(db_session, current_user, entry, doc)
+
+
+async def update_document_in_transaction(document_id, params, current_user, db_session):
     entry, doc = await _context(db_session, current_user, document_id, write=True)
     if await db_session.get(Meeting, document_id) and (
         params.kind != "meeting"
@@ -895,8 +956,7 @@ async def update_document(
     doc.file_ids = [str(item) for item in params.file_ids]
     doc.tags, doc.collection = params.tags, params.collection
     _save_revision(db_session, entry, doc, current_user, params.change_summary)
-    await db_session.commit()
-    return await _payload(db_session, current_user, entry, doc)
+    return entry, doc
 
 
 @router.get("/{document_id}/revisions")

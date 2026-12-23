@@ -4,6 +4,8 @@ import KnowledgeIcon from "~icons/tabler/book"
 import LiteratureIcon from "~icons/tabler/books"
 import OrganizationIcon from "~icons/tabler/building-community"
 import OperationsIcon from "~icons/tabler/calculator"
+import CalendarIcon from "~icons/tabler/calendar-event"
+import DateIcon from "~icons/tabler/calendar-month"
 import AnalysisIcon from "~icons/tabler/chart-bar"
 import WorkIcon from "~icons/tabler/checklist"
 import HubIcon from "~icons/tabler/compass"
@@ -21,9 +23,11 @@ import DiaryIcon from "~icons/tabler/notebook"
 import StockIcon from "~icons/tabler/package"
 import MaterialsIcon from "~icons/tabler/paperclip"
 import ConnectIcon from "~icons/tabler/plug-connected"
+import SharedLogIcon from "~icons/tabler/report"
 import ScenariosIcon from "~icons/tabler/route"
 import SettingsIcon from "~icons/tabler/settings"
 import AccessIcon from "~icons/tabler/shield-lock"
+import CartIcon from "~icons/tabler/shopping-cart"
 import StructureIcon from "~icons/tabler/sitemap"
 import StarIcon from "~icons/tabler/star"
 import PeopleIcon from "~icons/tabler/users"
@@ -32,6 +36,10 @@ import { h } from "vue"
 
 const icons = new Map<string, Component>([
   ["home", HomeIcon],
+  ["my-work", WorkIcon],
+  ["work-calendar", DateIcon],
+  ["my-meetings", CalendarIcon],
+  ["work-reports", SharedLogIcon],
   ["labs-my", OrganizationIcon],
   ["organization-management", OrganizationIcon],
   ["lab-management", OrganizationIcon],
@@ -49,12 +57,12 @@ const icons = new Map<string, Component>([
   ["lab-settings", SettingsIcon],
   ["project-settings", SettingsIcon],
   ["protocol-settings", SettingsIcon],
-  ["lab-knowledge", KnowledgeIcon],
+  ["lab-knowledge", LiteratureIcon],
   ["project-knowledge", KnowledgeIcon],
   ["project-literature", LiteratureIcon],
   ["knowledge-home", KnowledgeIcon],
   ["lab-resources", ResourcesIcon],
-  ["lab-records", DiaryIcon],
+  ["lab-records", SharedLogIcon],
   ["project-records", DiaryIcon],
   ["protocol-records", DiaryIcon],
   ["profile-records", DiaryIcon],
@@ -67,6 +75,8 @@ const icons = new Map<string, Component>([
   ["project-meetings", MeetingsIcon],
   ["protocol-discussions", MeetingsIcon],
   ["project-inventory", StockIcon],
+  ["stock", StockIcon],
+  ["purchases", CartIcon],
   ["project-materials", MaterialsIcon],
   ["project-analysis", AnalysisIcon],
   ["lab-finance", OperationsIcon],

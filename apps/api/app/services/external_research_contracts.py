@@ -182,6 +182,7 @@ class ProtocolCandidate(NewProtocolPackage):
 
 
 class AssetList(Strict):
+    q: str = Field(default="", max_length=200)
     kind: Literal["knowledge", "document", "material"]
     after_id: UUID | None = None
 
@@ -214,7 +215,7 @@ RESEARCH_TOOLS = {
         True,
     ),
     "list_context_assets": (
-        "List permitted Project Knowledge, documents or materials. Requires the corresponding separate scope; private and Restricted assets keep their normal authorization.",
+        "Search permitted project knowledge and documents by text, or materials by filename. Use q and follow next_after_id even on empty pages. Each kind requires its own scope.",
         AssetList,
         True,
     ),

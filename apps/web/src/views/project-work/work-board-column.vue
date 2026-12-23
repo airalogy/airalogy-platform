@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { ProjectWork, WorkState } from "@/service/api/project-work"
+import PersonAvatar from "@/components/common/person-avatar.vue"
 import { workStates } from "@/service/api/project-work"
 import { useSortable } from "@airalogy/composables"
 import { useI18n } from "vue-i18n"
 import ActionStatus from "./action-status.vue"
 
-const props = defineProps<{ state: WorkState, items: ProjectWork[], enabled: boolean, group: string, owner: (item: ProjectWork) => string }>()
+const props = defineProps<{ state: WorkState, items: ProjectWork[], enabled: boolean, group: string, owner: (item: ProjectWork) => string, avatar: (item: ProjectWork) => string | null | undefined }>()
 const emit = defineEmits<{ open: [id: string], move: [id: string, state: WorkState] }>()
 const { t } = useI18n()
 const list = ref<HTMLElement | null>(null)
@@ -51,7 +52,7 @@ watch(() => props.enabled, enabled => sortable.option("disabled", !enabled))
         <button type="button" class="board-card-main w-full p-3 text-left" :class="{ 'cursor-grab': enabled }" @click="emit('open', item.id)">
           <small>{{ t(`page.projectWork.kinds.${item.kind}`) }}</small>
           <strong class="my-1 block break-words"><span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span>{{ item.title }}</strong>
-          <span class="text-gray-500">{{ owner(item) }}</span>
+          <span class="flex items-center gap-2 text-gray-500"><person-avatar :name="owner(item)" :src="avatar(item)" :unassigned="!item.assignee_user_id && !item.assignee_person_id" />{{ owner(item) }}</span>
           <time v-if="item.planned_end" class="mt-1 block text-xs">{{ item.planned_end }}</time>
         </button>
         <select

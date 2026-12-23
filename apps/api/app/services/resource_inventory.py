@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.organization_modules import module_enabled
 from app.models.protocol import Protocol
 from app.models.record import Record
 from app.models.research import ResearchAction, ResearchRun, ResearchTask
@@ -327,6 +328,8 @@ async def reserve_inventory(
         ):
             raise InventoryError("Reservation request quantity changed")
         return existing
+    if not await module_enabled(db_session, lab_id, "inventory"):
+        raise InventoryError("Organization inventory is disabled")
     event = await apply_inventory_event(
         db_session,
         project_id=project_id,
@@ -1005,6 +1008,12 @@ async def commit_record_resources(
     output_resources: list[Resource] = []
     if not bindings:
         return
+    changes_stock = any(
+        binding.quantity is not None and binding.role in ("input", "output")
+        for binding in bindings
+    )
+    if apply_inventory and changes_stock and not await module_enabled(db_session, lab_id, "inventory"):
+        raise InventoryError("Organization inventory is disabled")
     protocol = await db_session.get(Protocol, record.protocol_id)
     if not protocol:
         raise InventoryError("Record protocol unavailable")

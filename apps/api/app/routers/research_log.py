@@ -38,6 +38,7 @@ from app.services.document_browse import date_bounds
 from app.services.organization_overview import require_overview_access
 from app.services.research_asset_visibility import HIDDEN_SOURCE_STATUSES
 from app.models.research import ResearchEvent, ResearchTask
+from app.services.project_work import previous_work_state, work_activity_condition
 from app.models.research_log import (
     ResearchLogEntry,
     ResearchLogEntryKind,
@@ -184,20 +185,57 @@ async def _scope_context(
     if membership is None:
         raise HTTPException(status_code=403, detail="Research Log access denied")
 
-    if scope_type == ResearchLogScope.LAB and capability == "log.read":
-        return LogScopeContext(scope_type, None, lab, None)
-    if membership.role <= LabRole.MANAGER:
-        return LogScopeContext(scope_type, None, lab, project)
-    decision = await resolve_structured_access(
-        db_session,
-        current_user.id,
-        lab.id,
-        project,
-        include_legacy=True,
+    readable, writable = await _log_permissions(
+        db_session, current_user, lab, project, membership.role,
+        read_only=capability == "log.read",
     )
-    if not decision.allows(capability):
+    if not (readable if capability == "log.read" else writable):
         raise HTTPException(status_code=403, detail="Research Log access denied")
     return LogScopeContext(scope_type, None, lab, project)
+
+
+async def _log_permissions(db, user, lab, project, role, *, read_only=False):
+    if role <= LabRole.MANAGER:
+        return True, True
+    if read_only and project is None:
+        return True, False
+    decision = await resolve_structured_access(
+        db, user.id, lab.id, project, include_legacy=True
+    )
+    return project is None or decision.allows("log.read"), decision.allows("log.write")
+
+
+async def document_scopes(db, user, *, read_only=False, project_ids=None):
+    """Use the same membership and capability checks for browsing and templates."""
+    labs = select(Lab, LabUser.role).join(LabUser, LabUser.lab_id == Lab.id).where(
+        LabUser.user_id == user.id
+    )
+    if config.is_single_organization:
+        labs = labs.where(Lab.uid == config.SINGLE_LAB_UID)
+    memberships = {
+        lab.id: (lab, role)
+        for lab, role in (await db.execute(labs.order_by(Lab.name, Lab.id))).all()
+    }
+    scopes = [(LogScopeContext(ResearchLogScope.PERSONAL, user.id, None, None), True)]
+    if not memberships:
+        return scopes
+    for lab, role in memberships.values():
+        _, writable = await _log_permissions(db, user, lab, None, role, read_only=read_only)
+        scopes.append((LogScopeContext(ResearchLogScope.LAB, None, lab, None), writable))
+    candidates = select(Project).where(
+        Project.lab_id.in_(list(memberships)), Project.deleted_at.is_(None)
+    )
+    if project_ids is not None:
+        candidates = candidates.where(Project.id.in_(project_ids))
+    projects = await db.scalars(candidates.order_by(Project.name, Project.id))
+    for project in projects:
+        lab, role = memberships[project.lab_id]
+        readable, writable = await _log_permissions(db, user, lab, project, role)
+        if readable:
+            scopes.append((
+                LogScopeContext(ResearchLogScope.PROJECT, None, lab, project), writable
+            ))
+    return scopes
 
 
 def _scope_conditions(model, scope: LogScopeContext):
@@ -650,16 +688,7 @@ def _event_selects(
             ),
             or_(
                 ~ResearchEvent.kind.like("work.%"),
-                ResearchEvent.kind.in_(
-                    [
-                        "work.created",
-                        "work.progress",
-                        "work.decision",
-                        "work.test",
-                        "work.acceptance",
-                    ]
-                ),
-                ResearchEvent.payload["state_changed"].as_boolean().is_(True),
+                work_activity_condition(ResearchEvent),
             ),
         )
     )
@@ -758,9 +787,13 @@ async def _system_event_payload(
             },
         }
     if row.source_type == "research":
-        event = await db_session.get(ResearchEvent, source_id)
-        if event is None:
+        result = (await db_session.execute(
+            select(ResearchEvent, previous_work_state(ResearchEvent))
+            .where(ResearchEvent.id == source_id)
+        )).one_or_none()
+        if result is None:
             return None
+        event, previous_state = result
         task = await db_session.get(ResearchTask, event.task_id)
         if task is None:
             return None
@@ -805,6 +838,8 @@ async def _system_event_payload(
                 "summary": event.kind,
                 "payload": {
                     "outcome": event.payload.get("outcome"),
+                    "previous_state": previous_state,
+                    "state": (event.payload.get("snapshot") or {}).get("state"),
                     "actual_occurred_at": event.payload.get("occurred_at"),
                 },
                 "asset": {"type": "project_work", "id": str(task.id), "version": ""},

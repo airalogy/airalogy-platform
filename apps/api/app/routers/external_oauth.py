@@ -215,7 +215,9 @@ async def consent(params: Consent, db: DBSession, user: CurrentUser):
         }
     requested = set(params.scope.split())
     approved = (
-        set(params.approved_scopes) if params.approved_scopes is not None else requested - {"meetings:upload:direct", service.DIRECT_NEW_PROTOCOL}
+        set(params.approved_scopes) if params.approved_scopes is not None else requested - {
+            "meetings:upload:direct", service.DIRECT_NEW_PROTOCOL, "writing:assist", "review:read", "transcripts:search"
+        }
     )
     if not approved or not approved <= requested:
         raise HTTPException(400, "invalid_scope")

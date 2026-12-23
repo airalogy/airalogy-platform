@@ -22,12 +22,20 @@ export const [provideWorkspaceAira, useWorkspaceAira] = createInjectionState(() 
   const instance = useInstanceStore()
   const route = useRoute()
   const visible = ref(false)
+  const suggestion = ref("")
+  watch(visible, (show) => {
+    if (!show)
+      suggestion.value = ""
+  }, { flush: "sync" })
   const mounted = ref(false)
   // Contextual tools stay under the page that owns the draft and its Vue providers.
   const context = shallowRef<symbol>()
   const host = shallowRef<HTMLElement | null>(null)
+  // Some pages resolve their organization from a filter instead of the URL.
+  const scopedAI = ref(false)
   let opener: HTMLElement | undefined
-  function bindContext(id: symbol) {
+  function bindContext(id: symbol, enabledForScope = false) {
+    scopedAI.value = enabledForScope
     context.value = id
     return () => {
       // A keyed page can replace its tools during the same render. Carry the
@@ -35,6 +43,7 @@ export const [provideWorkspaceAira, useWorkspaceAira] = createInjectionState(() 
       nextTick(() => {
         if (context.value === id) {
           context.value = undefined
+          scopedAI.value = false
           visible.value = false
           mounted.value = false
           opener = undefined
@@ -42,18 +51,22 @@ export const [provideWorkspaceAira, useWorkspaceAira] = createInjectionState(() 
       })
     }
   }
-  watch([() => auth.userInfo.id, organizationUid, () => instance.aiEnabled, () => route.name === "global-chat"], () => {
+  // A late workspace capability response must not close an already authorized panel.
+  const available = computed(() => instance.aiEnabled || scopedAI.value)
+  watch([() => auth.userInfo.id, organizationUid, available, () => route.name === "global-chat"], () => {
     visible.value = false
     mounted.value = false
+    suggestion.value = ""
     opener = undefined
   }, { flush: "sync" })
-  function open(trigger?: HTMLElement) {
-    if (!auth.isLogin || !instance.aiEnabled || route.name === "global-chat")
+  function open(trigger?: HTMLElement, draft = "") {
+    if (!auth.isLogin || !available.value || route.name === "global-chat")
       return
     if (!context.value && project?.available.value) {
       project.open(trigger)
       return
     }
+    suggestion.value = draft
     opener = trigger
     mounted.value = true
     visible.value = true
@@ -78,5 +91,5 @@ export const [provideWorkspaceAira, useWorkspaceAira] = createInjectionState(() 
     else
       visible.value = false
   }
-  return { context, host, bindContext, mounted, visible, expanded, projectAvailable, open, toggle, restoreFocus }
+  return { context, available, suggestion, host, bindContext, mounted, visible, expanded, projectAvailable, open, toggle, restoreFocus }
 })

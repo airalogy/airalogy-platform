@@ -31,6 +31,10 @@
         </router-link>
       </p>
     </section>
+    <section v-else-if="projectInfo && !features.allows(String(route.name))" class="mx-auto max-w-3xl w-full px-4 py-6 space-y-4" data-testid="module-unavailable">
+      <router-link class="text-primary" :to="{ name: 'project-overview', params: route.params }">← {{ projectTitle }}</router-link>
+      <n-alert type="info">{{ $t("moduleCenter.unavailable") }}</n-alert>
+    </section>
     <navigation-layout v-else-if="projectInfo" :key="JSON.stringify([projectInfo.id, authStore.userInfo.id])" :project="projectInfo" :title="projectTitle" :signed-in="authStore.isLogin" :can-show-settings="canShowSettings" :show-operations="Boolean(projectInfo.can_open_operations)">
       <template #actions>
         <workspace-usage-help topic="project" />
@@ -105,6 +109,7 @@ import GlobalLayout from "@/layouts/global-layout/index.vue"
 import { getProjectInfo } from "@/service/api/projects"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { useRouteStore } from "@/store/modules/route"
 
 import { buildPublicProjectPath, buildSeoUrl } from "@/utils/seo"
@@ -121,11 +126,10 @@ import NavigationLayout from "./navigation-layout.vue"
 defineOptions({
   name: "ProjectLayout",
 })
-
 withDefaults(defineProps<Props>(), {
   showPadding: false,
 })
-
+const features = useOrganizationModules()
 interface Props {
   /** Show padding for content */
   showPadding?: boolean

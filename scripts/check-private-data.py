@@ -16,6 +16,7 @@ def forbidden(name):
     return (
         ".private" in path.parts
         or "backups" in path.parts
+        or filename == "airalogy-preview.json" or filename.endswith(".airalogy-preview.json")
         or filename in {"id_rsa", "id_ed25519", ".netrc", ".pgpass", "credentials.json"}
         or filename.endswith((".key", ".pem", ".p12", ".pfx", ".dump", ".sql.gz", ".tar.enc"))
         or (filename.startswith(".env.") and filename != ".env.example")

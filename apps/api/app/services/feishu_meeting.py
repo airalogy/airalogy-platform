@@ -72,6 +72,14 @@ async def request(method, url, *, bearer=None, form=None, json_body=None, params
 
 async def enabled(db, lab_id):
     uid = await db.scalar(select(Lab.uid).where(Lab.id == lab_id))
+    if not configured(uid):
+        return False
+    from app.services.organization_modules import module_enabled
+
+    return await module_enabled(db, lab_id, "feishu")
+
+
+def configured(uid):
     allowed = {x.strip() for x in config.FEISHU_MEETING_ORGANIZATIONS.split(",")}
     uri = urlsplit(config.FEISHU_MEETING_REDIRECT_URI)
     return bool(

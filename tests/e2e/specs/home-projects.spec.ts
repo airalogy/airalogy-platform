@@ -6,6 +6,33 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
 })
 
+test("a home agenda starts an editable Aira draft and leaves sending to the user", async ({ page }) => {
+  await mockAIEnabled(page, () => true, { 2: "qwen3.5-plus" })
+  const title = "讨论下周数据整理计划"
+  const task = "核对样本编号"
+  const start = new Date(Date.now() + 10 * 60000).toISOString()
+  const day = await page.evaluate(at => new Date(at).toLocaleDateString("sv-SE"), start)
+  let sent = 0
+  await page.route("**/chats/qa/message", async (route) => {
+    sent++
+    await route.abort()
+  })
+  await page.route("**/api/my-work?*view=home*", route => route.fulfill({ json: {
+    total: 1,
+    todos: [{ id: "synthetic-task", title: task, status: "in_progress", kind: "task", href: "/my-work?view=todos" }],
+    meetings: [{ id: "synthetic-meeting", day, title, time_precision: "datetime", at: start, href: "/my-work?view=meetings" }],
+  } }))
+  await page.goto("/home")
+  await expect(page.getByTestId("home-reminder")).toContainText(title)
+  await page.getByTestId("home-plan").click()
+  const input = page.getByTestId("home-aira-panel").getByTestId("chat-input").locator("[contenteditable=true]")
+  await expect(input).toContainText(task)
+  await expect(input).toContainText(title)
+  await input.fill("先讨论一下")
+  await expect(input).toHaveText("先讨论一下")
+  expect(sent).toBe(0)
+})
+
 for (const width of [1440, 876, 390]) {
   test(`Home Aira keeps the workbench and draft at ${width}px`, async ({ page }, testInfo) => {
     const question = "合成验收：怎样整理本周进展？"
@@ -43,7 +70,7 @@ for (const width of [1440, 876, 390]) {
     if (width >= 900) {
       const main = await page.getByTestId("app-shell-content").boundingBox()
       expect(main!.x + main!.width).toBeLessThanOrEqual(bounds!.x + 1)
-      const resources = page.getByTestId("home-resources").locator("details")
+      const resources = page.getByTestId("home-resources")
       await resources.locator("summary").click()
       await expect(resources).toHaveAttribute("open", "")
       const history = panel.getByTestId("open-aira-history")
@@ -254,7 +281,7 @@ test("project document work resumes directly and pins share the existing project
   await expect(page).toHaveURL(/\/home$/)
   const card = page.getByTestId("home-project-card").filter({ hasText: "Quickstart Protocol Testing" })
   await expect(card).toContainText("合成演示：继续观察文档")
-  await expect(page.getByTestId("home-recent-documents")).not.toContainText("合成演示：继续观察文档")
+  await expect(page.getByTestId("home-continue")).toContainText("合成演示：继续观察文档")
   await expect(card.getByTestId("home-open-project")).toHaveAttribute("href", /\/overview$/)
   await expect(card.getByTestId("home-resume-project")).toHaveAttribute("href", `/research-documents/${id}`)
   const pin = card.locator("button[aria-pressed]")
@@ -269,8 +296,8 @@ test("project document work resumes directly and pins share the existing project
     await expect(card.getByTestId("home-resume-project")).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
     const heading = await page.getByTestId("home-project-workspaces").boundingBox()
-    const attention = await page.getByTestId("home-attention-panel").boundingBox()
-    expect(heading!.y).toBeLessThan(attention!.y)
+    const attention = await page.getByTestId("my-work-summary").boundingBox()
+    expect(heading!.y).toBeGreaterThan(attention!.y)
     await page.screenshot({ path: testInfo.outputPath(`home-projects-${width}.png`), fullPage: true })
   }
   await card.getByTestId("home-resume-project").click()
@@ -289,7 +316,7 @@ test("a saved Record draft survives reload and resumes from its project card", a
   await page.getByTestId("platform-brand").click()
   const card = page.getByTestId("home-project-card").filter({ hasText: "Quickstart Protocol Testing" })
   await expect(card.getByTestId("home-resume-project")).toContainText("Continue Record")
-  await expect(card).toContainText("Saved on this device")
+  await expect(card).toContainText(/Saved on this device|Draft synced/)
   await card.getByTestId("home-resume-project").click()
   await expect(field).toHaveValue("SYNTHETIC-HOME-DRAFT")
 })
@@ -298,7 +325,7 @@ test("project service failure keeps personal writing usable and can recover", as
   await page.route("**/api/workspace/recent-projects", route => route.fulfill({ status: 503, contentType: "application/json", body: "{\"detail\":\"Synthetic unavailable\"}" }))
   await page.goto("/home")
   await expect(page.getByTestId("home-project-error")).toBeVisible()
-  await expect(page.getByTestId("home-recent-documents").getByRole("link", { name: "进入个人空间" })).toBeVisible()
+  await expect(page.getByTestId("workspace-navigation").getByRole("link", { name: "文档", exact: true })).toBeVisible()
   const instance = await (await page.request.get("/api/instance")).json()
   await expect(page.getByTestId("home-aira")).toHaveCount(instance.ai_enabled ? 1 : 0)
   await page.unroute("**/api/workspace/recent-projects")
@@ -316,7 +343,7 @@ test("first visit offers available projects without pretending they are recent w
     await expect(viewer.getByTestId("home-project-history-hint")).toContainText("选择一个项目开始工作")
     await expect(viewer.getByTestId("home-resume-project")).toHaveCount(0)
     await expect(viewer.getByTestId("home-project-card").first()).toBeVisible()
-    await expect(viewer.getByTestId("home-recent-documents")).not.toContainText("合成演示：继续观察文档")
+    await expect(viewer.getByTestId("home-work")).not.toContainText("合成演示：继续观察文档")
   }
   finally {
     await context.close()

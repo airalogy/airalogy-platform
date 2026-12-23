@@ -16,6 +16,9 @@ def test_generic_defaults_and_legacy_defaults_are_independent():
     assert company.SINGLE_LAB_DEFAULT_PROJECT_NAME == "General"
     assert company.default_invitation_project_role == 30
     assert company.effective_organization_type == "company"
+    university = settings(DEPLOYMENT_MODE="single_organization", SINGLE_ORGANIZATION_TYPE="university")
+    assert university.effective_organization_type == "university"
+    assert university.default_invitation_project_role == company.default_invitation_project_role
     assert company.effective_signup_mode == "invite_only"
     assert company.effective_sms_signup_required is False
     laboratory = settings(DEPLOYMENT_MODE="single_lab")

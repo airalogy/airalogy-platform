@@ -6,7 +6,7 @@ import { documentTimeZone, localDocumentDate } from "@/utils/documentBrowse"
 import { useI18n } from "vue-i18n"
 import WorkFollowUpDetails from "./work-follow-up-details.vue"
 
-const props = defineProps<{ projectId: string, meetingId: string, members: MeetingMember[], people: ProjectPerson[], linked?: string[], disabled: boolean }>()
+const props = defineProps<{ embedded?: boolean, projectId: string, meetingId: string, members: MeetingMember[], people: ProjectPerson[], linked?: string[], disabled: boolean }>()
 const checked = defineModel<string[]>({ required: true })
 const { t } = useI18n()
 const opened = ref(false)
@@ -74,8 +74,10 @@ async function readSource() {
 </script>
 
 <template>
-  <details class="follow-up" data-testid="meeting-follow-up" @toggle="toggle">
-    <summary>{{ t('page.meetings.reviewPrevious') }}<span v-if="checked.length"> · {{ t('page.meetings.discussionCount', { count: checked.length }) }}</span></summary>
+  <details :open="embedded" class="follow-up" data-testid="meeting-follow-up" @toggle="toggle">
+    <summary v-show="!embedded">
+      {{ t('page.meetings.reviewPrevious') }}<span v-if="checked.length"> · {{ t('page.meetings.discussionCount', { count: checked.length }) }}</span>
+    </summary>
     <div v-if="opened" class="mt-2">
       <label v-if="meetings.length" class="grid gap-1 text-sm">
         {{ t('page.meetings.previousMeeting') }}
@@ -89,19 +91,27 @@ async function readSource() {
       <n-button v-if="more || listError" size="small" text :disabled="disabled || listing" @click="loadPage">
         {{ listError ? t('page.meetings.retryPrevious') : t('page.meetings.olderMeetings') }}
       </n-button>
-      <p v-if="listing || reading" role="status">{{ t('page.meetings.loadingPrevious') }}</p>
-      <p v-else-if="!meetings.length && !listError">{{ t('page.meetings.noPrevious') }}</p>
+      <p v-if="listing || reading" role="status">
+        {{ t('page.meetings.loadingPrevious') }}
+      </p>
+      <p v-else-if="!meetings.length && !listError">
+        {{ t('page.meetings.noPrevious') }}
+      </p>
       <p v-if="readError" role="alert">
-        {{ t('page.meetings.unavailable') }} <n-button text size="small" @click="readSource">{{ t('page.meetings.retryPrevious') }}</n-button>
+        {{ t('page.meetings.unavailable') }} <n-button text size="small" @click="readSource">
+          {{ t('page.meetings.retryPrevious') }}
+        </n-button>
       </p>
       <template v-if="source">
-        <p v-if="!unfinished.length" role="status">{{ t('page.meetings.noOpenWork') }}</p>
+        <p v-if="!unfinished.length" role="status">
+          {{ t('page.meetings.noOpenWork') }}
+        </p>
         <ul v-else class="m-0 list-none p-0 divide-y">
           <li v-for="item in unfinished" :key="item.id">
             <label class="follow-row">
               <input v-model="checked" type="checkbox" :value="item.id" :disabled="disabled || linked?.includes(item.id) || (checked.length >= 50 && !checked.includes(item.id))">
               <span>
-                <strong><span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span>{{ item.title }}</strong>
+                <strong><span v-if="item.work_number" class="mr-1 text-sm text-gray-500 font-mono">#{{ item.work_number }}</span>{{ item.title }}</strong>
                 <small v-if="linked?.includes(item.id)"> · {{ t('page.meetings.alreadyLinked') }}</small>
                 <work-follow-up-details :item="item" :members="members" :people="people" show-empty />
               </span>

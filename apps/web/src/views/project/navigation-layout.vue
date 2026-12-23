@@ -38,6 +38,7 @@ import type { Layout, NavigationSettings, Scope, Section } from "@/utils/project
 import { WorkspaceNavIcon } from "@/components/common/workspace-navigation-icons"
 import ContentLayout from "@/layouts/content-layout/index.vue"
 import { getNavigation, saveNavigation } from "@/service/api/project-navigation"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { defaultNavigationKey, pinnedSections, platformLayout, projectSections } from "@/utils/projectNavigation"
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
@@ -47,6 +48,7 @@ import UnpinIcon from "~icons/tabler/pinned-off"
 import NavigationEditor from "./navigation-editor.vue"
 
 const props = defineProps<{ project: Api.Project.MyProjectInfo, title: string, signedIn: boolean, canShowSettings: boolean, showOperations: boolean }>()
+const features = useOrganizationModules()
 const route = useRoute()
 const router = useRouter()
 const message = useClosableMessage()
@@ -61,7 +63,7 @@ const busy = ref(false)
 const error = ref("")
 const active = computed(() => route.name)
 function allowed(id: Section) {
-  if (!router.hasRoute(id))
+  if (!features.allows(id) || !router.hasRoute(id))
     return false
   if (!props.signedIn)
     return id === "project-protocols"
@@ -78,7 +80,7 @@ const tabs = computed(() => {
   const result: { name: string, tab: string }[] = pinned.value.filter(id => labels.has(id)).map(id => ({ name: id, tab: labels.get(id)! }))
   // A deep link still mounts the destination, including its own access and loading states.
   const current = projectSections.find(([id]) => id === active.value)
-  if (props.signedIn && current && !result.some(item => item.name === current[0]))
+  if (props.signedIn && current && features.allows(current[0]) && !result.some(item => item.name === current[0]))
     result.push({ name: current[0], tab: $t(current[1]) })
   if (props.canShowSettings && active.value === "project-settings")
     result.push({ name: "project-settings", tab: $t("page.project.tab.settings") })

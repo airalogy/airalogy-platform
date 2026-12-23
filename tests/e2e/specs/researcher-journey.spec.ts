@@ -169,8 +169,7 @@ test("My Log is reachable and a progress entry survives reloading", async ({ pag
 test("tablet workbench leads and Record draft has one reliable save entry", async ({ page }) => {
   await page.setViewportSize({ width: 850, height: 1000 })
   await page.goto("/home")
-  await expect(page.getByText("Quick links", { exact: true })).toBeVisible()
-  await expect(page.getByTestId("workbench-loading")).toHaveCount(0)
+  await expect(page.getByTestId("home-resources").locator("summary")).toBeVisible()
   const work = await page.getByTestId("home-work").boundingBox()
   const resources = await page.getByTestId("home-resources").boundingBox()
   expect(work!.y).toBeLessThan(resources!.y)
@@ -188,9 +187,10 @@ test("tablet workbench leads and Record draft has one reliable save entry", asyn
 
 test("opening an empty Record form does not invent outstanding work", async ({ page }) => {
   await page.goto("/home")
-  const attention = page.getByTestId("home-attention-panel")
+  const attention = page.getByTestId("home-work")
   await expect(attention).toBeVisible()
   await expect(attention.locator(".n-skeleton")).toHaveCount(0)
+  await expect(attention.locator("[data-testid=first-steps], [data-testid=workbench-clear], [data-testid=workbench-attention]")).toHaveCount(1)
   await expect(attention.getByRole("alert")).toHaveCount(0)
   // Other journeys may have assigned real synthetic work to this account.
   // Opening an empty form must preserve that baseline, not empty the workbench.
@@ -199,11 +199,12 @@ test("opening an empty Record form does not invent outstanding work", async ({ p
   await expect(page.getByTestId("record-save-draft")).toBeVisible()
   await expect(page.locator(".record-inline-content")).toContainText("Current sample record.")
   await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Home", exact: true }).click()
-  await expect(page.getByText("Quick links", { exact: true })).toBeVisible()
+  await expect(page.getByTestId("home-resources").locator("summary")).toBeVisible()
   await expect(attention.locator(".n-skeleton")).toHaveCount(0)
+  await expect(attention.locator("[data-testid=first-steps], [data-testid=workbench-clear], [data-testid=workbench-attention]")).toHaveCount(1)
   await expect(attention.getByRole("alert")).toHaveCount(0)
   await expect(attention.locator(".workbench-task")).toHaveText(existingWork)
-  await expect(page.getByTestId("workbench-clear")).toHaveCount(existingWork.length ? 0 : 1)
+  await expect(page.getByTestId("workbench-clear").or(page.getByTestId("first-steps"))).toHaveCount(existingWork.length ? 0 : 1)
   await expect(page.getByTestId("home-project-card").getByText("Unfinished Record", { exact: false })).toHaveCount(0)
 })
 

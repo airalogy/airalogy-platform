@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { skillDirectory } from "@airalogy/shared/utils/aira-skills"
 import BookIcon from "~icons/tabler/books"
 import ChartIcon from "~icons/tabler/chart-bar"
@@ -12,8 +13,9 @@ import { useI18n } from "vue-i18n"
 
 const props = defineProps<{ compact?: boolean, actions: { id: string }[] }>()
 const emit = defineEmits<{ open: [id: string] }>()
+const features = useOrganizationModules()
 const { t, locale } = useI18n()
-const skills = computed(() => skillDirectory(locale.value.startsWith("zh") ? "zh" : "en"))
+const skills = computed(() => skillDirectory(locale.value.startsWith("zh") ? "zh" : "en").filter(skill => features.allows(skill.id)))
 const groupIcons: Record<string, typeof BookIcon> = {
   team: TeamIcon,
   protocol: ProtocolIcon,

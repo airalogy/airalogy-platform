@@ -109,7 +109,7 @@ const { routerPushByKey } = useRouterPush()
 const authStore = useAuthStore()
 const instanceStore = useInstanceStore()
 const loginPwdValidator = createLoginPwdValidator()
-const showDevQuickLogin = import.meta.env.DEV && import.meta.env.VITE_SERVICE_ENV !== "prod"
+const showDevQuickLogin = import.meta.env.DEV && import.meta.env.VITE_SERVICE_ENV !== "prod" && import.meta.env.VITE_PRIVATE_PREVIEW !== "1"
 const devFixtureLoading = ref(false)
 const activeDevAccountKey = ref<DevQuickstartAccount["key"] | null>(null)
 const devAccountOptions = computed<{ key: DevQuickstartAccount["key"], label: string }[]>(() => [

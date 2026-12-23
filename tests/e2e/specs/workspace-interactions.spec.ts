@@ -66,15 +66,17 @@ test("core navigation is discoverable, keyboard operable and bounded at every br
       await expect(nav).toBeHidden()
       await trigger.press("Enter")
     }
-    await expect(nav.getByRole("link", { name: "Knowledge", exact: true })).toHaveAttribute("aria-current", "page")
-    await nav.getByRole("link", { name: "Log", exact: true }).press("Enter")
+    const more = page.getByTestId("workspace-more")
+    await expect(more).toHaveAttribute("aria-current", "page")
+    await more.press("Enter")
+    await page.getByTestId("workspace-more-panel").getByRole("link", { name: "Log", exact: true }).click()
     await expect(page).toHaveURL(/\/users\/[^/]+\/records/)
     if (width <= 800)
       await expect(header.getByTestId("workspace-location")).toHaveText("Log")
     if (width <= 800)
       await expect(nav).toBeHidden()
     else
-      await expect(nav.getByRole("link", { name: "Log", exact: true })).toHaveAttribute("aria-current", "page")
+      await expect(more).toHaveAttribute("aria-current", "page")
     await expect(page.getByRole("heading", { name: "My Log", exact: true })).toBeVisible()
   }
 })
@@ -160,15 +162,12 @@ test("manual Task errors preserve the form and narrow-screen footer remains visi
 })
 
 test("home uses a compact truthful empty state and project-led continuation", async ({ page }) => {
-  // Pin a genuinely empty response shape so this visual contract is independent of other journeys.
-  for (const [endpoint, key] of [["research-tasks", "tasks"], ["research-work-items", "work_items"], ["research-approvals", "approvals"]]) {
-    await page.route(`**/api/${endpoint}?*`, route => route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({ [key]: [], total_count: 0 }),
-    }))
-  }
+  await page.route("**/api/my-work?*view=home*", route => route.fulfill({ json: { todos: [], meetings: [], total: 0 } }))
+  await page.route("**/api/research-documents/recent**", route => route.fulfill({ json: { items: [
+    { id: "personal", title: "Personal log", updated_at: new Date().toISOString() },
+  ] } }))
   await page.goto("/home")
-  await expect(page.getByTestId("workbench-loading")).toHaveCount(0)
+  await expect(page.getByTestId("home-continue")).toContainText("Personal log")
   await expect(page.getByTestId("workbench-clear")).toBeVisible()
   await expect(page.getByTestId("workbench-attention")).toHaveCount(0)
   await expect(page.getByTestId("home-project-workspaces")).toBeVisible()
@@ -182,7 +181,10 @@ test("Chinese navigation and paper dialogs remain readable on small screens", as
     await expect(page.getByRole("heading", { name: "我的知识", exact: true })).toBeVisible()
     if (width <= 800)
       await page.getByTestId("workspace-menu-trigger").click()
-    const knowledgeLink = page.getByRole("link", { name: "知识", exact: true })
+    const more = page.getByTestId("workspace-more")
+    await expect(more).toHaveAttribute("aria-current", "page")
+    await more.click()
+    const knowledgeLink = page.getByTestId("workspace-more-panel").getByRole("link", { name: "知识", exact: true })
     await expect(knowledgeLink).toHaveAttribute("aria-current", "page")
     await knowledgeLink.click()
     await expect(page.getByText("文献库", { exact: true })).toBeVisible()
@@ -224,8 +226,7 @@ test("Chinese Log page titles identify the Lab and Project scope", async ({ page
 test("Log save failure keeps the preview and reports an uncertain confirmation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/home")
-  await page.getByTestId("workspace-menu-trigger").click()
-  await page.getByRole("link", { name: "Log", exact: true }).click()
+  await openWorkspaceLog(page, "Log")
   await page.getByRole("button", { name: "New Log entry", exact: true }).click()
   const dialog = page.getByRole("dialog")
   await assertDialogFits(page, dialog, 832)

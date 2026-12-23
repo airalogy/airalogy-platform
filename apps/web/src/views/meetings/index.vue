@@ -23,6 +23,7 @@ import {
 import { listProjectPeople } from "@/service/api/project-people"
 import { listProjectWork } from "@/service/api/project-work"
 import { researchDocumentHistory } from "@/service/api/research-documents"
+import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { documentTimeZone, localDocumentDate } from "@/utils/documentBrowse"
 import { downloadBlob } from "@/utils/downloadBlob"
 import { preserveVisualFenceMetadata } from "@/utils/recorderMarkdown"
@@ -47,7 +48,6 @@ import { bookingError, defaultBooking, nextStart } from "./booking/booking"
 import BookingCard from "./booking/booking-card.vue"
 import BookingFields from "./booking/booking-fields.vue"
 import FollowUps from "./follow-ups.vue"
-import MeetingActionList from "./meeting-action-list.vue"
 import { captureSourceEditor, captureTextarea, captureVisualEditor, clickedCitation } from "./meeting-citations"
 import MinutesDocumentTools from "./minutes-document-tools.vue"
 import PreviousMeetingWork from "./previous-meeting-work.vue"
@@ -56,6 +56,7 @@ import ProjectMeetingRow from "./project-meeting-row.vue"
 import SourcePanel from "./source-panel.vue"
 import SpeechCitationPicker from "./speech-citation-picker.vue"
 
+const features = useOrganizationModules()
 const { t, locale } = useI18n()
 const dialog = useDialog()
 const confirmChange = useConfirmDocumentChange()
@@ -159,6 +160,8 @@ watchEffect((cleanup) => {
   })
 })
 const actionDirty = ref(false)
+const privateDirty = ref(false)
+const linkedItems = useTemplateRef("linkedItems")
 const draftActions = ref<MeetingActionDraft[]>([])
 const discussionIds = ref<string[]>([])
 let batchRequestId = crypto.randomUUID()
@@ -273,6 +276,8 @@ function organizeMinutes(trigger: HTMLElement) {
         return false
       const actions = proposal.actions.filter(Boolean)
       const staged = actionBatch.value?.appendSuggestions(actions)
+      if (staged && actions.length)
+        linkedItems.value?.openProject()
       const actionText = !staged && actions.length ? `\n\n${t("page.meetings.actions")}\n${actions.map(action => `- ${action}`).join("\n")}` : ""
       updateBody(proposal.body + actionText)
       if (!source.title.trim())
@@ -425,6 +430,7 @@ async function loadSelected() {
   comment.value = ""
   editing.value = false
   actionDirty.value = false
+  privateDirty.value = false
   draftActions.value = []
   discussionIds.value = []
   batchRequestId = crypto.randomUUID()
@@ -605,6 +611,7 @@ async function saveDiscussion() {
     selected.value = await saveMeetingActions(selected.value.id, batchRequestId, selected.value.revision, [], discussionIds.value)
     discussionIds.value = []
     batchRequestId = crypto.randomUUID()
+    linkedItems.value?.close()
     notice.value = t("page.meetings.discussionSaved")
   }
   catch (e) {
@@ -638,6 +645,7 @@ async function linkWork() {
   error.value = ""
   try {
     selected.value = await linkMeetingWork(selected.value.id, workId.value, selected.value.revision)
+    linkedItems.value?.close()
     workId.value = null
   }
   catch (e) {
@@ -683,7 +691,7 @@ async function loadHistory() {
 }
 async function guard() {
   flushVisual()
-  if (!dirty.value && !actionDirty.value && !discussionIds.value.length && !comment.value.trim())
+  if (!dirty.value && !actionDirty.value && !privateDirty.value && !discussionIds.value.length && !comment.value.trim())
     return true
   return new Promise<boolean>((resolve) => {
     dialog.warning({
@@ -707,7 +715,7 @@ onBeforeRouteLeave(guard)
 onBeforeRouteUpdate((to, from) => (to.query.meeting === from.query.meeting && to.query.draft === from.query.draft) || guard())
 function beforeUnload(e: BeforeUnloadEvent) {
   flushVisual()
-  if (dirty.value || actionDirty.value || discussionIds.value.length || comment.value.trim()) {
+  if (dirty.value || actionDirty.value || privateDirty.value || discussionIds.value.length || comment.value.trim()) {
     e.preventDefault()
     e.returnValue = ""
   }
@@ -753,7 +761,9 @@ watch(page, loadList)
       </router-link>
       <div v-if="!form && canCreate" class="meeting-list-actions">
         <n-button type="primary" data-testid="meeting-book" @click="router.push({ name: 'project-meetings', params: route.params, query: { meeting: 'book' } })">
-          <template #icon><calendar-plus-icon aria-hidden="true" /></template>
+          <template #icon>
+            <calendar-plus-icon aria-hidden="true" />
+          </template>
           {{ t("page.booking.schedule") }}
         </n-button>
         <n-button
@@ -766,7 +776,9 @@ watch(page, loadList)
             })
           "
         >
-          <template #icon><notes-icon aria-hidden="true" /></template>
+          <template #icon>
+            <notes-icon aria-hidden="true" />
+          </template>
           {{ t("page.booking.record") }}
         </n-button>
       </div>
@@ -942,7 +954,7 @@ watch(page, loadList)
         </div>
         <booking-fields v-if="form.booking" :meeting="selected?.id || creationId" :lab="projectInfo?.lab_id" :fixed-provider="selected?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.scheduled_at" :disabled="!!selected && !selected.can_manage" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.scheduled_at = $event || null" />
         <previous-meeting-work
-          v-if="!form.booking && draftMeeting && projectId" :key="creationId" v-model="discussionIds"
+          v-if="features.enabled('work') && !form.booking && draftMeeting && projectId" :key="creationId" v-model="discussionIds"
           :project-id="projectId" :meeting-id="creationId" :people="projectPeople" :members="members" :disabled="busy"
         />
         <details :open="!selected" class="border rounded-lg p-4" data-testid="meeting-people">
@@ -1078,65 +1090,68 @@ watch(page, loadList)
           {{ t("page.meetings.document") }}
         </router-link>
       </div>
-      <section v-if="selected" id="meeting-actions" class="meeting-section" data-testid="meeting-work">
-        <meeting-action-list :key="selected.id" :meeting="selected" :members="members" :people="projectPeople" @saved="updateLinkedWork" />
-        <template v-if="selected.can_comment">
+      <follow-ups
+        v-if="selected && (features.enabled('work') || selected.can_read_sources)"
+        :id="selected.id" :key="selected.id" ref="linkedItems" class="meeting-section" data-testid="meeting-work"
+        :suggestions="suggestedTasks" :lab="selected.lab_id" :projects="[selected.project_id]" :revision="selected.revision"
+        :manage="selected.can_manage && selected.can_read_sources" :meeting="selected" :members="members" :people="projectPeople"
+        :editing="editing" :disabled="busy || dirty"
+        @saved="updateLinkedWork" @link="loadWorkOptions" @open-batch="actionBatch?.start()" @private-dirty="privateDirty = $event"
+      >
+        <template #project>
           <p v-if="dirty" class="text-amber-700">
             {{ t("page.meetings.saveFirst") }}
           </p>
-          <div class="work-tools">
-            <details v-if="selected.can_create_work" class="work-tool" :open="editing">
-              <summary>{{ t("page.meetings.batchTitle") }}</summary>
-              <action-batch
-                :key="selected.id" ref="actionBatch" :show-heading="false" :meeting="selected"
-                :members="members" :disabled="busy || dirty" @dirty="actionDirty = $event"
-                @saved="selected = $event; notice = t('page.meetings.actionSaved')"
-              />
-            </details>
-            <details class="work-tool" @toggle="($event.currentTarget as HTMLDetailsElement).open && loadWorkOptions()">
-              <summary>{{ t("page.meetings.linkExisting") }}</summary>
-              <p v-if="workState === 'error'" role="alert">
-                {{ t("page.meetings.workOptionsError") }} <n-button size="small" text @click="loadWorkOptions">
-                  {{ t("common.retry") }}
-                </n-button>
-              </p>
-              <p v-else-if="workState === 'ready' && !workOptions.length" class="aira-type-meta">
-                {{ t("page.meetings.noAvailableWork") }}
-              </p>
-              <div v-else class="mt-2 flex flex-wrap gap-2">
-                <n-select
-                  v-model:value="workId"
-                  :loading="workState === 'loading'"
-                  filterable
-                  clearable
-                  :options="workOptions.map(w => ({ label: w.title, value: w.id }))"
-                  class="max-w-xl"
-                  :placeholder="t('page.meetings.existingWork')"
-                />
-                <n-button :disabled="busy || dirty || !workId" @click="linkWork">
-                  {{ t("page.meetings.linkWork") }}
-                </n-button>
-              </div>
-            </details>
-            <previous-meeting-work
-              v-if="selected.can_create_work && !editing && projectId"
-              :key="selected.id" v-model="discussionIds" :project-id="projectId" :meeting-id="selected.id"
-              :people="projectPeople" :members="members" :disabled="busy" :linked="selected.work?.map(link => link.item.id)"
-            >
-              <n-button v-if="discussionIds.length" size="small" type="primary" :loading="busy" @click="saveDiscussion">
-                {{ t('page.meetings.addDiscussion', { count: discussionIds.length }) }}
-              </n-button>
-            </previous-meeting-work>
+          <action-batch
+            v-if="features.enabled('work') && selected.can_comment && selected.can_create_work"
+            :key="selected.id" ref="actionBatch" :show-heading="false" :meeting="selected"
+            :members="members" :disabled="busy || dirty" @dirty="actionDirty = $event"
+            @saved="selected = $event; linkedItems?.close(); notice = t('page.meetings.actionSaved')"
+          />
+        </template>
+        <template #link>
+          <p v-if="workState === 'error'" role="alert">
+            {{ t("page.meetings.workOptionsError") }} <n-button size="small" text @click="loadWorkOptions">
+              {{ t("common.retry") }}
+            </n-button>
+          </p>
+          <p v-else-if="workState === 'ready' && !workOptions.length" class="aira-type-meta">
+            {{ t("page.meetings.noAvailableWork") }}
+          </p>
+          <div v-else class="mt-2 flex flex-wrap gap-2">
+            <n-select
+              v-model:value="workId"
+              :loading="workState === 'loading'"
+              filterable
+              clearable
+              :options="workOptions.map(w => ({ label: w.title, value: w.id }))"
+              class="max-w-xl"
+              :placeholder="t('page.meetings.existingWork')"
+            />
+            <n-button :disabled="busy || dirty || !workId" @click="linkWork">
+              {{ t("page.meetings.linkWork") }}
+            </n-button>
           </div>
         </template>
-      </section>
-      <follow-ups v-if="selected?.can_read_sources && !editing" :personal-only="selected.can_create_work" :id="selected.id" :key="selected.id" class="meeting-section" :suggestions="suggestedTasks" :lab="selected.lab_id" :projects="[selected.project_id]" :revision="selected.revision" :manage="selected.can_manage" />
-      <section v-if="selected && (selected.can_comment || commentTotal)" class="meeting-section" data-testid="meeting-comments">
+        <template #previous>
+          <previous-meeting-work
+            v-if="selected.can_create_work && !editing && projectId"
+            :key="selected.id"
+            v-model="discussionIds" embedded :project-id="projectId" :meeting-id="selected.id"
+            :people="projectPeople" :members="members" :disabled="busy" :linked="selected.work?.map(link => link.item.id)"
+          >
+            <n-button v-if="discussionIds.length" size="small" type="primary" :loading="busy" @click="saveDiscussion">
+              {{ t('page.meetings.addDiscussion', { count: discussionIds.length }) }}
+            </n-button>
+          </previous-meeting-work>
+        </template>
+      </follow-ups>
+      <section v-if="selected && (selected.can_comment || commentTotal)" :class="commentTotal || writingComment ? 'meeting-section' : 'discussion-empty'" data-testid="meeting-comments">
         <header class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="aira-type-section-title">
             {{ t("page.meetings.comments") }}<span v-if="commentTotal" class="aira-type-meta ml-2">{{ commentTotal }}</span>
           </h2>
-          <n-button v-if="selected.can_comment" size="small" :aria-expanded="writingComment" @click="writingComment = !writingComment">
+          <n-button v-if="selected.can_comment" text type="primary" :aria-expanded="writingComment" @click="writingComment = !writingComment">
             {{ writingComment ? t("common.collapse") : t("page.meetings.writeComment") }}
           </n-button>
         </header>
@@ -1160,7 +1175,7 @@ watch(page, loadList)
             v-model:value="comment"
             type="textarea"
             :placeholder="t('page.meetings.commentHint')"
-            data-testid="meeting-comment"
+            autofocus data-testid="meeting-comment"
           /><n-button
             attr-type="submit"
             :disabled="busy || !comment.trim()"
@@ -1185,14 +1200,11 @@ watch(page, loadList)
 </template>
 
 <style scoped>
+.discussion-empty { padding:.55rem 0; color:var(--aira-text-secondary); }
+.discussion-empty h2 { font-size:1rem; }
 .reading-page { width: 100%; max-width: 66rem; margin-inline: auto; }
 .meeting-section { min-width: 0; padding: clamp(1rem, 2.4vw, 1.5rem); border: 1px solid var(--n-border-color, #dce3ec); border-radius: .75rem; overflow-wrap: anywhere; }
 .meeting-section > .aira-type-meta { margin-top: .5rem; }
-.work-tools { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 0 1rem; margin-top: .8rem; border-top: 1px solid var(--n-border-color, #dce3ec); }
-.work-tool, .work-tools :deep(.follow-up) { min-width: 0; padding: 0; border: 0; }
-.work-tool > summary, .work-tools :deep(.follow-up > summary) { padding-block: .65rem; color: var(--aira-text-secondary); font-size: .875rem; font-weight: 550; cursor: pointer; }
-.work-tool[open], .work-tools :deep(.follow-up[open]) { flex: 1 0 100%; padding-bottom: .8rem; }
-.work-tool summary:hover, .work-tools :deep(.follow-up summary:hover) { color: var(--aira-text-primary); }
 
 .meeting-list-heading h1 { margin: 0 auto 0 0; }
 .meeting-list-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }

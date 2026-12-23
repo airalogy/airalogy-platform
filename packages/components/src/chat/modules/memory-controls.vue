@@ -54,11 +54,8 @@ function update(data: Controls) {
   feedback.value = data.feedback
 }
 
-watch(() => [props.token, props.chatId, props.changedAt, props.disabled] as const, async () => {
-  const current = ++version
-  feedback.value = {}
-  notice.value = ""
-  if (!props.token || !props.chatId || props.disabled)
+async function loadControls(current: number) {
+  if (current !== version || !props.token || !props.chatId || props.disabled)
     return
   try {
     const result = await memoryRequest<Controls>(props.endpoint, props.token, path.value)
@@ -66,6 +63,18 @@ watch(() => [props.token, props.chatId, props.changedAt, props.disabled] as cons
       update(result)
   }
   catch { /* A delayed or unavailable preference service must not interrupt chat. */ }
+}
+
+watch(() => [props.token, props.chatId, props.changedAt, props.disabled] as const, (_, __, onCleanup) => {
+  const current = ++version
+  feedback.value = {}
+  notice.value = ""
+  // The first stream announces a chat ID before its transaction commits.
+  // Cancel the deferred read if the user switches chats or leaves the panel.
+  if (props.busy)
+    onCleanup(watch(() => props.busy, () => loadControls(current), { once: true }))
+  else
+    void loadControls(current)
 }, { immediate: true })
 
 function selectOption(key: string) {

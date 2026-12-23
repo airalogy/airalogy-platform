@@ -27,7 +27,7 @@ Options:
   --lab-uid UID     Stable lowercase route identifier (default: main)
   --organization-name NAME  Single-organization profile and display name
   --organization-uid UID    Stable organization route identifier (default: main)
-  --organization-type TYPE  company, institution, laboratory or other
+  --organization-type TYPE  company, university, institution, laboratory or other
   --tls-email EMAIL ACME account email for automatic TLS
   --force           Replace an existing .env file
   --docker-subnet CIDR       Candidate Docker subnet (default: 192.168.248.0/24)
@@ -102,7 +102,7 @@ if [[ -n "$organization_name$organization_uid$organization_type" ]]; then
   lab_name="${organization_name:-Airalogy Organization}"
   lab_uid="${organization_uid:-main}"
   organization_type="${organization_type:-company}"
-  case "$organization_type" in company|institution|laboratory|other) ;; *) echo "invalid --organization-type" >&2; exit 2 ;; esac
+  case "$organization_type" in company|university|institution|laboratory|other) ;; *) echo "invalid --organization-type" >&2; exit 2 ;; esac
   project_uid=workspace
 fi
 

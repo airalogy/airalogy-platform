@@ -92,3 +92,62 @@ test("cross-device draft conflicts retain both copies and offline saves remain r
   assert.equal((await api.homeDrafts("me")).length, 2)
   delete globalThis.__planningDraftFakes
 })
+
+test("work activity labels distinguish a status change from an edit of a completed item", async () => {
+  const { workActivityKey } = await load(source("workActivity"))
+  assert.equal(workActivityKey("work.updated", "done", "in_progress"), "page.projectWork.transitions.done")
+  assert.equal(workActivityKey("updated"), "page.projectWork.events.updated")
+  assert.equal(workActivityKey("work.updated", "in_progress", "on_hold"), "page.projectWork.transitions.resume")
+  assert.equal(workActivityKey("updated", "in_progress", "done"), "page.projectWork.transitions.pending")
+  assert.equal(workActivityKey("work.progress"), "page.projectWork.events.progress")
+})
+
+async function filters() {
+  const file = path => readFileSync(new URL(`../src/${path}.ts`, import.meta.url), "utf8")
+  const constants = file("service/api/project-work").split("export interface WorkEvidence")[0]
+  return load([constants, source("workSchedule"), file("views/project-work/work-filters")].join("\n").replace(/^import .*$/gm, ""))
+}
+
+test("dates cover whole calendar days and exclude the next midnight in all work views", async () => {
+  const { dateFilter, filterSchedule } = await filters()
+  const day = new Date(2026, 2, 8, 12)
+  const range = dateFilter("created_desc", "week", "", "", day)
+  assert.equal(range.since, new Date(2026, 2, 2).toISOString())
+  assert.equal(range.until, new Date(2026, 2, 9).toISOString())
+  assert.equal(dateFilter("updated_desc", "custom", "2026-03-08", "2026-03-07"), null)
+  assert.equal(dateFilter("updated_desc", "custom", "2026-02-29", "2026-03-07"), null)
+  const rows = [
+    { id: "A", created_at: range.until, planned_end: "2026-03-09" },
+    { id: "B", created_at: range.since, planned_end: "2026-03-08" },
+    { id: "C", created_at: day.toISOString(), planned_end: null },
+  ]
+  assert.deepEqual(filterSchedule(rows, range).map(r => r.id), ["C", "B"])
+  assert.deepEqual(filterSchedule(rows, dateFilter("due", "today", "", "", day)).map(r => r.id), ["B"])
+  assert.deepEqual(filterSchedule(rows, { sort: "due" }).map(r => r.id), ["B", "A", "C"])
+})
+
+test("work preferences isolate projects and accounts, tolerate invalid storage, and omit search", async () => {
+  const { preferencesKey, storedPreferences } = await filters()
+  const key = preferencesKey("first", "one")
+  assert.notEqual(key, preferencesKey("second", "one"))
+  assert.notEqual(key, preferencesKey("first", "two"))
+  assert.equal(preferencesKey("", "one"), "")
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage")
+  try {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+      getItem: k => k === key ? JSON.stringify({ view: "plan", state: "on_hold", q: "temporary", sort: "bad" }) : "broken",
+    } })
+    const prefs = storedPreferences(key)
+    assert.equal(prefs.state, "on_hold")
+    assert.equal(prefs.view, "plan")
+    assert.equal(prefs.sort, "updated_desc")
+    assert.equal("q" in prefs, false)
+    assert.equal(storedPreferences(preferencesKey("second", "one")).state, "active")
+  }
+  finally {
+    if (original)
+      Object.defineProperty(globalThis, "localStorage", original)
+    else
+      Reflect.deleteProperty(globalThis, "localStorage")
+  }
+})

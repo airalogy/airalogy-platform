@@ -11,6 +11,8 @@ declare namespace Env {
 
   /** Interface for import.meta */
   interface ImportMeta extends ImportMetaEnv {
+    readonly VITE_PREVIEW_DAY?: string
+    readonly VITE_PRIVATE_PREVIEW?: string
     /**
      * Service environment (set via npm scripts)
      * - dev: Local development

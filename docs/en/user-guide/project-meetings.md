@@ -1,6 +1,6 @@
 # Project meetings and research activity
 
-Open **Home → My work** for your meeting timeline and to-dos across projects. Switch between meetings from today onwards, earlier meetings and meetings without a date. The default shows meetings you organized or participated in. The project-management and all-accessible filters still respect each meeting’s audience. Open a meeting to follow its actions, or use a work item's meeting link to return to the minutes. Project work, research tasks, manual actions and approvals use the current state of the original items.
+Open **Work → Meetings** for your meeting timeline and minutes shared with you. Open **Work → To-dos** for pending work across projects. Switch between meetings from today onwards, earlier meetings and meetings without a date. The default shows meetings you organized or participated in. The project-management and all-accessible filters still respect each meeting’s audience. Open a meeting to follow its actions, or use a work item's meeting link to return to the minutes. Project work, research tasks, manual actions and approvals use the current state of the original items.
 
 Project Documents lists standalone documents by default, including manually written meeting notes. Searching titles or text, or selecting the meeting type, also finds accessible formal minutes and opens the corresponding meeting directly. In Meetings, expand Filters to narrow results by participant or dates.
 
@@ -22,11 +22,24 @@ When AI is available, project writers can open Aira on the right, select **Draft
 
 On a wide screen you can edit the meeting beside Aira while it replies. Switching tabs within that project keeps the chat and unsent text. On a phone, close the full-screen chat to return to the meeting and reopen it to continue.
 
-## Minutes, comments and actions
+## Personal calendar
 
-Record discussion, decisions/rationale, open questions and next steps. Save and check the feedback. Conflicting revisions are rejected with input retained; compare the latest version before merging. Leaving with unsaved input prompts a warning. Comments are appended with author/time, independently of the minutes.
+Open **Work → Calendar** or select **View calendar** on Home. Pin Calendar from **More** in the sidebar for quick access.
 
-After saving, link existing work or create an action with optional assignee and planned completion. Work follows project work permissions and links the exact meeting revision; the minutes body is not copied. Project readers without meeting access can follow the work but cannot open the meeting source. Retried creation requests do not duplicate work. Live work state and historical minutes remain distinct; later meetings reference the same work identity.
+- Day, week and month views show meetings you organize or attend, scheduled work and personal events. On mobile, select a date in the month grid for its agenda.
+- Select one or more projects to see your schedule in those projects. **View project calendar** in the project overview selects that project. Clear the filter to see personal events and meetings without a project.
+- Open a meeting or work item to view its source. Items with a target week but no specific date stay in To-dos. Cancelled items are hidden.
+- Select **New event** to add a private appointment. For all-day events the end date is inclusive. Open an event to edit or delete it.
+
+## Minutes, discussion and linked items
+
+Select **Discussion → Add comment** to add context without changing the minutes. Each comment keeps its author and timestamp.
+
+In a project meeting, open **Linked items → Add item** to create new work, link existing work or follow up on a previous meeting. Choose **Project members**, **Selected people** or **Only me** for a new item. A lock marks restricted items. Counts and assignee filters only include items visible to you. Expand the closed group to revisit completed or cancelled items.
+
+Record discussion, decisions/rationale, open questions and next steps. Save and check the feedback. If someone has already edited the minutes, compare their changes with your saved input before trying again. Leaving with unsaved input prompts a warning.
+
+After saving, link existing work or create an action with optional assignee and planned completion. Project-wide items follow project permissions and link to the exact meeting revision. The minutes stay in the meeting. Project readers without meeting access can follow the work but cannot open the meeting source. Retried creation requests do not duplicate work. Live work state and historical minutes remain distinct; later meetings reference the same work identity.
 
 ## Research activity
 
@@ -46,7 +59,7 @@ Once the person has an account with project access, a project administrator can 
 
 Saved meetings open in reading mode. Use Edit to change the minutes. During creation, add several action rows and save the meeting and actions together. Existing minutes also accept batches or links to existing work. Paste one title per line, then fill in people, goals, acceptance and timing. Use a timing note for “before the next meeting” rather than guessing a date. A failed batch leaves no partial tasks and keeps the entered rows; retries reuse the same IDs.
 
-When preparing a weekly meeting, expand “Follow up on a previous meeting” and choose a held meeting you can view in the project. Review the current owner, blocker and next step, select unfinished items for discussion, then save the meeting. In a saved meeting, use the same picker under action items and click “Add to this discussion”. Open an item by its title to update it across all linked meetings.
+When preparing a weekly meeting, expand “Follow up on a previous meeting” and choose a held meeting you can view in the project. Review the current owner, blocker and next step, select unfinished items for discussion, then save the meeting. In a saved meeting, use the same picker under **Add item** and click “Add to this discussion”. Open an item by its title to update it across all linked meetings.
 
 ## Follow actions through to completion
 
@@ -59,7 +72,7 @@ Give each deliverable its own action, with one assignee and optional collaborato
 
 ## Organization meetings and follow-up
 
-Start an organization meeting under Home → My work → Meetings. Link zero, one or multiple projects. The organizer and selected participants can read the minutes, transcript and recording. Linking a project lets participants find the meeting in their timeline. To give someone else the minutes, share the current edition with that account. Later edits require a new share. Removing a recipient revokes access to the shared edition.
+Start an organization meeting under More → Meetings. Link zero, one or multiple projects. The organizer and selected participants can read the minutes, transcript and recording. Linking a project lets participants find the meeting in their timeline. To give someone else the minutes, share the current edition with that account. Later edits require a new share. Removing a recipient revokes access to the shared edition.
 
 Create a personal reminder, assign a task to selected accounts, or publish an action to a linked project's work list. Give each task a self-contained title and description. Assignees can update their progress in My work. Sharing a task does not grant access to its source. Project-wide actions use the existing project work item and status.
 

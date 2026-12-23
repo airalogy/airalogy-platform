@@ -72,6 +72,7 @@ from .meeting_workspace import router as meeting_workspace_router
 from .meeting_sources import router as meeting_sources_router
 from .activity_review import router as activity_review_router
 from .my_work import router as my_work_router
+from .personal_events import router as personal_events_router
 from .oauth import router as oauth_router
 from .organizations import router as organizations_router
 from .pinned_items import router as pinned_items_router
@@ -108,6 +109,7 @@ from .research_compute_jobs import (
 from .research_compute_runners import router as research_compute_runners_router
 from .research_compute_runners import runtime_router as research_compute_runtime_router
 from .research_documents import router as research_documents_router
+from .document_writing import router as document_writing_router
 from .survey_notes import router as survey_notes_router
 from .research_executor_bindings import router as research_executor_bindings_router
 from .research_human_executors import router as research_human_executors_router
@@ -149,7 +151,7 @@ from .workflow_definitions import router as workflow_definitions_router
 from .workflow_files import router as workflow_files_router
 from .workspace import router as workspace_router
 
-if config.APP_ENV != "production":
+if config.APP_ENV != "production" and not config.private_preview:
     from .dev_fixtures import router as dev_fixtures_router
 
 log_path = Path(config.LOG_FILE)
@@ -160,7 +162,7 @@ log_path.parent.mkdir(parents=True, exist_ok=True)
 async def lifespan(_: FastAPI):
     configure_platform_usage_tracking()
     resource_job_stop = asyncio.Event()
-    resource_job_task = asyncio.create_task(
+    resource_job_task = None if config.LOCAL_PREVIEW else asyncio.create_task(
         run_persistent_job_worker(resource_job_stop),
         name="resource-governance-jobs",
     )
@@ -168,7 +170,8 @@ async def lifespan(_: FastAPI):
         yield
     finally:
         resource_job_stop.set()
-        await resource_job_task
+        if resource_job_task is not None:
+            await resource_job_task
         clear_platform_usage_tracking()
         await close_protocol_engine_pool()
 
@@ -310,7 +313,7 @@ async def logger_middleware(request: Request, call_next):
 
 @app.exception_handler(SQLAlchemyError)
 async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
-    if is_external_path(request.url.path) or any(path in request.url.path for path in ("/organization-finance/", "/recording-drafts", "/organization-procurement/", "/meeting-integrations/", "/meetings", "/meeting-workspace/")):
+    if config.private_preview or is_external_path(request.url.path) or any(path in request.url.path for path in ("/organization-finance/", "/recording-drafts", "/organization-procurement/", "/meeting-integrations/", "/meetings", "/meeting-workspace/")):
         logger.error("Restricted request database failure: %s", type(exc).__name__)
         return ORJSONResponse(
             status_code=500,
@@ -339,7 +342,7 @@ async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
-    if is_external_path(request.url.path):
+    if config.private_preview or is_external_path(request.url.path):
         logger.error("External request failure: %s", type(exc).__name__)
     else:
         logger.exception("Unhandled request failed")
@@ -385,6 +388,7 @@ app.include_router(meetings_router)
 app.include_router(meeting_workspace_router)
 app.include_router(meeting_sources_router)
 app.include_router(my_work_router)
+app.include_router(personal_events_router)
 app.include_router(aira_skills_router)
 app.include_router(activity_review_router)
 app.include_router(groups_router)
@@ -436,6 +440,7 @@ app.include_router(research_service_jobs_router)
 app.include_router(knowledge_router)
 app.include_router(research_documents_router)
 app.include_router(survey_notes_router)
+app.include_router(document_writing_router)
 app.include_router(workspace_router)
 app.include_router(document_templates_router)
 app.include_router(research_materials_router)
@@ -465,7 +470,7 @@ app.include_router(workflow_definitions_router)
 app.include_router(workflow_analysis_methods_router)
 app.include_router(workflow_files_router)
 
-if config.APP_ENV != "production":
+if config.APP_ENV != "production" and not config.private_preview:
     app.include_router(dev_fixtures_router)
 
 app.include_router(aira_memory_router)

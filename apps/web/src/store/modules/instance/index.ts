@@ -48,7 +48,11 @@ export const useInstanceStore = defineStore(SetupStoreId.INSTANCE, () => {
   const scoped = ref<Capabilities | null>(null)
   let sequence = 0
   let capabilitiesPending: Promise<void> | undefined
+  let capabilitiesController: AbortController | undefined
   function loadOrganizationAI(uid: string) {
+    // These capabilities belong to the session, including the login → Home transition.
+    capabilitiesController?.abort()
+    capabilitiesController = uid ? new AbortController() : undefined
     const id = ++sequence
     organizationUid.value = uid
     scoped.value = uid ? { ai_enabled: false, enabled_chat_models: [] } : null
@@ -58,6 +62,7 @@ export const useInstanceStore = defineStore(SetupStoreId.INSTANCE, () => {
     }
     capabilitiesPending = request<Capabilities>({
       url: `/organizations/uid/${encodeURIComponent(uid)}/ai-capabilities`,
+      signal: capabilitiesController?.signal,
       metadata: { showError: false },
     }).then(({ data }) => {
       if (id === sequence && data)

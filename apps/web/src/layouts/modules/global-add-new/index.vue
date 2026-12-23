@@ -40,7 +40,7 @@ import { NButton } from "naive-ui"
 import { computed } from "vue"
 
 defineOptions({ name: "GlobalAddNew" })
-defineProps<{ rail?: boolean }>()
+const props = defineProps<{ rail?: boolean, reports?: boolean }>()
 
 const { bool: isShow, setFalse: hideDropdown, setTrue: showDropdown } = useBoolean()
 
@@ -51,6 +51,7 @@ const addOptions = computed<DropdownMixedOption[]>(() => ([
   { label: $t("common.newProtocol"), key: "new-protocol" },
   { label: $t("common.newRecord"), key: "new-record" },
   { label: $t("page.researchDocuments.new"), key: "new-document" },
+  ...(props.reports ? [{ label: $t("workCenter.newReport"), key: "new-report" }] : []),
   { type: "divider", key: "workspace-divider" },
   { label: $t("common.newProject"), key: "new-project" },
   ...(!instanceStore.isSingleLab ? [{ label: $t("common.newLab"), key: "new-lab" }] : []),
@@ -61,9 +62,14 @@ const router = useRouter()
 const route = useRoute()
 const openingDocument = ref(false)
 
-type DropdownKey = "new-project" | "new-protocol" | "new-lab" | "new-record" | "new-document"
+type DropdownKey = "new-project" | "new-protocol" | "new-lab" | "new-record" | "new-document" | "new-report"
 
 async function handleSelect(key: string) {
+  if (key === "new-report") {
+    hideDropdown()
+    await router.push({ name: "my-work", query: { view: "reports" } })
+    return
+  }
   if (key !== "new-document" || openingDocument.value)
     return
   hideDropdown()
@@ -75,12 +81,14 @@ async function handleSelect(key: string) {
       await router.push({ name: "project-documents", params: { labUid, projectUid }, query: { create: "document" } })
       return
     }
-    let scopeQuery: { project_id?: string, lab_id?: string } = {}
+    let scopeQuery: { project_id?: string, lab_id?: string, range?: string, project_ids?: string } = {}
     if (route.name === "research-documents") {
       if (typeof route.query.project_id === "string")
         scopeQuery = { project_id: route.query.project_id }
       else if (typeof route.query.lab_id === "string")
         scopeQuery = { lab_id: route.query.lab_id }
+      else if (route.query.tab !== "materials" && route.query.tab !== "templates" && (route.query.range === "all" || route.query.range === "projects"))
+        scopeQuery = { range: route.query.range, project_ids: typeof route.query.project_ids === "string" ? route.query.project_ids : undefined }
     }
     else if (route.name === "research-document-detail" && typeof documentId === "string") {
       const document = await getResearchDocument(documentId)
@@ -123,7 +131,7 @@ function renderLabel(option: DropdownOption) {
   const key = option.key as DropdownKey
   const label = option.label as string
 
-  if (key === "new-document") {
+  if (key === "new-document" || key === "new-report") {
     return h(NButton, {
       ...creationButtonProps,
       onClick: (event: MouseEvent) => {
