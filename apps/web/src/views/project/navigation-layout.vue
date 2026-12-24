@@ -261,6 +261,11 @@ function quickPin(id: Section) {
 .project-tabs {
   container: project-tabs / inline-size;
 }
+/* Leave room for contextual actions before moving whole tabs to More. */
+.project-tabs > .n-tabs-nav > .n-tabs-nav-scroll-wrapper {
+  --n-tab-font-size: 16px;
+  --n-tab-gap: 12px;
+}
 @container project-tabs (max-width: 460px) {
   .project-tabs > .n-tabs-nav .n-tabs-tab__label svg { display: none; }
 }
