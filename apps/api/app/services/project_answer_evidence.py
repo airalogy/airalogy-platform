@@ -30,6 +30,33 @@ from app.services.workflow_files import authorize_record_files
 LIMIT = 12
 
 
+def workload_summary(assignments):
+    """Count each current task once, keeping people with the same name distinct."""
+    groups = {}
+    unassigned = []
+    for owner, name, number, state in assignments:
+        if not owner:
+            unassigned.append(number)
+            continue
+        group = groups.setdefault(
+            owner, {"assignee": name, "open": [], "done": [], "cancelled": []}
+        )
+        group[state if state in {"done", "cancelled"} else "open"].append(number)
+    for group in groups.values():
+        for key in ("open", "done", "cancelled"):
+            group[key].sort(key=lambda n: n or 0)
+        group["open_count"] = len(group["open"])
+    maximum = max((g["open_count"] for g in groups.values()), default=0)
+    leaders = [
+        g["assignee"] for g in groups.values() if maximum and g["open_count"] == maximum
+    ]
+    return {
+        "by_assignee": list(groups.values()),
+        "unassigned": sorted(unassigned, key=lambda n: n or 0),
+        "most_open": {"count": maximum, "assignees": leaders, "tie": len(leaders) > 1},
+    }
+
+
 def match_terms(query, terms, *columns):
     if terms:
         query = query.where(
@@ -225,6 +252,21 @@ class ProjectEvidence:
         lab = await self.db.get(Lab, self.project.lab_id)
         self.base = project_browser_path(lab.uid, self.project.uid)
         start, end = date_bounds(plan.date_from, plan.date_to, self.zone.key)
+        if (
+            plan.focus == "workload"
+            and not plan.as_known_then
+            and not plan.meeting_boundary
+            and not meeting_id
+            and not start
+            and not end
+        ):
+            # Workload is a snapshot, without unrelated notes or past transitions.
+            # A status or assignee label is not a substring of the task title.
+            self.coverage["scope"] = "current_work_only"
+            if numbers is not None:
+                self.coverage["work_numbers"] = numbers
+            await self.work(plan.model_copy(update={"terms": []}), start, end, numbers=numbers)
+            return
         log_access = await has_research_capability(
             self.db, user=self.user, project=self.project, capability="log.read"
         )
@@ -499,6 +541,32 @@ class ProjectEvidence:
                     )
                 ).all()
             )
+            if self.coverage.get("scope") == "current_work_only":
+                assignments = []
+                for task, work in rows:
+                    name = people.get(work.assignee_person_id) or names.get(
+                        work.assignee_user_id
+                    )
+                    state = PUBLIC_STATES[task.status]
+                    owner = work.assignee_user_id or work.assignee_person_id
+                    assignments.append((owner, name, task.work_number, state))
+                    self.add(
+                        "work",
+                        task.id,
+                        None,
+                        task.title,
+                        f"{self.base}/work?item={task.id}",
+                        type=work.kind,
+                        work_number=task.work_number,
+                        current_state=state,
+                        assignee=name,
+                        planned_start=work.planned_start,
+                        planned_end=work.planned_end,
+                    )
+                # A subset of rows cannot establish project-wide rankings.
+                if numbers is None and "current work" not in self.coverage["limited"]:
+                    self.coverage["workload"] = workload_summary(assignments)
+                return
             dep_ids = {UUID(i) for _, w in rows for i in w.dependency_ids}
             dep_rows = (
                 (await self.db.execute(base.where(ResearchTask.id.in_(dep_ids)))).all()

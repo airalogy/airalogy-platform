@@ -43,6 +43,17 @@ async function openProject(page: Page, mode: typeof deploymentModes[number]) {
   return { base, projectName, headers, failures }
 }
 
+async function openProtocol(page: Page, mode: typeof deploymentModes[number]) {
+  const { base, headers, failures } = await openProject(page, mode)
+  // Read existing synthetic assets only: no Record writes or Protocol publication.
+  await page.setViewportSize({ width: 1440, height: 980 })
+  const listing = await page.request.get("/api/protocols?lab_uid=dev_lab&project_uid=quickstart&page_size=100", { headers })
+  expect(listing.ok()).toBeTruthy()
+  const protocol = (await listing.json()).protocols.find((item: { uid: string }) => item.uid === "record_analysis_e2e")
+  expect(protocol).toBeTruthy()
+  return { base, headers, failures, protocol }
+}
+
 for (const mode of deploymentModes) {
   test(`${mode}: old project bookmarks, generated links, reload and management preserve context`, async ({ page }, testInfo) => {
     // Multiple full app loads across navigation modes and viewport changes.
@@ -90,14 +101,8 @@ for (const mode of deploymentModes) {
     expect(failures).toEqual([])
   })
 
-  test(`${mode}: old Record and Protocol editor bookmarks preserve their project`, async ({ page }, testInfo) => {
-    const { base, headers, failures } = await openProject(page, mode)
-    // Read existing synthetic assets only: no Record writes or Protocol publication.
-    await page.setViewportSize({ width: 1440, height: 980 })
-    const listing = await page.request.get("/api/protocols?lab_uid=dev_lab&project_uid=quickstart&page_size=100", { headers })
-    expect(listing.ok()).toBeTruthy()
-    const protocol = (await listing.json()).protocols.find((item: { uid: string }) => item.uid === "record_analysis_e2e")
-    expect(protocol).toBeTruthy()
+  test(`${mode}: old Record bookmarks preserve the project and version`, async ({ page }) => {
+    const { base, headers, failures, protocol } = await openProtocol(page, mode)
     const records = await page.request.get(`/api/protocols/${protocol.id}/records?page_size=1`, { headers })
     expect(records.ok()).toBeTruthy()
     const record = (await records.json()).records[0]
@@ -105,9 +110,19 @@ for (const mode of deploymentModes) {
     await page.goto(`${legacyProtocol}/v${record.metadata.protocol_version}/record/${record.record_id}/v${record.record_version}`)
     await expect(page).toHaveURL(`${base}/protocols/${protocol.uid}/v${record.metadata.protocol_version}/record/${record.record_id}/v${record.record_version}`)
     await expect(page.getByTestId("record-source-version").first()).toContainText(record.metadata.protocol_version)
-    await page.goto(`${legacyProtocol}/add`)
+    expect(failures).toEqual([])
+  })
+
+  test(`${mode}: old record creation bookmarks preserve the project`, async ({ page }) => {
+    const { base, failures, protocol } = await openProtocol(page, mode)
+    await page.goto(`/labs/dev_lab/projects/quickstart/protocols/${protocol.uid}/add`)
     await expect(page.getByTestId("record-save-draft")).toBeVisible()
     expect(new URL(page.url()).pathname).toBe(`${base}/protocols/${protocol.uid}/add`)
+    expect(failures).toEqual([])
+  })
+
+  test(`${mode}: old Protocol editor bookmarks preserve the project`, async ({ page }, testInfo) => {
+    const { base, failures, protocol } = await openProtocol(page, mode)
     await page.goto(`/labs/dev_lab/projects/quickstart/${protocol.uid}/editor/v${protocol.latest_version}`)
     await expect(page.locator("[data-testid=\"protocol-source-editor\"], [data-testid=\"protocol-visual-editor\"]").first()).toBeVisible({ timeout: 30000 })
     expect(new URL(page.url()).pathname).toBe(`${base}/${protocol.uid}/editor/v${protocol.latest_version}`)

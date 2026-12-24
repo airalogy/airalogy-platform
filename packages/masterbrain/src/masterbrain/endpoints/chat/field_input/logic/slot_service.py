@@ -11,8 +11,6 @@ import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Union, get_args
 
-from langchain.prompts import PromptTemplate
-from pydantic import BaseModel, Field
 
 from masterbrain.configs import DEFAULT_QWEN_VL_MODEL, AvailableQwenModel, select_client
 
@@ -250,7 +248,7 @@ class SlotMemory:
     async def generate_response(
         self,
         chat_request: FieldInputRequest,
-        prompt_template: Union[str, PromptTemplate],
+        prompt_template: str,
         input_text: str,
     ) -> SlotUpdateResult:
         """Generate a response using the OpenAI client."""
@@ -282,7 +280,7 @@ class SlotMemory:
                     current_datetime=self.current_datetime,
                     is_from_image=image_note,
                 )
-                response = await client.chat.completions.create(
+                response = await client.complete(
                     model=vision_model,
                     messages=[
                         {"role": "system", "content": system_prompt},
@@ -331,7 +329,7 @@ class SlotMemory:
                 system_message = create_image_extraction_system_prompt(
                     self.key_description_list
                 )
-                response = await client.chat.completions.create(
+                response = await client.complete(
                     model=vision_model,
                     messages=[
                         {
@@ -377,7 +375,7 @@ class SlotMemory:
         )
         client = select_client(chat_request.model.name)
 
-        response = await client.chat.completions.create(
+        response = await client.complete(
             model=chat_request.model.name,
             messages=self.chat_history,
             max_tokens=chat_request.model.max_tokens,

@@ -12,8 +12,7 @@ from masterbrain.providers import (
     AvailableModel,
     AvailableOpenAIModel as AvailableOpenAIModel,
     AvailableQwenModel as AvailableQwenModel,
-    LiteLLMOpenAICompatibleClient,
-    build_litellm_openai_compatible_client,
+    ModelClient,
     detect_model_provider,
 )
 from masterbrain.providers.registry import EmbeddingModel
@@ -50,42 +49,24 @@ DEFAULT_TEMPERATURE = 0
 
 # MARK: Clients
 
-OPENAI_CLIENT: LiteLLMOpenAICompatibleClient = build_litellm_openai_compatible_client(
+OPENAI_CLIENT: ModelClient = ModelClient(
     provider="openai",
     api_key=OPENAI_API_KEY,
     base_url=OPENAI_BASE_URL,
 )
-DASHSCOPE_CLIENT: LiteLLMOpenAICompatibleClient = build_litellm_openai_compatible_client(
+DASHSCOPE_CLIENT: ModelClient = ModelClient(
     provider="qwen",
     api_key=DASHSCOPE_API_KEY,
     base_url=DASHSCOPE_BASE_URL,
 )
 
 
-def select_client(model: AvailableModel | EmbeddingModel) -> LiteLLMOpenAICompatibleClient:
-    """
-    Select the client based on the model.
-
-    Parameters
-    ----------
-    model : AvailableModel | EmbeddingModel
-        The model to use.
-
-    Returns
-    -------
-    None
-    """
+def select_client(model: AvailableModel | EmbeddingModel) -> ModelClient:
+    """Resolve the organization deployment before any instance default."""
     scoped = current_credential(model)
     if scoped:
-        return build_litellm_openai_compatible_client(provider=scoped.provider, api_key=scoped.key, base_url=scoped.base_url)
-    try:
-        provider = detect_model_provider(model)
-    except ValueError:
-        return OPENAI_CLIENT
-
-    if provider == "openai":
-        return OPENAI_CLIENT
-    return DASHSCOPE_CLIENT
+        return ModelClient(scoped.provider, scoped.key, scoped.base_url, scoped.chat_model)
+    return OPENAI_CLIENT if detect_model_provider(model) == "openai" else DASHSCOPE_CLIENT
 
 
 # MARK: Debugging

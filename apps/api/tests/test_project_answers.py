@@ -5,6 +5,8 @@ import json
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+import pytest
+from app.libs import masterbrain
 from app.models.meeting import MeetingAccess
 from app.models.project import ProjectRole, ProjectUser
 from app.models.record import Record
@@ -18,8 +20,10 @@ from tests.test_record_analysis_postgres import add_record, database, seed_analy
 
 
 @integration
+@pytest.mark.parametrize("external", [True, False])
 def test_project_questions_scope_chronology_citations_replay_and_revocation(
     monkeypatch,
+    external,
 ):
     requests = []
     packets = []
@@ -31,6 +35,9 @@ def test_project_questions_scope_chronology_citations_replay_and_revocation(
         if prompt.startswith("Plan a read-only"):
             return plan
         packet = json.loads(prompt.splitlines()[-1])
+        return answer(packet)
+
+    def answer(packet):
         packets.append(packet)
         return {
             "parts": reply_parts
@@ -43,7 +50,70 @@ def test_project_questions_scope_chronology_citations_replay_and_revocation(
             ]
         }
 
-    monkeypatch.setattr(project_answers, "aira_structured_proposal", model)
+    if external:
+        monkeypatch.setattr(masterbrain, "aira_structured_proposal", model)
+    else:
+        # Exercise the real embedded agent, mocking only the provider HTTP boundary.
+        import httpx2
+        from masterbrain import configs
+        from masterbrain.providers import ModelClient
+        from masterbrain.usage import get_usage_context
+
+        async def send(_client, request, **kwargs):
+            requests.append(get_usage_context().feature)
+            payload = json.loads(request.content)
+            question = next(
+                m["content"] for m in payload["messages"] if m["role"] == "user"
+            )
+            result = json.loads(question).get("authorized_evidence")
+            if result is None:
+                assert [t["function"]["name"] for t in payload["tools"]] == [
+                    "search_project"
+                ]
+                msg = {
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "type": "function",
+                            "id": "search1",
+                            "function": {
+                                "name": "search_project",
+                                "arguments": json.dumps(plan),
+                            },
+                        }
+                    ],
+                }
+            else:
+                assert not payload.get("tools")
+                msg = {"content": json.dumps(answer(result))}
+            return httpx2.Response(
+                200,
+                request=request,
+                json={
+                    "id": "synthetic",
+                    "created": 123,
+                    "model": "qwen3.8-flash",
+                    "object": "chat.completion",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", **msg},
+                            "finish_reason": "stop" if result else "tool_calls",
+                        }
+                    ],
+                    "usage": {
+                        "prompt_tokens": 2,
+                        "completion_tokens": 3,
+                        "total_tokens": 5,
+                    },
+                },
+            )
+
+        monkeypatch.setattr(
+            configs, "DASHSCOPE_CLIENT", ModelClient("qwen", "synthetic-unused")
+        )
+        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
+    monkeypatch.setattr(masterbrain, "_use_external_masterbrain_api", lambda: external)
     monkeypatch.setattr(meetings.config, "AI_ENABLED", True)
     monkeypatch.setattr(meetings.config, "DASHSCOPE_API_KEY", "synthetic-unused")
 
@@ -195,14 +265,40 @@ def test_project_questions_scope_chronology_citations_replay_and_revocation(
                 ).status_code == 404
                 plan.clear()
                 plan.update(focus="progress", terms=["unrelated search"])
-                response, _ = await ask(f"What is the status of #{task['work_number']}?")
+                response, _ = await ask(
+                    f"What is the status of #{task['work_number']}?"
+                )
                 assert response.status_code == 200, response.text
-                assert any(i.get("work_number") == task["work_number"] for i in packets[-1]["evidence"])
+                assert any(
+                    i.get("work_number") == task["work_number"]
+                    for i in packets[-1]["evidence"]
+                )
                 assert "Weekly review" not in str(packets[-1]["evidence"])
-                reply_parts.append({"kind": "clarification", "text": "No visible matches", "sources": []})
+                reply_parts.append(
+                    {
+                        "kind": "clarification",
+                        "text": "No visible matches",
+                        "sources": [],
+                    }
+                )
                 response, _ = await ask("What is the status of #999?")
                 reply_parts.clear()
                 assert response.status_code == 200 and packets[-1]["evidence"] == []
+                plan.clear()
+                plan.update(focus="workload", terms=["未完成", "负责人", "待办"])
+                response, _ = await ask("按负责人列出当前所有未完成的事项")
+                assert response.status_code == 200, response.text
+                snapshot = packets[-1]["evidence"]
+                assert len(snapshot) == 2
+                assert snapshot[0]["current_state_counts"] == {"in_progress": 1}
+                assert snapshot[1]["work_number"] == task["work_number"]
+                assert snapshot[1]["assignee"] == seed.analyst.name
+                assert packets[-1]["search"]["scope"] == "current_work_only"
+                assert packets[-1]["search"]["workload"]["most_open"] == {
+                    "count": 1,
+                    "assignees": [seed.analyst.name],
+                    "tie": False,
+                }
                 for focus in ("blockers", "next"):
                     plan.clear()
                     plan["focus"] = focus
@@ -356,3 +452,43 @@ def test_project_work_references():
     assert refs("#9999999999", "demo") == []
     assert refs("https://example.test/doc#2", "demo") is None
     assert refs("普通问题", "demo") is None
+
+
+def test_workload_summary_preserves_ties_and_excludes_closed_or_unassigned():
+    from app.services.project_answer_evidence import workload_summary
+
+    result = workload_summary(
+        [
+            (1, "A", 4, "pending"),
+            (2, "B", 5, "blocked"),
+            (1, "A", 2, "on_hold"),
+            (2, "B", 3, "in_review"),
+            (1, "A", 7, "done"),
+            (2, "B", 8, "cancelled"),
+            (None, None, 1, "pending"),
+        ]
+    )
+    assert result["most_open"] == {"count": 2, "assignees": ["A", "B"], "tie": True}
+    assert result["unassigned"] == [1]
+    assert result["by_assignee"][0]["open"] == [2, 4]
+    assert result["by_assignee"][1]["cancelled"] == [8]
+    assert workload_summary([(1, "A", 1, "done")])["most_open"]["assignees"] == []
+
+
+def test_project_answer_uses_only_host_numbering():
+    part = project_answers.AnswerPart(
+        kind="finding", text="Check #4 and #6. [9] [4]", sources=[9, 4]
+    )
+    assert part.text == "Check #4 and #6."
+    with pytest.raises(ValueError):
+        project_answers.AnswerPart(kind="finding", text="[9]", sources=[9])
+
+
+def test_project_answer_status_display_preserves_titles():
+    assert project_answers._display_text(
+        "已完成（Done）3项，未完成 (Open) 8项，均为待开始（Not started）。"
+        "只检查了当前事项（current_work_only）。项目（Open）"
+    ) == "已完成3项，未完成 8项，均为待开始。只检查了当前事项。项目（Open）"
+    assert project_answers._display_text("Not started: #4") == "Not started: #4"
+
+    assert project_answers._display_text("仅事项（scope: current_work_only）。") == "仅事项。"

@@ -1,9 +1,8 @@
 import asyncio
-from typing import get_args
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from openai import AsyncOpenAI
+from masterbrain.providers import ModelClient
 
 from masterbrain.configs import DEBUG
 from masterbrain.endpoints.protocol_check.logic import (
@@ -29,7 +28,7 @@ async def test_generate_stream_success(model_name: str, sample_aimd_protocol):
         print(f"Testing Protocol Check model: {model_name}")
 
     # Mock the client and its response
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
 
     # Create mock streaming response
     mock_response = AsyncMock()
@@ -43,7 +42,7 @@ async def test_generate_stream_success(model_name: str, sample_aimd_protocol):
         yield mock_chunk
 
     mock_response.__aiter__ = mock_stream
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     # Create test input
     protocol_input = ProtocolCheckInput(
@@ -69,8 +68,8 @@ async def test_generate_stream_success(model_name: str, sample_aimd_protocol):
         assert "改进后的协议内容" in collected_content
 
         # Verify client was called with correct parameters
-        mock_client.chat.completions.create.assert_called_once()
-        call_kwargs = mock_client.chat.completions.create.call_args.kwargs
+        mock_client.complete.assert_called_once()
+        call_kwargs = mock_client.complete.call_args.kwargs
         assert call_kwargs["model"] == model_name
         assert call_kwargs["stream"] is True
         assert "messages" in call_kwargs
@@ -81,7 +80,7 @@ async def test_generate_stream_success(model_name: str, sample_aimd_protocol):
 async def test_generate_stream_with_markdown_markers(sample_aimd_protocol):
     """Test stream generation with markdown code block markers."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
 
     # Mock response with markdown markers
     mock_chunks = [
@@ -103,7 +102,7 @@ async def test_generate_stream_with_markdown_markers(sample_aimd_protocol):
             yield mock_chunk
 
     mock_response.__aiter__ = mock_stream
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     protocol_input = ProtocolCheckInput(
         model=SupportedModels(name="qwen3.5-flash"),
@@ -135,7 +134,7 @@ async def test_generate_stream_with_markdown_markers(sample_aimd_protocol):
 async def test_generate_stream_python_code(sample_py_model):
     """Test stream generation for Python model files."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
 
     # Mock response with Python code markers
     mock_chunks = [
@@ -157,7 +156,7 @@ async def test_generate_stream_python_code(sample_py_model):
             yield mock_chunk
 
     mock_response.__aiter__ = mock_stream
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     protocol_input = ProtocolCheckInput(
         model=SupportedModels(name="qwen3.5-flash"),
@@ -186,7 +185,7 @@ async def test_generate_stream_python_code(sample_py_model):
 async def test_generate_stream_no_markers():
     """Test stream generation when no markdown markers are found."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
 
     # Mock response without any markers (fallback behavior)
     mock_chunks = ["这是", "直接的", "响应内容", "没有", "代码块", "标记"]
@@ -202,7 +201,7 @@ async def test_generate_stream_no_markers():
             yield mock_chunk
 
     mock_response.__aiter__ = mock_stream
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     protocol_input = ProtocolCheckInput(
         model=SupportedModels(name="qwen3.5-flash"),
@@ -230,8 +229,8 @@ async def test_generate_stream_no_markers():
 async def test_generate_stream_api_error():
     """Test stream generation when API fails."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
-    mock_client.chat.completions.create = AsyncMock(side_effect=Exception("API Error"))
+    mock_client = AsyncMock(spec=ModelClient)
+    mock_client.complete = AsyncMock(side_effect=Exception("API Error"))
 
     protocol_input = ProtocolCheckInput(
         model=SupportedModels(name="qwen3.5-flash"),
@@ -324,7 +323,7 @@ def test_determine_target_file_model_priority():
 async def test_generate_stream_with_timeout():
     """Test stream generation with timeout to ensure it doesn't hang."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
 
     # Mock a quick response
     mock_response = AsyncMock()
@@ -337,7 +336,7 @@ async def test_generate_stream_with_timeout():
         yield mock_chunk
 
     mock_response.__aiter__ = mock_stream
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     protocol_input = ProtocolCheckInput(
         model=SupportedModels(name="qwen3.5-flash"),

@@ -37,7 +37,7 @@ class TestGenerateDebugResult:
 
         # Mock client
         mock_client = AsyncMock()
-        mock_client.chat.completions.create.return_value = mock_response
+        mock_client.complete.return_value = mock_response
 
         with patch(
             "masterbrain.endpoints.protocol_debug.logic.select_client",
@@ -80,7 +80,7 @@ class TestGenerateDebugResult:
 
         # Mock client
         mock_client = AsyncMock()
-        mock_client.chat.completions.create.return_value = mock_response
+        mock_client.complete.return_value = mock_response
 
         with patch(
             "masterbrain.endpoints.protocol_debug.logic.select_client",
@@ -109,7 +109,7 @@ class TestGenerateDebugResult:
 
         # Mock client
         mock_client = AsyncMock()
-        mock_client.chat.completions.create.return_value = mock_response
+        mock_client.complete.return_value = mock_response
 
         with patch(
             "masterbrain.endpoints.protocol_debug.logic.select_client",
@@ -141,7 +141,7 @@ class TestGenerateDebugResult:
 
         # Mock client
         mock_client = AsyncMock()
-        mock_client.chat.completions.create.return_value = mock_response
+        mock_client.complete.return_value = mock_response
 
         with patch(
             "masterbrain.endpoints.protocol_debug.logic.select_client",
@@ -150,8 +150,8 @@ class TestGenerateDebugResult:
             await generate_debug_result(input_data)
 
             # Verify that the client was called with correct parameters
-            mock_client.chat.completions.create.assert_called_once()
-            call_args = mock_client.chat.completions.create.call_args
+            mock_client.complete.assert_called_once()
+            call_args = mock_client.complete.call_args
 
             # Check extra_body parameters
             assert call_args[1]["extra_body"]["enable_thinking"] is True
@@ -175,7 +175,7 @@ class TestGenerateDebugResult:
 
         # Mock client
         mock_client = AsyncMock()
-        mock_client.chat.completions.create.return_value = mock_response
+        mock_client.complete.return_value = mock_response
 
         with patch(
             "masterbrain.endpoints.protocol_debug.logic.select_client",
@@ -184,5 +184,5 @@ class TestGenerateDebugResult:
             await generate_debug_result(input_data)
 
             # Verify timeout is set to 1800 seconds
-            call_args = mock_client.chat.completions.create.call_args
+            call_args = mock_client.complete.call_args
             assert call_args[1]["timeout"] == 1800

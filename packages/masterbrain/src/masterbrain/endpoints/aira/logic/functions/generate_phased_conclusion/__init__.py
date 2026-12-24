@@ -29,7 +29,7 @@ async def generate_phased_conclusion(
     if debug:
         print_with_border(f"Prompt:\n{prompt}")
 
-    completion = await select_client(model).chat.completions.create(
+    completion = await select_client(model).complete(
         model=model,
         messages=[
             {"role": "system", "content": prompt},

@@ -32,7 +32,7 @@ class PaperGenerationInput(BaseModel):
     """Paper generation input data"""
 
     protocol_markdown_list: list[str] = Field(
-        ..., description="Complete AIMD protocol markdown format text list", min_items=1
+        ..., description="Complete AIMD protocol markdown format text list", min_length=1
     )
     model: SupportedModels = DEFAULT_MODEL
     enable_external_reference_search: bool = Field(

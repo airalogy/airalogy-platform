@@ -198,6 +198,9 @@ const FULL_E2E_FILES = new Set([
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "scripts/e2e-matrix.mjs",
+  "scripts/e2e-ci.mjs",
+  "scripts/e2e-quick.mjs",
+  "scripts/e2e-timings.txt",
 ])
 
 const AI_E2E_FILES = new Set([
@@ -250,7 +253,7 @@ export function buildCheckPlan(files, fullRequested = false, hostPlatform = proc
   if (storageChanged)
     plan.push(checks.storage, checks.researchIntegration, checks.fullE2e)
   const toolingChanged = files.some(file => file.startsWith(".github/")
-    || /^scripts\/(?:check-node-runtime|check-image-availability|release-ci|local-check-cache|actionlint|prepare-instrument-ci|prepare-object-storage|object-storage|pre-push|e2e-(?:runner|matrix))/.test(file)
+    || /^scripts\/(?:check-node-runtime|check-image-availability|release-ci|local-check-cache|actionlint|prepare-instrument-ci|prepare-object-storage|object-storage|pre-push|e2e-(?:runner|matrix|ci|quick|timings))/.test(file)
     || file.startsWith("deploy/object-storage/")
     || file.startsWith(".husky/")
     || [".node-version", "package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml"].includes(file))

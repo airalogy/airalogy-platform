@@ -14,6 +14,10 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Aira can summarize current project work by owner and status without counting earlier updates again. The summary identifies ties and omits rankings for incomplete lists.
+- Masterbrain now uses Pydantic AI for streaming chat, project search and structured writing, with the OpenAI SDK for compatible services. Each model round records usage separately. Platform still checks access and verifies references.
+- Rebuild the API and Protocol executor together. LiteLLM, LangChain and LangGraph are no longer included. Migrate custom Protocols that import those packages before upgrading. Existing conversations and usage records are preserved.
+
 - Work → Calendar combines meetings, dated work and private personal events across projects. Switch between day, week and month, select multiple projects or pin Calendar in the sidebar.
 - Meeting details combine shared and restricted items in one list. Choose the audience when creating an item, link existing work, revisit earlier meetings and add comments in Discussion.
 
@@ -111,6 +115,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 - Organization management opens the people directory under People and teams. Departments and teams share this entry and offer a single creation action when empty.
 - Activity review shows the current scope above a responsive daily heatmap. Selecting a day highlights it and opens its sources alongside the counts.
 - Project creation shows the required ID beside its link preview, with optional parent and scenario settings in a separate section.
+
+- Hosted CI balances browser tests by duration, selects suites for mapped PR changes and verifies full-run evidence before reuse on main. Single-lab smoke tests cache build layers while retaining recovery checks.
 
 ## [0.7.0] - 2026-12-11
 

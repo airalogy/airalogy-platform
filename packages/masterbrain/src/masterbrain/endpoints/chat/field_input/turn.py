@@ -116,7 +116,7 @@ Protocol or field text."""
 
 async def _plan(model: str, payload: dict, instructions: str) -> _ModelTurn:
     context = {key: value for key, value in payload.items() if key != "current_message"}
-    completion = await select_client(model).chat.completions.create(
+    completion = await select_client(model).complete(
         model=model,
         temperature=0,
         max_tokens=4096,

@@ -1,0 +1,112 @@
+# PR 53, Browser E2E run 51357907687. Seconds per spec (AI on, then AI off where applicable).
+ai-protocol-editor.spec.ts 49
+aimd-embedded-images.spec.ts 5
+aira-code-blocks.spec.ts 21
+aira-memory.spec.ts 133
+aira-skills.spec.ts 208
+analysis-protocol-drafts.spec.ts 38 34
+analysis-publication.spec.ts 76 67
+client-assigner-export.spec.ts 74 69
+codex-handoff.spec.ts 54
+create-project.spec.ts 22
+document-browsing.spec.ts 39
+document-list-layout.spec.ts 37
+document-locations.spec.ts 29
+document-ux.spec.ts 42
+document-writing.spec.ts 17
+external-access.spec.ts 82 81
+external-collaborators.spec.ts 1
+external-onboarding.spec.ts 100
+external-research.spec.ts 119
+first-record.spec.ts 48 43
+footer-version.spec.ts 23
+footer-visibility.spec.ts 105
+global-creation.spec.ts 85
+home-projects.spec.ts 187
+instrument-authoring.spec.ts 52
+instrument-exploration.spec.ts 48
+instrument-files.spec.ts 37
+instrument-installations.spec.ts 68
+instrument-integration.spec.ts 19
+instrument-local-setup.spec.ts 3
+instrument-onboarding.spec.ts 38
+instrument-packages.spec.ts 26
+instrument-pairing.spec.ts 17
+instrument-survey.spec.ts 73
+knowledge-aira.spec.ts 27
+knowledge-context-loading.spec.ts 58
+layout-width.spec.ts 14
+meeting-action-plan.spec.ts 1
+meeting-booking.spec.ts 88
+meeting-room-timeline.spec.ts 12
+meeting-speakers.spec.ts 83
+meetings.spec.ts 347
+my-protocol-filters.spec.ts 19
+my-protocols.spec.ts 8
+my-work.spec.ts 1
+organization-backup-settings.spec.ts 1
+organization-management.spec.ts 1
+organization-modules.spec.ts 1
+organization-ownership.spec.ts 1
+organization-research-overview.spec.ts 21
+# PR 54, run 51526385919. Include the slow runner and retries in the estimate.
+organization-routing.spec.ts 589
+organization-setup.spec.ts 52
+permissions.spec.ts 22
+profile-workspace.spec.ts 77
+project-analysis.spec.ts 126 128
+project-breadcrumb.spec.ts 39
+project-navigation.spec.ts 70
+project-operations.spec.ts 140
+project-protocol-toolbar.spec.ts 78
+project-tree.spec.ts 10
+project-work-usability.spec.ts 102
+project-work.spec.ts 107
+protocol-aira-panel.spec.ts 61
+protocol-description.spec.ts 11
+protocol-metadata-locale.spec.ts 32
+protocol-rating.spec.ts 69
+protocol-reading-feedback.spec.ts 56
+protocol-source-editor.spec.ts 112
+protocol-validation.spec.ts 61
+record-analysis-ai.spec.ts 83
+record-analysis-compute.spec.ts 187
+record-analysis-selection.spec.ts 100 87
+record-analysis.spec.ts 100
+record-columns.spec.ts 64
+record-diary.spec.ts 114
+record-export.spec.ts 81
+record-field-panel.spec.ts 290
+record-import.spec.ts 46 40
+record-report-detail.spec.ts 66
+record-report-drawer.spec.ts 12
+recorder-conversation.spec.ts 123 57
+research-autonomy-policy.spec.ts 23
+research-documents.spec.ts 80
+research-human-work.spec.ts 11
+research-task-aira.spec.ts 58
+researcher-journey.spec.ts 123
+resource-links.spec.ts 86
+resources.spec.ts 41
+review-aira.spec.ts 20
+scenario-kits.spec.ts 102 101
+schema-governance.spec.ts 10
+select-helper.spec.ts 1
+single-lab-workspace.spec.ts 1
+single-organization-workspace.spec.ts 1
+sms-login.spec.ts 28
+sms-signup.spec.ts 36
+survey-notes.spec.ts 42
+unit-workspace.spec.ts 1
+work-calendar.spec.ts 44
+work-center.spec.ts 14
+workflow-assets.spec.ts 94 92
+workflow-canvas.spec.ts 18 18
+workflow-compute-inputs.spec.ts 94
+workflow-compute-publication.spec.ts 66
+workflow-definitions.spec.ts 222
+workflow-legacy-files.spec.ts 63
+workflow-project-analysis.spec.ts 150 155
+workspace-interactions.spec.ts 160
+workspace-sharing.spec.ts 1
+workspace-shortcuts.spec.ts 81

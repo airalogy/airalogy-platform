@@ -2,7 +2,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 
-import httpx
+import httpx2 as httpx
 import pytest
 from fastapi.testclient import TestClient
 from openai import AuthenticationError, InternalServerError
@@ -17,7 +17,7 @@ from masterbrain.embeddings import (
     create_embeddings,
 )
 from masterbrain.fastapi.main import app
-from masterbrain.providers.litellm import build_litellm_openai_compatible_client
+from masterbrain.providers import ModelClient
 from masterbrain.providers.registry import AvailableModel, detect_model_provider
 from masterbrain.usage import (
     InMemoryUsageSink,
@@ -62,7 +62,7 @@ def configured_clients(monkeypatch):
         monkeypatch.setattr(
             configs,
             attribute,
-            build_litellm_openai_compatible_client(
+            ModelClient(
                 provider=provider,
                 api_key="synthetic-key",
                 base_url="https://embedding.example.test/v1",

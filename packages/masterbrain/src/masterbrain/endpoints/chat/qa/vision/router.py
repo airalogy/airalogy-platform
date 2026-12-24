@@ -28,7 +28,7 @@ def parse_request_data(request_data: VisionRequestBody) -> Tuple[Optional[str], 
 
 async def recognize_image(client, conversation_history: List[Dict[str, Any]], model_name: str) -> str:
     try:
-        response = await client.chat.completions.create(
+        response = await client.complete(
             messages=cast(List[ChatCompletionMessageParam], conversation_history),
             model=model_name
         )

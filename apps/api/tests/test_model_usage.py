@@ -86,7 +86,7 @@ def _usage_event(
         ended_at=now,
         latency_ms=240,
         provider_request_id="provider-request-1",
-        metadata={"transport": "litellm"},
+        metadata={"transport": "sdk"},
     )
 
 

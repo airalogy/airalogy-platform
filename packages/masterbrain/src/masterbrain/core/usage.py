@@ -1,6 +1,6 @@
 """Provider-neutral model usage contracts and delivery hooks.
 
-LiteLLM and provider SDK objects are intentionally normalized at this boundary.
+Provider SDK objects are intentionally normalized at this boundary.
 Downstream applications can persist :class:`ModelUsageEvent` without importing
 or depending on a particular model SDK.
 """
@@ -21,7 +21,7 @@ from typing import Any, Literal, Protocol
 from uuid import uuid4
 
 UsageStatus = Literal["succeeded", "failed", "cancelled"]
-UsageSource = Literal["provider", "litellm", "estimated", "unavailable"]
+UsageSource = Literal["provider", "estimated", "unavailable"]
 
 logger = logging.getLogger(__name__)
 
@@ -125,7 +125,7 @@ class ModelUsage:
     """Normalized usage for one real provider call.
 
     The public shape is owned by Masterbrain. ``raw_usage`` preserves the
-    provider/LiteLLM fields needed for later reconciliation without making them
+    provider fields needed for later reconciliation without making them
     part of the stable billing contract.
     """
 
@@ -209,7 +209,7 @@ def normalize_model_usage(
     provider_cost_source: str | None = None,
     source: UsageSource = "provider",
 ) -> ModelUsage:
-    """Normalize OpenAI/LiteLLM/LangChain/DashScope usage fields."""
+    """Normalize SDK and native provider usage fields."""
 
     raw = to_usage_mapping(raw_usage)
     prompt_details = _nested_mapping(
@@ -559,7 +559,7 @@ def aggregate_usage_events(
 
 
 class UsageCallTracker:
-    """Lifecycle helper shared by LiteLLM and external runtimes."""
+    """Lifecycle helper shared by direct requests and agent rounds."""
 
     def __init__(
         self,
@@ -636,7 +636,7 @@ class UsageCallTracker:
 
     async def fail(self, exc: BaseException) -> ModelUsageEvent | None:
         return await self.finish(
-            status="cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
+            status="cancelled" if isinstance(exc, (asyncio.CancelledError, GeneratorExit)) else "failed",
             source="unavailable",
             error_type=exc.__class__.__name__,
         )

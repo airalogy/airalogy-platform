@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
+import { fullBrowserNames } from "./e2e-matrix.mjs"
 import { parsePlatformTag } from "./release-version.mjs"
 
 // A release version change reaches every one of these workflows. Missing runs
@@ -17,7 +18,7 @@ export const requiredSourceCI = {
   "instrument-gateway.yml": ["test-and-package"],
   "instrument-interface.yml": ["synthetic-browser (ubuntu-latest)", "synthetic-browser (macos-latest)"],
   "compute-runner.yml": ["test-and-package"],
-  "e2e.yml": ["preflight", ...[1, 2, 3, 4, 5, 6, 7, 8].map(index => `chromium-enabled-${index}-of-8`), "chromium-disabled-1-of-1", "browser-gate"],
+  "e2e.yml": ["preflight", ...fullBrowserNames, "browser-gate"],
 }
 
 export function selectSourceRun(runs, { repository, sha, tag, workflowId, now }) {

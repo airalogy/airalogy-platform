@@ -4,23 +4,18 @@
 
 from pydantic import BaseModel
 
-from langchain.chat_models import init_chat_model
-from langchain_core.messages import HumanMessage, SystemMessage
-
+from masterbrain.agents import structured_output
 from masterbrain.endpoints.paper_generation.logic.config import Configuration
-from masterbrain.endpoints.paper_generation.logic.utils import set_openai_api_base, create_chat_model
 
 
 class Discussion(BaseModel):
     """讨论部分"""
+
     content: str
 
 
 async def generate_discussion(
-        title: str,
-        introduction: str,
-        results: str,
-        config: Configuration
+    title: str, introduction: str, results: str, config: Configuration
 ) -> Discussion:
     """
     生成Discussion部分
@@ -34,8 +29,6 @@ async def generate_discussion(
     Returns:
         Discussion内容
     """
-    set_openai_api_base()
-
     discussion_prompt = f"""Write a comprehensive Discussion section for a Nature journal research paper.
 
 Title: {title}
@@ -61,14 +54,11 @@ Return as JSON with:
 - "content": The discussion text (WITHOUT any citations)
 """
 
-    writer_model = create_chat_model(config)
-
-    structured_llm = writer_model.with_structured_output(Discussion)
-
-    discussion = await structured_llm.ainvoke([
-        SystemMessage(
-            content="You are an expert scientific writer for Nature journal. Write factually without citations."),
-        HumanMessage(content=discussion_prompt)
-    ])
+    discussion = await structured_output(
+        config.writer_model,
+        "You are an expert scientific writer for Nature journal. Write factually without citations.",
+        discussion_prompt,
+        Discussion,
+    )
 
     return discussion

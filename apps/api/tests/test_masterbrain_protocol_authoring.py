@@ -68,7 +68,7 @@ def test_platform_generation_opts_in_through_released_request_model(
         stream_module,
         "select_client",
         lambda _: SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+            complete=create
         ),
     )
     chat = Chat(

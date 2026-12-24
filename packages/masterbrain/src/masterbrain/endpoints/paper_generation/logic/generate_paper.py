@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import List, Optional
 
 from masterbrain.endpoints.paper_generation.types import SupportedModels
-from masterbrain.endpoints.paper_generation.logic.config import Configuration, SearchAPI
+from masterbrain.endpoints.paper_generation.logic.config import Configuration
 from masterbrain.endpoints.paper_generation.logic.functions.generate_title import generate_title
 from masterbrain.endpoints.paper_generation.logic.functions.generate_introduction import generate_introduction
 from masterbrain.endpoints.paper_generation.logic.functions.generate_methods import generate_methods
@@ -57,56 +57,8 @@ async def generate_paper(
     print(f"📋 已加载 {len(protocols_content)} 个实验protocol\n")
     print("💡 提示: Protocol应包含完整的实验步骤和结果数据\n")
 
-    # 将 SupportedModels 转换为 Configuration
-    if config is None:
-        from typing import get_args
-        from masterbrain.configs import (
-            AvailableOpenAIModel,
-            AvailableQwenModel,
-            OPENAI_API_KEY,
-            OPENAI_BASE_URL,
-            DASHSCOPE_API_KEY,
-            DASHSCOPE_BASE_URL,
-        )
-
-        model_name = model.name
-
-        # 使用与 select_client 相同的逻辑判断模型类型
-        if model_name in get_args(AvailableQwenModel):
-            # Qwen 模型使用 DashScope API
-            api_key = DASHSCOPE_API_KEY
-            base_url = DASHSCOPE_BASE_URL or "https://dashscope.aliyuncs.com/compatible-mode/v1"
-            writer_provider = "openai"
-            writer_model = model_name
-        elif model_name in get_args(AvailableOpenAIModel):
-            # OpenAI 模型
-            api_key = OPENAI_API_KEY
-            base_url = OPENAI_BASE_URL
-            writer_provider = "openai"
-            writer_model = model_name
-        else:
-            # 默认使用 OpenAI 配置
-            api_key = OPENAI_API_KEY
-            base_url = OPENAI_BASE_URL
-            writer_provider = "openai"
-            writer_model = model_name
-
-        if not api_key:
-            raise ValueError(f"API key not set for model {model_name}. Please check environment variables.")
-
-        # 构建 model_kwargs
-        model_kwargs = {"api_key": api_key}
-        if base_url:
-            model_kwargs["base_url"] = base_url
-
-        config = Configuration(
-            search_api=SearchAPI.TAVILY if enable_external_reference_search else SearchAPI.TAVILY,
-            number_of_queries=3,
-            max_search_depth=1,
-            writer_provider=writer_provider,
-            writer_model=writer_model,
-            writer_model_kwargs=model_kwargs,
-        )
+    # Resolve credentials per operation, never cache a key in paper state.
+    config = config or Configuration(writer_model=model.name)
 
     # 步骤1: 生成题目
     print("📝 步骤 1/6: 生成论文题目...")
@@ -124,24 +76,24 @@ async def generate_paper(
     # 步骤3: 生成Results
     print("📊 步骤 3/6: 生成Results...")
     results = await generate_results(protocols_content, config)
-    print(f"   ✅ 完成\n")
+    print("   ✅ 完成\n")
 
     # 步骤4: 生成Discussion
     print("💡 步骤 4/6: 生成Discussion...")
     discussion = await generate_discussion(title.content, introduction.content, results.content, config)
-    print(f"   ✅ 完成\n")
+    print("   ✅ 完成\n")
 
     # 步骤5: 生成Methods
     print("🔬 步骤 5/6: 生成Methods...")
     methods = await generate_methods(protocols_content, config)
-    print(f"   ✅ 完成\n")
+    print("   ✅ 完成\n")
 
     # 步骤6: 生成Abstract
     print("📄 步骤 6/6: 生成Abstract...")
     abstract = await generate_abstract(
         title.content, introduction.content, methods.content, results.content, discussion.content, config
     )
-    print(f"   ✅ 完成\n")
+    print("   ✅ 完成\n")
 
     # 合并所有引用（只来自Introduction，Discussion不再包含引用）
     unique_references = introduction.references
@@ -206,10 +158,10 @@ async def generate_paper(
     if output_file is not None:
         with open(output_file, 'w', encoding='utf-8') as f:
             f.write(paper_markdown)
-        print(f"✅ 论文生成完成！")
+        print("✅ 论文生成完成！")
         print(f"📁 保存位置: {output_file}")
     else:
-        print(f"✅ 论文生成完成！")
+        print("✅ 论文生成完成！")
     print(f"⏰ 完成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
 
     return paper_markdown

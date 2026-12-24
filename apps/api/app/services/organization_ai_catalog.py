@@ -4,7 +4,6 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid5
 
-import httpx
 from fastapi import HTTPException
 from pydantic import (
     BaseModel,
@@ -281,34 +280,8 @@ async def test_model(db, org_id, data):
     if not key:
         raise HTTPException(422, "Enter a service key")
     await db.commit()
-    payload = {
-        "model": data.model,
-        "messages": [{"role": "user", "content": "Reply with OK."}],
-        "max_tokens": 48,
-    }
-    try:
-        async with httpx.AsyncClient(timeout=25, follow_redirects=False) as client:
-            rsp = await client.post(
-                allowed_base_url(draft.base_url) + "/chat/completions",
-                json=payload,
-                headers={"Authorization": "Bearer " + key},
-            )
-        if rsp.status_code != 200:
-            return {
-                "status": {
-                    401: "authentication_failed",
-                    403: "permission_denied",
-                    404: "model_unavailable",
-                    429: "rate_limited",
-                }.get(rsp.status_code, "provider_error")
-            }
-        content = rsp.json()["choices"][0]["message"]["content"]
-        return {
-            "status": "ok"
-            if isinstance(content, str) and content.strip()
-            else "invalid_response"
-        }
-    except httpx.HTTPError:
-        return {"status": "unreachable"}
-    except (KeyError, ValueError, IndexError, TypeError):
-        return {"status": "invalid_response"}
+    from app.libs.masterbrain import probe_organization_model
+
+    return await probe_organization_model(
+        model=data.model, api_key=key, base_url=allowed_base_url(draft.base_url)
+    )
