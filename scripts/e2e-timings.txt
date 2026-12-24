@@ -49,7 +49,8 @@ organization-management.spec.ts 1
 organization-modules.spec.ts 1
 organization-ownership.spec.ts 1
 organization-research-overview.spec.ts 21
-organization-routing.spec.ts 302
+# PR 54, run 51526385919. Include the slow runner and retries in the estimate.
+organization-routing.spec.ts 589
 organization-setup.spec.ts 52
 permissions.spec.ts 22
 profile-workspace.spec.ts 77
