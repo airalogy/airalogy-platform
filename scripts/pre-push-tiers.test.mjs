@@ -13,7 +13,7 @@ const workflow = file => load(readFileSync(`.github/workflows/${file}.yml`, "utf
 const parent = workflow("verification")
 const all = Object.keys(workflows)
 const spec = "tests/e2e/specs/my-protocol-filters.spec.ts"
-const view = "apps/web/src/views/protocols/dashboard.vue"
+const view = "apps/web/src/views/project-protocols/my.vue"
 const small = ["frontend", "browser"]
 
 test("ordinary UI changes keep local feedback, exercise related flows and smoke test the product", () => {
@@ -28,6 +28,16 @@ test("ordinary UI changes keep local feedback, exercise related flows and smoke 
     assert.ok(files.includes(spec))
     assert.equal(files.filter(path => path.endsWith("/create-project.spec.ts")).length, 1)
   }
+  for (const [file, flow] of [
+    ["home/components/work-calendar.vue", "work-calendar"],
+    ["project/protocols.vue", "project-protocol-toolbar"],
+    ["research-documents/document-list.vue", "document-list-layout"],
+  ]) {
+    const plan = planBrowsers([`apps/web/src/views/${file}`])
+    assert.equal(plan.scope, "focused")
+    assert.ok(plan.matrix.include.some(job => job.files.includes(`tests/e2e/specs/${flow}.spec.ts`)))
+  }
+  assert.equal(planBrowsers(["apps/web/src/views/project-protocols/protocol-add-record.vue"]).scope, "full")
   assert.deepEqual(selectSuites(["docs/en/guide.md"]), ["docs"])
   assert.deepEqual(selectSuites([spec, "apps/api/app/routers/records.py"]), ["frontend", "backend", "integration", "browser"])
   assert.ok(selectSuites(["apps/api/app/services/analysis_compute.py"]).includes("compute"))
