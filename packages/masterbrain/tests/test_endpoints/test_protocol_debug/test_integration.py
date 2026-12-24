@@ -23,7 +23,7 @@ class TestProtocolDebugIntegration:
         mock_response.choices[
             0
         ].message.content = '{"has_errors": true, "fixed_segment": "Fixed protocol", "reason": "Test reason"}'
-        mock_client.chat.completions.create.return_value = mock_response
+        mock_client.complete.return_value = mock_response
         mock_select_client.return_value = mock_client
 
         # Load test data
@@ -62,7 +62,7 @@ class TestProtocolDebugIntegration:
         mock_response.choices[
             0
         ].message.content = '{"has_errors": true, "fixed_segment": "Fixed protocol", "reason": "Test reason"}'
-        mock_client.chat.completions.create.return_value = mock_response
+        mock_client.complete.return_value = mock_response
         mock_select_client.return_value = mock_client
 
         base_input = {
@@ -91,7 +91,7 @@ class TestProtocolDebugIntegration:
             response_data = response.json()
             assert response_data["has_errors"] is True
             assert response_data["fixed_protocol"] == "Fixed protocol"
-            call_kwargs = mock_client.chat.completions.create.call_args.kwargs
+            call_kwargs = mock_client.complete.call_args.kwargs
             assert call_kwargs["model"] == model_config["name"]
             # extra_body carries Qwen/DashScope-only options; non-qwen models
             # (e.g. gpt-4o-mini) must not receive an extra_body at all.
@@ -142,7 +142,7 @@ class TestProtocolDebugIntegration:
         mock_response.choices[
             0
         ].message.content = '{"has_errors": true, "fixed_segment": "Fixed protocol", "reason": "Test reason"}'
-        mock_client.chat.completions.create.return_value = mock_response
+        mock_client.complete.return_value = mock_response
         mock_select_client.return_value = mock_client
 
         # Test with very long protocol
@@ -192,7 +192,7 @@ class TestProtocolDebugIntegration:
         mock_response.choices[
             0
         ].message.content = '{"has_errors": true, "fixed_segment": "Fixed protocol", "reason": "Test reason"}'
-        mock_client.chat.completions.create.return_value = mock_response
+        mock_client.complete.return_value = mock_response
         mock_select_client.return_value = mock_client
 
         input_data = {

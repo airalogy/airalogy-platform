@@ -104,7 +104,7 @@ async def create_embeddings(request: EmbeddingRequest) -> EmbeddingResponse:
     from masterbrain.utils.llm import ensure_model_api_key
 
     ensure_model_api_key(request.model)
-    response = await select_client(request.model).embeddings.create(
+    response = await select_client(request.model).embed(
         model=request.model,
         input=request.input,
         **(

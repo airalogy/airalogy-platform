@@ -3,7 +3,6 @@ __all__ = ["generate_stream"]
 import asyncio
 import time
 
-from langchain.prompts import PromptTemplate
 
 from masterbrain.configs import select_client
 from masterbrain.endpoints.protocol_check.logic.prompts import (
@@ -35,10 +34,7 @@ async def generate_stream(protocol_check_input: ProtocolCheckInput):
     }
 
     # Build user prompt
-    prompt = PromptTemplate(
-        input_variables=list(template_params.keys()),
-        template=USER_MESSAGE_PROTOCOL_CHECK_TEMPLATE_HEAD,
-    ).format(**template_params)
+    prompt = USER_MESSAGE_PROTOCOL_CHECK_TEMPLATE_HEAD.format(**template_params)
     prompt += USER_MESSAGE_PROTOCOL_CHECK_TEMPLATE_TAIL
 
     history.append({"role": "user", "content": prompt})
@@ -61,7 +57,7 @@ async def generate_stream(protocol_check_input: ProtocolCheckInput):
     if extra_body is not None:
         request_kwargs["extra_body"] = extra_body
 
-    response = await client.chat.completions.create(**request_kwargs)
+    response = await client.complete(**request_kwargs)
 
     buffer = ""
     content_started = False
@@ -75,7 +71,7 @@ async def generate_stream(protocol_check_input: ProtocolCheckInput):
     start_marker = start_markers[1] if target_file == "protocol" else start_markers[0]
 
     async for chunk in response:
-        # Keep consuming after the output fence so LiteLLM can deliver its final
+        # Keep consuming after the output fence to receive the final
         # usage chunk, while withholding any trailing model text from the client.
         if content_ended:
             continue

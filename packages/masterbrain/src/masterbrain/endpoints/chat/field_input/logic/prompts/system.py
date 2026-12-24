@@ -1,14 +1,14 @@
-from langchain.prompts.prompt import PromptTemplate
-
-
 def create_slot_extraction_prompt(
     key_description_list: list,
-) -> PromptTemplate:
+) -> str:
     keys = ", ".join([key for key, _ in key_description_list])
     descriptions = "\n    ".join(
         [f"{key}: {description}" for key, description in key_description_list]
     )
 
+    # Escape data before embedding it in the remaining format template.
+    keys = keys.replace("{", "{{").replace("}", "}}")
+    descriptions = descriptions.replace("{", "{{").replace("}", "}}")
     prompt_template = (
         SLOT_EXTRACTION_HEAD_TEMPLATE + " " + keys + ".\n\n"
         "The experiment name entities are defined below:\n"
@@ -18,17 +18,7 @@ def create_slot_extraction_prompt(
         + SLOT_EXTRACTION_TAIL_TEMPLATE
     )
 
-    return PromptTemplate(
-        input_variables=[
-            "history",
-            "input",
-            "slots",
-            "check",
-            "current_datetime",
-            "is_from_image",
-        ],
-        template=prompt_template,
-    )
+    return prompt_template
 
 
 SLOT_EXTRACTION_HEAD_TEMPLATE = """

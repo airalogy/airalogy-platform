@@ -12,6 +12,14 @@ See [same-repository AI development](../masterbrain-development.md) for the shar
 
 Prompts and context assembly that depend on Platform objects remain in Platform. A model response cannot grant access, approve itself, write a final asset or authorize an instrument operation. Built-in provider SDK imports in API product code are guarded by an offline regression test; integration goes through `app/libs/masterbrain.py`. Protocol executor code supplied by users is a separate execution boundary, not a built-in model capability.
 
+## Model calls and project search
+
+Masterbrain uses Pydantic AI for conversations, read-only tools and structured outputs. The OpenAI SDK handles compatible services, including direct requests for embeddings, transcription, vision and code generation. Dedicated speech interfaces still use the provider SDK. Select the Qwen provider for DashScope. For DeepSeek, configure an approved OpenAI-compatible endpoint and the actual deployment name. Names starting with `deepseek-` select the DeepSeek adapter. Project search requires tool support on the model service.
+
+In package mode, a project answer takes at most four model requests and requires one successful read-only search. Platform binds the user and project, verifies access before and after retrieval and resolves source IDs to links. With an external HTTP service, Platform retrieves evidence between the planning and answering calls. General chat has no project tools. Historical tool messages supply context only. Existing workflows retain responsibility for writes, approvals and execution.
+
+Usage is tracked per model request, including follow-ups after retrieval and validation retries. Missing usage or cost does not imply free service. Upgrades preserve historical billing records. Rebuild both the API and Protocol executor images. Check custom Protocols for imports of LiteLLM, LangChain and LangGraph before upgrading. The new runtime has no compatibility layer for these packages.
+
 ## Aira skills
 
 Platform owns the built-in skill catalog in `apps/api/app/aira_skills.json`. Each entry defines its scenes, operating mode, domain scope, purpose and POST operation. Domain clients use that same manifest to construct their requests. The endpoint in OpenAPI defines its input and result. Signed-in clients can discover descriptors with `GET /aira/skills?scene=project&project_id=…`. For project chat, discovery checks membership and the capability required by each entry. The selected operation verifies the specific objects and current permissions again.

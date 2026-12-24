@@ -102,15 +102,15 @@ async def transcribe_audio(
 
     try:
         # Save audio data to temporary file
+        os.makedirs(os.path.dirname(temp_audio_path), exist_ok=True)
         with open(temp_audio_path, "wb") as audio_file:
-            os.makedirs(os.path.dirname(temp_audio_path), exist_ok=True)
             audio_file.write(audio_bytes)
             print(f"Audio file saved temporarily: {temp_audio_filename}")
 
         # Transcribe audio
         try:
             with open(temp_audio_path, "rb") as audio_file:
-                transcription_response = await client.audio.transcriptions.create(
+                transcription_response = await client.transcribe(
                     model=model_name,
                     file=audio_file
                 )
@@ -222,7 +222,7 @@ async def transcribe_audio_qwen(
             return response
 
         # Run synchronous dashscope call in thread pool. DashScope does not pass
-        # through the LiteLLM adapter, so it is metered at this explicit boundary.
+        # through the SDK transport, so it is metered at this explicit boundary.
         tracker = UsageCallTracker(
             provider="qwen",
             requested_model=model_name,
@@ -310,7 +310,7 @@ async def handle_stt_request(request_data: STTRequestBody) -> STTResponseBody:
             if request_data.input_type == "base64":
                 # Decode base64 audio data
                 try:
-                    audio_bytes = base64.b64decode(request_data.audio)
+                    audio_bytes = base64.b64decode(request_data.audio, validate=True)
                 except Exception as e:
                     raise HTTPException(status_code=400, detail=f"Invalid base64 audio data: {str(e)}")
 
@@ -342,7 +342,7 @@ async def handle_stt_request(request_data: STTRequestBody) -> STTResponseBody:
             if request_data.input_type == "base64":
                 # Decode base64 audio data
                 try:
-                    audio_bytes = base64.b64decode(request_data.audio)
+                    audio_bytes = base64.b64decode(request_data.audio, validate=True)
                 except Exception as e:
                     raise HTTPException(status_code=400, detail=f"Invalid base64 audio data: {str(e)}")
 

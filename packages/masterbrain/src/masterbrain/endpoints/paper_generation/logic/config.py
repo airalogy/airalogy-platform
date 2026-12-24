@@ -39,6 +39,4 @@ class Configuration:
     # Model configuration
     number_of_queries: int = 3
     max_search_depth: int = 1
-    writer_provider: str = "openai"  # for langchain call
     writer_model: str = "qwen3.5-flash"
-    writer_model_kwargs: Optional[Dict[str, Any]] = None

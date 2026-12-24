@@ -1,12 +1,9 @@
 """Test protocol debug router"""
 
-import json
 from unittest.mock import AsyncMock, patch
 
-import pytest
 from fastapi.testclient import TestClient
 
-from masterbrain.endpoints.protocol_debug.types import ProtocolDebugInput
 
 
 def _mock_debug_client():
@@ -17,7 +14,7 @@ def _mock_debug_client():
         '{"has_errors": true, "fixed_segment": "Fixed protocol", "reason": "Test reason"}'
     )
     mock_client = AsyncMock()
-    mock_client.chat.completions.create.return_value = mock_response
+    mock_client.complete.return_value = mock_response
     return mock_client
 
 

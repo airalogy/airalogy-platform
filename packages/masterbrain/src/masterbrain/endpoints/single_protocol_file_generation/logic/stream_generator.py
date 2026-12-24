@@ -16,8 +16,8 @@ async def generate_stream(protocol_msg: ProtocolMessage, history: list):
 
     # Prepare user prompt.
     # The TAIL template embeds literal AIMD examples written with double braces
-    # (e.g. {{var|...}}). Rendering it through an f-string / langchain
-    # PromptTemplate would collapse `{{ }}` into single braces `{ }` and teach
+    # (e.g. {{var|...}}). Rendering it through a second
+    # formatting pass would collapse `{{ }}` into single braces `{ }` and teach
     # the model invalid AIMD syntax, so we substitute the placeholder with a
     # plain string replace that leaves all other braces untouched.
     prompt = USER_MESSAGE_PROTOCOL_HEAD_TEMPLATE + USER_MESSAGE_PROTOCOL_TAIL_TEMPLATE.replace(
@@ -28,7 +28,7 @@ async def generate_stream(protocol_msg: ProtocolMessage, history: list):
     history.append({"role": "user", "content": prompt})
 
     client = select_client(protocol_msg.use_model.name)
-    response = await client.chat.completions.create(
+    response = await client.complete(
         messages=history,
         model=protocol_msg.use_model.name,
         stream=True,
@@ -52,7 +52,7 @@ async def generate_stream(protocol_msg: ProtocolMessage, history: list):
     fence_depth = 0
 
     async for chunk in response:
-        # Keep consuming after the output fence so LiteLLM can deliver its final
+        # Keep consuming after the output fence to receive the final
         # usage chunk, while withholding any trailing model text from the client.
         if content_ended:
             continue

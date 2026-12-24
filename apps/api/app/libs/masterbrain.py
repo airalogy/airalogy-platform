@@ -114,9 +114,6 @@ async def stream_request(
     method="POST",
     usage_context: UsageContext | None = None,
 ):
-    # print("~~~~~~~~stream chat request params:")
-    # print(json.dumps(json, ensure_ascii=False))
-
     usage_scope = (
         bind_usage_context(usage_context)
         if usage_context is not None
@@ -124,6 +121,20 @@ async def stream_request(
     )
     with usage_scope:
         async with provider_dispatch(path, json_body, usage_context) as json_body:
+            if (
+                path == "endpoints/chat/qa/language" and method == "POST"
+                and not _use_external_masterbrain_api()
+            ):
+                # ASGITransport buffers the entire response. In process, iterate
+                # the same validated endpoint stream directly with backpressure.
+                _sync_masterbrain_env()
+                from masterbrain.endpoints.chat.qa.language.router import language_stream
+                from masterbrain.endpoints.chat.qa.language.types import ChatInput
+
+                async with aclosing(await language_stream(ChatInput.model_validate(json_body))) as stream:
+                    async for chunk in stream:
+                        yield chunk
+                return
             request_target = _masterbrain_request_target(path)
             async with (
                 _masterbrain_client() as client,
@@ -490,6 +501,50 @@ async def aira_structured_proposal(
                 raise ValueError("Aira proposal exceeded its streaming response limit")
             chunks.append(chunk)
     return _extract_json_object("".join(chunks))
+
+
+async def aira_grounded_answer(
+    *, model_name, usage_context, question, plan_type, answer_type, planner, instructions, search
+):
+    """Embedded agents can call a request-local read. Never send a callback or key over HTTP."""
+    model = build_masterbrain_aira_model(model_name)
+    body = {"model": {"name": model}}
+    with bind_usage_context(usage_context):
+        async with provider_dispatch("endpoints/chat/qa/language", body, usage_context) as resolved:
+            if not _use_external_masterbrain_api():
+                _sync_masterbrain_env()
+                from masterbrain.agents import structured_output
+
+                answer = await structured_output(
+                    resolved["model"]["name"],
+                    instructions,
+                    question,
+                    answer_type,
+                    read_tool=search,
+                    read_instructions="Call search_project once with a search plan. " + planner,
+                    max_tokens=8192,
+                )
+                if len(answer.model_dump_json().encode()) > 28000:
+                    raise ValueError("Project answer exceeds limit")
+                return answer
+
+    # A separately deployed Masterbrain has no access to Platform objects.
+    # The host validates the plan and performs exactly the same authorized read.
+    plan = plan_type.model_validate(await aira_structured_proposal(
+        planner + "Return only a JSON object.\n" + question, model, usage_context=usage_context, max_response_bytes=4096
+    ))
+    evidence = await search(plan)
+    return answer_type.model_validate(await aira_structured_proposal(
+        instructions + question + "\n" + json.dumps(evidence, default=str, ensure_ascii=False),
+        model, usage_context=usage_context, max_response_bytes=28000,
+    ))
+
+
+async def probe_organization_model(*, model: str, api_key: str, base_url: str):
+    _sync_masterbrain_env()
+    from masterbrain.fastapi.provider_health import probe_chat_model
+
+    return await probe_chat_model(model=model, api_key=api_key, base_url=base_url)
 
 
 async def aira_action_proposal(

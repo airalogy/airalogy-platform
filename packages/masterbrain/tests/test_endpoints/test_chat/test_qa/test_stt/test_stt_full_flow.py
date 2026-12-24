@@ -9,7 +9,7 @@ from typing import get_args
 from unittest.mock import AsyncMock, patch, mock_open, MagicMock
 
 import pytest
-from openai import AsyncOpenAI
+from masterbrain.providers import ModelClient
 
 from masterbrain.configs import DEBUG, AvailableQwenModel
 from masterbrain.endpoints.chat.qa.stt.router import handle_stt_request
@@ -44,10 +44,10 @@ async def test_full_stt_flow_openai(model_name: str):
     )
 
     # Mock the OpenAI client and its response
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_transcription_response = AsyncMock()
     mock_transcription_response.text = "This is a test transcription result."
-    mock_client.audio.transcriptions.create = AsyncMock(return_value=mock_transcription_response)
+    mock_client.transcribe = AsyncMock(return_value=mock_transcription_response)
 
     # Mock file operations and client selection
     with patch("masterbrain.endpoints.chat.qa.stt.router.select_client", return_value=mock_client), \

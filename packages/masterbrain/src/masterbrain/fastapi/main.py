@@ -16,6 +16,7 @@ from openai import (
     RateLimitError,
 )
 
+from masterbrain.agents import AgentOutputError
 from masterbrain.endpoints import (
     chat_qa_language_router,
     chat_qa_stt_router,
@@ -56,6 +57,11 @@ app.include_router(embeddings_router, prefix=ENDPOINTS_PREFIX, tags=["Embeddings
 
 def _json_error_response(status_code: int, detail: object) -> JSONResponse:
     return JSONResponse(status_code=status_code, content={"detail": detail})
+
+
+@app.exception_handler(AgentOutputError)
+async def handle_agent_error(_: Request, exc: AgentOutputError) -> JSONResponse:
+    return _json_error_response(502, "The model did not return a validated response.")
 
 
 @app.exception_handler(AuthenticationError)

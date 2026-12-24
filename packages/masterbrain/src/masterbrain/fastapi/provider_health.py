@@ -200,3 +200,38 @@ async def get_model_provider_health(response: Response) -> ModelProvidersHealth:
     if health.status != "ok":
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return health
+
+
+async def probe_chat_model(*, model: str, api_key: str, base_url: str) -> dict[str, str]:
+    """Probe an already authorized model without redirects or automatic retries."""
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": "Reply with OK."}],
+        "max_tokens": 48,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=25, follow_redirects=False) as client:
+            rsp = await client.post(
+                base_url.rstrip("/") + "/chat/completions",
+                json=payload,
+                headers={"Authorization": "Bearer " + api_key},
+            )
+        if rsp.status_code != 200:
+            return {
+                "status": {
+                    401: "authentication_failed",
+                    403: "permission_denied",
+                    404: "model_unavailable",
+                    429: "rate_limited",
+                }.get(rsp.status_code, "provider_error")
+            }
+        content = rsp.json()["choices"][0]["message"]["content"]
+        return {
+            "status": "ok"
+            if isinstance(content, str) and content.strip()
+            else "invalid_response"
+        }
+    except httpx.HTTPError:
+        return {"status": "unreachable"}
+    except (KeyError, ValueError, IndexError, TypeError):
+        return {"status": "invalid_response"}

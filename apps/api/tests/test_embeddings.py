@@ -40,6 +40,10 @@ def test_all_builtin_model_sdks_are_owned_by_masterbrain():
     forbidden = {
         "openai",
         "litellm",
+        "pydantic_ai",
+        "langchain",
+        "langchain_core",
+        "langchain_openai",
         "dashscope",
         "anthropic",
         "google.generativeai",
@@ -281,9 +285,8 @@ def test_published_masterbrain_endpoint_uses_platform_metering_without_network(
     from masterbrain import configs
     from masterbrain.fastapi.embeddings import router
     from masterbrain.fastapi.usage import install_usage_context_middleware
-    from masterbrain.providers.litellm import build_litellm_openai_compatible_client
+    from masterbrain.providers import ModelClient
     from masterbrain.utils import llm
-    from openai.resources.embeddings import AsyncEmbeddings
 
     from app.services.organization_ai import sessionmanager
 
@@ -297,19 +300,23 @@ def test_published_masterbrain_endpoint_uses_platform_metering_without_network(
     monkeypatch.setattr(
         configs,
         "DASHSCOPE_CLIENT",
-        build_litellm_openai_compatible_client(
+        ModelClient(
             provider="qwen", api_key="synthetic-key"
         ),
     )
 
-    async def provider(_self, **kwargs):
+    async def provider(**kwargs):
         return SimpleNamespace(
             model=kwargs["model"],
             usage={"prompt_tokens": 9, "total_tokens": 9},
             data=[{"index": 0, "embedding": vector()}],
         )
 
-    monkeypatch.setattr(AsyncEmbeddings, "create", provider)
+    @asynccontextmanager
+    async def sdk(_self):
+        yield SimpleNamespace(embeddings=SimpleNamespace(create=provider))
+
+    monkeypatch.setattr(ModelClient, "sdk", sdk)
     app = FastAPI()
     install_usage_context_middleware(app)
     configure_embedded_masterbrain_app(app)

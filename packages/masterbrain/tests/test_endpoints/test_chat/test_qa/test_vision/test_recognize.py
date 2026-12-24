@@ -1,10 +1,10 @@
 import asyncio
 import base64
 from typing import get_args
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
-from openai import AsyncOpenAI
+from masterbrain.providers import ModelClient
 
 from masterbrain.configs import DEBUG
 from masterbrain.endpoints.chat.qa.vision.router import recognize_image
@@ -29,13 +29,13 @@ async def test_recognize_image_success(model_name: str):
         print(f"Testing Vision model: {model_name}")
 
     # Mock the OpenAI client and its response
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_completion_response = AsyncMock()
     mock_completion_response.choices = [AsyncMock()]
     mock_completion_response.choices[0].message.content = "I can see a small transparent image with minimal visual content."
 
     # Configure the async mock properly
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion_response)
+    mock_client.complete = AsyncMock(return_value=mock_completion_response)
 
     # Prepare conversation history with image
     conversation_history = [
@@ -67,8 +67,8 @@ async def test_recognize_image_success(model_name: str):
     assert result.strip() != ""
 
     # Verify OpenAI API was called with correct parameters
-    mock_client.chat.completions.create.assert_called_once()
-    call_kwargs = mock_client.chat.completions.create.call_args.kwargs
+    mock_client.complete.assert_called_once()
+    call_kwargs = mock_client.complete.call_args.kwargs
     assert call_kwargs["model"] == model_name
     assert "messages" in call_kwargs
     assert len(call_kwargs["messages"]) == 1
@@ -79,12 +79,12 @@ async def test_recognize_image_success(model_name: str):
 async def test_recognize_image_text_only():
     """Test image recognition with text-only content."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_completion_response = AsyncMock()
     mock_completion_response.choices = [AsyncMock()]
     mock_completion_response.choices[0].message.content = "I see only text content, no image provided."
 
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion_response)
+    mock_client.complete = AsyncMock(return_value=mock_completion_response)
 
     # Conversation with only text content
     conversation_history = [
@@ -110,8 +110,8 @@ async def test_recognize_image_text_only():
 async def test_recognize_image_api_error():
     """Test image recognition when OpenAI API fails."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
-    mock_client.chat.completions.create = AsyncMock(side_effect=Exception("API Error"))
+    mock_client = AsyncMock(spec=ModelClient)
+    mock_client.complete = AsyncMock(side_effect=Exception("API Error"))
 
     conversation_history = [
         {
@@ -139,12 +139,12 @@ async def test_recognize_image_api_error():
 async def test_recognize_image_empty_response():
     """Test handling of empty response from vision model."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_completion_response = AsyncMock()
     mock_completion_response.choices = [AsyncMock()]
     mock_completion_response.choices[0].message.content = None  # Empty response
 
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion_response)
+    mock_client.complete = AsyncMock(return_value=mock_completion_response)
 
     conversation_history = [
         {
@@ -171,12 +171,12 @@ async def test_recognize_image_empty_response():
 async def test_recognize_image_multiple_images():
     """Test image recognition with multiple images in conversation."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_completion_response = AsyncMock()
     mock_completion_response.choices = [AsyncMock()]
     mock_completion_response.choices[0].message.content = "I can see multiple images in this conversation."
 
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion_response)
+    mock_client.complete = AsyncMock(return_value=mock_completion_response)
 
     conversation_history = [
         {
@@ -212,12 +212,12 @@ async def test_recognize_image_multiple_images():
 async def test_recognize_image_with_timeout():
     """Test image recognition with timeout to ensure it doesn't hang."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_completion_response = AsyncMock()
     mock_completion_response.choices = [AsyncMock()]
     mock_completion_response.choices[0].message.content = "Quick recognition result"
 
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion_response)
+    mock_client.complete = AsyncMock(return_value=mock_completion_response)
 
     conversation_history = [
         {
@@ -251,12 +251,12 @@ async def test_recognize_image_jpeg_format():
     jpeg_data = b'\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00H\x00H\x00\x00\xff\xdb\x00C\x00\x08\x06\x06\x07\x06\x05\x08\x07\x07\x07\t\t\x08\n\x0c\x14\r\x0c\x0b\x0b\x0c\x19\x12\x13\x0f\x14\x1d\x1a\x1f\x1e\x1d\x1a\x1c\x1c $.\' ",#\x1c\x1c(7),01444\x1f\'9=82<.342\xff\xc0\x00\x11\x08\x00\x01\x00\x01\x01\x01\x11\x00\x02\x11\x01\x03\x11\x01\xff\xc4\x00\x14\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x08\xff\xc4\x00\x14\x10\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xda\x00\x0c\x03\x01\x00\x02\x11\x03\x11\x00\x3f\x00\xaa\xff\xd9'
     jpeg_base64 = base64.b64encode(jpeg_data).decode('utf-8')
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_completion_response = AsyncMock()
     mock_completion_response.choices = [AsyncMock()]
     mock_completion_response.choices[0].message.content = "I can see a JPEG image."
 
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion_response)
+    mock_client.complete = AsyncMock(return_value=mock_completion_response)
 
     conversation_history = [
         {

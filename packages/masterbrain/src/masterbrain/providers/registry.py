@@ -28,7 +28,11 @@ AvailableOpenAIModel = Literal[
     "o1-mini",
     "o1-preview",
     "o1-preview-2024-09-12",
+    "whisper-1",
+    "whisper-base",
+    "whisper-large-v3",
     "whisper-large-v3-turbo",
+    "gpt-4o-mini-transcribe",
     "gpt-4o-transcribe",
 ]
 
@@ -52,6 +56,7 @@ AvailableQwenModel = Literal[
     "qwen-2-72b",
     "qwen-max",
     "qwen3-asr-flash",
+    "qwen3-asr-flash-filetrans",
 ]
 
 AvailableModel = Literal[AvailableOpenAIModel, AvailableQwenModel]

@@ -2,38 +2,42 @@
 生成引言部分
 """
 
-import json
 from typing import List
-from pydantic import BaseModel
-from langchain.chat_models import init_chat_model
-from langchain_core.messages import HumanMessage, SystemMessage
 
+from pydantic import BaseModel
+
+from masterbrain.agents import structured_output
 from masterbrain.endpoints.paper_generation.logic.config import Configuration
-from masterbrain.endpoints.paper_generation.logic.utils import set_openai_api_base, create_chat_model
 from masterbrain.endpoints.paper_generation.logic.search_utils import (
+    get_search_params,
     select_and_execute_search,
-    get_search_params
 )
 
 
 class Reference(BaseModel):
     """引用"""
+
     citation: str
     title: str
     source: str
 
 
+class SearchQueries(BaseModel):
+    queries: list[str]
+
+
 class Introduction(BaseModel):
     """引言部分"""
+
     content: str
     references: List[Reference] = []
 
 
 async def generate_introduction(
-        title: str,
-        protocols_content: List[str],
-        config: Configuration,
-        enable_external_reference_search: bool = False
+    title: str,
+    protocols_content: List[str],
+    config: Configuration,
+    enable_external_reference_search: bool = False,
 ) -> Introduction:
     """
     生成引言部分
@@ -47,21 +51,14 @@ async def generate_introduction(
     Returns:
         引言内容和引用
     """
-    set_openai_api_base()
-
     # 合并所有protocol内容
-    protocols_text = "\n\n---\n\n".join([
-        f"Protocol {i + 1}:\n{content}"
-        for i, content in enumerate(protocols_content)
-    ])
-
-    writer_model = create_chat_model(config)
-
-    structured_writer_model = writer_model.with_structured_output(Introduction)
+    protocols_text = "\n\n---\n\n".join(
+        [f"Protocol {i + 1}:\n{content}" for i, content in enumerate(protocols_content)]
+    )
 
     # 如果不使用搜索，直接生成Introduction（不包含引用）
     if not enable_external_reference_search:
-        print(f"   ⚠️  跳过文献搜索")
+        print("   ⚠️  跳过文献搜索")
 
         intro_prompt_no_search = f"""Write a comprehensive Introduction section for a Nature journal research paper.
 
@@ -84,11 +81,12 @@ Return as JSON with:
 - "references": Empty array []
 """
 
-        introduction = await structured_writer_model.ainvoke([
-            SystemMessage(
-                content="You are an expert scientific writer for Nature journal. Write factually without citations."),
-            HumanMessage(content=intro_prompt_no_search)
-        ])
+        introduction = await structured_output(
+            config.writer_model,
+            "You are an expert scientific writer for Nature journal. Write factually without citations.",
+            intro_prompt_no_search,
+            Introduction,
+        )
 
         return introduction
 
@@ -106,30 +104,29 @@ Generate search queries that will find:
 3. Current state of the field
 4. Relevant methodologies
 
-Return as a JSON array of strings.
+Return a JSON object with a "queries" array of strings.
 """
 
     # 生成搜索查询
-    queries_response = await writer_model.ainvoke([
-        SystemMessage(content="You are a scientific literature search expert."),
-        HumanMessage(content=search_query_prompt)
-    ])
-
-    # 解析查询
-    try:
-        queries = json.loads(queries_response.content)
-        if not isinstance(queries, list):
-            queries = [title]  # fallback
-    except:
-        queries = [title]
+    result = await structured_output(
+        config.writer_model,
+        "You are a scientific literature search expert.",
+        search_query_prompt,
+        SearchQueries,
+    )
+    queries = result.queries or [title]
 
     # 执行文献搜索（使用配置中指定的搜索API）
-    search_api = config.search_api.value if hasattr(config.search_api, 'value') else str(config.search_api).lower()
+    search_api = (
+        config.search_api.value
+        if hasattr(config.search_api, "value")
+        else str(config.search_api).lower()
+    )
     params = get_search_params(search_api, config.search_api_config or {})
 
     print(f"   🔍 使用 {search_api} 搜索引擎，执行 {len(queries[:3])} 个查询...")
     search_results = await select_and_execute_search(search_api, queries[:3], params)
-    print(f"   ✅ 搜索完成")
+    print("   ✅ 搜索完成")
 
     # 生成引言
     intro_prompt = f"""Write a comprehensive Introduction section for a Nature journal research paper.
@@ -159,9 +156,11 @@ Return as JSON with:
   * "source": Journal/source name
 """
 
-    introduction = await structured_writer_model.ainvoke([
-        SystemMessage(content="You are an expert scientific writer for Nature journal."),
-        HumanMessage(content=intro_prompt)
-    ])
+    introduction = await structured_output(
+        config.writer_model,
+        "You are an expert scientific writer for Nature journal.",
+        intro_prompt,
+        Introduction,
+    )
 
     return introduction

@@ -36,7 +36,7 @@ def test_normalize_model_usage_supports_common_provider_shapes():
         provider_cost="0.0089",
         provider_cost_currency="cny",
         provider_cost_source="provider",
-        source="litellm",
+        source="provider",
     )
 
     assert usage.input_tokens == 1200
@@ -49,7 +49,7 @@ def test_normalize_model_usage_supports_common_provider_shapes():
     assert usage.provider_cost == Decimal("0.0089")
     assert usage.provider_cost_currency == "CNY"
     assert usage.provider_cost_source == "provider"
-    assert usage.source == "litellm"
+    assert usage.source == "provider"
 
 
 def test_usage_context_is_nested_and_restored():
@@ -80,8 +80,8 @@ async def test_tracker_emits_json_ready_events_and_aggregates():
             raw_usage={"prompt_tokens": 10, "completion_tokens": 4},
             provider_cost=Decimal("0.02"),
             provider_cost_currency="USD",
-            provider_cost_source="litellm",
-            source="litellm",
+            provider_cost_source="provider",
+            source="provider",
         )
 
         second = UsageCallTracker(

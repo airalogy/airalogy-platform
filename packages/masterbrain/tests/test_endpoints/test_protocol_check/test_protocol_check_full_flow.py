@@ -3,12 +3,10 @@ Full flow tests for Protocol Check functionality.
 Tests the complete Protocol Check pipeline from input to output.
 """
 
-import asyncio
-from typing import get_args
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from openai import AsyncOpenAI
+from masterbrain.providers import ModelClient
 
 from masterbrain.configs import DEBUG
 from masterbrain.endpoints.protocol_check.logic import (
@@ -47,7 +45,7 @@ async def test_full_protocol_check_flow(model_name: str, sample_aimd_protocol):
     )
 
     # Mock the client and its response
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
 
     # Create realistic mock response based on demo output
     expected_content = """# Triangle-Shaped Gold Nanoplate Synthesis
@@ -90,7 +88,7 @@ Experiment Date: {{var|experiment_date}}
             yield mock_chunk
 
     mock_response.__aiter__ = mock_stream
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     # Mock client selection
     with patch(
@@ -157,7 +155,7 @@ class VarModel(BaseModel):
     final_solution_volume: float
     final_solution_color: str"""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
 
     # Mock response with Python code markers
     mock_chunks = [
@@ -177,7 +175,7 @@ class VarModel(BaseModel):
             yield mock_chunk
 
     mock_response.__aiter__ = mock_stream
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_client)
+    mock_client.complete = AsyncMock(return_value=mock_client)
 
     with patch(
         "masterbrain.endpoints.protocol_check.logic.select_client",
@@ -226,7 +224,7 @@ async def test_full_flow_with_assigner_file(
     assert target == "assigner"
 
     # Mock the response
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_response = AsyncMock()
 
     async def mock_stream(self):
@@ -237,7 +235,7 @@ async def test_full_flow_with_assigner_file(
         yield mock_chunk
 
     mock_response.__aiter__ = mock_stream
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     with patch(
         "masterbrain.endpoints.protocol_check.logic.select_client",
@@ -310,7 +308,7 @@ async def test_flow_with_different_models(model_name: str):
         check_num=0,
     )
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_response = AsyncMock()
 
     async def mock_stream(self):
@@ -321,7 +319,7 @@ async def test_flow_with_different_models(model_name: str):
         yield mock_chunk
 
     mock_response.__aiter__ = mock_stream
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     with patch(
         "masterbrain.endpoints.protocol_check.logic.select_client",
@@ -338,8 +336,8 @@ async def test_flow_with_different_models(model_name: str):
         assert "优化的协议内容" in collected_content
 
         # Verify client was called with correct model
-        mock_client.chat.completions.create.assert_called_once()
-        call_kwargs = mock_client.chat.completions.create.call_args.kwargs
+        mock_client.complete.assert_called_once()
+        call_kwargs = mock_client.complete.call_args.kwargs
         assert call_kwargs["model"] == model_name
 
 
@@ -355,8 +353,8 @@ async def test_flow_error_handling():
     )
 
     # Mock client that raises an exception
-    mock_client = AsyncMock(spec=AsyncOpenAI)
-    mock_client.chat.completions.create = AsyncMock(
+    mock_client = AsyncMock(spec=ModelClient)
+    mock_client.complete = AsyncMock(
         side_effect=Exception("Network Error")
     )
 
@@ -434,7 +432,7 @@ async def test_flow_performance():
         feedback="性能测试",
     )
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
 
     # Mock a response that comes quickly
     mock_response = AsyncMock()
@@ -448,7 +446,7 @@ async def test_flow_performance():
         yield mock_chunk
 
     mock_response.__aiter__ = mock_stream
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     with patch(
         "masterbrain.endpoints.protocol_check.logic.select_client",

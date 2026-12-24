@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 @pytest.fixture(autouse=True)
 def mocked_vision_provider(monkeypatch):
     response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="Offline image description"))])
-    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(return_value=response))))
+    client = SimpleNamespace(complete=AsyncMock(return_value=response))
     monkeypatch.setattr("masterbrain.endpoints.chat.qa.vision.router.select_client", lambda model: client)
     return client
 

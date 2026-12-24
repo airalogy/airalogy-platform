@@ -1,12 +1,10 @@
 import asyncio
 import base64
-import tempfile
-import os
 from typing import get_args
 from unittest.mock import AsyncMock, patch, mock_open
 
 import pytest
-from openai import AsyncOpenAI
+from masterbrain.providers import ModelClient
 
 from masterbrain.configs import DEBUG, AvailableQwenModel
 from masterbrain.endpoints.chat.qa.stt.router import transcribe_audio
@@ -35,15 +33,15 @@ async def test_transcribe_audio_success(model_name: str):
         print(f"Testing STT model: {model_name}")
 
     # Mock the OpenAI client and its response
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_transcription_response = AsyncMock()
     mock_transcription_response.text = "Hello, this is a test transcription."
 
     # Configure the async mock properly
-    mock_client.audio.transcriptions.create = AsyncMock(return_value=mock_transcription_response)
+    mock_client.transcribe = AsyncMock(return_value=mock_transcription_response)
 
     # Mock file operations to avoid creating actual files
-    with patch("builtins.open", mock_open()) as mock_file, \
+    with patch("builtins.open", mock_open()), \
          patch("os.path.exists", return_value=True), \
          patch("os.remove") as mock_remove:
 
@@ -61,8 +59,8 @@ async def test_transcribe_audio_success(model_name: str):
         assert result.strip() != ""
 
         # Verify OpenAI API was called with correct parameters
-        mock_client.audio.transcriptions.create.assert_called_once()
-        call_kwargs = mock_client.audio.transcriptions.create.call_args.kwargs
+        mock_client.transcribe.assert_called_once()
+        call_kwargs = mock_client.transcribe.call_args.kwargs
         assert call_kwargs["model"] == model_name
         assert "file" in call_kwargs
 
@@ -75,24 +73,16 @@ async def test_transcribe_audio_success(model_name: str):
 async def test_transcribe_audio_invalid_base64():
     """Test transcription with invalid base64 audio data."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    from fastapi import HTTPException
+    from masterbrain.endpoints.chat.qa.stt.router import handle_stt_request
+    from masterbrain.endpoints.chat.qa.stt.types import STTRequestBody
 
-    # Try to decode invalid base64 - this should fail before calling transcribe_audio
-    # But if it somehow gets through, transcribe_audio will handle it
-    try:
-        audio_bytes = base64.b64decode(INVALID_BASE64_DATA)
-    except Exception:
-        # If base64 decode fails, we can't test transcribe_audio with invalid data
-        # This is expected behavior - invalid base64 should be caught earlier
-        pytest.skip("Invalid base64 data cannot be decoded, skipping this test")
-
-    with pytest.raises(Exception) as exc_info:
-        await transcribe_audio(mock_client, audio_bytes, "wav", "whisper-1")
-
-    # Should raise HTTPException with 400 status code for invalid base64
-    # The assertion is flexible to handle both the expected error and potential mock-related errors
-    assert ("Invalid base64 audio data" in str(exc_info.value) or
-            "Transcription failed" in str(exc_info.value))
+    for model in ("whisper-1", "qwen3-asr-flash"):
+        with patch.object(ModelClient, "transcribe") as send, pytest.raises(HTTPException) as exc:
+            await handle_stt_request(STTRequestBody(audio=INVALID_BASE64_DATA, audio_format="wav", model=model))
+        assert exc.value.status_code == 400
+        assert "Invalid base64" in exc.value.detail
+        send.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -100,8 +90,8 @@ async def test_transcribe_audio_invalid_base64():
 async def test_transcribe_audio_openai_api_error():
     """Test transcription when OpenAI API fails."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
-    mock_client.audio.transcriptions.create = AsyncMock(side_effect=Exception("API Error"))
+    mock_client = AsyncMock(spec=ModelClient)
+    mock_client.transcribe = AsyncMock(side_effect=Exception("API Error"))
 
     with patch("builtins.open", mock_open()), \
          patch("os.path.exists", return_value=True), \
@@ -121,10 +111,10 @@ async def test_transcribe_audio_openai_api_error():
 async def test_transcribe_audio_file_cleanup():
     """Test that temporary files are properly cleaned up even on errors."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
-    mock_client.audio.transcriptions.create = AsyncMock(side_effect=Exception("API Error"))
+    mock_client = AsyncMock(spec=ModelClient)
+    mock_client.transcribe = AsyncMock(side_effect=Exception("API Error"))
 
-    with patch("builtins.open", mock_open()) as mock_file, \
+    with patch("builtins.open", mock_open()), \
          patch("os.path.exists", return_value=True), \
          patch("os.remove") as mock_remove:
 
@@ -142,7 +132,7 @@ async def test_transcribe_audio_file_cleanup():
 async def test_transcribe_audio_file_write_error():
     """Test handling of file write errors."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
 
     # Mock file open to raise an exception during write
     with patch("builtins.open", side_effect=OSError("Disk full")):
@@ -160,10 +150,10 @@ async def test_transcribe_audio_file_write_error():
 async def test_transcribe_audio_cleanup_error():
     """Test that errors during file cleanup don't break the function."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_transcription_response = AsyncMock()
     mock_transcription_response.text = "Test transcription"
-    mock_client.audio.transcriptions.create = AsyncMock(return_value=mock_transcription_response)
+    mock_client.transcribe = AsyncMock(return_value=mock_transcription_response)
 
     with patch("builtins.open", mock_open()), \
          patch("os.path.exists", return_value=True), \
@@ -181,10 +171,10 @@ async def test_transcribe_audio_cleanup_error():
 async def test_transcribe_audio_with_timeout():
     """Test transcription with timeout to ensure it doesn't hang."""
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_transcription_response = AsyncMock()
     mock_transcription_response.text = "Quick transcription"
-    mock_client.audio.transcriptions.create = AsyncMock(return_value=mock_transcription_response)
+    mock_client.transcribe = AsyncMock(return_value=mock_transcription_response)
 
     with patch("builtins.open", mock_open()), \
          patch("os.path.exists", return_value=True), \

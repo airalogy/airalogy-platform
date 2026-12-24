@@ -23,6 +23,19 @@ PUBLIC_STATES = {value: key for key, value in STORED_STATES.items()}
 OPTIONAL_NOTE_STATES = {"pending", "in_progress", "on_hold", "done"}
 
 
+# Aira evidence uses the public work-item states. In particular, pending
+# describes an item that has not started, even when a next step is recorded.
+WORK_STATE_LABELS = {
+    "pending": ("Not started", "待开始"),
+    "in_progress": ("In progress", "进行中"),
+    "on_hold": ("On hold", "暂缓"),
+    "blocked": ("Blocked", "受阻"),
+    "in_review": ("In review", "待审核"),
+    "done": ("Done", "已完成"),
+    "cancelled": ("Cancelled", "已取消"),
+}
+
+
 class EvidenceLink(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal[

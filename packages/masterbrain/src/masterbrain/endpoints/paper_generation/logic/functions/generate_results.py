@@ -3,22 +3,21 @@
 """
 
 from typing import List
-from pydantic import BaseModel
-from langchain.chat_models import init_chat_model
-from langchain_core.messages import HumanMessage, SystemMessage
 
+from pydantic import BaseModel
+
+from masterbrain.agents import structured_output
 from masterbrain.endpoints.paper_generation.logic.config import Configuration
-from masterbrain.endpoints.paper_generation.logic.utils import set_openai_api_base, create_chat_model
 
 
 class Results(BaseModel):
     """结果部分"""
+
     content: str
 
 
 async def generate_results(
-        protocols_content: List[str],
-        config: Configuration
+    protocols_content: List[str], config: Configuration
 ) -> Results:
     """
     生成Results部分
@@ -30,13 +29,10 @@ async def generate_results(
     Returns:
         Results内容
     """
-    set_openai_api_base()
-
     # 合并所有protocol内容（包含实验数据）
-    protocols_text = "\n\n---\n\n".join([
-        f"Protocol {i + 1}:\n{content}"
-        for i, content in enumerate(protocols_content)
-    ])
+    protocols_text = "\n\n---\n\n".join(
+        [f"Protocol {i + 1}:\n{content}" for i, content in enumerate(protocols_content)]
+    )
 
     results_prompt = f"""Write a comprehensive Results section for a Nature journal research paper.
 
@@ -64,13 +60,11 @@ Return as JSON with:
 - "content": The results text (may include markdown tables)
 """
 
-    writer_model = create_chat_model(config)
-
-    structured_llm = writer_model.with_structured_output(Results)
-
-    results = await structured_llm.ainvoke([
-        SystemMessage(content="You are an expert scientific writer for Nature journal."),
-        HumanMessage(content=results_prompt)
-    ])
+    results = await structured_output(
+        config.writer_model,
+        "You are an expert scientific writer for Nature journal.",
+        results_prompt,
+        Results,
+    )
 
     return results

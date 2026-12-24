@@ -3,6 +3,7 @@
 import asyncio
 import os
 from types import SimpleNamespace
+from contextlib import asynccontextmanager
 
 import httpx
 import pytest
@@ -169,31 +170,13 @@ def test_organization_configuration_and_dispatch(monkeypatch):
 
                 observed = []
 
-                def provider_client(*, provider, api_key, base_url):
-                    async def complete(**kwargs):
-                        observed.append((provider, api_key, base_url, kwargs["model"]))
-
-                        async def chunks():
-                            yield SimpleNamespace(
-                                choices=[
-                                    SimpleNamespace(
-                                        delta=SimpleNamespace(
-                                            content='{"message":"review","draft":null}'
-                                        )
-                                    )
-                                ]
-                            )
-
-                        return chunks()
-
-                    return SimpleNamespace(
-                        chat=SimpleNamespace(
-                            completions=SimpleNamespace(create=complete)
-                        )
-                    )
+                async def stream_chat(name, instructions, history, **options):
+                    client = configs.select_client(name)
+                    observed.append((client.provider, client.api_key, client.base_url, client.chat_model or name))
+                    yield '{"message":"review","draft":null}'
 
                 monkeypatch.setattr(
-                    configs, "build_litellm_openai_compatible_client", provider_client
+                    "masterbrain.endpoints.chat.qa.language.logic.stream_chat", stream_chat
                 )
                 reply = await draft_meeting(
                     DraftTurn(project_id=b.project.id, message="Synthetic agenda"),
@@ -259,8 +242,8 @@ def test_model_catalog_routes_member_choices_and_keeps_default(monkeypatch):
     from app.libs.ai_scope import active_ai_scope
     from app.models.chat import ChatModel, ChatModelType
     from app.routers.chats.utils import check_model_usage
-    from masterbrain.configs import build_litellm_openai_compatible_client
-    from masterbrain.providers import litellm as adapter
+    from masterbrain.configs import select_client
+    from masterbrain.providers import ModelClient
 
     async def run():
         monkeypatch.setattr(config, "AI_ENABLED", True)
@@ -270,13 +253,15 @@ def test_model_catalog_routes_member_choices_and_keeps_default(monkeypatch):
         monkeypatch.setattr(config, "ORGANIZATION_AI_ALLOWED_BASE_URLS", gateway)
         calls = []
 
-        async def completion(**payload):
-            calls.append((payload["api_base"], payload["model"], payload["api_key"]))
-            return SimpleNamespace(usage=None)
+        @asynccontextmanager
+        async def sdk(service):
+            async def completion(**payload):
+                calls.append((service.base_url, payload["model"], service.api_key))
+                return SimpleNamespace(usage=None)
 
-        monkeypatch.setattr(
-            adapter, "_load_litellm", lambda: SimpleNamespace(acompletion=completion)
-        )
+            yield SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=completion)))
+
+        monkeypatch.setattr(ModelClient, "sdk", sdk)
         async with database() as sessions:
             a, b = await seed_analysis(sessions), await seed_analysis(sessions)
             url = f"/organizations/{a.lab.id}/ai-settings"
@@ -355,20 +340,14 @@ def test_model_catalog_routes_member_choices_and_keeps_default(monkeypatch):
                         async with ai.provider_dispatch(
                             path, {"model": model.model_dump()}, usage
                         ) as body:
-                            scoped = current_credential(body["model"]["name"])
-                            client_ = build_litellm_openai_compatible_client(
-                                provider=scoped.provider,
-                                api_key=scoped.key,
-                                base_url=scoped.base_url,
-                            )
-                            await client_.chat.completions.create(
+                            await select_client(body["model"]["name"]).complete(
                                 model=body["model"]["name"], messages=[]
                             )
 
                 await asyncio.gather(turn("qwen3.8-flash"), turn("team/gpt-two"))
                 assert set(calls) == {
-                    (qwen["base_url"], "openai/qwen3.8-flash", "synthetic-qwen"),
-                    (gateway, "openai/team/gpt-two", "synthetic-gateway"),
+                    (qwen["base_url"], "qwen3.8-flash", "synthetic-qwen"),
+                    (gateway, "team/gpt-two", "synthetic-gateway"),
                 }
                 assert (await http.get(url, headers=owner)).json()[
                     "model"

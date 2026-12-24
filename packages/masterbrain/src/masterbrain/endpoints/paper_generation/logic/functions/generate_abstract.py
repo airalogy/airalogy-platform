@@ -4,25 +4,23 @@
 
 from pydantic import BaseModel
 
-from langchain.chat_models import init_chat_model
-from langchain_core.messages import HumanMessage, SystemMessage
-
+from masterbrain.agents import structured_output
 from masterbrain.endpoints.paper_generation.logic.config import Configuration
-from masterbrain.endpoints.paper_generation.logic.utils import set_openai_api_base, create_chat_model
 
 
 class Abstract(BaseModel):
     """Abstract内容"""
+
     content: str
 
 
 async def generate_abstract(
-        title: str,
-        introduction: str,
-        methods: str,
-        results: str,
-        discussion: str,
-        config: Configuration
+    title: str,
+    introduction: str,
+    methods: str,
+    results: str,
+    discussion: str,
+    config: Configuration,
 ) -> Abstract:
     """
     生成摘要
@@ -38,8 +36,6 @@ async def generate_abstract(
     Returns:
         摘要文本
     """
-    set_openai_api_base()
-
     abstract_prompt = f"""Write a concise abstract for a Nature journal research paper.
 
 Title: {title}
@@ -61,13 +57,11 @@ Return as JSON with:
 - "content": The abstract text
 """
 
-    writer_model = create_chat_model(config)
+    abstract = await structured_output(
+        config.writer_model,
+        "You are an expert scientific writer for Nature journal.",
+        abstract_prompt,
+        Abstract,
+    )
 
-    structured_llm = writer_model.with_structured_output(Abstract)
-
-    abstarct = await structured_llm.ainvoke([
-        SystemMessage(content="You are an expert scientific writer for Nature journal."),
-        HumanMessage(content=abstract_prompt)
-    ])
-
-    return abstarct
+    return abstract

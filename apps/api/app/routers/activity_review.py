@@ -26,6 +26,7 @@ from app.services.chat_models import enabled_chat_model_types
 from app.services.document_browse import date_bounds
 from app.services.model_usage import create_usage_context
 from app.services.organization_ai import bind_organization
+from app.services.project_work_contracts import WORK_STATE_LABELS
 
 router = APIRouter(prefix="/aira/skills/activity-review", tags=["Aira activity review"])
 
@@ -207,19 +208,6 @@ async def interpret(data: Question, user: CurrentUser, db: DBSession):
         "date_from": intent.date_from or data.date_from,
         "date_to": intent.date_to or data.date_to,
     }
-
-
-# Review evidence uses the public work-item states. In particular, pending
-# describes an item that has not started, even when a next step is recorded.
-WORK_STATE_LABELS = {
-    "pending": ("Not started", "待开始"),
-    "in_progress": ("In progress", "进行中"),
-    "on_hold": ("On hold", "暂缓"),
-    "blocked": ("Blocked", "受阻"),
-    "in_review": ("In review", "待审核"),
-    "done": ("Done", "已完成"),
-    "cancelled": ("Cancelled", "已取消"),
-}
 
 
 class Finding(BaseModel):

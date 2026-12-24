@@ -1,7 +1,6 @@
 import asyncio
 import time
 
-from langchain.prompts import PromptTemplate
 
 from masterbrain.configs import select_client
 from masterbrain.endpoints.protocol_generation.assigner.logic.prompts import (
@@ -15,10 +14,7 @@ async def generate_stream(protocol_msg: AssignerProtocolMessage, history: list):
     start_time = time.time()
 
     # Prepare user prompt
-    prompt = USER_MESSAGE_ASSIGNER_PY_HEAD_TEMPLATE + PromptTemplate(
-        input_variables=["USER_MESSAGE_PROTOCOL_AIMD", "USER_MESSAGE_PROTOCOL_MODEL"],
-        template=USER_MESSAGE_ASSIGNER_PY_TAIL_TEMPLATE,
-    ).format(
+    prompt = USER_MESSAGE_ASSIGNER_PY_HEAD_TEMPLATE + USER_MESSAGE_ASSIGNER_PY_TAIL_TEMPLATE.format(
         USER_MESSAGE_PROTOCOL_AIMD=protocol_msg.protocol_aimd,
         USER_MESSAGE_PROTOCOL_MODEL=protocol_msg.protocol_model,
     )
@@ -26,7 +22,7 @@ async def generate_stream(protocol_msg: AssignerProtocolMessage, history: list):
     history.append({"role": "user", "content": prompt})
 
     client = select_client(protocol_msg.use_model.name)
-    response = await client.chat.completions.create(
+    response = await client.complete(
         messages=history,
         model=protocol_msg.use_model.name,
         stream=True,
@@ -46,7 +42,7 @@ async def generate_stream(protocol_msg: AssignerProtocolMessage, history: list):
     max_tokens_wait = 10
 
     async for chunk in response:
-        # Keep consuming after the output fence so LiteLLM can deliver its final
+        # Keep consuming after the output fence to receive the final
         # usage chunk, while withholding any trailing model text from the client.
         if content_ended:
             continue

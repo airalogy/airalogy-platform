@@ -4,7 +4,6 @@ import json
 import time
 from typing import cast, List
 
-from langchain.prompts import PromptTemplate
 from openai.types.chat import ChatCompletionMessageParam
 
 from masterbrain.configs import select_client
@@ -51,10 +50,7 @@ async def generate_debug_result(protocol_debug_input: ProtocolDebugInput) -> Pro
         )
 
     # Build user prompt
-    user_prompt = PromptTemplate(
-        input_variables=["AIMD_SYNTAX", "FULL_PROTOCOL", "SUSPECT_PROTOCOL"],
-        template=USER_MESSAGE_PROTOCOL_DEBUG_TEMPLATE,
-    ).format(
+    user_prompt = USER_MESSAGE_PROTOCOL_DEBUG_TEMPLATE.format(
         AIMD_SYNTAX=AIMD_SYNTAX,
         FULL_PROTOCOL=full_protocol,
         SUSPECT_PROTOCOL=suspect_protocol,
@@ -87,7 +83,7 @@ async def generate_debug_result(protocol_debug_input: ProtocolDebugInput) -> Pro
     if extra_body is not None:
         request_kwargs["extra_body"] = extra_body
 
-    response = await client.chat.completions.create(**request_kwargs)
+    response = await client.complete(**request_kwargs)
 
     # Parse response
     raw = response.choices[0].message.content or ""

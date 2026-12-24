@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import aclosing
 from collections.abc import AsyncGenerator
 from urllib.parse import urlsplit, urlunsplit
 
@@ -316,6 +317,14 @@ def llm_http_exception(exc: Exception, model_name: str | None = None) -> HTTPExc
     if current_credential():
         return HTTPException(status_code=502, detail="Organization model request failed")
 
+    # Agent error bodies may contain prompts and tool output. Keep them private.
+    from pydantic_ai.exceptions import AgentRunError, ModelHTTPError
+
+    if isinstance(exc, ModelHTTPError):
+        return HTTPException(status_code=exc.status_code, detail="Model provider rejected the request")
+    if isinstance(exc, AgentRunError):
+        return HTTPException(status_code=502, detail="Model request failed")
+
     provider_message = _extract_provider_error_message(exc)
 
     if isinstance(exc, AuthenticationError):
@@ -392,8 +401,9 @@ async def preflight_text_stream(
         raise llm_http_exception(exc, model_name) from exc
 
     async def chained_stream() -> AsyncGenerator[str, None]:
-        yield first_chunk
-        async for chunk in stream:
-            yield chunk
+        async with aclosing(stream):
+            yield first_chunk
+            async for chunk in stream:
+                yield chunk
 
     return chained_stream()

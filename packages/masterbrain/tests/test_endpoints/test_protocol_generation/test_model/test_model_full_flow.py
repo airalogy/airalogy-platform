@@ -4,7 +4,6 @@ Tests the complete Model pipeline from protocol_aimd input to model.py output.
 """
 
 import asyncio
-from typing import get_args
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -79,7 +78,7 @@ async def test_full_model_flow(model_name: str):
             yield chunk
 
     mock_response.__aiter__ = mock_model_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     # Mock client selection
     with patch(
@@ -103,8 +102,8 @@ async def test_full_model_flow(model_name: str):
         assert "experimenter" in full_model or "UserName" in full_model
 
         # Verify that client was called with correct parameters
-        mock_client.chat.completions.create.assert_called_once()
-        call_kwargs = mock_client.chat.completions.create.call_args.kwargs
+        mock_client.complete.assert_called_once()
+        call_kwargs = mock_client.complete.call_args.kwargs
         assert call_kwargs["model"] == model_name
         assert call_kwargs["stream"] is True
         assert call_kwargs["timeout"] == 1800
@@ -139,7 +138,7 @@ async def test_full_flow_with_demo_data(demo_input_data, demo_output_data):
                 yield chunk
 
     mock_response.__aiter__ = mock_demo_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     with patch(
         "masterbrain.endpoints.protocol_generation.model.logic.stream_generator.select_client",
@@ -214,7 +213,7 @@ async def test_full_flow_with_thinking_enabled():
             yield chunk
 
     mock_response.__aiter__ = mock_thinking_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     with patch(
         "masterbrain.endpoints.protocol_generation.model.logic.stream_generator.select_client",
@@ -245,7 +244,7 @@ async def test_full_flow_error_handling():
 
     # Mock client that raises an exception
     mock_client = AsyncMock()
-    mock_client.chat.completions.create = AsyncMock(
+    mock_client.complete = AsyncMock(
         side_effect=Exception("API连接失败")
     )
 
@@ -313,7 +312,7 @@ async def test_full_flow_long_protocol():
             yield chunk
 
     mock_response.__aiter__ = mock_long_response
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     with patch(
         "masterbrain.endpoints.protocol_generation.model.logic.stream_generator.select_client",
@@ -375,7 +374,7 @@ Medium Volume: {{var|medium_volume}} mL
             yield chunk
 
     mock_response.__aiter__ = mock_english_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     with patch(
         "masterbrain.endpoints.protocol_generation.model.logic.stream_generator.select_client",
@@ -416,7 +415,7 @@ async def test_full_flow_stream_timeout():
         yield chunk
 
     mock_response.__aiter__ = slow_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     with patch(
         "masterbrain.endpoints.protocol_generation.model.logic.stream_generator.select_client",
@@ -459,7 +458,7 @@ async def test_full_flow_system_prompt_integration():
             yield chunk
 
     mock_response.__aiter__ = mock_system_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     with patch(
         "masterbrain.endpoints.protocol_generation.model.logic.stream_generator.select_client",
@@ -548,7 +547,7 @@ pH值：{{var|ph_value}}
             yield chunk
 
     mock_response.__aiter__ = mock_complex_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     with patch(
         "masterbrain.endpoints.protocol_generation.model.logic.stream_generator.select_client",

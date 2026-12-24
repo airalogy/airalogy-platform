@@ -56,7 +56,7 @@ async def test_generate_stream_success(model_name: str):
             yield chunk
 
     mock_response.__aiter__ = mock_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     # Create test request
     protocol_msg = AssignerProtocolMessage(
@@ -86,8 +86,8 @@ async def test_generate_stream_success(model_name: str):
         assert "def calculate_" in full_content
 
         # Verify client was called
-        mock_client.chat.completions.create.assert_called_once()
-        call_kwargs = mock_client.chat.completions.create.call_args.kwargs
+        mock_client.complete.assert_called_once()
+        call_kwargs = mock_client.complete.call_args.kwargs
         assert call_kwargs["model"] == model_name
         assert call_kwargs["stream"] is True
         assert "messages" in call_kwargs
@@ -122,7 +122,7 @@ async def test_generate_stream_code_block_filtering():
             yield chunk
 
     mock_response.__aiter__ = mock_chunks_with_markers
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     protocol_msg = AssignerProtocolMessage(
         use_model=SupportedModels(name="qwen3.5-flash"),
@@ -175,7 +175,7 @@ async def test_generate_stream_no_markers_fallback():
             yield chunk
 
     mock_response.__aiter__ = mock_chunks_no_markers
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     protocol_msg = AssignerProtocolMessage(
         use_model=SupportedModels(name="qwen3.5-flash"),
@@ -205,7 +205,7 @@ async def test_generate_stream_api_error():
     """Test stream generation when API fails."""
 
     mock_client = AsyncMock()
-    mock_client.chat.completions.create = AsyncMock(side_effect=Exception("API Error"))
+    mock_client.complete = AsyncMock(side_effect=Exception("API Error"))
 
     protocol_msg = AssignerProtocolMessage(
         use_model=SupportedModels(name="qwen3.5-flash"),
@@ -241,7 +241,7 @@ async def test_generate_stream_empty_response():
         yield  # unreachable
 
     mock_response.__aiter__ = mock_empty_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     protocol_msg = AssignerProtocolMessage(
         use_model=SupportedModels(name="qwen3.5-flash"),
@@ -289,7 +289,7 @@ async def test_generate_stream_with_thinking_enabled():
             yield chunk
 
     mock_response.__aiter__ = mock_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     protocol_msg = AssignerProtocolMessage(
         use_model=SupportedModels(
@@ -333,7 +333,7 @@ async def test_generate_stream_timeout():
         yield chunk
 
     mock_response.__aiter__ = slow_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     protocol_msg = AssignerProtocolMessage(
         use_model=SupportedModels(name="qwen3.5-flash"),
@@ -380,7 +380,7 @@ async def test_generate_stream_with_demo_data(demo_input_data):
             yield chunk
 
     mock_response.__aiter__ = mock_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     # Create protocol message from demo data
     protocol_msg = AssignerProtocolMessage(
@@ -422,7 +422,7 @@ async def test_generate_stream_history_modification():
             yield chunk
 
     mock_response.__aiter__ = mock_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     protocol_msg = AssignerProtocolMessage(
         use_model=SupportedModels(name="qwen3.5-flash"),
@@ -477,7 +477,7 @@ async def test_generate_stream_partial_code_blocks():
             yield chunk
 
     mock_response.__aiter__ = mock_partial_chunks
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+    mock_client.complete = AsyncMock(return_value=mock_response)
 
     protocol_msg = AssignerProtocolMessage(
         use_model=SupportedModels(name="qwen3.5-flash"),

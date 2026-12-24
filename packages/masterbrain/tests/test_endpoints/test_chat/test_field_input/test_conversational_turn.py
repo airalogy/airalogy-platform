@@ -13,7 +13,7 @@ def test_question_then_reference_uses_dialogue_and_keeps_typed_slots(monkeypatch
         turn,
         "select_client",
         lambda _: SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=completion))
+            complete=completion
         ),
     )
     data = {

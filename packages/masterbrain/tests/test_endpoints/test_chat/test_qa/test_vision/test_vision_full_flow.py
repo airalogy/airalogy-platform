@@ -9,7 +9,7 @@ from typing import get_args
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from openai import AsyncOpenAI
+from masterbrain.providers import ModelClient
 
 from masterbrain.configs import DEBUG
 from masterbrain.endpoints.chat.qa.vision.router import handle_vision_request, parse_request_data
@@ -59,11 +59,11 @@ async def test_full_vision_flow(model_name: str):
     )
 
     # Mock the OpenAI client and its response
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_completion_response = AsyncMock()
     mock_completion_response.choices = [AsyncMock()]
     mock_completion_response.choices[0].message.content = "I can see a small transparent image with minimal visual content."
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion_response)
+    mock_client.complete = AsyncMock(return_value=mock_completion_response)
 
     # Mock client selection
     with patch("masterbrain.endpoints.chat.qa.vision.router.select_client", return_value=mock_client):
@@ -183,11 +183,11 @@ async def test_vision_flow_with_multiple_messages(model_name: str):
     )
 
     # Mock the OpenAI client
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_completion_response = AsyncMock()
     mock_completion_response.choices = [AsyncMock()]
     mock_completion_response.choices[0].message.content = "Latest vision analysis result."
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion_response)
+    mock_client.complete = AsyncMock(return_value=mock_completion_response)
 
     with patch("masterbrain.endpoints.chat.qa.vision.router.select_client", return_value=mock_client):
 
@@ -272,11 +272,11 @@ async def test_vision_flow_text_cleaning():
     )
 
     # Mock response with markdown and newlines that should be cleaned
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_completion_response = AsyncMock()
     mock_completion_response.choices = [AsyncMock()]
     mock_completion_response.choices[0].message.content = "```\nThis is a test\nwith newlines\n```"
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion_response)
+    mock_client.complete = AsyncMock(return_value=mock_completion_response)
 
     with patch("masterbrain.endpoints.chat.qa.vision.router.select_client", return_value=mock_client):
 
@@ -315,7 +315,7 @@ async def test_vision_flow_api_timeout():
     )
 
     # Mock client that takes too long to respond
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
 
     async def slow_response(**kwargs):
         await asyncio.sleep(10)  # Simulate slow API
@@ -324,7 +324,7 @@ async def test_vision_flow_api_timeout():
         mock_response.choices[0].message.content = "Delayed response"
         return mock_response
 
-    mock_client.chat.completions.create = slow_response
+    mock_client.complete = slow_response
 
     with patch("masterbrain.endpoints.chat.qa.vision.router.select_client", return_value=mock_client):
 
@@ -368,11 +368,11 @@ async def test_vision_flow_with_scenario():
         }
     )
 
-    mock_client = AsyncMock(spec=AsyncOpenAI)
+    mock_client = AsyncMock(spec=ModelClient)
     mock_completion_response = AsyncMock()
     mock_completion_response.choices = [AsyncMock()]
     mock_completion_response.choices[0].message.content = "Medical image analysis complete."
-    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion_response)
+    mock_client.complete = AsyncMock(return_value=mock_completion_response)
 
     with patch("masterbrain.endpoints.chat.qa.vision.router.select_client", return_value=mock_client):
 
