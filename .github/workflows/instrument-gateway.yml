@@ -2,47 +2,18 @@ name: Instrument Gateway
 
 on:
   workflow_dispatch:
+  workflow_call:
+  # Exact-commit release evidence. Ordinary runs use verification.yml.
   push:
     branches: [main]
-    paths:
-      - "apps/instrument-gateway/**"
-      - "apps/api/app/services/instrument_adapter_contract.py"
-      - "apps/api/app/services/instrument_package_contract.py"
-      - "apps/api/app/services/instrument_installation_contract.py"
-      - "apps/api/app/services/instrument_activation_contract.py"
-      - "apps/api/app/services/instrument_output_contract.py"
-      - "apps/api/app/services/instrument_authoring_contract.py"
-      - "scripts/sync-instrument-contract.mjs"
-      - "scripts/instrument-authoring-example.mjs"
-      - "scripts/prepare-instrument-ci*"
-      - "scripts/pre-push*"
-      - "scripts/gateway-sandbox-integration.mjs"
-      - "scripts/compute-runner-integration.mjs"
-      - ".node-version"
-      - "scripts/check-node-runtime*"
-      - ".github/workflows/instrument-gateway.yml"
-  pull_request:
-    paths:
-      - "apps/instrument-gateway/**"
-      - "apps/api/app/services/instrument_adapter_contract.py"
-      - "apps/api/app/services/instrument_package_contract.py"
-      - "apps/api/app/services/instrument_installation_contract.py"
-      - "apps/api/app/services/instrument_activation_contract.py"
-      - "apps/api/app/services/instrument_output_contract.py"
-      - "apps/api/app/services/instrument_authoring_contract.py"
-      - "scripts/sync-instrument-contract.mjs"
-      - "scripts/instrument-authoring-example.mjs"
-      - "scripts/prepare-instrument-ci*"
-      - "scripts/pre-push*"
-      - "scripts/gateway-sandbox-integration.mjs"
-      - "scripts/compute-runner-integration.mjs"
-      - ".node-version"
-      - "scripts/check-node-runtime*"
-      - ".github/workflows/instrument-gateway.yml"
+    paths: ["VERSION", ".node-version"]
+
+permissions:
+  contents: read
 
 concurrency:
-  group: instrument-gateway-${{ github.ref }}
-  cancel-in-progress: true
+  group: instrument-gateway-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test-and-package:

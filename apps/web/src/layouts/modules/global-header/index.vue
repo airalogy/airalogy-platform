@@ -600,6 +600,10 @@ async function handleSelect(key: string | number) {
   .sidebar-toggle { width: 32px; }
   .pin-current { width: 28px; }
 }
+@media (max-width: 360px) {
+  .platform-header { padding-inline: 3px; }
+  .section-label { padding-inline: 2px; }
+}
 @media (min-width: 801px) and (max-height: 900px) {
   .sidebar-brand { height: 48px; }
   .sidebar-tools { padding-top: 4px; }

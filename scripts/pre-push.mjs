@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { checkNodeRuntime } from "./check-node-runtime.mjs"
@@ -393,6 +393,20 @@ export function buildLocalCheckPlan(files, hostPlatform = process.platform) {
   const documentationOnly = files.every(file => /\.md$/.test(file) || file.startsWith("docs/"))
   if (documentationOnly)
     return [checks.version, ...(files.some(file => file.startsWith("docs/")) ? [checks.docs] : [])]
+
+  // Include earlier commits too. Workspace types stay in CI and extended modes.
+  const sources = files.filter(file => !/^CHANGELOG(?:\.zh-CN)?\.md$/.test(file))
+  const spec = /^tests\/e2e\/specs\/[\w-]+\.spec\.ts$/
+  const view = /^apps\/web\/src\/views\/[\w/-]+\.(?:ts|vue)$/
+  if (sources.length && sources.length <= 30 && sources.every(file => (spec.test(file) || view.test(file)) && existsSync(file))) {
+    const quick = [checks.version, { ...checks.lint, label: "lint pushed files", args: ["pnpm", "exec", "eslint", "--quiet", ...sources] }]
+    if (sources.some(file => view.test(file)))
+      quick.push({ id: "web-tests", label: "web unit tests", command: "corepack", args: ["pnpm", "--dir", "apps/web", "test"] })
+    const specs = sources.filter(file => spec.test(file))
+    if (specs.length)
+      quick.push({ id: "specs", label: "discover changed browser tests", command: "corepack", args: ["pnpm", "exec", "playwright", "test", "--list", "--reporter=list", ...specs] })
+    return quick
+  }
 
   const slow = new Set(["object-storage", "research-integration", "gateway-sandbox", "interface-demo", "native-build-tests", "compute-engine", "build", "ai-e2e", "full-e2e"])
   const plan = affected.filter(check => !slow.has(check.id))

@@ -50,6 +50,7 @@
 
 - Run the smallest relevant tests first, then the broader release checks required by the affected subsystem.
 - Default pre-push provides fast, affected local feedback. Use `pnpm prepush:affected` for extended affected checks and `pnpm prepush:full` for the complete local suite; a successful push is not release approval.
+- Require a successful `Verification / ci-gate` for the current PR revision. Update `scripts/pre-push-tiers.mjs` and its tests when adding a suite. Review nightly failures before deployment. PR reuse on main and scheduled runs never qualify a release.
 - Release reuse of source CI requires fresh, successful checks for the exact clean commit through `scripts/release-ci.mjs`. Missing, stale, skipped, or failed evidence blocks publication; immutable-artifact acceptance and recovery checks remain mandatory.
 - Treat failed hooks, migrations, image builds, and deployment checks as blockers until their cause is identified.
 - Run `git diff --check`, inspect the staged diff, and keep operational fixes separate from unrelated feature work.

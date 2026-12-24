@@ -15,7 +15,7 @@ test("no changes do not boot containers and an unknown path retains both full ru
       modes.push(env.AI_ENABLED)
       return { status: 0 }
     })
-    assert.deepEqual(modes, ["true", "false"])
+    assert.deepEqual(modes, ["true", "false", "false", "false"])
   }
 })
 

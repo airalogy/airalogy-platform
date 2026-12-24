@@ -2,25 +2,18 @@ name: Backend Smoke
 
 on:
   workflow_dispatch:
+  workflow_call:
+  # Exact-commit release evidence. Ordinary runs use verification.yml.
   push:
     branches: [main]
-    paths:
-      - "apps/api/**"
-      - "packages/masterbrain/**"
-      - "packages/masterbrain-client/schema/**"
-      - "scripts/export-masterbrain-contract.py"
-      - ".github/workflows/backend-smoke.yml"
-  pull_request:
-    paths:
-      - "apps/api/**"
-      - "packages/masterbrain/**"
-      - "packages/masterbrain-client/schema/**"
-      - "scripts/export-masterbrain-contract.py"
-      - ".github/workflows/backend-smoke.yml"
+    paths: ["VERSION", ".node-version"]
+
+permissions:
+  contents: read
 
 concurrency:
-  group: backend-smoke-${{ github.ref }}
-  cancel-in-progress: true
+  group: backend-smoke-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   smoke:

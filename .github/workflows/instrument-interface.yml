@@ -2,56 +2,18 @@ name: Instrument Interface
 
 on:
   workflow_dispatch:
+  workflow_call:
+  # Exact-commit release evidence. Ordinary runs use verification.yml.
   push:
     branches: [main]
-    paths:
-      - "apps/instrument-interface/**"
-      - "apps/instrument-gateway/src/**"
-      - "apps/instrument-gateway/tests/native_read*.py"
-      - "apps/api/app/services/instrument_survey.schema.json"
-      - "apps/api/app/services/instrument_exploration.schema.json"
-      - "apps/api/app/services/instrument_application_selection.schema.json"
-      - "scripts/sync-instrument-contract.mjs"
-      - "apps/instrument-gateway/examples/simulated-reader.html"
-      - "scripts/instrument-interface-example.mjs"
-      - "scripts/instrument-interface-worker-example.mjs"
-      - "scripts/instrument-gui-demo.mjs"
-      - "scripts/prepare-instrument-ci*"
-      - "scripts/pre-push*"
-      - "package.json"
-      - ".node-version"
-      - "scripts/check-node-runtime*"
-      - "pnpm-workspace.yaml"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/instrument-interface.yml"
-  pull_request:
-    paths:
-      - "apps/instrument-interface/**"
-      - "apps/instrument-gateway/src/**"
-      - "apps/instrument-gateway/tests/native_read*.py"
-      - "apps/api/app/services/instrument_survey.schema.json"
-      - "apps/api/app/services/instrument_exploration.schema.json"
-      - "apps/api/app/services/instrument_application_selection.schema.json"
-      - "scripts/sync-instrument-contract.mjs"
-      - "apps/instrument-gateway/examples/simulated-reader.html"
-      - "scripts/instrument-interface-example.mjs"
-      - "scripts/instrument-interface-worker-example.mjs"
-      - "scripts/instrument-gui-demo.mjs"
-      - "scripts/prepare-instrument-ci*"
-      - "scripts/pre-push*"
-      - "package.json"
-      - ".node-version"
-      - "scripts/check-node-runtime*"
-      - "pnpm-workspace.yaml"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/instrument-interface.yml"
+    paths: ["VERSION", ".node-version"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: instrument-interface-${{ github.ref }}
-  cancel-in-progress: true
+  group: instrument-interface-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   synthetic-browser:

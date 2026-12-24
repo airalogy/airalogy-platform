@@ -7,7 +7,7 @@ import { delimiter, join } from "node:path"
 import process from "node:process"
 import test from "node:test"
 import { computeTestImage } from "./compute-runner-integration.mjs"
-import { aiIndependentSpecs, browserModes, runBrowserMatrix } from "./e2e-matrix.mjs"
+import { aiIndependentSpecs, browserModes, profileFiles, runBrowserMatrix } from "./e2e-matrix.mjs"
 
 import "./e2e-ci.test.mjs"
 import "./e2e-quick.test.mjs"
@@ -19,10 +19,12 @@ test("full browser acceptance starts real AI-on and AI-off instances with separa
     return { status: 0 }
   }, { AI_ENABLED: "inherited-must-not-win", E2E_KEEP_INFRA: "1", PRESERVED: "value" })
   assert.equal(status, 0)
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 4)
   for (const [index, [command, args, options]] of calls.entries()) {
     assert.equal(command, "corepack")
-    assert.deepEqual(args, ["pnpm", "e2e", ...(index ? aiIndependentSpecs : [])])
+    const profile = ["community", "community", "single_lab", "single_organization"][index]
+    assert.equal(options.env.E2E_DEPLOYMENT_MODE, profile)
+    assert.deepEqual(args, ["pnpm", "e2e", ...(index > 1 ? profileFiles(profile) : index ? aiIndependentSpecs : [])])
     assert.equal(options.env.AI_ENABLED, index ? "false" : "true")
     assert.equal(options.env.E2E_KEEP_INFRA, "0")
     assert.equal(options.env.PRESERVED, "value")
@@ -35,7 +37,7 @@ test("full browser acceptance starts real AI-on and AI-off instances with separa
 })
 
 test("browser matrix never hides failure or launches another instance after a failed gate", () => {
-  for (const failedMode of [0, 1]) {
+  for (const failedMode of [0, 1, 2, 3]) {
     let calls = 0
     const status = runBrowserMatrix(() => ({ status: calls++ === failedMode ? 9 : 0 }), {})
     assert.equal(status, 9)

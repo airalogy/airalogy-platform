@@ -2,69 +2,25 @@ name: Browser E2E
 
 on:
   workflow_dispatch:
+  workflow_call:
+  # Exact-commit release evidence. Ordinary runs use verification.yml.
   push:
     branches: [main]
-    paths:
-      - "apps/api/**"
-      - "apps/web/**"
-      - "packages/**"
-      - "tests/e2e/**"
-      - "scripts/e2e-*"
-      - "scripts/release-ci*"
-      - "patches/**"
-      - "tsconfig.base.json"
-      - "uno.config.ts"
-      - "VERSION"
-      - "scripts/check-image-availability*"
-      - "scripts/*object-storage*"
-      - "deploy/object-storage/**"
-      - "scripts/pre-push*.mjs"
-      - "playwright.config.ts"
-      - "package.json"
-      - ".node-version"
-      - "scripts/check-node-runtime*"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/e2e.yml"
-  pull_request:
-    paths:
-      - "apps/api/**"
-      - "apps/web/**"
-      - "packages/**"
-      - "tests/e2e/**"
-      - "scripts/e2e-*"
-      - "scripts/release-ci*"
-      - "patches/**"
-      - "tsconfig.base.json"
-      - "uno.config.ts"
-      - "VERSION"
-      - "scripts/check-image-availability*"
-      - "scripts/*object-storage*"
-      - "deploy/object-storage/**"
-      - "scripts/pre-push*.mjs"
-      - "playwright.config.ts"
-      - "package.json"
-      - ".node-version"
-      - "scripts/check-node-runtime*"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/e2e.yml"
+    paths: ["VERSION", ".node-version"]
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: browser-e2e-${{ github.ref }}
-  cancel-in-progress: true
+  group: browser-e2e-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   preflight:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       scope: ${{ steps.plan.outputs.scope }}
-      reuse: ${{ steps.plan.outputs.reuse }}
-      proof: ${{ steps.plan.outputs.proof }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -77,8 +33,6 @@ jobs:
           node-version-file: ".node-version"
       - name: Verify cold registry access and plan browser checks
         id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: node scripts/e2e-ci.mjs plan
       - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
       - id: storage
@@ -105,7 +59,6 @@ jobs:
 
   chromium:
     needs: preflight
-    if: needs.preflight.outputs.reuse == 'false'
     name: chromium-${{ matrix.mode }}-${{ matrix.shard }}-of-${{ matrix.total }}
     runs-on: ubuntu-latest
     # Each matrix job owns an entire disposable runner, DB, storage and accounts.
@@ -165,6 +118,11 @@ jobs:
 
       - name: Run browser E2E
         env:
+          # Keep hosted Compose bindings below the Linux ephemeral port range.
+          E2E_POSTGRES_PORT: "25432"
+          E2E_REDIS_PORT: "26379"
+          E2E_STORAGE_PORT: "29200"
+          E2E_CONSOLE_PORT: "29201"
           BROWSER_JOB: ${{ toJSON(matrix) }}
         run: node scripts/e2e-ci.mjs run
 
@@ -190,15 +148,6 @@ jobs:
         env:
           PREFLIGHT_RESULT: ${{ needs.preflight.result }}
           BROWSER_RESULT: ${{ needs.chromium.result }}
-          REUSE: ${{ needs.preflight.outputs.reuse }}
         run: |
           test "$PREFLIGHT_RESULT" = success
-          if [ "$REUSE" = true ]; then
-            test "$GITHUB_EVENT_NAME" = push && test "$GITHUB_REF" = refs/heads/main || exit 1
-            test "$BROWSER_RESULT" = skipped
-          else
-            test "$REUSE" = false && test "$BROWSER_RESULT" = success
-          fi
-      - name: Full browser receipt ${{ needs.preflight.outputs.proof }}
-        if: github.event_name == 'pull_request' && needs.preflight.outputs.scope == 'full' && needs.preflight.outputs.proof != ''
-        run: echo "Verified full browser matrix"
+          test "$BROWSER_RESULT" = success
