@@ -112,6 +112,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 - Activity review shows the current scope above a responsive daily heatmap. Selecting a day highlights it and opens its sources alongside the counts.
 - Project creation shows the required ID beside its link preview, with optional parent and scenario settings in a separate section.
 
+- Hosted CI balances browser tests by duration, selects suites for mapped PR changes and verifies full-run evidence before reuse on main. Single-lab smoke tests cache build layers while retaining recovery checks.
+
 ## [0.7.0] - 2026-12-11
 
 - Dragging on the meeting-room timeline now highlights the full interval and shows the room, start and end times, duration and availability before release.

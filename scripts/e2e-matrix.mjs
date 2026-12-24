@@ -3,6 +3,10 @@ import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 
+export const shardCounts = { enabled: 12, disabled: 2 }
+export const fullBrowserNames = Object.entries(shardCounts).flatMap(([mode, count]) =>
+  Array.from({ length: count }, (_, i) => `chromium-${mode}-${i + 1}-of-${count}`))
+
 export const aiIndependentSpecs = [
   "first-record",
   "recorder-conversation",

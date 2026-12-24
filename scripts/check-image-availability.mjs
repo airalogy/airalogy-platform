@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -20,6 +21,7 @@ export function imageReferences(source) {
 export function checkImageAvailability(references, run = spawnSync) {
   if (!references.length)
     throw new Error("No external images selected; refusing an empty availability check")
+  const digest = createHash("sha256")
   const config = mkdtempSync(join(tmpdir(), "platform-anonymous-registry-"))
   try {
     for (const reference of new Set(references)) {
@@ -35,10 +37,12 @@ export function checkImageAvailability(references, run = spawnSync) {
       })
       if (result.error || result.status !== 0)
         throw new Error(`External image unavailable: ${reference}. Cold CI/install cannot use a local cached image. Resolve registry access before long tests or publication. ${result.error?.message || result.stderr?.trim() || "Registry check failed"}`)
+      digest.update(JSON.stringify([reference, result.stdout]))
       const manifest = JSON.parse(result.stdout)
       if (manifest.schemaVersion !== 2 || (!manifest.manifests?.length && !manifest.layers?.length))
         throw new Error(`Registry did not return a usable image manifest: ${reference}`)
     }
+    return digest.digest("hex")
   }
   finally {
     rmSync(config, { recursive: true, force: true })

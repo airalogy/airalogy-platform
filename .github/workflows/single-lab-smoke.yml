@@ -2,6 +2,27 @@ name: Single-Lab Deployment Smoke
 
 on:
   workflow_dispatch:
+  # Main seeds caches readable by future PRs. No runtime data or .env is cached.
+  push:
+    branches: [main]
+    paths:
+      - ".node-version"
+      - "scripts/check-node-runtime*"
+      - "scripts/check-image-availability*"
+      - ".github/workflows/single-lab-smoke.yml"
+      - "deploy/single-lab/compose.yml"
+      - "deploy/single-lab/web.Dockerfile"
+      - "deploy/object-storage/**"
+      - "apps/api/*Dockerfile"
+      - "apps/api/uv.lock"
+      - "apps/api/pyproject.toml"
+      - "apps/api/*requirements*"
+      - "packages/masterbrain/pyproject.toml"
+      - "**/package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "patches/**"
+      - ".dockerignore"
   pull_request:
     paths:
       - "apps/api/**"
@@ -22,12 +43,19 @@ on:
       - ".node-version"
       - ".github/workflows/single-lab-smoke.yml"
 
+permissions:
+  contents: read
+
 concurrency:
   group: single-lab-smoke-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   deployment-smoke:
+    name: ${{ github.event_name == 'push' && 'warm-build-cache' || 'deployment-smoke' }}
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: "false"
+      DOCKER_BUILD_SUMMARY: "false"
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -51,21 +79,52 @@ jobs:
           bash -n scripts/*.sh
           ./scripts/preflight.sh --config-only
 
+      - name: Select a shared builder for Bake and the normal install script
+        id: builder
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
+      - name: Resolve the installer's exact build definitions
+        working-directory: deploy/single-lab
+        run: |
+          echo "BUILDX_BUILDER=${{ steps.builder.outputs.name }}" >> "$GITHUB_ENV"
+          docker compose --env-file .env -f compose.yml --profile build-only build --print > "$RUNNER_TEMP/compose-bake.json"
+      - name: Cache independent build stages for each service
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7
+        with:
+          source: .
+          files: ${{ runner.temp }}/compose-bake.json
+          builder: ${{ steps.builder.outputs.name }}
+          set: |
+            *.output=type=cacheonly
+            web.cache-from=type=gha,scope=smoke-web
+            api-server.cache-from=type=gha,scope=smoke-api-server
+            protocol-executor-image.cache-from=type=gha,scope=smoke-protocol-executor-image
+            db.cache-from=type=gha,scope=smoke-db
+            minio.cache-from=type=gha,scope=smoke-minio
+            ${{ github.event_name == 'push' && 'web.cache-to=type=gha,mode=max,scope=smoke-web,ignore-error=true' || '' }}
+            ${{ github.event_name == 'push' && 'api-server.cache-to=type=gha,mode=max,scope=smoke-api-server,ignore-error=true' || '' }}
+            ${{ github.event_name == 'push' && 'protocol-executor-image.cache-to=type=gha,mode=max,scope=smoke-protocol-executor-image,ignore-error=true' || '' }}
+            ${{ github.event_name == 'push' && 'db.cache-to=type=gha,mode=max,scope=smoke-db,ignore-error=true' || '' }}
+            ${{ github.event_name == 'push' && 'minio.cache-to=type=gha,mode=max,scope=smoke-minio,ignore-error=true' || '' }}
+
       - name: Build and start from empty volumes
+        if: github.event_name != 'push'
         working-directory: deploy/single-lab
         run: ./scripts/start.sh
 
       - name: Run account and permission acceptance flow
+        if: github.event_name != 'push'
         working-directory: deploy/single-lab
         run: ./scripts/acceptance-test.sh
 
       - name: Verify backup and restore
+        if: github.event_name != 'push'
         working-directory: deploy/single-lab
         run: |
           backup_path="$(./scripts/backup.sh ci-restore)"
           ./scripts/restore.sh "$backup_path" --yes
 
       - name: Rehearse managed backup on a clean data root
+        if: github.event_name != 'push'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y restic
@@ -73,17 +132,18 @@ jobs:
           bash tests/deployment/managed-backup-smoke.sh
 
       - name: Verify upgrade and rollback
+        if: github.event_name != 'push'
         working-directory: deploy/single-lab
         run: |
           ./scripts/upgrade.sh --no-pull
           ./scripts/rollback.sh --yes
 
       - name: Show service logs on failure
-        if: failure()
+        if: failure() && github.event_name != 'push'
         working-directory: deploy/single-lab
         run: docker compose --env-file .env -f compose.yml logs --no-color --tail=300
 
       - name: Clean up
-        if: always()
+        if: always() && github.event_name != 'push'
         working-directory: deploy/single-lab
         run: docker compose --env-file .env -f compose.yml down --volumes --remove-orphans

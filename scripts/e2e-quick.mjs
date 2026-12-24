@@ -7,7 +7,7 @@ import { aiIndependentSpecs, runBrowserMatrix } from "./e2e-matrix.mjs"
 
 const fileFor = name => `tests/e2e/specs/${name}.spec.ts`
 const profileSpecs = new Map([
-  ...["external-collaborators", "meeting-action-plan", "my-work", "organization-backup-settings", "organization-management", "organization-ownership", "single-organization-workspace"].map(name => [fileFor(name), ["single_organization"]]),
+  ...["external-collaborators", "meeting-action-plan", "my-work", "organization-backup-settings", "organization-management", "organization-modules", "organization-ownership", "single-organization-workspace", "unit-workspace"].map(name => [fileFor(name), ["single_organization"]]),
   [fileFor("single-lab-workspace"), ["single_lab"]],
   [fileFor("workspace-sharing"), ["single_organization", "single_lab"]],
 ])
@@ -48,7 +48,7 @@ function changedFiles() {
   ])]
 }
 
-// This optional developer shortcut never supplies a release or PR receipt.
+// Only the file selection is shared with CI. Local runs never provide hosted evidence.
 export function quickPlan(paths) {
   if (paths.length === 0)
     return { kind: "clean", runs: [] }
