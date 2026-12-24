@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import { load } from "js-yaml"
 import { buildCheckPlan, buildLocalCheckPlan, checks } from "./pre-push.mjs"
+import { selectSuites } from "./pre-push-tiers.mjs"
+import "./pre-push-tiers.test.mjs"
 
 const ids = (files, full = false, host = "linux") => buildCheckPlan(files, full, host).map(check => check.id)
 
@@ -35,18 +37,16 @@ test("local and hosted full browser gates share both actual AI capability modes"
   assert.equal(checks.fullE2e.command, "node")
   assert.deepEqual(checks.fullE2e.args, ["scripts/e2e-matrix.mjs"])
   const workflow = load(readFileSync(".github/workflows/e2e.yml", "utf8"))
-  for (const event of ["push", "pull_request"])
-    assert.ok(workflow.on[event].paths.includes("scripts/e2e-*"))
+  assert.ok(selectSuites(["scripts/e2e-matrix.mjs"]).includes("browser"))
   assert.match(workflow.jobs.chromium.strategy.matrix, /fromJSON\(needs.preflight.outputs.matrix\)/)
   assert.ok(workflow.jobs.chromium.steps.some(step => step.run === "node scripts/e2e-ci.mjs run"))
-  assert.equal(workflow.jobs.chromium.if, "needs.preflight.outputs.reuse == 'false'")
+  assert.equal(workflow.jobs.chromium.if, undefined)
   assert.equal(workflow.jobs.chromium.needs, "preflight")
   assert.equal(workflow.jobs["browser-gate"].if, "always()")
   assert.deepEqual(workflow.jobs["browser-gate"].needs, ["preflight", "chromium"])
   const gate = workflow.jobs["browser-gate"].steps[0].run
   assert.match(gate, /test "\$PREFLIGHT_RESULT" = success/)
-  assert.match(gate, /test "\$REUSE" = false && test "\$BROWSER_RESULT" = success/)
-  assert.match(gate, /test "\$GITHUB_REF" = refs\/heads\/main/)
+  assert.match(gate, /test "\$BROWSER_RESULT" = success/)
   const budgetMinutes = workflow.jobs.chromium["timeout-minutes"]
   assert.ok(budgetMinutes >= 20 && budgetMinutes <= 30, "each isolated shard has a bounded 20–30 minute budget")
   assert.match(readFileSync("playwright.config.ts", "utf8"), /timeout:\s*60_000/, "retain the one-minute per-test timeout")
@@ -90,17 +90,10 @@ test("native compilation never opts into graphical or physical equipment tests",
   assert.ok(!ids(["apps/instrument-interface/src/native-cli.mjs"]).includes("native-build-tests"))
 })
 
-test("interface CI path filters do not silently outrun local check selection", () => {
-  const workflow = load(readFileSync(".github/workflows/instrument-interface.yml", "utf8"))
-  for (const event of ["push", "pull_request"]) {
-    for (const pattern of workflow.on[event].paths) {
-      const file = pattern.replace("**", "fixture.mjs").replace("*", "fixture")
-      // Preparation/hook code is tested without invoking privileged CI setup locally.
-      if (/^scripts\/(?:prepare-instrument-ci|pre-push)/.test(file))
-        includes([file], ["ci-config"])
-      else
-        includes([file], ["gateway-cli", "instrument-contract", "interface-tests", "interface-demo", "native-build-tests"], "darwin")
-    }
+test("interface changes retain native checks locally and in CI", () => {
+  for (const file of ["apps/instrument-interface/src/fixture.mjs", "apps/instrument-gateway/src/fixture.py", "apps/api/app/services/instrument_survey.schema.json", "scripts/sync-instrument-contract.mjs"]) {
+    assert.ok(selectSuites([file]).includes("native"))
+    includes([file], ["gateway-cli", "instrument-contract", "interface-tests", "interface-demo", "native-build-tests"], "darwin")
   }
 })
 
@@ -147,8 +140,8 @@ test("isolated analysis edits retain real database and worker acceptance", () =>
     assert.ok(!ids([file]).includes("gateway-tests"), `${file}: unrelated Gateway tests selected`)
   }
   const workflow = load(readFileSync(".github/workflows/research-integration.yml", "utf8"))
-  for (const event of ["push", "pull_request"])
-    assert.ok(workflow.on[event].paths.includes("apps/api/**"), `${event}: analysis API and test edits must reach CI integration`)
+  for (const file of analysisFiles)
+    assert.ok(selectSuites([file]).includes("integration"), file)
   const commands = Object.values(workflow.jobs).flatMap(job => job.steps ?? []).map(step => step.run ?? "").join("\n")
   assert.ok(commands.includes("pnpm research:integration"))
   assert.deepEqual(checks.researchIntegration.args, ["pnpm", "research:integration"])
@@ -163,8 +156,7 @@ test("isolated analysis edits retain real database and worker acceptance", () =>
   assert.ok(entry.includes("prepareComputeTestImage()"), "real execution cannot silently skip in the shared gate")
   assert.ok(entry.includes("tests/e2e/scripts/research-integration.sh"))
   assert.equal(JSON.parse(readFileSync("package.json", "utf8")).scripts["research:integration"], "node scripts/research-integration.mjs")
-  for (const event of ["push", "pull_request"])
-    assert.ok(workflow.on[event].paths.includes("apps/compute-runner/src/**"), "Runner-only changes must still verify the real server contract")
+  assert.ok(selectSuites(["apps/compute-runner/src/runner.py"]).includes("integration"))
 })
 
 test("versioned Workflow changes retain database and runtime acceptance", () => {
@@ -289,10 +281,10 @@ test("test-only and Python-only edits avoid unrelated frontend type builds", () 
 test("feature pushes do not duplicate PR checks; main, manual and release gates remain", () => {
   for (const file of ["backend-smoke", "frontend-lint", "ci-preflight", "compute-runner", "instrument-gateway", "instrument-interface", "e2e", "research-integration", "network-preflight"]) {
     const workflow = load(readFileSync(`.github/workflows/${file}.yml`, "utf8"))
-    assert.deepEqual(workflow.on.push.branches, ["main"], file)
-    assert.ok(workflow.on.pull_request.paths.length > 0, file)
+    assert.equal(workflow.on.pull_request, undefined, file)
+    assert.ok(Object.hasOwn(workflow.on, "workflow_call"), file)
     assert.ok(Object.hasOwn(workflow.on, "workflow_dispatch"), file)
-    assert.equal(workflow.concurrency["cancel-in-progress"], true, file)
+    assert.match(workflow.concurrency["cancel-in-progress"], /pull_request/, file)
   }
   const release = load(readFileSync(".github/workflows/release.yml", "utf8"))
   assert.equal(release.concurrency["cancel-in-progress"], false)
@@ -328,7 +320,7 @@ test("default local profile is affected, fast and explicitly distinct from relea
   assert.deepEqual(local(["docs/en/guide.md"]), ["version", "docs"])
   assert.ok(!local(["apps/web/src/views/home/index.vue"]).includes("api-tests"))
   assert.ok(!local(["apps/api/app/services/record_analyses.py"]).includes("types"))
-  for (const id of ["version", "lint", "types"])
+  for (const id of ["version", "lint", "web-tests"])
     assert.ok(local(["apps/web/src/views/home/index.vue"]).includes(id))
   for (const id of ["api-compile", "api-tests"])
     assert.ok(local(["apps/api/app/services/record_analyses.py"]).includes(id))

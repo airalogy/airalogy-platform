@@ -1,24 +1,19 @@
 name: Documentation
 
 on:
+  workflow_dispatch:
+  workflow_call:
+  # Exact-commit release evidence. Ordinary runs use verification.yml.
   push:
     branches: [main]
-    paths:
-      - docs/**
-      - .github/workflows/docs.yml
-      - package.json
-      - .node-version
-      - scripts/check-node-runtime*
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-  workflow_dispatch:
+    paths: ["VERSION", ".node-version"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: documentation-${{ github.ref }}
-  cancel-in-progress: true
+  group: documentation-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:

@@ -1,22 +1,13 @@
 name: Network Preflight
 on:
-  push:
-    branches: [main]
-    paths:
-      - "deploy/single-lab/**"
-      - "tests/deployment/**"
-      - ".github/workflows/network-preflight.yml"
-  pull_request:
-    paths:
-      - "deploy/single-lab/**"
-      - "tests/deployment/**"
-      - ".github/workflows/network-preflight.yml"
   workflow_dispatch:
+  workflow_call:
+
 permissions:
   contents: read
 concurrency:
-  group: network-preflight-${{ github.ref }}
-  cancel-in-progress: true
+  group: network-preflight-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   regression:

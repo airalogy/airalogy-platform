@@ -2,35 +2,18 @@ name: Compute Runner
 
 on:
   workflow_dispatch:
+  workflow_call:
+  # Exact-commit release evidence. Ordinary runs use verification.yml.
   push:
     branches: [main]
-    paths:
-      - "apps/compute-runner/**"
-      - "scripts/compute-runner-integration.mjs"
-      - "scripts/pre-push*"
-      - "scripts/check-node-runtime*"
-      - ".node-version"
-      - "apps/api/app/routers/analysis_compute.py"
-      - "apps/api/app/routers/research_compute_jobs.py"
-      - "apps/api/app/services/analysis_compute*.py"
-      - "apps/api/app/services/research_compute_jobs.py"
-      - ".github/workflows/compute-runner.yml"
-  pull_request:
-    paths:
-      - "apps/compute-runner/**"
-      - "scripts/compute-runner-integration.mjs"
-      - "scripts/pre-push*"
-      - "scripts/check-node-runtime*"
-      - ".node-version"
-      - "apps/api/app/routers/analysis_compute.py"
-      - "apps/api/app/routers/research_compute_jobs.py"
-      - "apps/api/app/services/analysis_compute*.py"
-      - "apps/api/app/services/research_compute_jobs.py"
-      - ".github/workflows/compute-runner.yml"
+    paths: ["VERSION", ".node-version"]
+
+permissions:
+  contents: read
 
 concurrency:
-  group: compute-runner-${{ github.ref }}
-  cancel-in-progress: true
+  group: compute-runner-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test-and-package:

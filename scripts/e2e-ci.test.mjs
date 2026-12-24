@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import { load } from "js-yaml"
 import { canReuse, changes, findReceipt, fingerprint, inventory, planBrowsers, preflightOS, runBrowserJob, timings } from "./e2e-ci.mjs"
-import { aiIndependentSpecs, fullBrowserNames } from "./e2e-matrix.mjs"
+import { aiIndependentSpecs, fullBrowserNames, profileSpecs } from "./e2e-matrix.mjs"
 import { requiredSourceCI, verifySourceJobs } from "./release-ci.mjs"
 
 test("duration balancing partitions each full browser inventory exactly once", () => {
@@ -21,7 +21,7 @@ test("duration balancing partitions each full browser inventory exactly once", (
     assert.ok(Math.max(...times) - Math.min(...times) <= Math.max(...files.map(file => timings().get(file)?.[mode] || 90)))
   }
   const unmeasured = planBrowsers([], new Map()).matrix.include
-  assert.equal(unmeasured.flatMap(job => job.files).length, inventory().length + aiIndependentSpecs.length)
+  assert.equal(unmeasured.flatMap(job => job.files).length, inventory().length + aiIndependentSpecs.length + [...profileSpecs.values()].flat().length)
   assert.ok(unmeasured.every(job => job.seconds === job.files.length * 90))
 })
 
@@ -36,6 +36,11 @@ test("focused PRs honor AI and deployment profiles, shared and missing inputs fo
   assert.ok(work.matrix.include.some(j => j.mode === "single_organization" && j.files.includes("tests/e2e/specs/my-work.spec.ts")))
   for (const path of ["tests/e2e/specs/missing.spec.ts", "apps/api/app/main.py", "pnpm-lock.yaml", "VERSION", "playwright.config.ts", ".github/workflows/e2e.yml"])
     assert.equal(planBrowsers([file, path]).scope, "full")
+  assert.ok(plan.matrix.include[0].files.includes("tests/e2e/specs/create-project.spec.ts"))
+  for (const [file, profiles] of profileSpecs) {
+    for (const mode of profiles)
+      assert.equal(planBrowsers([]).matrix.include.filter(j => j.mode === mode && j.files.includes(file)).length, 1)
+  }
   const code = runBrowserJob(plan.matrix.include[1], (command, args, options) => {
     assert.equal(command, "corepack")
     assert.deepEqual(args, ["pnpm", "e2e", "tests/e2e/specs/first-record\\.spec\\.ts$"])
@@ -86,21 +91,27 @@ function receipt() {
     run_attempt: 1,
     head_sha: head,
     event: "pull_request",
-    path: ".github/workflows/e2e.yml",
+    path: ".github/workflows/verification.yml",
     created_at: new Date(now - 120000).toISOString(),
     repository: { full_name: repository },
     head_repository: { full_name: repository },
   }
   const runs = { total_count: 1, workflow_runs: [run] }
-  const jobs = requiredSourceCI["e2e.yml"].map(name => ({ ...success, name, head_sha: head, run_id: run.id, run_attempt: run.run_attempt, labels: ["ubuntu-latest"] }))
-  jobs.at(-1).steps = [{ ...success, name: `Full browser receipt ${proof}` }]
+  const expected = ["scope", "ci-gate", ...requiredSourceCI["e2e.yml"].map(name => `browser / ${name}`)]
+  const jobs = expected.map(name => ({ ...success, name, head_sha: head, run_id: run.id, run_attempt: run.run_attempt, labels: ["ubuntu-latest"] }))
+  jobs[1].steps = [{ ...success, name: `Verification receipt ${proof}` }]
   const current = { ...run }
   const request = async path => path.includes("workflows/") ? runs : path.endsWith("/runs/12") ? current : { total_count: jobs.length, jobs }
-  return { runs, run, jobs, current, verify: () => findReceipt({ repository, head, proof, request, now }) }
+  return { runs, run, jobs, current, verify: () => findReceipt({ repository, head, proof, request, now, expected, unselected: ["docs"] }) }
 }
 
 test("only complete, latest, same-repository, successful browser evidence can be reused", async () => {
   assert.equal(await receipt().verify(), 12)
+  const scoped = receipt()
+  scoped.jobs.push({ ...scoped.jobs[0], name: "docs", conclusion: "skipped" })
+  assert.equal(await scoped.verify(), 12)
+  scoped.jobs.at(-1).name = "unexpected"
+  assert.equal(await scoped.verify(), null)
   for (const mutate of [
     f => f.runs.total_count++,
     f => f.run.head_repository.full_name = "fork/platform",
@@ -114,8 +125,8 @@ test("only complete, latest, same-repository, successful browser evidence can be
     f => f.jobs[1].head_sha = input.tree,
     f => f.jobs[0].labels.push("self-hosted"),
     f => f.jobs[2].conclusion = "skipped",
-    f => f.jobs.at(-1).steps[0].name = "Wrong digest",
-    f => f.jobs.at(-1).steps[0].conclusion = "skipped",
+    f => f.jobs[1].steps[0].name = "Wrong digest",
+    f => f.jobs[1].steps[0].conclusion = "skipped",
     (f) => {
       f.runs.workflow_runs.push({ ...f.run, run_number: 8, conclusion: "cancelled" })
       f.runs.total_count++
@@ -125,20 +136,18 @@ test("only complete, latest, same-repository, successful browser evidence can be
     mutate(fixture)
     assert.equal(await fixture.verify(), null)
   }
-  const partial = receipt().jobs.filter(j => !j.name.startsWith("chromium-"))
+  const partial = requiredSourceCI["e2e.yml"].filter(name => !name.startsWith("chromium-")).map(name => ({ ...success, name }))
   assert.throws(() => verifySourceJobs(partial, requiredSourceCI["e2e.yml"]), /Required/)
 })
 
-test("browser gate rejects failure and only permits a verified skip on main", () => {
+test("browser gate rejects skipped and failed shards even on main", () => {
   const workflow = load(readFileSync(".github/workflows/e2e.yml", "utf8"))
   const command = workflow.jobs["browser-gate"].steps[0].run
   const gate = env => spawnSync("bash", ["-e", "-c", command], {
     env: { PREFLIGHT_RESULT: "success", BROWSER_RESULT: "success", REUSE: "false", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main", ...env },
   }).status
   assert.equal(gate({}), 0)
-  const reuse = { BROWSER_RESULT: "skipped", REUSE: "true" }
-  assert.equal(gate(reuse), 0)
-  for (const env of [{ ...reuse, GITHUB_EVENT_NAME: "pull_request" }, { ...reuse, PREFLIGHT_RESULT: "failure" }, { BROWSER_RESULT: "skipped" }, { BROWSER_RESULT: "cancelled" }, { REUSE: "" }])
+  for (const env of [{ PREFLIGHT_RESULT: "failure" }, { BROWSER_RESULT: "skipped" }, { BROWSER_RESULT: "cancelled" }, { BROWSER_RESULT: "failure" }])
     assert.notEqual(gate(env), 0)
 })
 
@@ -155,6 +164,6 @@ test("deployment cache leaves PR recovery rehearsals intact and separate from ma
   }
   for (const script of ["start.sh", "acceptance-test.sh", "backup.sh", "restore.sh", "managed-backup-smoke.sh", "upgrade.sh", "rollback.sh"]) {
     const step = steps.find(step => step.run?.includes(script))
-    assert.equal(step.if, "github.event_name != 'push'", script)
+    assert.equal(step.if, "inputs.warm != true", script)
   }
 })

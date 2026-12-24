@@ -14,6 +14,7 @@ English changelog: [CHANGELOG.md](./CHANGELOG.md)。
 
 ## [未发布]
 
+- 开发检查按本地、PR、主分支和发布分级。夜间全量回归增加独立的单机构与单实验室浏览器环境。
 - Aira 支持按负责人和当前状态盘点项目事项，避免重复计算历史变更。并列时列出所有并列负责人，检索结果不完整时不做排名。
 - Masterbrain 使用 Pydantic AI 处理流式对话、项目检索和结构化写作，通过 OpenAI SDK 调用兼容服务。每次模型请求分别记录用量，Platform 继续校验访问权限和引用来源。
 - 升级时需同时重建 API 和协议执行镜像。已移除 LiteLLM、LangChain 和 LangGraph，使用这些库的自定义协议需先迁移。保留既有对话和用量记录。

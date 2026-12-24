@@ -2,57 +2,22 @@ name: Single-Lab Deployment Smoke
 
 on:
   workflow_dispatch:
-  # Main seeds caches readable by future PRs. No runtime data or .env is cached.
-  push:
-    branches: [main]
-    paths:
-      - ".node-version"
-      - "scripts/check-node-runtime*"
-      - "scripts/check-image-availability*"
-      - ".github/workflows/single-lab-smoke.yml"
-      - "deploy/single-lab/compose.yml"
-      - "deploy/single-lab/web.Dockerfile"
-      - "deploy/object-storage/**"
-      - "apps/api/*Dockerfile"
-      - "apps/api/uv.lock"
-      - "apps/api/pyproject.toml"
-      - "apps/api/*requirements*"
-      - "packages/masterbrain/pyproject.toml"
-      - "**/package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "patches/**"
-      - ".dockerignore"
-  pull_request:
-    paths:
-      - "apps/api/**"
-      - "apps/web/**"
-      - "packages/**"
-      - "deploy/single-lab/**"
-      - "tests/deployment/**"
-      - "deploy/object-storage/**"
-      - "scripts/*object-storage*"
-      - ".dockerignore"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "tsconfig.base.json"
-      - "uno.config.ts"
-      - "patches/**"
-      - "scripts/check-image-availability*"
-      - ".node-version"
-      - ".github/workflows/single-lab-smoke.yml"
+  workflow_call:
+    inputs:
+      warm:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: single-lab-smoke-${{ github.ref }}
-  cancel-in-progress: true
+  group: single-lab-smoke-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   deployment-smoke:
-    name: ${{ github.event_name == 'push' && 'warm-build-cache' || 'deployment-smoke' }}
+    name: ${{ inputs.warm && 'warm-build-cache' || 'deployment-smoke' }}
     env:
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       DOCKER_BUILD_SUMMARY: "false"
@@ -107,24 +72,24 @@ jobs:
             ${{ github.event_name == 'push' && 'minio.cache-to=type=gha,mode=max,scope=smoke-minio,ignore-error=true' || '' }}
 
       - name: Build and start from empty volumes
-        if: github.event_name != 'push'
+        if: inputs.warm != true
         working-directory: deploy/single-lab
         run: ./scripts/start.sh
 
       - name: Run account and permission acceptance flow
-        if: github.event_name != 'push'
+        if: inputs.warm != true
         working-directory: deploy/single-lab
         run: ./scripts/acceptance-test.sh
 
       - name: Verify backup and restore
-        if: github.event_name != 'push'
+        if: inputs.warm != true
         working-directory: deploy/single-lab
         run: |
           backup_path="$(./scripts/backup.sh ci-restore)"
           ./scripts/restore.sh "$backup_path" --yes
 
       - name: Rehearse managed backup on a clean data root
-        if: github.event_name != 'push'
+        if: inputs.warm != true
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y restic
@@ -132,18 +97,18 @@ jobs:
           bash tests/deployment/managed-backup-smoke.sh
 
       - name: Verify upgrade and rollback
-        if: github.event_name != 'push'
+        if: inputs.warm != true
         working-directory: deploy/single-lab
         run: |
           ./scripts/upgrade.sh --no-pull
           ./scripts/rollback.sh --yes
 
       - name: Show service logs on failure
-        if: failure() && github.event_name != 'push'
+        if: failure() && inputs.warm != true
         working-directory: deploy/single-lab
         run: docker compose --env-file .env -f compose.yml logs --no-color --tail=300
 
       - name: Clean up
-        if: always() && github.event_name != 'push'
+        if: always() && inputs.warm != true
         working-directory: deploy/single-lab
         run: docker compose --env-file .env -f compose.yml down --volumes --remove-orphans

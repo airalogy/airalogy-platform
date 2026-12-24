@@ -1,0 +1,138 @@
+name: Verification
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # 02:17 Asia/Shanghai, isolated from pushes, using the default branch.
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: verification-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      suites: ${{ steps.plan.outputs.suites }}
+      proof: ${{ steps.plan.outputs.proof }}
+      warm: ${{ steps.plan.outputs.warm }}
+      reused: ${{ steps.plan.outputs.reused }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: ".node-version"
+      - name: Validate version and repository privacy
+        run: |
+          node scripts/check-version.mjs
+          python3 scripts/check-private-data.py
+      - name: Select suites and verify any main reuse
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/pre-push-tiers.mjs
+
+  frontend:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'frontend')
+    uses: ./.github/workflows/frontend-lint.yml
+
+  backend:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'backend')
+    uses: ./.github/workflows/backend-smoke.yml
+
+  integration:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'integration')
+    uses: ./.github/workflows/research-integration.yml
+
+  docs:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'docs')
+    uses: ./.github/workflows/docs.yml
+
+  compute:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'compute')
+    uses: ./.github/workflows/compute-runner.yml
+
+  gateway:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'gateway')
+    uses: ./.github/workflows/instrument-gateway.yml
+
+  native:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'native')
+    uses: ./.github/workflows/instrument-interface.yml
+
+  tools:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'tools')
+    uses: ./.github/workflows/ci-preflight.yml
+
+  network:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'network')
+    uses: ./.github/workflows/network-preflight.yml
+
+  deploy:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'deploy')
+    uses: ./.github/workflows/single-lab-smoke.yml
+    with:
+      warm: ${{ needs.scope.outputs.warm == 'true' }}
+
+  browser:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'browser')
+    uses: ./.github/workflows/e2e.yml
+
+  ci-gate:
+    if: always()
+    needs: [scope, frontend, backend, integration, docs, compute, gateway, native, tools, network, deploy, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require every selected suite to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          jobs = json.loads(os.environ["RESULTS"])
+          scope = jobs.pop("scope")
+          if scope["result"] != "success":
+              raise SystemExit("Cannot trust a failed scope check")
+          outputs = scope["outputs"]
+          selected = set(json.loads(outputs["suites"]))
+          if not selected <= jobs.keys():
+              raise SystemExit("Unknown suite in plan")
+          if os.environ["GITHUB_EVENT_NAME"] in ("schedule", "workflow_dispatch") and selected != jobs.keys():
+              raise SystemExit("Full run has incomplete coverage")
+          if outputs.get("reused") or outputs["warm"] == "true":
+              if os.environ["GITHUB_EVENT_NAME"] != "push" or os.environ["GITHUB_REF"] != "refs/heads/main":
+                  raise SystemExit("Reuse only allowed on main pushes")
+          elif not selected:
+              raise SystemExit("Empty test plan")
+          for name, job in jobs.items():
+              want = "success" if name in selected else "skipped"
+              if job["result"] != want:
+                  raise SystemExit(f"{name} yielded {job['result']}, expected {want}")
+          PY
+      - name: Verification receipt ${{ needs.scope.outputs.proof }}
+        if: github.event_name == 'pull_request' && needs.scope.outputs.proof != ''
+        run: echo "All selected PR suites passed"

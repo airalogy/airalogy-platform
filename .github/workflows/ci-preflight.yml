@@ -2,44 +2,18 @@ name: CI Preflight
 
 on:
   workflow_dispatch:
+  workflow_call:
+  # Exact-commit release evidence. Ordinary runs use verification.yml.
   push:
     branches: [main]
-    paths:
-      - ".github/**"
-      - ".husky/**"
-      - "scripts/**"
-      - "deploy/object-storage/**"
-      - "deploy/internal/**"
-      - "tests/deployment/**"
-      - "apps/instrument-gateway/bootstrap.py"
-      - "apps/instrument-gateway/tests/test_bootstrap.py"
-      - "package.json"
-      - ".node-version"
-      - "scripts/check-node-runtime*"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-  pull_request:
-    paths:
-      - ".github/**"
-      - ".husky/**"
-      - "scripts/**"
-      - "deploy/object-storage/**"
-      - "deploy/internal/**"
-      - "tests/deployment/**"
-      - "apps/instrument-gateway/bootstrap.py"
-      - "apps/instrument-gateway/tests/test_bootstrap.py"
-      - "package.json"
-      - ".node-version"
-      - "scripts/check-node-runtime*"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
+    paths: ["VERSION", ".node-version"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-preflight-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-preflight-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   platforms:

@@ -2,39 +2,18 @@ name: Frontend Lint
 
 on:
   workflow_dispatch:
+  workflow_call:
+  # Exact-commit release evidence. Ordinary runs use verification.yml.
   push:
     branches: [main]
-    paths:
-      - "apps/web/**"
-      - "apps/api/app/aira_skills.json"
-      - "packages/**"
-      - "package.json"
-      - ".node-version"
-      - "scripts/check-node-runtime*"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "tsconfig*.json"
-      - "eslint.config.mjs"
-      - "uno.config.ts"
-      - ".github/workflows/frontend-lint.yml"
-  pull_request:
-    paths:
-      - "apps/web/**"
-      - "apps/api/app/aira_skills.json"
-      - "packages/**"
-      - "package.json"
-      - ".node-version"
-      - "scripts/check-node-runtime*"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "tsconfig*.json"
-      - "eslint.config.mjs"
-      - "uno.config.ts"
-      - ".github/workflows/frontend-lint.yml"
+    paths: ["VERSION", ".node-version"]
+
+permissions:
+  contents: read
 
 concurrency:
-  group: frontend-lint-${{ github.ref }}
-  cancel-in-progress: true
+  group: frontend-lint-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:

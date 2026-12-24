@@ -4,9 +4,9 @@ import { appendFileSync, readdirSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { checkImageAvailability, checkStorageSourceAvailability, externalBuildInputs } from "./check-image-availability.mjs"
-import { aiIndependentSpecs, shardCounts } from "./e2e-matrix.mjs"
+import { aiIndependentSpecs, profileFiles, shardCounts } from "./e2e-matrix.mjs"
 import { quickPlan } from "./e2e-quick.mjs"
-import { requiredSourceCI, verifySourceJobs } from "./release-ci.mjs"
+import { verifySourceJobs } from "./release-ci.mjs"
 
 const prefix = "tests/e2e/specs/"
 const isSpec = file => /^tests\/e2e\/specs\/(?:[\w-]+\/)*[\w-]+\.spec\.ts$/.test(file)
@@ -35,9 +35,28 @@ export function timings() {
 // New specs get a conservative weight. Only the inventory determines membership.
 export function planBrowsers(paths, weights = timings()) {
   const files = inventory()
-  const selected = quickPlan(paths)
+  const selected = quickPlan(paths.length > 300 ? [] : paths)
   const focused = selected.kind === "focused" && selected.runs.every(run => run.files.every(file => files.includes(file)))
   const runs = focused ? selected.runs : [{ mode: "enabled", files }, { mode: "disabled", files: aiIndependentSpecs }]
+  if (focused) {
+    // Exercise real sign-in and project creation even for a one-file change.
+    const smoke = `${prefix}create-project.spec.ts`
+    if (!files.includes(smoke))
+      throw new Error("Missing core browser smoke spec")
+    const community = runs.find(run => run.mode === "enabled")
+    if (!community)
+      runs.push({ mode: "enabled", files: [smoke] })
+    else if (!community.files.includes(smoke))
+      community.files.push(smoke)
+  }
+  else {
+    for (const mode of singleModes) {
+      const applicable = profileFiles(mode)
+      if (applicable.length < shardCounts[mode] || applicable.some(file => !files.includes(file)))
+        throw new Error("Invalid deployment profile browser inventory")
+      runs.push({ mode, files: applicable })
+    }
+  }
   const include = runs.flatMap(({ mode, files }) => {
     const seconds = file => weights.get(file)?.[mode] || 90
     const duration = files.reduce((sum, file) => sum + seconds(file), 0)
@@ -107,44 +126,45 @@ function passed(value) {
 }
 
 // Only trust GitHub's run and step metadata. Never fetch or execute PR artifacts.
-export async function findReceipt({ repository, head, proof, request, now = Date.now() }) {
+export async function findReceipt({ repository, head, proof, request, expected, unselected, now = Date.now() }) {
   if (!/^[a-f0-9]{64}$/.test(proof) || !/^[a-f0-9]{40}$/.test(head))
     return null
   const api = `/repos/${repository}/actions`
-  const data = await request(`${api}/workflows/e2e.yml/runs?event=pull_request&head_sha=${head}&per_page=100`)
+  const data = await request(`${api}/workflows/verification.yml/runs?event=pull_request&head_sha=${head}&per_page=100`)
   if (!data.total_count || data.total_count !== data.workflow_runs.length)
     return null
   const [run] = data.workflow_runs.sort((a, b) => b.run_number - a.run_number || b.run_attempt - a.run_attempt)
   const age = now - Date.parse(run.created_at)
   if (!passed(run) || run.head_sha !== head || run.event !== "pull_request"
     || run.repository?.full_name !== repository || run.head_repository?.full_name !== repository
-    || run.path !== ".github/workflows/e2e.yml" || !(age >= 0 && age < 6 * 3600_000)
+    || run.path !== ".github/workflows/verification.yml" || !(age >= 0 && age < 6 * 3600_000)
     || !Number.isSafeInteger(run.id) || !Number.isSafeInteger(run.run_attempt)) {
     return null
   }
   const attempt = `${api}/runs/${run.id}/attempts/${run.run_attempt}`
   const { jobs, total_count: count } = await request(`${attempt}/jobs?per_page=100`)
-  const expected = requiredSourceCI["e2e.yml"]
-  if (count !== expected.length || jobs.length !== count
-    || jobs.some(job => job.head_sha !== head || job.run_id !== run.id || job.run_attempt !== run.run_attempt
-      || !job.labels?.includes("ubuntu-latest"))) {
+  if (!count || jobs.length !== count || jobs.some(job => job.head_sha !== head || job.run_id !== run.id || job.run_attempt !== run.run_attempt))
+    return null
+  const active = jobs.filter(job => job.conclusion !== "skipped")
+  if (active.length !== expected.length || active.some(job => !job.labels?.some(label => ["ubuntu-latest", "macos-latest"].includes(label)))
+    || jobs.some(job => job.conclusion === "skipped" && (!unselected.includes(job.name) || job.status !== "completed"))) {
     return null
   }
   try {
-    verifySourceJobs(jobs, expected)
+    verifySourceJobs(active, expected)
   }
   catch {
     return null
   }
-  const gate = jobs.find(job => job.name === "browser-gate")
-  if (!gate.steps?.some(step => passed(step) && step.name === `Full browser receipt ${proof}`))
+  const gate = active.find(job => job.name === "ci-gate")
+  if (!gate?.steps?.some(step => passed(step) && step.name === `Verification receipt ${proof}`))
     return null
   // A rerun or cancellation during verification invalidates this snapshot.
   const current = await request(`${api}/runs/${run.id}`)
   return passed(current) && current.run_attempt === run.run_attempt && current.head_sha === head ? run.id : null
 }
 
-async function request(path) {
+export async function request(path) {
   const response = await fetch(process.env.GITHUB_API_URL + path, {
     headers: { Authorization: `Bearer ${process.env.GH_TOKEN}` },
     signal: AbortSignal.timeout(8000),
@@ -161,50 +181,52 @@ export function preflightOS(paths) {
   return paths.length && paths.every(file => linux.test(file)) ? ["ubuntu-latest"] : ["ubuntu-latest", "macos-latest"]
 }
 
-function output(name, value) {
+export function output(name, value) {
   appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`)
 }
 
 export function canReuse(event, ref, paths) {
-  return event === "push" && ref === "refs/heads/main" && paths.length > 0 && !paths.includes("VERSION")
+  return event === "push" && ref === "refs/heads/main" && paths.length > 0 && !paths.includes("VERSION") && !paths.includes(".node-version")
 }
 
-async function plan(osOnly) {
-  const { GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_REPOSITORY: repository } = process.env
+export function checkoutContext() {
+  const event = process.env.GITHUB_EVENT_NAME
   const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"))
   const [tree, ...parents] = git("show", "-s", "--format=%T %P", "HEAD").split(" ")
   const paths = changes(event, payload, parents, () => git("diff", "--no-renames", "--name-only", "-z", "HEAD^1", "HEAD"))
-  if (osOnly) {
-    output("os", JSON.stringify(preflightOS(paths)))
-    return
-  }
+  return { paths, event, tree, parents }
+}
 
+export async function browserInputs() {
   const dockerfile = readFileSync("apps/api/postgresql.Dockerfile", "utf8")
   const version = /^ARG POSTGRES_IMAGE_VERSION=([\d.]+)$/m.exec(dockerfile)?.[1]
   if (!version)
     throw new Error("Update the PostgreSQL image preflight for the new base")
   const images = checkImageAvailability([...externalBuildInputs(), `postgres:${version}-bookworm`])
   await checkStorageSourceAvailability()
+  return images
+}
+
+export function environmentProof(tree, parents, images) {
   const runner = [process.env.ImageOS, process.env.ImageVersion, process.arch, process.version]
   const docker = execFileSync("docker", ["version", "--format", "{{.Server.Version}}"], { encoding: "utf8" }).trim()
-  const proof = fingerprint({ tree, parents, images, runner, docker })
-  const { matrix, scope } = planBrowsers(event === "pull_request" ? paths : [])
-  let reused = null
-  if (canReuse(event, ref, paths) && proof) {
-    try {
-      reused = await findReceipt({ repository, head: parents[1], proof, request })
-    }
-    catch {
-      console.warn("Unable to verify a complete PR receipt. Running all browser jobs.")
-    }
+  return fingerprint({ tree, parents, images, runner, docker })
+}
+
+async function plan(osOnly) {
+  const { paths } = checkoutContext()
+  if (osOnly) {
+    output("os", JSON.stringify(preflightOS(paths)))
+    return
   }
-  const note = reused ? `Reusing complete Browser E2E run ${reused}` : `Running ${scope} Browser E2E in ${matrix.include.length} jobs`
+
+  await browserInputs()
+  const { matrix, scope } = planBrowsers(paths)
+  const note = `Running ${scope} Browser E2E in ${matrix.include.length} jobs`
   console.log(note)
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${note}\n`)
   output("matrix", JSON.stringify(matrix))
   output("scope", scope)
-  output("reuse", Boolean(reused))
-  output("proof", proof)
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
