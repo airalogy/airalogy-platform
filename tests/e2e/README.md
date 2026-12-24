@@ -8,6 +8,8 @@ This suite runs Chromium against a local API and PostgreSQL database. Individual
 - Redis: `127.0.0.1:56379`
 - MinIO: `127.0.0.1:59200`
 
+Hosted browser jobs bind PostgreSQL, Redis, MinIO and its console on loopback ports 25432, 26379, 29200 and 29201 to avoid contention with outgoing connections. Local defaults remain as listed above.
+
 The runner creates a dedicated Docker Compose project and removes its volumes after the run. It never reuses `apps/api/.data` or the normal development database.
 
 Use synthetic data only. Fixture accounts and passwords are intentionally public test values, not production credentials. Never reuse them on a deployed instance or point `E2E_WEB_URL` / `E2E_API_URL` at a production or customer environment.

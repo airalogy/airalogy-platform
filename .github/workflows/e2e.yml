@@ -118,6 +118,11 @@ jobs:
 
       - name: Run browser E2E
         env:
+          # Keep hosted Compose bindings below the Linux ephemeral port range.
+          E2E_POSTGRES_PORT: "25432"
+          E2E_REDIS_PORT: "26379"
+          E2E_STORAGE_PORT: "29200"
+          E2E_CONSOLE_PORT: "29201"
           BROWSER_JOB: ${{ toJSON(matrix) }}
         run: node scripts/e2e-ci.mjs run
 

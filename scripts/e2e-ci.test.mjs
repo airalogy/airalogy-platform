@@ -167,3 +167,22 @@ test("deployment cache leaves PR recovery rehearsals intact and separate from ma
     assert.equal(step.if, "inputs.warm != true", script)
   }
 })
+
+test("hosted browser ports stay below ephemeral ports and align with the isolated API", () => {
+  const workflow = load(readFileSync(".github/workflows/e2e.yml", "utf8"))
+  const { env } = workflow.jobs.chromium.steps.find(step => step.run === "node scripts/e2e-ci.mjs run")
+  const compose = readFileSync("tests/e2e/compose.yml", "utf8")
+  const api = readFileSync("tests/e2e/scripts/api-env.sh", "utf8")
+  const ports = new Set()
+  for (const [name, local, target] of [["POSTGRES", 55432, 5432], ["REDIS", 56379, 6379], ["STORAGE", 59200, 9200], ["CONSOLE", 59201, 9201]]) {
+    const key = `E2E_${name}_PORT`
+    const binding = `127.0.0.1:\${${key}:-${local}}`
+    const port = Number(env[key])
+    assert.ok(Number.isInteger(port) && port > 1024 && port < 32768)
+    assert.ok(!ports.has(port))
+    ports.add(port)
+    assert.ok(compose.includes(`${binding}:${target}`))
+    if (name !== "CONSOLE")
+      assert.ok(api.includes(binding))
+  }
+})

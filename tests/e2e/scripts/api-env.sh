@@ -13,9 +13,9 @@ if [[ "${E2E_DEPLOYMENT_MODE:-community}" == "single_organization" ]]; then
   export SINGLE_ORGANIZATION_UID=dev_lab SINGLE_ORGANIZATION_NAME="Dev R&D Company" SINGLE_ORGANIZATION_TYPE=company AI_ENABLED=false
 fi
 export SITE_URL=http://127.0.0.1:3100
-export DATABASE_URL=postgresql+asyncpg://airalogy_e2e:airalogy_e2e@127.0.0.1:55432/airalogy_e2e
-export REDIS_URL=redis://127.0.0.1:56379/0
-export STORAGE_BACKEND=minio MINIO_ENDPOINT=127.0.0.1:59200 MINIO_BUCKET=airalogy-e2e
+export DATABASE_URL=postgresql+asyncpg://airalogy_e2e:airalogy_e2e@127.0.0.1:${E2E_POSTGRES_PORT:-55432}/airalogy_e2e
+export REDIS_URL=redis://127.0.0.1:${E2E_REDIS_PORT:-56379}/0
+export STORAGE_BACKEND=minio MINIO_ENDPOINT=127.0.0.1:${E2E_STORAGE_PORT:-59200} MINIO_BUCKET=airalogy-e2e
 # The browser in the local suite reaches the isolated object store directly.
 export MINIO_PROXY_PATH="http://$MINIO_ENDPOINT"
 export MINIO_ACCESS_KEY=airalogy_e2e MINIO_SECRET_KEY=airalogy-e2e-password
