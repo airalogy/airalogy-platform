@@ -172,7 +172,10 @@ test("navigation pins follow More across desktop, rail, locale and phone", async
   await expect(pin).toHaveAttribute("aria-pressed", "false")
   await panel.getByTestId("workspace-more-back").click()
   await expect(meetings).toHaveCount(0)
-  await expect(more).toHaveAttribute("aria-current", "page")
+  // Meetings is a Work tab when its personal shortcut is removed.
+  await expect(page).toHaveURL(/view=meetings/)
+  await expect(nav.getByTestId("nav-entry-my-work")).toHaveAttribute("aria-current", "page")
+  await expect(nav.locator("[aria-current=page]")).toHaveCount(1)
   expect(Array.from(pinned)).toEqual(["hub", "lab-access"])
 })
 
@@ -242,14 +245,16 @@ test("organization shortcut stays aligned with sidebar labels in both languages"
       }
       await expect(entry).toHaveText(width === 820 ? "" : text)
       if (width !== 820) {
-        const bounds = await entry.locator("span").evaluate((label) => {
+        // Read both labels in one frame while the phone drawer slides in.
+        const bounds = await sidebar.evaluate((root) => {
+          const label = root.querySelector('[data-testid="organization-management-entry"] span')!
+          const about = root.querySelector('[data-testid="workspace-about"] span')!
           const range = document.createRange()
           range.selectNodeContents(label)
-          return { lines: range.getClientRects().length, x: range.getBoundingClientRect().x }
+          return { lines: range.getClientRects().length, delta: range.getBoundingClientRect().x - about.getBoundingClientRect().x }
         })
-        const aboutX = await sidebar.getByTestId("workspace-about").locator("span").first().evaluate(el => el.getBoundingClientRect().x)
         expect(bounds.lines).toBe(1)
-        expect(Math.abs(bounds.x - aboutX)).toBeLessThan(1)
+        expect(Math.abs(bounds.delta)).toBeLessThan(1)
       }
       await sidebar.locator(".sidebar-bottom").screenshot({ path: testInfo.outputPath(`sidebar-${lang}-${width}.png`), animations: "disabled" })
       if (width === 320)
@@ -641,6 +646,8 @@ test("workspace header separates navigation from creation and opens Aira on the 
     await page.goto("/home")
     await (width > 800 ? page.getByTestId("workspace-sidebar") : header).screenshot({ path: testInfo.outputPath(`navigation-${width}.png`) })
   }
+  // The final navigation can still have an instance request in the AI fixture.
+  await page.unrouteAll({ behavior: "wait" })
 })
 
 test.describe("touch navigation", () => {
