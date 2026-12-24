@@ -33,11 +33,11 @@
       <n-skeleton text style="width: 20em" />
     </template>
     <div v-else class="aira-type-label my-2 w-fit">
-      <router-link v-if="activityRoute.lab" :to="activityRoute.lab" class="hover:router-link">
+      <router-link v-if="activityRoute.lab && (!instanceStore.isSingleOrganization || !activityRoute.project)" :to="activityRoute.lab" class="hover:router-link">
         {{ props.lab.name }}
       </router-link>
       <template v-if="activityRoute.project">
-        <span class="aira-type-meta aira-text-subtle pointer-events-none mx-1 inline-block -mt-1"
+        <span v-if="!instanceStore.isSingleOrganization && activityRoute.lab" class="aira-type-meta aira-text-subtle pointer-events-none mx-1 inline-block -mt-1"
         >/</span
         >
         <router-link :to="activityRoute.project" class="hover:router-link">
@@ -77,6 +77,7 @@
 <script setup lang="ts">
 import type { ProtocolModels } from "@airalogy/shared/types"
 import type { RouteLocationRaw } from "vue-router"
+import { useInstanceStore } from "@/store/modules/instance"
 
 export interface IProps {
   id: string
@@ -94,7 +95,7 @@ export interface IProps {
 }
 
 const props = withDefaults(defineProps<IProps>(), { loading: false })
-
+const instanceStore = useInstanceStore()
 const userRoute = computed<RouteLocationRaw>(() => {
   const { username } = props.user
   if (username) {

@@ -14,6 +14,12 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Project and meeting tasks use a single, keyboard-accessible schedule selector that highlights only the active plan and wraps on small screens.
+
+- Single-organization workspaces show project names without the redundant organization prefix. The project literature and knowledge pages can switch projects directly. Shared and private destinations remain distinct.
+
+- Narrow project headers keep the title readable and move actions above the tabs. Clipped sections remain accessible from More, with larger touch targets and visible keyboard focus.
+
 - Split local, PR, main and release verification. Nightly regression includes dedicated single-organization and single-lab browser coverage.
 - Keep the English organization label readable on 320 px screens with Aira enabled.
 - Aira can summarize current project work by owner and status without counting earlier updates again. The summary identifies ties and omits rankings for incomplete lists.

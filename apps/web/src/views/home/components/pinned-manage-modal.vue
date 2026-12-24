@@ -104,7 +104,7 @@
                   <n-ellipsis class="aira-type-item-title">
                     {{ project.name || project.uid }}
                   </n-ellipsis>
-                  <div class="aira-type-meta">
+                  <div v-if="!instanceStore.isSingleOrganization" class="aira-type-meta">
                     {{ project.lab_name || project.lab_uid }}
                   </div>
                 </div>
@@ -151,8 +151,10 @@
                     {{ protocol.name || protocol.uid }}
                   </n-ellipsis>
                   <div class="aira-type-meta">
-                    {{ protocol.lab?.name || protocol.lab?.uid }}
-                    <span v-if="protocol.project" class="mx-1">/</span>
+                    <template v-if="!instanceStore.isSingleOrganization">
+                      {{ protocol.lab?.name || protocol.lab?.uid }}
+                      <span v-if="protocol.project" class="mx-1">/</span>
+                    </template>
                     {{ protocol.project?.name || protocol.project?.uid }}
                   </div>
                 </div>

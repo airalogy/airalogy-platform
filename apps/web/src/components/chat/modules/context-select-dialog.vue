@@ -7,7 +7,7 @@
       <!-- Lab & Project Selection -->
       <n-form-item :label="formItemLabel" required>
         <n-cascader
-          v-model:value="selectedPath" :options="options"
+          v-model:value="selectedPath" :options="visibleOptions"
           :default-value="props.defaultSelectedPath"
           :placeholder="type === 'record' ? 'Choose a protocol' : 'Choose a project'" check-strategy="child"
           :on-load="handleLoad" remote :render-label="renderCascaderLabel"
@@ -107,6 +107,7 @@ import { fetchProtocolRecords, fetchProtocols } from "@/service/api/project-prot
 import { fetchProjectList } from "@/service/api/projects"
 import { fetchUserLabs } from "@/service/api/users"
 import { useAuthStore } from "@/store/modules/auth"
+import { useInstanceStore } from "@/store/modules/instance"
 import ContextTag from "@airalogy/components/chat/modules/context-tag.vue"
 import CopyToClip from "@airalogy/components/copy-to-clip.vue"
 import { useProtocolDocumentsStore } from "@airalogy/components/monaco-editor/store/protocolDocumentsStore"
@@ -132,11 +133,16 @@ interface IEmits {
 
 const message = useClosableMessage()
 const authStore = useAuthStore()
+const instanceStore = useInstanceStore()
 const protocolDocumentsStore = useProtocolDocumentsStore()
 const hasFetched = ref(false)
 
 const selectedPath = ref<string | undefined>(props.defaultSelectedPath)
 const options = ref<CascaderOption[]>(props.defaultSelectedOptions)
+// Keep full paths for resolving contexts, even when the first visible level is a project.
+const visibleOptions = computed(() => instanceStore.isSingleOrganization
+  ? options.value.find(option => String(option.value) === instanceStore.organization?.id)?.children ?? []
+  : options.value)
 const contextData = ref<((ProtocolModels.RecordInfo & { id: string }) | ProtocolModels.ProjectProtocolInfo | ProtocolDocument)[]>([])
 const checkedRowKeys = ref<string[]>([])
 const selectedItemsMap = ref<Map<string, Chat.ChatContext>>(new Map())
@@ -382,17 +388,9 @@ async function fetchLabs(show: boolean, reset = false) {
       }) as CascaderOption[]
 
       options.value = filteredOptions
-
-      // If we have a selected path, find the lab and preserve its children
-      if (!selectedPath.value) {
-        await nextTick(() => {
-          hasFetched.value = true
-        })
-        return
-      }
-
-      const [labId, projectId] = selectedPath.value.split("_")
-      const currentLabOption = filteredOptions.find(opt => String(opt.value) === labId)
+      const [labId, projectId] = selectedPath.value?.split("_") ?? []
+      const rootId = instanceStore.isSingleOrganization ? instanceStore.organization?.id : labId
+      const currentLabOption = options.value.find(opt => String(opt.value) === rootId)
 
       if (currentLabOption) {
         await handleLoad(currentLabOption)
@@ -403,8 +401,6 @@ async function fetchLabs(show: boolean, reset = false) {
       if (targetProjectOptions) {
         await handleLoad(targetProjectOptions)
       }
-
-      options.value = filteredOptions
     }
     await nextTick(() => {
       hasFetched.value = true

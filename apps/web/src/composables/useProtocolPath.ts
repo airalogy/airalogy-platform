@@ -1,6 +1,7 @@
 import type { ProtocolModels } from "@airalogy/shared/types/models"
 import type { MaybeRef } from "vue"
 import type { RouteLocationRaw } from "vue-router"
+import { useInstanceStore } from "@/store/modules/instance"
 
 export interface PathSegment {
   uid: string
@@ -9,6 +10,7 @@ export interface PathSegment {
 }
 
 export function useProtocolPath(protocolInfo: MaybeRef<ProtocolModels.ProjectProtocolInfo>, showProtocolName = true) {
+  const instance = useInstanceStore()
   const labRoute = computed<PathSegment>(() => {
     const { lab } = unref(protocolInfo)
 
@@ -58,11 +60,10 @@ export function useProtocolPath(protocolInfo: MaybeRef<ProtocolModels.ProjectPro
   })
 
   const pathSegments = computed<PathSegment[]>(() => {
-    if (showProtocolName) {
-      return [labRoute.value, projectRoute.value, protocolRoute.value]
-    }
-
-    return [labRoute.value, projectRoute.value]
+    const parts = instance.isSingleOrganization ? [projectRoute.value] : [labRoute.value, projectRoute.value]
+    if (showProtocolName)
+      parts.push(protocolRoute.value)
+    return parts
   })
 
   return {

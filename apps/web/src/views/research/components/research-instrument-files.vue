@@ -29,8 +29,7 @@
         <template v-if="snapshot">
           <div class="file-scope mb-4">
             <div class="aira-type-label">
-              {{ $t("page.instrumentFiles.destination") }} · {{ snapshot.context.lab_name }} /
-              {{ snapshot.context.project_name }}
+              {{ $t("page.instrumentFiles.destination") }} · {{ projectPath(snapshot.context.lab_name, snapshot.context.project_name) }}
             </div>
             <p class="aira-type-meta my-2">
               {{ $t("page.instrumentFiles.scopeHint") }}
@@ -206,7 +205,7 @@
           {{ selected.name }}
         </p>
         <p class="aira-type-meta">
-          {{ snapshot.context.lab_name }} / {{ snapshot.context.project_name }}
+          {{ projectPath(snapshot.context.lab_name, snapshot.context.project_name) }}
         </p>
         <n-form v-if="!preview" label-placement="top" :disabled="busy">
           <n-form-item :label="$t('page.instrumentFiles.protocol')" required>
@@ -332,6 +331,7 @@ import type {
   InstrumentPage,
   InstrumentRecordOption,
 } from "@/service/api/instrument-outputs"
+import { useProjectLabels } from "@/composables/useProjectLabels"
 import {
   confirmInstrumentAssociation,
   fetchInstrumentAssociationHistory,
@@ -345,6 +345,7 @@ import { $t } from "@airalogy/shared/locales"
 
 const props = defineProps<{ jobId: string }>()
 const emit = defineEmits<{ changed: [] }>()
+const { projectPath } = useProjectLabels()
 const open = ref(false)
 const loading = ref(false)
 const error = ref(false)
