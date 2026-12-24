@@ -9,6 +9,9 @@ import test from "node:test"
 import { computeTestImage } from "./compute-runner-integration.mjs"
 import { aiIndependentSpecs, browserModes, runBrowserMatrix } from "./e2e-matrix.mjs"
 
+import "./e2e-ci.test.mjs"
+import "./e2e-quick.test.mjs"
+
 test("full browser acceptance starts real AI-on and AI-off instances with separate artifacts", () => {
   const calls = []
   const status = runBrowserMatrix((...args) => {

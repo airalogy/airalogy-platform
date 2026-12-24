@@ -36,17 +36,17 @@ test("local and hosted full browser gates share both actual AI capability modes"
   assert.deepEqual(checks.fullE2e.args, ["scripts/e2e-matrix.mjs"])
   const workflow = load(readFileSync(".github/workflows/e2e.yml", "utf8"))
   for (const event of ["push", "pull_request"])
-    assert.ok(workflow.on[event].paths.includes("scripts/e2e-matrix.mjs"))
-  const shards = workflow.jobs.chromium.strategy.matrix.include
-  assert.deepEqual(shards, [
-    ...[1, 2, 3, 4, 5, 6, 7, 8].map(shard => ({ mode: "enabled", shard, total: 8 })),
-    { mode: "disabled", shard: 1, total: 1 },
-  ])
-  assert.ok(workflow.jobs.chromium.steps.some(step => step.run?.startsWith("node scripts/e2e-matrix.mjs --mode")))
+    assert.ok(workflow.on[event].paths.includes("scripts/e2e-*"))
+  assert.match(workflow.jobs.chromium.strategy.matrix, /fromJSON\(needs.preflight.outputs.matrix\)/)
+  assert.ok(workflow.jobs.chromium.steps.some(step => step.run === "node scripts/e2e-ci.mjs run"))
+  assert.equal(workflow.jobs.chromium.if, "needs.preflight.outputs.reuse == 'false'")
   assert.equal(workflow.jobs.chromium.needs, "preflight")
   assert.equal(workflow.jobs["browser-gate"].if, "always()")
   assert.deepEqual(workflow.jobs["browser-gate"].needs, ["preflight", "chromium"])
-  assert.match(workflow.jobs["browser-gate"].steps[0].run, /test "\$PREFLIGHT_RESULT" = success && test "\$BROWSER_RESULT" = success/)
+  const gate = workflow.jobs["browser-gate"].steps[0].run
+  assert.match(gate, /test "\$PREFLIGHT_RESULT" = success/)
+  assert.match(gate, /test "\$REUSE" = false && test "\$BROWSER_RESULT" = success/)
+  assert.match(gate, /test "\$GITHUB_REF" = refs\/heads\/main/)
   const budgetMinutes = workflow.jobs.chromium["timeout-minutes"]
   assert.ok(budgetMinutes >= 20 && budgetMinutes <= 30, "each isolated shard has a bounded 20–30 minute budget")
   assert.match(readFileSync("playwright.config.ts", "utf8"), /timeout:\s*60_000/, "retain the one-minute per-test timeout")

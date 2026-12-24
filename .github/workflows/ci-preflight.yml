@@ -42,11 +42,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  platforms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      os: ${{ steps.scope.outputs.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: ".node-version"
+      - id: scope
+        run: node scripts/e2e-ci.mjs os
+
   check:
+    needs: platforms
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(needs.platforms.outputs.os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -57,9 +74,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
+      - name: Cache locked pnpm packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/airalogy-pnpm
+          key: preflight-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '.node-version') }}
       - name: Install locked development dependencies and verified lint tool
         run: |
-          corepack pnpm install --frozen-lockfile
+          corepack pnpm install --frozen-lockfile --store-dir ~/.cache/airalogy-pnpm
           corepack pnpm ci:tools:install
       - name: Shared local and CI preflight
         run: node scripts/pre-push.mjs --check ci-config

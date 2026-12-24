@@ -69,10 +69,15 @@ jobs:
         if: runner.os == 'macOS'
         with:
           python-version: "3.13"
+      - name: Cache locked dependencies for the native and browser checks
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/airalogy-pnpm
+          key: preflight-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '.node-version') }}
       - name: Install pinned dependencies
         run: |
           corepack enable
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --store-dir ~/.cache/airalogy-pnpm
           pnpm exec playwright install --with-deps chromium
       - name: Verify versions, syntax and lint
         run: |

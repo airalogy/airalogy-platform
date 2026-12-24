@@ -9,8 +9,12 @@ on:
       - "apps/web/**"
       - "packages/**"
       - "tests/e2e/**"
-      - "scripts/e2e-runner.test.mjs"
-      - "scripts/e2e-matrix.mjs"
+      - "scripts/e2e-*"
+      - "scripts/release-ci*"
+      - "patches/**"
+      - "tsconfig.base.json"
+      - "uno.config.ts"
+      - "VERSION"
       - "scripts/check-image-availability*"
       - "scripts/*object-storage*"
       - "deploy/object-storage/**"
@@ -28,8 +32,12 @@ on:
       - "apps/web/**"
       - "packages/**"
       - "tests/e2e/**"
-      - "scripts/e2e-runner.test.mjs"
-      - "scripts/e2e-matrix.mjs"
+      - "scripts/e2e-*"
+      - "scripts/release-ci*"
+      - "patches/**"
+      - "tsconfig.base.json"
+      - "uno.config.ts"
+      - "VERSION"
       - "scripts/check-image-availability*"
       - "scripts/*object-storage*"
       - "deploy/object-storage/**"
@@ -42,21 +50,36 @@ on:
       - "pnpm-workspace.yaml"
       - ".github/workflows/e2e.yml"
 
+permissions:
+  contents: read
+  actions: read
+
 concurrency:
   group: browser-e2e-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   preflight:
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      scope: ${{ steps.plan.outputs.scope }}
+      reuse: ${{ steps.plan.outputs.reuse }}
+      proof: ${{ steps.plan.outputs.proof }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version-file: ".node-version"
-      - name: Check cold registry access before installing dependencies
-        run: node scripts/check-image-availability.mjs
+      - name: Verify cold registry access and plan browser checks
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/e2e-ci.mjs plan
       - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
       - id: storage
         run: echo "fingerprint=$(node scripts/prepare-object-storage.mjs --fingerprint)" >> "$GITHUB_OUTPUT"
@@ -82,6 +105,7 @@ jobs:
 
   chromium:
     needs: preflight
+    if: needs.preflight.outputs.reuse == 'false'
     name: chromium-${{ matrix.mode }}-${{ matrix.shard }}-of-${{ matrix.total }}
     runs-on: ubuntu-latest
     # Each matrix job owns an entire disposable runner, DB, storage and accounts.
@@ -89,17 +113,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { mode: enabled, shard: 1, total: 8 }
-          - { mode: enabled, shard: 2, total: 8 }
-          - { mode: enabled, shard: 3, total: 8 }
-          - { mode: enabled, shard: 4, total: 8 }
-          - { mode: enabled, shard: 5, total: 8 }
-          - { mode: enabled, shard: 6, total: 8 }
-          - { mode: enabled, shard: 7, total: 8 }
-          - { mode: enabled, shard: 8, total: 8 }
-          - { mode: disabled, shard: 1, total: 1 }
+      matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
 
     steps:
       - name: Checkout
@@ -143,6 +157,7 @@ jobs:
         run: uv --directory apps/api sync --locked
 
       - name: Verify local check selection and E2E argument forwarding
+        if: strategy.job-index == 0
         run: pnpm prepush:test
 
       - name: Install Chromium
@@ -150,9 +165,8 @@ jobs:
 
       - name: Run browser E2E
         env:
-          BROWSER_MODE: ${{ matrix.mode }}
-          BROWSER_SHARD: ${{ matrix.shard }}/${{ matrix.total }}
-        run: node scripts/e2e-matrix.mjs --mode "$BROWSER_MODE" --shard "$BROWSER_SHARD"
+          BROWSER_JOB: ${{ toJSON(matrix) }}
+        run: node scripts/e2e-ci.mjs run
 
       - name: Upload E2E diagnostics
         if: always()
@@ -176,4 +190,15 @@ jobs:
         env:
           PREFLIGHT_RESULT: ${{ needs.preflight.result }}
           BROWSER_RESULT: ${{ needs.chromium.result }}
-        run: test "$PREFLIGHT_RESULT" = success && test "$BROWSER_RESULT" = success
+          REUSE: ${{ needs.preflight.outputs.reuse }}
+        run: |
+          test "$PREFLIGHT_RESULT" = success
+          if [ "$REUSE" = true ]; then
+            test "$GITHUB_EVENT_NAME" = push && test "$GITHUB_REF" = refs/heads/main || exit 1
+            test "$BROWSER_RESULT" = skipped
+          else
+            test "$REUSE" = false && test "$BROWSER_RESULT" = success
+          fi
+      - name: Full browser receipt ${{ needs.preflight.outputs.proof }}
+        if: github.event_name == 'pull_request' && needs.preflight.outputs.scope == 'full' && needs.preflight.outputs.proof != ''
+        run: echo "Verified full browser matrix"
