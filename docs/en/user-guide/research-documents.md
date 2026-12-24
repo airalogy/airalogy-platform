@@ -6,7 +6,7 @@ Project **Overview** opens recent research notes. Choose **New document** to sta
 
 Airalogy Markdown (AIMD) supports plain text and familiar Markdown syntax. Visual and Source edit the same document.
 
-- **Import text** accepts `.md` or `.aimd`. Download the body as `.aimd`. Field examples such as `{{var|x}}` in Markdown become inline code. Use an AIMD file or insert fields in the editor to make them fillable.
+- **Import text** accepts `.md` or `.aimd`. Download the body as `.aimd`. Field examples such as <code v-pre>{{var|x}}</code> in Markdown become inline code. Use an AIMD file or insert fields in the editor to make them fillable.
 - **Upload files** preserves original filenames, formats and bytes. To keep the original and edit its contents, upload it to Materials and create a document from the extracted text.
 - **Legacy documents** retain the original reading format. Saving an edit, copying or restoring Markdown creates new AIMD content. Prior revisions and submissions stay unchanged.
 
