@@ -12,6 +12,7 @@
 - After the task is merged into `main` and all relevant CI checks pass, fetch the latest `origin/main`. Return the primary working directory to `main` and fast-forward it when safe. For a bare repository, use the designated `main` worktree.
 - Before cleanup, verify that `main` contains all changes through the current task branch tip, including any commits made after review. For squash or rebase merges, verify equivalent changes. Check for staged, unstaged, untracked and valuable ignored files, active use and open pull requests that depend on the branch.
 - Promptly remove only the temporary local worktrees and branches created for this task once those checks pass. If work is uncommitted, unmerged or still in use, or verification or fast-forward fails, preserve it and report what remains and why. Never force cleanup or reset local changes.
+- After merging, check whether GitHub removed the PR head automatically. Refresh remote refs and check open PRs that use the branch as either head or base. Preserve default, protected and still-needed branches. If a temporary remote branch remains, verify its current tip was fully integrated and that CI passed. Remove it only with explicit authorization and an expected-tip check. If its tip changed, stop and reassess. Verify the remote result and prune stale tracking refs.
 - Do not delete remote branches, another task’s branches or worktrees, or production data or backups without explicit authorization.
 
 ## Versioning

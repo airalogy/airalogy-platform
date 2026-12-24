@@ -29,6 +29,7 @@ import {
   fetchUserRecordDiaryEvents,
 } from "@/service/api/users"
 import { useAppStore } from "@/store/modules/app"
+import { useInstanceStore } from "@/store/modules/instance"
 import { $t } from "@airalogy/shared/locales"
 import zhCnLocale from "@fullcalendar/core/locales/zh-cn"
 import dayGridPlugin from "@fullcalendar/daygrid"
@@ -54,12 +55,11 @@ const props = withDefaults(defineProps<Props>(), {
   submitter: "all",
   selectedDate: undefined,
 })
-
 const emit = defineEmits<{
   selectDate: [value: string]
   viewRecord: [value: RecordDiaryEventItem]
 }>()
-
+const instanceStore = useInstanceStore()
 const appStore = useAppStore()
 const calendarRef = ref<{
   getApi: () => {
@@ -154,7 +154,7 @@ function getEventTitle(item: RecordDiaryEventItem) {
   const project = item.project.name || item.project.uid
   const protocol = item.protocol.name || item.protocol.uid
   const context = [
-    props.labUid ? undefined : lab,
+    props.labUid || instanceStore.isSingleOrganization ? undefined : lab,
     props.projectUid ? undefined : project,
     protocol,
   ].filter(Boolean).join(" / ")

@@ -249,6 +249,11 @@ function quickPin(id: Section) {
 .more-row a:hover, .customize:hover { background: var(--n-action-color, rgba(110,130,160,.1)); }
 .more-row a[aria-current=page] { color: var(--primary-color); }
 .customize { width: 100%; }
+.more-row a:focus-visible, .customize:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+@media (pointer: coarse) {
+  .more-row a, .more-row .n-button, .customize { min-height: 40px; }
+  .more-row .n-button { min-width: 40px; }
+}
 </style>
 
 <style>
@@ -286,14 +291,13 @@ function quickPin(id: Section) {
     grid-row: 2;
     grid-column: 2;
   }
-  @media (pointer: coarse) {
-    .project-nav-tools .n-button {
-      min-height: 40px;
-    }
-  }
-  .project-tabs > .n-tabs-nav .n-tabs-tab[data-clipped]:not(.n-tabs-tab--active) {
-    pointer-events: none;
-    .n-tabs-tab__label { visibility: hidden; }
-  }
+}
+@media (pointer: coarse) {
+  .project-nav-tools .n-button { min-height: 40px; }
+}
+/* A label belongs either in the strip or in More, including at tablet widths. */
+.project-tabs > .n-tabs-nav .n-tabs-tab[data-clipped]:not(.n-tabs-tab--active):not(:focus-within) {
+  pointer-events: none;
+  .n-tabs-tab__label { visibility: hidden; }
 }
 </style>

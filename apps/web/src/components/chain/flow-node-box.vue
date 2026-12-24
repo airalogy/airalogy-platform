@@ -109,7 +109,7 @@
             <div class="text-sm">
               {{ $t("common.uuid") }}: {{ item.node?.data?.target.research_node?.uuid }}
             </div>
-            <div class="text-sm">
+            <div v-if="!instanceStore.isSingleOrganization || !item.node.data.target.project_name" class="text-sm">
               {{ $t("common.lab") }}: {{ item.node?.data?.target.lab_name }}
             </div>
             <div class="text-sm">
@@ -188,8 +188,9 @@ import type { FlowNode, SelectedNode, WorkflowModel } from "@/store/modules/work
 import type { ButtonProps, DropdownOption } from "naive-ui"
 import type { FunctionalComponent } from "vue"
 import ResearchIcon from "@/components/icon/protocol-icon.vue"
-
 import RecordIcon from "@/components/icon/record-icon.vue"
+
+import { useInstanceStore } from "@/store/modules/instance"
 import TooltipButton from "@airalogy/components/tooltip-button.vue"
 
 import { useClosableMessage } from "@airalogy/composables"
@@ -210,6 +211,7 @@ defineOptions({ inheritAttrs: false })
 
 const props = defineProps<IProps>()
 const emit = defineEmits<IEmits>()
+const instanceStore = useInstanceStore()
 const { t, locale } = useI18n()
 
 interface IProps {

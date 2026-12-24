@@ -203,7 +203,7 @@ test("narrow project navigation keeps meeting actions and the selected tab acces
   const nav = page.locator(".project-tabs > .n-tabs-nav")
   const selected = nav.locator('.n-tabs-tab--active[data-name="project-meetings"] .n-tabs-tab__label')
   await expect(aira).toBeVisible()
-  for (const width of [390, 320, 733, 1440, 375]) {
+  for (const width of [390, 320, 733, 1049, 1440, 375]) {
     await page.setViewportSize({ width, height: 844 })
     await expect(more).toBeInViewport({ ratio: 1 })
     await expect(aira).toBeInViewport({ ratio: 1 })
@@ -216,10 +216,21 @@ test("narrow project navigation keeps meeting actions and the selected tab acces
     const menu = (await more.boundingBox())!
     const action = (await aira.boundingBox())!
     expect(Math.abs(tab.y + tab.height / 2 - menu.y - menu.height / 2)).toBeLessThan(2)
-    expect(action.y + action.height <= menu.y).toBe(width < 1440)
+    expect(action.y + action.height <= menu.y).toBe(width <= 733)
+    if (width <= 390) {
+      const header = page.getByTestId("project-header")
+      await expect(header.getByRole("heading")).toBeVisible()
+      await expect.poll(() => header.evaluate(el => el.clientWidth - el.querySelector("h2")!.clientWidth)).toBeLessThan(56)
+    }
+    await expect.poll(() => nav.locator(".n-tabs-tab[data-clipped]:not(.n-tabs-tab--active) .n-tabs-tab__label:visible").count()).toBe(0)
     expect(await nav.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
     await nav.screenshot({ animations: "disabled", path: testInfo.outputPath(`nav-${width}.png`) })
   }
+  await more.focus()
+  await page.keyboard.press("Enter")
+  await expect(page.locator(".more-list a").first()).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(more).toBeFocused()
   await more.click()
   await page.getByRole("link", { name: "概览", exact: true }).click()
   await expect(nav.locator('.n-tabs-tab--active[data-name="project-overview"] .n-tabs-tab__label')).toBeInViewport({ ratio: 0.99 })

@@ -29,7 +29,7 @@
         <header class="task-heading">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="aira-type-meta">{{ task.lab.name }} / {{ task.project.name }}</span>
+              <span class="aira-type-meta">{{ projectPath(task.lab.name, task.project.name) }}</span>
               <n-tag :type="taskStatusType" round size="small">
                 {{ taskStatusLabel(task.status) }}
               </n-tag>
@@ -1171,6 +1171,7 @@ import type {
 } from "@/service/api/research-tasks"
 import type { ProtocolModels } from "@airalogy/shared/types"
 import type { TagProps } from "naive-ui"
+import { useProjectLabels } from "@/composables/useProjectLabels"
 import { fetchProtocols } from "@/service/api/project-protocols"
 import {
   cancelResearchTask,
@@ -1215,6 +1216,7 @@ import ResearchServiceJobActions from "./components/research-service-job-actions
 import ResearchWaitEventSignal from "./components/research-wait-event-signal.vue"
 
 const features = useOrganizationModules()
+const { projectPath } = useProjectLabels()
 const route = useRoute()
 const router = useRouter()
 const dialog = useDialog()

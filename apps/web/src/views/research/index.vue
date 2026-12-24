@@ -92,7 +92,7 @@
             </span>
             <span v-if="task.goal && task.goal !== task.title" class="automation-goal line-clamp-2">{{ task.goal }}</span>
             <span class="automation-meta">
-              <span v-if="!inProject">{{ task.lab.name }} / {{ task.project.name }}</span>
+              <span v-if="!inProject">{{ projectPath(task.lab.name, task.project.name) }}</span>
               <span v-if="task.owner"><icon-tabler-user aria-hidden="true" />{{ task.owner.name || task.owner.username }}</span>
               <span v-if="task.latest_run"><icon-tabler-activity aria-hidden="true" />{{ runStatusLabel(task.latest_run.status) }}</span>
               <span v-if="task.open_work_items" class="automation-attention">{{ $t("page.research.openWorkCount", { count: task.open_work_items }) }}</span>
@@ -124,7 +124,7 @@
                     {{ workItemStatusLabel(item.status) }}
                   </n-tag>
                   <span class="aira-type-meta">
-                    {{ item.lab.name }} / {{ item.project.name }}
+                    {{ projectPath(item.lab.name, item.project.name) }}
                   </span>
                 </div>
                 <button type="button" class="mt-2 text-left" @click="openWorkItem(item.id)">
@@ -171,7 +171,7 @@
                     {{ $t("page.research.approvalPending") }}
                   </n-tag>
                   <span class="aira-type-meta">
-                    {{ approval.lab.name }} / {{ approval.project.name }}
+                    {{ projectPath(approval.lab.name, approval.project.name) }}
                   </span>
                 </div>
                 <button type="button" class="mt-2 text-left" @click="openTaskById(approval.task.id)">
@@ -223,7 +223,7 @@
                   </n-tag>
                   <span v-if="!notification.read_at" class="notification-unread-dot" />
                   <span class="aira-type-meta">
-                    {{ notification.lab.name }} / {{ notification.project.name }}
+                    {{ projectPath(notification.lab.name, notification.project.name) }}
                   </span>
                 </div>
                 <button type="button" class="mt-2 text-left" @click="openNotification(notification)">
@@ -282,6 +282,7 @@ import type {
 } from "@/service/api/research-tasks"
 import type { TagProps } from "naive-ui"
 import { useAiraSkillHandoff } from "@/composables/useAiraSceneSkills"
+import { useProjectLabels } from "@/composables/useProjectLabels"
 import {
   fetchResearchApprovals,
   fetchResearchNotifications,
@@ -322,6 +323,7 @@ const statusOptions = computed(() => [
   { value: "all", label: $t("page.projectWork.allStates") },
   ...statuses.map(value => ({ value, label: taskStatusLabel(value) })),
 ])
+const { projectPath } = useProjectLabels()
 const route = useRoute()
 const router = useRouter()
 const loading = ref(true)

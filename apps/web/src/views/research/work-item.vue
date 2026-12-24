@@ -26,7 +26,7 @@
         <header class="task-heading">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="aira-type-meta">{{ item.lab.name }} / {{ item.project.name }}</span>
+              <span class="aira-type-meta">{{ projectPath(item.lab.name, item.project.name) }}</span>
               <n-tag data-testid="human-work-status" :type="statusType" round size="small">
                 {{ statusLabel }}
               </n-tag>
@@ -327,6 +327,7 @@ import type {
   ResearchWorkItemDetail,
 } from "@/service/api/research-tasks"
 import type { TagProps } from "naive-ui"
+import { useProjectLabels } from "@/composables/useProjectLabels"
 import { fetchResearchAssets } from "@/service/api/research-assets"
 import {
   fetchResearchWorkItem,
@@ -343,6 +344,7 @@ import { useRoute, useRouter } from "vue-router"
 
 const effectLabel = usePreviewEffectLabel()
 const { dataAssetKindLabel } = useResearchLabels()
+const { projectPath } = useProjectLabels()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()

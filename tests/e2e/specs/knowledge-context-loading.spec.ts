@@ -44,6 +44,8 @@ test("project knowledge never paints a personal title or opens personal actions 
     release()
     await expect(knowledge.locator("header").getByRole("button", { name: "新建知识条目", exact: true })).toBeEnabled()
     await expect(knowledge.locator(".n-spin-body")).toHaveCount(0)
+    if (!process.env.E2E_DEPLOYMENT_MODE?.startsWith("single"))
+      await expect(knowledge.locator(".knowledge-scope-label")).toHaveText("Dev Demo Lab / Quickstart Protocol Testing")
     expect(requests.length).toBeGreaterThan(0)
     expect(requests.every(url => new URL(url).searchParams.get("scope_type") === "project")).toBeTruthy()
     const titles = await page.evaluate(() => (window as typeof window & { knowledgeTitles: string[] }).knowledgeTitles)

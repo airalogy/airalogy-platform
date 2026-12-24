@@ -130,10 +130,12 @@
             <header class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0">
                 <div class="mb-1 flex flex-wrap items-center gap-2">
-                  <router-link :to="getLabRoute(item)" class="record-diary-link">
-                    {{ item.lab.name || item.lab.uid }}
-                  </router-link>
-                  <span class="text-gray-300">/</span>
+                  <template v-if="!instanceStore.isSingleOrganization">
+                    <router-link :to="getLabRoute(item)" class="record-diary-link">
+                      {{ item.lab.name || item.lab.uid }}
+                    </router-link>
+                    <span class="text-gray-300">/</span>
+                  </template>
                   <router-link :to="getProjectRoute(item)" class="record-diary-link">
                     {{ item.project.name || item.project.uid }}
                   </router-link>
@@ -275,6 +277,7 @@ import { LabRole, ProjectRole } from "@/enum"
 import { fetchProjectList } from "@/service/api/projects"
 import { fetchAccessibleRecordDiary, fetchUserLabs, fetchUserProjects, fetchUserRecordDiary } from "@/service/api/users"
 import { useAuthStore } from "@/store/modules/auth"
+import { useInstanceStore } from "@/store/modules/instance"
 import { useOrProvideLabInfoStore } from "@/views/labs/hooks/useLabsInfoStore"
 import { useProfileStore } from "@/views/profile/hooks/useProfileStore"
 import { useOrProvideProjectInfoStore } from "@/views/project-protocols/hooks/useProjectInfoStore"
@@ -286,6 +289,7 @@ import RecordDiaryHeatmap from "./modules/record-diary-heatmap.vue"
 
 defineOptions({ name: "RecordDiary" })
 
+const instanceStore = useInstanceStore()
 const { t: $t } = useOrganizationTranslation()
 
 type RecordDiaryReportTarget = RecordDiaryItem | RecordDiaryEventItem
@@ -303,7 +307,7 @@ const routeName = computed(() => String(route.name || ""))
 const isProfileScope = computed(() => routeName.value === "profile-records")
 const isProjectScope = computed(() => routeName.value === "project-records")
 const isLabScope = computed(() => routeName.value === "lab-records")
-const showLabFilter = computed(() => isProfileScope.value)
+const showLabFilter = computed(() => isProfileScope.value && !instanceStore.isSingleOrganization)
 const showProjectFilter = computed(() => isProfileScope.value || isLabScope.value)
 const showSubmitterFilter = computed(() => !isProfileScope.value)
 const viewMode = ref<RecordDiaryViewMode>("heatmap")
@@ -368,6 +372,10 @@ const routeProjectQuery = computed(() => {
 const effectiveLabUid = computed(() => {
   if (routeLabUid.value) {
     return routeLabUid.value
+  }
+  if (isProfileScope.value && instanceStore.isSingleOrganization) {
+    // An unfiltered personal diary also contains private, non-project entries.
+    return selectedLabUid.value || (selectedProjectUid.value ? instanceStore.organization?.uid : undefined)
   }
   if (showLabFilter.value && selectedLabUid.value) {
     return selectedLabUid.value
@@ -549,7 +557,7 @@ async function loadProjectOptions() {
     )
     const projects = data?.projects || []
     projectOptions.value = projects.map((project) => {
-      if (isProfileScope.value && !effectiveLabUid.value && project.lab_uid) {
+      if (showLabFilter.value && !effectiveLabUid.value && project.lab_uid) {
         return {
           label: `${project.name || project.uid} · ${project.lab_name || project.lab_uid}`,
           value: `${project.lab_uid}/${project.uid}`,

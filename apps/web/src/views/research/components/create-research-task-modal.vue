@@ -325,7 +325,7 @@
         </n-alert>
         <section class="research-preview-card">
           <div class="aira-type-meta">
-            {{ $t("page.research.saveDestination") }} · {{ preview.destination.lab.name }} / {{ preview.destination.project.name }}
+            {{ $t("page.research.saveDestination") }} · {{ projectPath(preview.destination.lab.name, preview.destination.project.name) }}
           </div>
           <h3 class="aira-type-card-title mb-0 mt-2">{{ form.title }}</h3>
           <p class="aira-type-body aira-text-secondary mb-0 mt-2 whitespace-pre-wrap">{{ form.goal }}</p>
@@ -502,6 +502,7 @@ import type {
 } from "@/service/api/research-tasks"
 import type { ProtocolModels } from "@airalogy/shared/types"
 import AiraActionButton from "@/components/common/aira-action-button.vue"
+import { useProjectLabels } from "@/composables/useProjectLabels"
 import { fetchKnowledgeItems } from "@/service/api/knowledge"
 import { fetchProtocols } from "@/service/api/project-protocols"
 import { fetchResearchCapabilities } from "@/service/api/research-capabilities"
@@ -533,6 +534,7 @@ const props = defineProps<{ project?: ProjectContext | null, contextLoading?: bo
 const emit = defineEmits<{ created: [task: ResearchTaskDetail] }>()
 
 const appStore = useAppStore()
+const { projectChoices, projectPath } = useProjectLabels()
 const authStore = useAuthStore()
 const instanceStore = useInstanceStore()
 const visible = ref(false)
@@ -597,18 +599,7 @@ const hasSelections = computed(() => [
   form.service_offering_ids,
   form.compute_environment_revision_ids,
 ].some(items => items?.length))
-const projectOptions = computed(() => {
-  if (props.project) {
-    return [{
-      label: `${props.project.lab_name || props.project.lab_uid} / ${props.project.name}`,
-      value: String(props.project.id),
-    }]
-  }
-  return projects.value.map(project => ({
-    label: `${project.lab_name || project.lab_uid} / ${project.name}`,
-    value: String(project.id),
-  }))
-})
+const projectOptions = computed(() => projectChoices(props.project ? [props.project] : projects.value))
 const protocolOptions = computed(() => protocols.value.map(protocol => ({
   label: `${protocol.name} · v${protocol.latest_version}`,
   value: String(protocol.id),

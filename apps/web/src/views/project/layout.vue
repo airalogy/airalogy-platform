@@ -55,10 +55,10 @@
         />
       </template>
       <template v-if="showIcon" #title>
-        <div class="mb-2 mt-2 min-w-0 flex items-start gap-3" data-testid="project-header">
+        <div class="project-heading my-2 min-w-0 grid items-start gap-x-3 gap-y-1" data-testid="project-header">
           <project-icon class="shrink-0 !h-9 !w-9" />
           <template v-if="projectInfo">
-            <div class="min-w-0 flex-1">
+            <div class="project-summary min-w-0">
               <router-link
                 v-if="authStore.isLogin && !instanceStore.isSingleLab"
                 :to="{ name: 'lab-projects', params: { labUid: projectInfo.lab_uid } }"
@@ -69,7 +69,7 @@
               <span v-else-if="!instanceStore.isSingleLab" class="block break-words text-xs color-text-secondary">
                 {{ projectInfo.lab_name || projectInfo.lab_uid }}
               </span>
-              <h2 class="m-0 min-w-0 break-words !text-xl !leading-8">
+              <h2 class="m-0 min-w-0 break-words !text-lg !leading-6 sm:!text-xl sm:!leading-8">
                 {{ projectTitle }}
               </h2>
               <p v-if="description" ref="descriptionElement" class="mb-0 mt-1 text-sm color-text-secondary leading-5" :class="{ 'line-clamp-2': !descriptionExpanded }" data-testid="project-description">
@@ -79,11 +79,11 @@
                 {{ descriptionExpanded ? $t('common.collapse') : $t('common.expand') }}
               </button>
             </div>
-            <span v-if="visibilityLabel" class="inline-flex shrink-0 items-center whitespace-nowrap rounded px-2 py-0.5 text-xs font-500" :class="visibilityClass">
+            <span v-if="visibilityLabel" class="project-visibility inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 text-xs font-500" :class="visibilityClass">
               {{ visibilityLabel }}
             </span>
           </template>
-          <n-skeleton v-else width="20rem" class="mx-4" />
+          <n-skeleton v-else width="min(20rem, 100%)" />
         </div>
       </template>
     </navigation-layout>
@@ -471,3 +471,15 @@ onUnmounted(() => {
   setDynamicBreadcrumbs([])
 })
 </script>
+
+<style scoped>
+.project-heading {
+  container: project-heading / inline-size;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  overflow-wrap: anywhere;
+}
+@container project-heading (max-width: 560px) {
+  .project-summary, .project-visibility { grid-column: 2 / -1; }
+  .project-visibility { justify-self: start; }
+}
+</style>
