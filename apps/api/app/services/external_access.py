@@ -1106,6 +1106,8 @@ async def tool_call(db, access, name, args):
                 }.get(error.status_code, "project_request_failed"),
                 error.status_code,
             )
+    if name == "upload_meeting_attachment":
+        return await meeting_uploads.upload_attachment(db, access, args)
     if name == "upload_meeting_material":
         return await meeting_uploads.upload_direct(db, access, args)
     if name == "save_validated_meeting_upload":
@@ -1186,7 +1188,9 @@ async def tool_call(db, access, name, args):
             "contract_receipt_access": ledger.contract_receipt_access(
                 access, ledger_role
             ),
-            "meeting_upload_tools": meeting_uploads.available_tools(access),
+            "meeting_upload_tools": meeting_uploads.available_tools(
+                access, can_attach=collaboration_read and collaboration_write
+            ),
             "writing_tools": external_writing.available_tools(access, collaboration_read),
             "collaboration_tools": [
                 name

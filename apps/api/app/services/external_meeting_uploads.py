@@ -1,13 +1,19 @@
 """Confirmed uploads into an existing meeting. Content grants never grant an audience."""
 
+import base64
+import binascii
+import hashlib
+import io
 from datetime import UTC, datetime
 from pathlib import PurePath
+from typing import Literal
 from uuid import UUID
 
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
 from pydantic import Field, field_validator
 from sqlalchemy import select
 
+from app.services.aimd_body import stored_body
 from app.models.lab import Lab
 from app.models.meeting_workspace import MeetingSpace
 from app.models.research_document import ResearchDocument
@@ -66,17 +72,54 @@ class DirectMeetingUpload(MeetingUpload):
     expected_revision: int | None = Field(default=None, ge=1)
 
 
+# Base64 with the MCP envelope must fit the 2 MiB external request boundary.
+MAX_ATTACHMENT_BYTES = 1024 * 1024
+ATTACHMENT_SCOPES = (SCOPE, DIRECT_SCOPE, "collaboration:read", "collaboration:write")
+
+
+class MeetingAttachment(Strict):
+    meeting_id: UUID
+    request_id: UUID
+    expected_revision: int = Field(ge=1)
+    filename: str = Field(min_length=1, max_length=255)
+    content_base64: str = Field(min_length=4, max_length=4 * ((MAX_ATTACHMENT_BYTES + 2) // 3))
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    audience: Literal["invited", "meeting", "selected"] = "invited"
+    recipients: list[UUID] = Field(default_factory=list, max_length=100)
+
+    @field_validator("filename")
+    @classmethod
+    def filename_only(cls, value):
+        from app.services.knowledge import safe_download_filename
+
+        name = safe_download_filename(value)
+        if (
+            not value.strip() or name in {".", ".."} or len(name.encode("utf-8")) > 255
+            or any(c in "/\\" or ord(c) < 32 or ord(c) == 127 for c in value + name)
+        ):
+            raise ValueError("Supply a filename without a path")
+        return name
+
+
 TOOLS = {
+    "upload_meeting_attachment": (
+        "Attach one unchanged file (up to 1 MiB) with standard Base64, lowercase SHA-256, a stable request_id "
+        "and the meeting revision from get_meeting. Defaults to invited participants. Only use audience=meeting "
+        "or selected with explicit instructions. Only selected takes recipient account IDs. For transcripts "
+        "or minutes use upload_meeting_material instead.",
+        MeetingAttachment,
+        False,
+    ),
     "upload_meeting_material": (
         "Validate and save one file atomically in the explicitly authorized project. "
         "Use a stable request_key. To replace existing minutes, supply the meeting's expected_revision. "
-        "A different original transcript cannot be overwritten.",
+        "Markdown minutes become AIMD with literal examples. A different original transcript cannot be overwritten.",
         DirectMeetingUpload,
         False,
     ),
     "preview_meeting_upload": (
         "Preview one UTF-8 file for an existing meeting ID from its Platform link. "
-        "SRT/VTT/TXT imports an original transcript; MD/AIMD saves a new minutes revision. "
+        "SRT/VTT/TXT imports an original transcript. MD/AIMD saves an AIMD minutes revision. "
         "Supply the actual file text and a stable request_key. Never send a URL or change the audience. "
         "Follow the authorization instructions in the returned preview.",
         MeetingUpload,
@@ -91,7 +134,7 @@ TOOLS = {
 }
 
 
-def available_tools(access):
+def available_tools(access, *, can_attach=False):
     if SCOPE not in access.grant.scopes or (
         access.grant.project_coverage and not access.project
     ):
@@ -103,7 +146,54 @@ def available_tools(access):
         and access.project
     ):
         names.extend(["upload_meeting_material", "save_validated_meeting_upload"])
+        if can_attach and attachment_allowed(access):
+            names.append("upload_meeting_attachment")
     return names
+
+
+def attachment_allowed(access):
+    return (
+        access.project is not None
+        and not access.grant.project_coverage
+        and access.grant.project_id == access.project.id
+        and set(ATTACHMENT_SCOPES) <= set(access.grant.scopes)
+    )
+
+
+async def upload_attachment(db, access, args: MeetingAttachment):
+    from app.routers.meeting_assets import add_asset_impl
+
+    for required in ATTACHMENT_SCOPES:
+        boundary.scope(access, required)
+    if not attachment_allowed(access):
+        boundary.fail("single_project_required", 403)
+    try:
+        data = base64.b64decode(args.content_base64, validate=True)
+    except (ValueError, binascii.Error):
+        boundary.fail("invalid_attachment_base64", 422)
+    if not data or len(data) > MAX_ATTACHMENT_BYTES:
+        boundary.fail("invalid_attachment_size", 413)
+    if hashlib.sha256(data).hexdigest() != args.sha256:
+        boundary.fail("attachment_checksum_mismatch", 422)
+    try:
+        with io.BytesIO(data) as body:
+            asset = await add_asset_impl(
+                args.meeting_id, access.user, db, UploadFile(file=body, filename=args.filename),
+                args.request_id, "file", args.expected_revision, args.audience, args.recipients,
+                uploaded_keys=db.info.setdefault("external_uploaded_keys", []),
+                project_id=access.project.id,
+            )
+    except HTTPException as error:
+        codes = {
+            403: "meeting_attachment_forbidden",
+            404: "meeting_unavailable",
+            409: "meeting_attachment_conflict_recheck_meeting_and_request",
+            413: "invalid_attachment_size",
+            415: "invalid_attachment_format",
+            422: "invalid_attachment_audience",
+        }
+        boundary.fail(codes.get(error.status_code, "meeting_attachment_failed"), error.status_code)
+    return {"saved": True, "asset": asset, "sha256": args.sha256, "project_id": access.project.id}
 
 
 async def target(db, access, identity, transcript, *, initialize=False):
@@ -170,6 +260,9 @@ async def preview(db, access, args):
         metadata.pop("revision")
     elif len(args.content) > 200000:
         boundary.fail("minutes_too_long", 422)
+    else:
+        body = stored_body(args.content, suffix[1:])
+        metadata = {"body_format": "aimd", "protected_examples": body != args.content}
     if access.project:
         lab = await db.get(Lab, access.project.lab_id)
         url = (
@@ -273,20 +366,20 @@ async def execute(db, access, op, *, direct_digest=None):
         )
     else:
         fmt = PurePath(args.filename).suffix[1:].lower()
-        entry.body = args.content
+        entry.body = stored_body(args.content, fmt)
         entry.revision += 1
         if meeting:
             doc = await db.get(ResearchDocument, entry.id)
-            doc.format_version = fmt + ".v1"
+            doc.format_version = "aimd.v1"
             entry.updated_at = datetime.now(UTC)
             await meetings.revision(
                 db, access.user, entry, meeting, "Meeting minutes uploaded"
             )
         else:
-            entry.body_format = fmt
+            entry.body_format = "aimd"
             entry.digest = op.digest
             add_minutes_edition(db, entry)
-        receipt = {"revision": entry.revision}
+        receipt = {"revision": entry.revision, "body_format": "aimd"}
     op.result = {
         "meeting_id": str(entry.id),
         "filename": args.filename,

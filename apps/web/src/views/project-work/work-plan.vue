@@ -6,7 +6,9 @@ import { templateError } from "@/service/api/document-templates"
 import { documentRequest } from "@/service/api/research-documents"
 import { useAuthStore } from "@/store/modules/auth"
 import { localDay, scheduleImpact, shiftDay } from "@/utils/workSchedule"
+import DependencyStatus from "@/views/project-work/dependency-status.vue"
 import Gantt from "frappe-gantt"
+import { defineAsyncComponent } from "vue"
 import { useI18n } from "vue-i18n"
 import ActionStatus from "./action-status.vue"
 import { type DateFilter, filterSchedule } from "./work-filters"
@@ -14,6 +16,7 @@ import { type DateFilter, filterSchedule } from "./work-filters"
 const props = defineProps<{
   projectId: string
   team: boolean
+  graph: boolean
   canWrite: boolean
   members: { id: string, name: string, avatar_url?: string | null }[]
   people: ProjectPerson[]
@@ -25,6 +28,7 @@ const props = defineProps<{
   refreshKey: number
 }>()
 const emit = defineEmits<{ open: [id: string], saved: [] }>()
+const DependencyGraph = defineAsyncComponent(() => import("./dependency-graph.vue"))
 const route = useRoute()
 function rowTitle(row: ScheduleRow) {
   return row.work_number ? `#${row.work_number} ${row.title}` : row.title
@@ -57,10 +61,17 @@ const mode = ref("Week")
 const anchor = ref(localDay(new Date()))
 const edit = ref<ScheduleChange>()
 const preview = ref<ScheduleChange[]>()
-const cascade = ref(true)
+const cascade = ref(false)
 const selected = ref<string | null>(null)
 const selectedRow = computed(() => rows.value.find(i => i.id === selected.value))
 const byId = computed(() => new Map(rows.value.map(r => [r.id, r])))
+const router = useRouter()
+function reference(id: string) {
+  const row = byId.value.get(id)
+  return row && { ...row, href: router.resolve({ name: "project-work", params: route.params, query: { ...route.query, item: id } }).fullPath }
+}
+const parents = computed(() => edit.value?.dependencies.map(id => reference(id) ?? null))
+const children = computed(() => rows.value.filter(r => selected.value && r.dependency_ids.includes(selected.value)).map(r => reference(r.id)!))
 const endpoint = computed(() => `/project-work/projects/${props.projectId}/schedule`)
 const loading = ref(true)
 let epoch = 0
@@ -100,6 +111,27 @@ const visible = computed(() =>
   }),
 )
 const unplanned = computed(() => visible.value.filter(r => !r.planned_start || !r.planned_end))
+const graphItems = computed(() => {
+  const names = new Map(props.members.map(m => [m.id, m.name]))
+  for (const person of props.people) {
+    const name = person.display_name || person.name
+    names.set(person.id, name)
+    if (person.user_id)
+      names.set(person.user_id, name)
+  }
+  return rows.value.map((row) => {
+    const owner = row.assignee_person_id || row.assignee_user_id
+    return {
+      id: row.id,
+      title: row.title,
+      work_number: row.work_number,
+      state: row.state,
+      due: row.planned_end,
+      owner: owner ? names.get(owner) || t("page.projectWork.formerMember") : t("page.projectWork.unassigned"),
+      parents: row.dependency_ids,
+    }
+  })
+})
 const tasks = computed(() => {
   const dated = visible.value.filter(r => r.planned_start && r.planned_end)
   const ids = new Set(dated.map(r => r.id))
@@ -310,7 +342,7 @@ function showPreview() {
       dependencies: [...edit.value.dependencies],
     })
     error.value = ""
-    cascade.value = true
+    cascade.value = false
   }
   catch {
     error.value = t("page.workPlanning.invalid")
@@ -394,6 +426,7 @@ const groups = computed(() => {
     </n-alert>
     <n-skeleton v-else-if="loading && !rows.length" text :repeat="3" />
     <n-empty v-else-if="!visible.length" class="py-8" :description="t(rows.length ? 'page.projectWork.noMatches' : 'page.projectWork.empty')" />
+    <dependency-graph v-else-if="graph" :items="graphItems" :matches="visible.map(row => row.id)" @open="emit('open', $event)" />
     <template v-else-if="team">
       <p class="m-0 text-sm text-gray-500">{{ t("page.workPlanning.teamHelp") }}</p>
       <n-input
@@ -503,6 +536,8 @@ const groups = computed(() => {
             t("page.workPlanning.linkSuccessor")
           }}
         </n-button>
+        <dependency-status detail :items="parents" />
+        <dependency-status detail reverse :items="children" />
         <fieldset :disabled="!canWrite || busy || !!preview" class="flex flex-wrap gap-4">
           <label>{{ t("page.projectWork.start") }} <input v-model="edit.start" type="date"></label><label>{{ t("page.projectWork.end") }} <input v-model="edit.end" type="date"></label>
           <label class="w-full">{{ t("page.projectWork.dependencies")

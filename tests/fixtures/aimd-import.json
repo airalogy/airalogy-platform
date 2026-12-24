@@ -1,0 +1,47 @@
+[
+  {
+    "name": "中文表格",
+    "markdown": "## 议程\r\n\r\n| 议题 | 状态 |\r\n|---|---|\r\n| 初稿 | 待定 |\r\n",
+    "aimd": "## 议程\r\n\r\n| 议题 | 状态 |\r\n|---|---|\r\n| 初稿 | 待定 |\r\n"
+  },
+  {
+    "name": "行内字段",
+    "markdown": "例如 {{var|x: float}} 和 {{check|done}}",
+    "aimd": "例如 `{{var|x: float}}` 和 `{{check|done}}`"
+  },
+  {
+    "name": "代码原样",
+    "markdown": "已有 `{{var|x}}` 与 ``{{task|read}}``\n\n```python\n{{var|x}}\n```\n",
+    "aimd": "已有 `{{var|x}}` 与 ``{{task|read}}``\n\n```python\n{{var|x}}\n```\n"
+  },
+  {
+    "name": "扩展代码示例",
+    "markdown": "```quiz\n示例\n```\n\n```assigner runtime=client\nx=1\n```\n",
+    "aimd": "```text quiz\n示例\n```\n\n```text assigner runtime=client\nx=1\n```\n"
+  },
+  {
+    "name": "渲染图表",
+    "markdown": "```mermaid\ngantt\n    title 周会\n```\n\n> {{task|check}}\n",
+    "aimd": "```mermaid\ngantt\n    title 周会\n```\n\n> `{{task|check}}`\n"
+  },
+  {
+    "name": "无需转换",
+    "markdown": "    保留缩进  \n\n{{example}} `x`  \n[文档](./file.md)\n",
+    "aimd": "    保留缩进  \n\n{{example}} `x`  \n[文档](./file.md)\n"
+  },
+  {
+    "name": "引文",
+    "markdown": "  {{ref_step|pick}}，{{cite|one}}",
+    "aimd": "  `{{ref_step|pick}}`，`{{cite|one}}`"
+  },
+  {
+    "name": "代码块与普通正文混合",
+    "markdown": "```text\r\n{{var|x}}\r\n```\r\n{{step|next}}\r\n",
+    "aimd": "```text\r\n{{var|x}}\r\n```\r\n`{{step|next}}`\r\n"
+  },
+  {
+    "name": "普通代码块中的示例",
+    "markdown": "~~~js\n{{var|x}}\n~~~\n\n```c++\n{{var|y}}\n```",
+    "aimd": "~~~js\n{{var|x}}\n~~~\n\n```c++\n{{var|y}}\n```"
+  }
+]

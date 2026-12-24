@@ -7,7 +7,7 @@
         :content="sourceItem"
         :loading="props.loading"
         :resolve-url="props.resolveFile"
-        :mermaid-component="MermaidBlock"
+        :render-options="{ locale }"
         body-class="chat-markdown-body__content"
       />
     </template>
@@ -20,7 +20,7 @@ import { AimdMarkdownPreview } from "@airalogy/aimd-renderer/vue"
 import LoadingIcon from "~icons/svg-spinners/3-dots-fade"
 import { NIcon } from "naive-ui"
 import { computed } from "vue"
-import MermaidBlock from "../../modules/mermaid/mermaid-block.vue"
+import { useI18n } from "vue-i18n"
 
 interface Props {
   source?: string | string[]
@@ -33,7 +33,7 @@ const props = withDefaults(defineProps<Props>(), {
   loading: false,
   resolveFile: undefined,
 })
-
+const { locale } = useI18n()
 const sourceItems = computed(() => {
   const source = props.source
   if (Array.isArray(source)) {

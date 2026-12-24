@@ -27,7 +27,7 @@ test("turn a saved conversation into a project note and continue it without repl
     inputs.push(route.request().postDataJSON())
     return route.fulfill({ json: inputs.length === 1
       ? { title, body: "### Findings with sources\n\nStudy one used two cohorts. [1]\n\n[1] First study" }
-      : { title: "Follow-up", body: "A new observation. [1]\n\n[1] Second study" } })
+      : { title: "Follow-up", body: "    A new observation. [1]\n\n[1] Second study\n" } })
   })
   await page.goto("/chat")
   await page.getByRole("button", { name: title, exact: true }).click()
@@ -48,6 +48,7 @@ test("turn a saved conversation into a project note and continue it without repl
   await dialog.getByTestId("survey-save").click()
   const first = await (await created).json()
   expect(first.project_id).toBe(inputs[0].project_id)
+  expect(first.body_format).toBe("aimd")
   await expect(page).toHaveURL(new RegExp(first.id))
   await page.getByTestId("document-continue-survey").click()
   await dialog.getByTestId("survey-question").locator("textarea").fill("Compare the new cohort.")
@@ -60,7 +61,7 @@ test("turn a saved conversation into a project note and continue it without repl
   await dialog.getByTestId("survey-save").click()
   const second = await (await updated).json()
   expect(second.revision).toBe(first.revision + 1)
-  expect(second.body).toBe(`${first.body}\n\n## Follow-up\n\nA new observation. [1]\n\n[1] Second study`)
+  expect(second.body).toBe(`${first.body}\n\n## Follow-up\n\n    A new observation. [1]\n\n[1] Second study\n`)
   await page.reload()
   await expect(page.getByTestId("document-continue-survey")).toBeVisible()
 })

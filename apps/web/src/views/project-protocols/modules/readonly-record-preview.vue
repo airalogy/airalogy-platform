@@ -3,7 +3,6 @@
   <aimd-record-report
     :record-presentation="presentation"
     :aimd="props.aimd"
-    :mermaid-component="MermaidBlock"
     :record="props.record"
     :render-options="{ locale }"
     :readonly-record-render-options="fileOptions"
@@ -16,7 +15,6 @@
 import type { ProtocolModels } from "@airalogy/shared/types"
 import { resolveProtocolFile } from "@/utils/resolveProtocolFile"
 import { AimdRecordReport } from "@airalogy/aimd-renderer/vue"
-import MermaidBlock from "@airalogy/components/markdown-editor/modules/mermaid/mermaid-block.vue"
 import { useI18n } from "vue-i18n"
 
 import { recordReportFileOptions } from "./record-report-files"

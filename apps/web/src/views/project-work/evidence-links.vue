@@ -4,7 +4,7 @@ import { projectWorkSources, workDocumentSnapshot, workProtocolSnapshot } from "
 import SnapshotPreview from "@/views/research-documents/snapshot-preview.vue"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps<{ projectId: string, modelValue: WorkEvidence[], editable?: boolean }>()
+const props = defineProps<{ projectId: string, modelValue: WorkEvidence[], editable?: boolean, hidePicker?: boolean, purpose?: "agenda" | "delivery" }>()
 const emit = defineEmits<{ "update:modelValue": [value: WorkEvidence[]] }>()
 const { t } = useI18n()
 const choosing = ref(false)
@@ -16,7 +16,7 @@ const error = ref("")
 const external = ref("")
 const label = ref("")
 const snapshot = ref<Record<string, unknown>>()
-const types = [
+const allTypes = [
   "document",
   "protocol",
   "record",
@@ -25,6 +25,7 @@ const types = [
   "research_task",
   "external",
 ] as const
+const types = computed(() => allTypes.filter(value => props.purpose === "delivery" ? value === "document" : !props.purpose || !["external", "research_task"].includes(value)))
 let sequence = 0
 async function search() {
   const ticket = ++sequence
@@ -87,6 +88,7 @@ async function openDocument(item: WorkEvidence) {
     error.value = t("page.projectWork.sourceUnavailable")
   }
 }
+defineExpose({ choose })
 watch(kind, search)
 </script>
 
@@ -122,7 +124,7 @@ watch(kind, search)
         size="tiny"
         quaternary
         class="ml-auto shrink-0"
-        :aria-label="t('common.delete')"
+        :aria-label="t(purpose === 'agenda' ? 'page.meetingPlan.unlink' : 'common.delete')"
         @click="
           emit(
             'update:modelValue',
@@ -130,15 +132,15 @@ watch(kind, search)
           )
         "
       >
-        {{ t("common.delete") }}
+        {{ t(purpose === 'agenda' ? 'page.meetingPlan.unlink' : 'common.delete') }}
       </n-button>
     </div>
     <n-button
-      v-if="editable"
+      v-if="editable && !hidePicker"
       size="small"
       @click="choose"
     >
-      + {{ t("page.projectWork.linkEvidence") }}
+      + {{ t(purpose === "delivery" ? "page.meetingPlan.deliver" : purpose === "agenda" ? "page.meetingPlan.attach" : "page.projectWork.linkEvidence") }}
     </n-button>
     <n-alert v-if="error" type="error">{{ error }}</n-alert>
     <n-modal
@@ -150,6 +152,7 @@ watch(kind, search)
     >
       <p class="text-gray-500">{{ t("page.projectWork.evidenceHint") }}</p>
       <n-select
+        v-if="types.length > 1"
         v-model:value="kind"
         :options="types.map(value => ({ value, label: t(`page.projectWork.sources.${value}`) }))"
       />

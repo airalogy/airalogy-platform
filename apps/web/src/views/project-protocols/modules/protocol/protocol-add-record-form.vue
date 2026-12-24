@@ -158,7 +158,7 @@
         <aimd-markdown-preview v-if="props.readonly"
                                ref="previewRef" :content="templateRef" mode="report" :readonly-record-data="readonlyRecordData" :record-presentation="reportPresentation" :render-options="{ locale }"
                                :readonly-record-render-options="fileOptions"
-                               class="record-inline-content" :mermaid-component="MermaidBlock" :resolve-url="resolvePreviewFile"
+                               class="record-inline-content" :resolve-url="resolvePreviewFile"
                                body-class="markdown-body" @render:result="handlePreviewRendered"
         />
         <div v-else ref="recorderRoot" v-protocol-preview-assets="resolvePreviewFile" @drop.capture="captureTableDrop">
@@ -239,7 +239,6 @@ import { AimdRecorder } from "@airalogy/aimd-recorder"
 import { parseAndExtract } from "@airalogy/aimd-renderer"
 import { AimdMarkdownPreview } from "@airalogy/aimd-renderer/vue"
 import { useChatProvider } from "@airalogy/components/chat/providers/useChatProvider"
-import MermaidBlock from "@airalogy/components/markdown-editor/modules/mermaid/mermaid-block.vue"
 import ProtocolBubbleMenu from "@airalogy/components/protocol-bubble-menu.vue"
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
@@ -1055,7 +1054,7 @@ const editorPreviewRoute = computed(() => {
   const { labUid, projectUid, protocolUid } = route.params
   if (!labUid || !projectUid || !protocolUid || !props.recorderVersion)
     return undefined
-  return { name: "protocol-editor", params: { labUid, projectUid, protocolUid, protocolVersion: props.recorderVersion } } as const
+  return { name: "protocol-editor", query: { preview: "form" }, params: { labUid, projectUid, protocolUid, protocolVersion: props.recorderVersion } } as const
 })
 
 const { receipt, showPreviewLink, pending, edits, accept, dismiss, undo, busy, markInput, reset: resetReview } = useRecorderConversation({

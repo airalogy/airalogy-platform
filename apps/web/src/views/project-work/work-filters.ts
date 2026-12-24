@@ -34,7 +34,7 @@ export function storedPreferences(key: string): Preferences {
     state: data.state && ["active", "all", ...workStates].includes(data.state) ? data.state : "active",
     mine: data.mine === true,
     person: typeof data.person === "string" && /^(?:user|person):[\da-f-]{36}$/i.test(data.person) ? data.person : null,
-    view: data.view && ["list", "board", "plan", "team"].includes(data.view) ? data.view : "list",
+    view: data.view && ["list", "board", "plan", "dependencies", "team"].includes(data.view) ? data.view : "list",
     sort: data.sort && workSorts.includes(data.sort) ? data.sort : "updated_desc",
     range: data.range && ranges.includes(data.range) && start <= end ? data.range : "allTime",
     start,

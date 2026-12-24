@@ -16,7 +16,7 @@
         <aimd-markdown-preview
           v-if="protocolInfo.aimd"
           :content="protocolInfo.aimd"
-          :mermaid-component="MermaidBlock"
+          :render-options="{ locale }"
           body-class="markdown-body"
           mode="preview"
         />
@@ -29,9 +29,10 @@
 import { useProtocolInfoStore } from "@/views/project-protocols/hooks/useProtocolInfoStore"
 import ProtocolFields from "@/views/project-protocols/modules/protocol/protocol-fields.vue"
 import { AimdMarkdownPreview } from "@airalogy/aimd-renderer/vue"
-import MermaidBlock from "@airalogy/components/markdown-editor/modules/mermaid/mermaid-block.vue"
 import { NCollapse, NCollapseItem } from "naive-ui"
+import { useI18n } from "vue-i18n"
 
+const { locale } = useI18n()
 const { protocolInfo } = useProtocolInfoStore()! || {}
 </script>
 

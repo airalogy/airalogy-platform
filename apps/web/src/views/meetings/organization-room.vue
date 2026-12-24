@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InputInst } from "naive-ui"
+import AimdWriting from "@/components/common/aimd-writing.vue"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
 import { roomErrorKey } from "@/service/api/meeting-rooms"
@@ -12,14 +12,14 @@ import {
   workspaceSave,
 } from "@/service/api/meeting-workspace"
 import { useInstanceStore } from "@/store/modules/instance"
-import { downloadBlob } from "@/utils/downloadBlob"
+import { aimdBody, downloadAimd, importAimdBody } from "@/utils/aimdBody"
 import { createResearchDocumentId } from "@/utils/research-document-id"
 import { useI18n } from "vue-i18n"
 import { type Booking, bookingError, defaultBooking, localInput, nextStart } from "./booking/booking"
 import BookingCard from "./booking/booking-card.vue"
 import BookingFields from "./booking/booking-fields.vue"
 import FollowUps from "./follow-ups.vue"
-import { captureTextarea, clickedCitation } from "./meeting-citations"
+import { captureWriting, clickedCitation } from "./meeting-citations"
 import MeetingReadingNav from "./meeting-reading-nav.vue"
 import MinutesDocumentTools from "./minutes-document-tools.vue"
 import SourcePanel from "./source-panel.vue"
@@ -41,7 +41,7 @@ const form = reactive({
   lab_id: "",
   title: "",
   body: "",
-  body_format: "aimd" as "aimd" | "md",
+  body_format: "aimd" as const,
   date: "",
   participants: [] as string[],
   project_ids: [] as string[],
@@ -61,7 +61,7 @@ const actions = ref<InstanceType<typeof FollowUps>>()
 const selection = ref("")
 const suggestedTasks = ref<string[]>([])
 const reading = ref<HTMLElement>()
-const minutesInput = ref<InputInst>()
+const minutesInput = ref<InstanceType<typeof AimdWriting>>()
 function localTime(value: Date) {
   return new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
@@ -72,8 +72,8 @@ function accept(value: Room) {
     booking_status: value.booking_status || null,
     lab_id: value.lab_id || "",
     title: value.title,
-    body: value.body,
-    body_format: value.body_format,
+    body: aimdBody(value.body, value.body_format),
+    body_format: "aimd",
     date: value.occurred_at ? localTime(new Date(value.occurred_at)) : "",
     participants: [...value.participants],
     project_ids: [...value.project_ids],
@@ -149,6 +149,7 @@ function cancelEditing() {
   editing.value = false
 }
 function save() {
+  minutesInput.value?.flush()
   return run(async () => {
     const { date, ...fields } = form
     accept(
@@ -177,29 +178,24 @@ function share() {
 async function importFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
+  input.value = ""
   if (!file)
     return
-  if (file.size > 800000 || !/\.(?:md|aimd)$/i.test(file.name)) {
+  minutesInput.value?.flush()
+  const previous = form.body
+  const body = await importAimdBody(file)
+  if (body === undefined) {
     error.value = tr("invalidFile")
     return
   }
-  if (form.body && !(await confirmChange(tr("replace"))))
+  if (previous !== form.body || (previous && !(await confirmChange(tr("replace")))))
     return
-  const body = await file.text()
-  if (body.length > 200000) {
-    error.value = tr("invalidFile")
-    return
-  }
   form.body = body
-  form.body_format = file.name.toLowerCase().endsWith(".aimd") ? "aimd" : "md"
-  input.value = ""
+  error.value = ""
 }
-const minuteFormats = [{ key: "md", label: "Markdown (.md)" }, { key: "aimd", label: "AIMD (.aimd)" }]
-function exportFile(format: string) {
-  downloadBlob(
-    new Blob([form.body], { type: "text/plain;charset=utf-8" }),
-    `${form.title}.${format}`,
-  )
+function exportFile() {
+  minutesInput.value?.flush()
+  downloadAimd(form)
 }
 function capture() {
   const selected = window.getSelection()
@@ -321,27 +317,19 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           /></label>
           <p>{{ tr("privateHint") }}</p>
           <div v-if="room || !form.booking" class="space-y-2">
-            <label for="organization-minutes-body">{{ tr("minutes") }}</label>
-            <n-input
-              ref="minutesInput"
-              v-model:value="form.body"
-              :input-props="{ 'id': 'organization-minutes-body', 'aria-label': tr('minutes') }"
-              type="textarea"
-              :autosize="{ minRows: 8, maxRows: 28 }"
-            />
+            <div>{{ tr("minutes") }}</div>
+            <aimd-writing purpose="minutes" ref="minutesInput" v-model="form.body" :label="tr('minutes')" :min-height="250" data-testid="organization-minutes-body" />
           </div>
           <minutes-document-tools v-if="room || !form.booking">
-            <label>{{ tr("format") }}
-              <select v-model="form.body_format"><option value="aimd">AIMD</option><option value="md">Markdown</option></select></label>
             <label>{{ tr("importDoc") }} <input type="file" accept=".md,.aimd" @change="importFile"></label>
-            <speech-citation-picker v-if="room?.can_read_sources" :id="identity" :capture="() => captureTextarea(minutesInput?.textareaElRef)" />
+            <speech-citation-picker v-if="room?.can_read_sources" :id="identity" :capture="() => captureWriting(minutesInput)" />
           </minutes-document-tools>
           <div class="flex gap-2">
             <n-button
               type="primary"
               attr-type="submit"
               :loading="busy"
-              :disabled="!form.title.trim() || !form.lab_id || (!room?.booking && form.booking?.mode === 'feishu' && !feishuReady) || !!(form.booking && bookingError(form.booking, form.date))"
+              :disabled="!form.title.trim() || form.body.length > 200000 || !form.lab_id || (!room?.booking && form.booking?.mode === 'feishu' && !feishuReady) || !!(form.booking && bookingError(form.booking, form.date))"
             >
               {{ !room && form.booking ? t("page.booking.confirm") : t("common.save") }}
             </n-button><n-button
@@ -369,11 +357,9 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
                     tr("share")
                   }}
                 </n-button>
-                <n-dropdown trigger="click" :options="minuteFormats" @select="exportFile">
-                  <n-button size="small">
-                    {{ tr("export") }} <span aria-hidden="true">▾</span>
-                  </n-button>
-                </n-dropdown>
+                <n-button size="small" @click="exportFile">
+                  {{ tr("export") }} .aimd
+                </n-button>
               </div>
             </header>
             <div v-if="sharing && room.can_manage" class="my-3 rounded-lg bg-gray-50 p-3 space-y-2">

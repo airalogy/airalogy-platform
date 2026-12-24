@@ -1,3 +1,4 @@
+import type { WorkReference } from "./project-work"
 import { documentTimeZone } from "@/utils/documentBrowse"
 import { documentRequest } from "./research-documents"
 
@@ -12,6 +13,8 @@ export interface AgendaEntry extends WorkEntry {
   open_count: number
 }
 export interface TodoEntry extends WorkEntry {
+  prerequisites?: (WorkReference | null)[]
+  dependents?: WorkReference[]
   section?: "urgentReview" | "overdue" | "today" | "thisWeek" | "other" | "hold"
   work_number?: number | null
   plan_week?: string | null

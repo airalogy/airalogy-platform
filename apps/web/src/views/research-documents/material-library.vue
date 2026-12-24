@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Material } from "@/service/api/research-documents"
 import type { ResearchLogScopeParams } from "@/service/api/research-log"
+import AimdWriting from "@/components/common/aimd-writing.vue"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { fetchResearchFile } from "@/service/api/knowledge"
 import {
@@ -9,6 +10,7 @@ import {
   listResearchMaterials,
   uploadResearchMaterial,
 } from "@/service/api/research-documents"
+import { aimdBody } from "@/utils/aimdBody"
 import { createResearchDocumentId } from "@/utils/research-document-id"
 
 const props = defineProps<{ scope: ResearchLogScopeParams, attach?: boolean }>()
@@ -133,7 +135,7 @@ async function extract(item: Material) {
       return
     extracted.value = {
       file: item,
-      text: result.text,
+      text: aimdBody(result.text, /\.aimd$/i.test(item.filename) ? "aimd" : "md"),
       truncated: result.truncated,
       id: createResearchDocumentId(),
     }
@@ -155,6 +157,7 @@ async function createFromText() {
       id: extracted.value.id,
       title: extracted.value.file.filename,
       body: extracted.value.text,
+      body_format: "aimd",
       file_ids: [extracted.value.file.id],
     })
     extracted.value = undefined
@@ -331,15 +334,15 @@ onBeforeUnmount(() => {
         <p v-if="extracted.truncated">
           {{ t("page.researchDocuments.truncated") }}
         </p>
-        <n-input
-          v-model:value="extracted.text"
-          type="textarea"
-          :autosize="{ minRows: 10, maxRows: 22 }"
+        <aimd-writing
+          v-model="extracted.text"
+          :label="t('page.researchDocuments.extract')"
+          :disabled="busy"
           :placeholder="t('page.researchDocuments.extractionEmpty')"
         />
         <n-button
           type="primary"
-          :disabled="!extracted.text.trim()"
+          :disabled="!extracted.text.trim() || extracted.text.length > 200000"
           :loading="busy"
           class="mt-4"
           @click="createFromText"

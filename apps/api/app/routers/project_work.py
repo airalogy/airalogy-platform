@@ -20,6 +20,7 @@ from app.services.knowledge import canonical_digest
 from app.services.meetings import work_meetings
 from app.services.organization_overview import organization_project_overview
 from app.services.project_people import organization_accounts, organization_names
+from app.services.work_dependencies import add_work_dependencies
 from app.services.project_work import (
     evidence_view,
     previous_work_state,
@@ -363,8 +364,8 @@ async def replay(db, user, request_id, task_id, digest):
     if event:
         if event.task_id != task_id or event.payload.get("request_digest") != digest:
             raise HTTPException(409, "Request ID already used for different content")
-        return True
-    return False
+        return event.id
+    return None
 
 
 async def append_event(db, user, task, kind, payload, request_id):
@@ -535,6 +536,7 @@ async def list_work(
         )
         data.update(project_name=context.name, project_uid=context.uid, lab_uid=lab.uid)
         result.append(data)
+    await add_work_dependencies(db_session, result)
     return {
         "items": result,
         "total": total,
@@ -564,6 +566,7 @@ async def get_work(task_id: UUID, current_user: CurrentUser, db_session: DBSessi
         db_session, current_user, project, work_snapshot(task, detail)
     )
     result["project_uid"] = project.uid
+    await add_work_dependencies(db_session, [result], include_dependents=True)
     if task.status == STORED_STATES["on_hold"]:
         result["resume_state"] = await db_session.scalar(
             select(previous_work_state(ResearchEvent))
@@ -725,9 +728,29 @@ async def activity(
             .limit(30)
         )
     ).all()
+    # A parent may be older than the current page. Only quote notes from this
+    # authorized task, without copying bodies or evidence into the reply event.
+    parents = {}
+    parent_ids = {UUID(e.payload["reply_to"]) for e, _ in events if e.payload.get("reply_to")}
+    if parent_ids:
+        rows = await db_session.execute(
+            select(ResearchEvent.id, User.name, ResearchEvent.payload["body"].as_string())
+            .outerjoin(User, User.id == ResearchEvent.actor_user_id)
+            .where(
+                ResearchEvent.task_id == task.id,
+                ResearchEvent.id.in_(parent_ids),
+                ResearchEvent.kind.in_(("work.comment", "work.progress")),
+            )
+        )
+        parents = {
+            str(identity): {"actor": actor, "body": (body or "")[:120]}
+            for identity, actor, body in rows
+        }
     result = []
     for event, previous_state in events:
         payload = dict(event.payload)
+        if payload.get("reply_to") in parents:
+            payload["reply_preview"] = parents[payload["reply_to"]]
         if previous_state:
             payload["previous_state"] = previous_state
         payload.pop("request_digest", None)
@@ -771,9 +794,16 @@ async def add_activity_impl(
     task, _detail, project = await work_context(
         db_session, current_user, task_id, write=True
     )
-    digest = canonical_digest(data.model_dump(mode="json"))
-    if await replay(db_session, current_user, data.request_id, task_id, digest):
-        return {"revision": task.revision, "replayed": True}
+    # Keep the original request digest for pre-reply clients and their retries.
+    fields = data.model_dump(mode="json", exclude={"reply_to"} if data.reply_to is None else set())
+    digest = canonical_digest(fields)
+    event_id = await replay(db_session, current_user, data.request_id, task_id, digest)
+    if event_id:
+        return {"id": str(event_id), "revision": task.revision, "replayed": True}
+    if data.reply_to:
+        parent = await db_session.get(ResearchEvent, data.reply_to)
+        if not parent or parent.task_id != task.id or parent.kind not in {"work.comment", "work.progress"}:
+            raise HTTPException(404, "Reply target unavailable")
     if task.revision != data.expected_revision:
         raise HTTPException(
             409, "Work changed. Reload the current version; your text is retained."
@@ -805,9 +835,7 @@ async def add_activity_impl(
         )
         if superseding:
             raise HTTPException(409, "This decision has already been superseded")
-    payload = data.model_dump(
-        mode="json", exclude={"request_id", "expected_revision", "kind"}
-    )
+    payload = {k: v for k, v in fields.items() if k not in {"request_id", "expected_revision", "kind"}}
     payload.update(request_digest=digest, source_revision=task.revision)
     task.revision += 1
     task.updated_at = datetime.now(UTC)

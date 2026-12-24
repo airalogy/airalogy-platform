@@ -35,6 +35,7 @@ export interface Material {
   unavailable?: boolean
 }
 export interface ResearchDocument extends DocumentContent, ResearchLogScopeParams {
+  overview_pin?: boolean
   meeting_id?: string | null
   meeting_url?: string | null
   id: string
@@ -312,4 +313,11 @@ export function proposeDocumentWriting(
     timeout: 100_000,
     metadata: { noRetry: true },
   })
+}
+
+export function pinProjectDocument(id: string, pinned: boolean) {
+  return documentRequest<{ pinned: boolean }>({ url: `/research-documents/${id}/overview-pin`, method: "PUT", params: { pinned } })
+}
+export function projectDocumentPins(projectId: string) {
+  return documentRequest<{ items: Pick<ResearchDocument, "id" | "title" | "revision">[] }>({ url: "/research-documents/overview-pins", params: { project_id: projectId } })
 }

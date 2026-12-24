@@ -1,6 +1,8 @@
-import type { ProjectWork, WorkContent } from "./project-work"
+import type { ProjectWork, WorkContent, WorkEvidence } from "./project-work"
+import { aimdBody } from "@/utils/aimdBody"
 import { documentTimeZone } from "@/utils/documentBrowse"
 import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
+import { request } from "../request"
 import { documentRequest } from "./research-documents"
 
 export interface MeetingParticipant {
@@ -14,7 +16,32 @@ export interface MeetingAccess {
   user_id: string
   role: "viewer" | "commenter" | "editor"
 }
+export interface AgendaTopic {
+  material_indexes?: number[]
+  title: string
+  speaker: string
+  minutes: number | null
+  decision: string
+}
+export interface MeetingAgenda {
+  body: string
+  goal: string
+  topics: AgendaTopic[]
+  materials: WorkEvidence[]
+}
+export function blankAgenda(): MeetingAgenda {
+  return { body: "", goal: "", topics: [], materials: [] }
+}
+export interface RelatedMeeting {
+  goal?: string
+  id: string
+  title: string
+  scheduled_at: string | null
+  status: MeetingContent["status"]
+}
 export interface MeetingContent {
+  previous_id?: string
+  agenda?: MeetingAgenda
   booking?: import("@/views/meetings/booking/booking").Booking | null
   title: string
   body: string
@@ -29,6 +56,12 @@ export interface MeetingContent {
   access: MeetingAccess[]
 }
 export interface Meeting extends MeetingContent {
+  assets?: MeetingAsset[]
+  has_sources?: boolean
+  previous_meeting?: RelatedMeeting
+  next_meeting?: RelatedMeeting
+  deliveries?: WorkEvidence[]
+  can_prepare?: boolean
   id: string
   project_id: string
   revision: number
@@ -49,7 +82,10 @@ export interface MeetingMember {
   username: string
   can_write: boolean
 }
+export type CommentKind = "comment" | "review" | "private"
 export interface MeetingComment {
+  kind: CommentKind
+  reply_to?: string | null
   id: string
   body: string
   created_at: string
@@ -57,18 +93,19 @@ export interface MeetingComment {
 }
 export function meetingContent(m: MeetingContent): MeetingContent {
   return {
+    agenda: m.agenda ? JSON.parse(JSON.stringify(m.agenda)) : blankAgenda(),
     ...(m.booking ? { booking: { ...m.booking } } : {}),
     title: m.title,
-    body: m.body,
-    body_format: m.body_format || "aimd",
+    body: aimdBody(m.body, m.body_format),
+    body_format: "aimd",
     status: m.status,
     occurred_at: m.occurred_at,
     scheduled_at: m.scheduled_at,
     time_precision: m.time_precision,
     time_zone: m.time_zone,
     visibility: m.visibility,
-    participants: m.participants,
-    access: m.access,
+    participants: m.participants.map(person => ({ ...person })),
+    access: m.access.map(grant => ({ ...grant })),
   }
 }
 export function listMeetings(params: {
@@ -95,13 +132,34 @@ export async function meetingMembers(projectId: string) {
   })
   return { members: result.members.map(member => ({ ...member, name: member.display_name || member.name || member.username })) }
 }
+function meetingPayload(content: MeetingContent) {
+  const agenda = content.agenda
+  if (!agenda)
+    return content
+  const materials = agenda.materials.some(m => m.available === false)
+    ? undefined
+    : agenda.materials.map(({ id, version, kind }) => ({ id, kind, version: version || "" }))
+  return { ...content, agenda: { ...agenda, materials } }
+}
+export function agendaHistory(id: string, revision: number) {
+  return documentRequest<MeetingAgenda>({ url: `/meetings/${id}/agenda/${revision}` })
+}
+export function prepareMeeting(meeting: Meeting, locale: string, purpose: "agenda" | "review", focus = "") {
+  return documentRequest<Pick<MeetingAgenda, "goal" | "topics"> & { briefing: string }>({
+    url: airaSkillPath("meeting-preparation", { meeting_id: meeting.id }),
+    method: "POST",
+    data: { purpose, focus, revision: meeting.revision, language: locale.startsWith("zh") ? "zh" : "en" },
+    timeout: 95000,
+    metadata: { noRetry: true, showError: false },
+  })
+}
 export function saveMeeting(id: string, projectId: string, content: MeetingContent, revision?: number) {
   return documentRequest<Meeting>({
     url: revision ? `/meetings/${id}` : "/meetings",
     timeout: content.booking?.mode === "feishu" ? 90_000 : undefined,
     method: revision ? "PUT" : "POST",
     data: {
-      ...content,
+      ...meetingPayload(content),
       ...(revision ? { expected_revision: revision } : { id, project_id: projectId }),
     },
   })
@@ -112,11 +170,11 @@ export function meetingComments(id: string, page = 1) {
     params: { page },
   })
 }
-export function addMeetingComment(id: string, requestId: string, body: string) {
+export function addMeetingComment(id: string, requestId: string, body: string, kind: CommentKind = "comment", reply_to?: string) {
   return documentRequest({
     url: `/meetings/${id}/comments`,
     method: "POST",
-    data: { id: requestId, body },
+    data: { id: requestId, body, kind, reply_to },
   })
 }
 export function linkMeetingWork(id: string, taskId: string, revision: number) {
@@ -142,7 +200,7 @@ export function saveMeetingActions(id: string, requestId: string, revision: numb
 }
 
 export function saveMeetingWithActions(id: string, projectId: string, content: MeetingContent, requestId: string, actions: MeetingActionDraft[], existingWorkIds: string[] = []) {
-  return documentRequest<Meeting>({ url: "/meetings/with-actions", timeout: content.booking?.mode === "feishu" ? 90_000 : undefined, method: "POST", data: { meeting: { ...content, id, project_id: projectId }, actions: { request_id: requestId, expected_revision: 1, actions, existing_work_ids: existingWorkIds } } })
+  return documentRequest<Meeting>({ url: "/meetings/with-actions", timeout: content.booking?.mode === "feishu" ? 90_000 : undefined, method: "POST", data: { meeting: { ...meetingPayload(content), id, project_id: projectId }, actions: { request_id: requestId, expected_revision: 1, actions, existing_work_ids: existingWorkIds } } })
 }
 
 export interface MeetingProposal {
@@ -173,4 +231,52 @@ export function requestProjectTurn(mode: MeetingConversation["mode"], projectId:
     method: "POST",
     data: { project_id: projectId, message, conversation_id: conversationId, meeting_id: meetingId, expected_turns: expectedTurns, request_id: requestId, ...(mode === "question" ? { time_zone: documentTimeZone() } : {}) },
   })
+}
+
+export type MaterialAudience = "invited" | "meeting" | "selected"
+export type MeetingTab = "agenda" | "minutes" | "materials" | "sources"
+export interface MeetingAsset {
+  id: string
+  meeting_id: string
+  meeting_title: string
+  filename: string
+  kind: "file" | "document"
+  size_bytes: number
+  created_at: string
+  audience: MaterialAudience
+  own: boolean
+  linked: boolean
+}
+export interface PendingMaterial {
+  id: string
+  file: File
+  kind: MeetingAsset["kind"]
+  audience: MaterialAudience
+  recipients: string[]
+}
+export function uploadMeetingAsset(meeting: Meeting, item: PendingMaterial) {
+  const data = new FormData()
+  data.set("request_id", item.id)
+  data.set("revision", String(meeting.revision))
+  data.set("file", item.file)
+  data.set("kind", item.kind)
+  data.set("audience", item.audience)
+  for (const id of item.recipients)
+    data.append("recipients", id)
+  return documentRequest<MeetingAsset>({ url: `/meetings/${meeting.id}/assets`, method: "POST", data })
+}
+export function meetingLibrary(project: string, kind: MeetingAsset["kind"], q: string, offset: number) {
+  return documentRequest<{ items: MeetingAsset[], more: boolean }>({ url: "/meetings/assets/library", params: { project_id: project, kind, q, offset } })
+}
+function assetUrl(item: MeetingAsset) {
+  return `/meetings/${item.meeting_id}/assets/${item.id}`
+}
+export async function fetchMeetingAsset(item: MeetingAsset) {
+  const { data, error } = await request<Blob, "blob">({ url: assetUrl(item), responseType: "blob", metadata: { showError: false } })
+  if (error || !data)
+    throw error || new Error("Material unavailable")
+  return data
+}
+export function setMaterialLink(item: MeetingAsset, linked: boolean) {
+  return documentRequest<{ linked: boolean }>({ url: `${assetUrl(item)}/link`, method: "PUT", params: { linked } })
 }

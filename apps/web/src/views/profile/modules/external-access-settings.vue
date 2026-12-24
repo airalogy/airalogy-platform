@@ -429,6 +429,10 @@ onMounted(async () => {
         />
         <section v-if="current.kind === 'meeting_upload'" class="space-y-2">
           <p>{{ $t(current.summary?.audience === 'participants' ? 'externalAccess.meetingParticipants' : current.summary?.audience === 'selected' ? 'externalAccess.meetingSelected' : 'externalAccess.meetingProject') }}</p>
+          <p v-if="current.summary?.body_format === 'aimd'" class="text-sm">
+            {{ $t("externalAccess.minutesFormat") }}
+            <span v-if="current.summary.protected_examples">{{ $t("externalAccess.literalExamples") }}</span>
+          </p>
           <p v-if="current.summary?.transcript_format">
             {{ $t(current.summary.has_timeline ? 'externalAccess.timedTranscript' : 'externalAccess.untimedTranscript', { format: current.summary.transcript_format.toUpperCase(), count: current.summary.segment_count }) }}
           </p>

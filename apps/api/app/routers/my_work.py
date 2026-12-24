@@ -51,6 +51,7 @@ from app.services.browser_paths import project_browser_path
 from app.services.meetings import attending_account, meeting_read_condition, work_meetings
 from app.services.organization_modules import enabled_for
 from app.services.project_work_contracts import PUBLIC_STATES
+from app.services.work_dependencies import add_work_dependencies
 from app.services.research_runtime import ACTIVE_WORK_ITEM_STATUSES
 
 router = APIRouter(prefix="/my-work", tags=["personal workspace"])
@@ -541,6 +542,11 @@ async def todo_rows(
                 + source_links,
             }
         )
+    if not calendar_window:
+        await add_work_dependencies(db, [
+            row for row in result
+            if row["kind"] not in ("manual", "research", "approval", "followup")
+        ], include_dependents=True)
     if grouped and focus == "all":
         for row in result:
             row["section"] = names[row.pop("section_rank")]

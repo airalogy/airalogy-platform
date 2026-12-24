@@ -207,13 +207,15 @@ class WorkActivity(BaseModel):
     rationale: str = Field(default="", max_length=10000)
     scope: str = Field(default="", max_length=4000)
     supersedes: UUID | None = None
+    reply_to: UUID | None = None
     evidence: list[EvidenceLink] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
     def coherent(self):
-        self.body = self.body.strip()
-        if not self.body:
+        if not self.body.strip():
             raise ValueError("Content is required")
+        if self.reply_to and self.kind != "comment":
+            raise ValueError("Only a comment can reply to a work note")
         outcomes = {
             "decision": {"proposed", "adopted"},
             "test": {"passed", "failed", "inconclusive"},

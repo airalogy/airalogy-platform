@@ -358,7 +358,7 @@ watch([reading, items], async () => {
                     <span v-if="item.scope_type === 'personal'">{{ t('documentLocations.private') }}</span>
                     <span v-else>{{ t(`page.documentTemplates.${item.scope_type}`) }} · {{ item.scope_name }}</span>
                   </span>
-                  <span>{{ item.meeting_url ? t('page.meetings.minutes') : t(`page.researchDocuments.${item.kind}`) }}</span>
+                  <span>{{ item.meeting_url ? t(item.meeting_status === 'planned' ? 'page.meetingPlan.agenda' : 'page.meetings.minutes') : t(`page.researchDocuments.${item.kind}`) }}</span>
                   <time :datetime="item.occurred_at">{{ t('page.documentBrowse.recordedDate') }} {{ localDocumentDate(item.occurred_at) }}</time>
                   <time :datetime="item.updated_at" :title="new Date(item.updated_at).toLocaleString(locale)">{{ t("documentLocations.updated", { time: updated.format(new Date(item.updated_at)) }) }}</time>
                 </div>

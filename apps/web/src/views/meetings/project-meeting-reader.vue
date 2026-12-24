@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Meeting } from "@/service/api/meetings"
+import type { Meeting, MeetingTab } from "@/service/api/meetings"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useOrganizationModules } from "@/store/modules/organizationModules"
 import CodexHandoff from "@/views/external-access/components/codex-handoff.vue"
@@ -8,26 +8,43 @@ import CalendarIcon from "~icons/tabler/calendar-event"
 import DownloadIcon from "~icons/tabler/download"
 import FileIcon from "~icons/tabler/file-text"
 import HistoryIcon from "~icons/tabler/history"
+import AgendaIcon from "~icons/tabler/list-details"
 import LockIcon from "~icons/tabler/lock"
 import MicIcon from "~icons/tabler/microphone"
+import PaperclipIcon from "~icons/tabler/paperclip"
 import UsersIcon from "~icons/tabler/users"
 import { useI18n } from "vue-i18n"
+import BookingCard from "./booking/booking-card.vue"
 
-const props = defineProps<{ meeting: Meeting }>()
-defineEmits<{ download: [], history: [], citation: [event: MouseEvent] }>()
-const sources = defineModel<boolean>("sources", { required: true })
+const props = defineProps<{ meeting: Meeting, count: number, disabled: boolean }>()
+defineEmits<{ write: [], download: [], history: [], citation: [event: MouseEvent] }>()
+const tab = defineModel<MeetingTab>("tab", { required: true })
 const features = useOrganizationModules()
 const { t, locale } = useI18n()
+const tr = (key: string) => t(`page.meetingPlan.${key}`)
+const tabs = computed(() => {
+  const m = props.meeting
+  return [
+    { id: "agenda", title: tr("agenda"), icon: AgendaIcon, show: m.can_edit || m.status === "planned" || m.agenda?.body || m.agenda?.goal || m.agenda?.topics.length },
+    { id: "minutes", title: t("page.meetings.minutes"), icon: FileIcon, show: m.can_edit || m.status !== "planned" || m.body.trim() },
+    { id: "materials", title: tr("assetTitle"), icon: PaperclipIcon, show: m.can_edit || props.count },
+    { id: "sources", title: t("page.meetingSpace.sources"), icon: MicIcon, show: m.can_read_sources && (m.can_manage || m.has_sources) },
+  ] as const
+})
 const when = computed(() => {
   const m = props.meeting
   const value = m.occurred_at || m.scheduled_at
   if (!value)
     return t("page.meetings.timeUnknown")
   const format: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeZone: m.time_zone }
-  if (m.time_precision === "datetime")
+  if (m.time_precision === "datetime" || (!m.occurred_at && m.scheduled_at))
     format.timeStyle = "short"
-  return new Intl.DateTimeFormat(locale.value, format).format(new Date(value))
+  const start = new Date(value)
+  if (m.status === "planned" && m.booking)
+    return new Intl.DateTimeFormat(locale.value, format).formatRange(start, new Date(m.booking.ends_at))
+  return new Intl.DateTimeFormat(locale.value, format).format(start)
 })
+const expanded = ref(false)
 const attendees = computed(() => {
   const groups = new Map<string, string[]>()
   for (const person of props.meeting.participants) {
@@ -40,8 +57,6 @@ const attendees = computed(() => {
 // Keep the original heading and its anchor in the rendered document. Only
 // collapse a plain opening title that repeats the title in the page header.
 const repeatsTitle = computed(() => {
-  if (props.meeting.body_format !== "md")
-    return false
   const firstLine = props.meeting.body.trimStart().split("\n", 1)[0] ?? ""
   const heading = /^#[ \t]/u.test(firstLine) ? firstLine.slice(2).trim() : ""
   if (!heading)
@@ -68,42 +83,57 @@ const repeatsTitle = computed(() => {
         </n-tag>
         <span><calendar-icon /><time :datetime="meeting.occurred_at || meeting.scheduled_at || undefined">{{ when }}</time></span>
         <span><lock-icon v-if="meeting.visibility === 'selected'" /><users-icon v-else />{{ t(`page.meetings.visibility.${meeting.visibility}`) }}</span>
-        <a v-if="features.enabled('work') || meeting.can_read_sources" class="work-jump" href="#meeting-actions">{{ t("page.meetings.linkedWorkShort") }}</a>
+        <booking-card v-if="meeting.booking" :id="meeting.id" :manage="meeting.can_manage" :booking="meeting.booking" :start="meeting.scheduled_at" :status="meeting.status" compact />
+        <button v-if="meeting.participants.length > 5" class="people-toggle" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
+          <users-icon />{{ t("page.meetingPlan.roster", { count: meeting.participants.length }) }}<icon-tabler-chevron-down :class="{ 'rotate-180': expanded }" />
+        </button>
       </div>
-      <dl v-if="attendees.size" class="attendees">
+      <dl v-if="attendees.size && (meeting.participants.length <= 5 || expanded)" class="attendees">
         <div v-for="[status, names] in attendees" :key="status">
           <dt>{{ t(`page.meetings.attendance.${status}`) }}</dt>
           <dd>{{ names.join(locale.startsWith('zh') ? '、' : ', ') }}</dd>
         </div>
       </dl>
+      <nav class="jumps">
+        <a v-if="features.enabled('work') || meeting.can_read_sources" href="#meeting-actions">
+          <icon-tabler-list-check />{{ t("page.meetings.linkedWorkShort") }}
+        </a>
+        <a href="#meeting-discussion"><icon-tabler-message-circle />{{ tr("discussion") }}</a>
+      </nav>
     </header>
     <section class="reader-paper">
       <header class="paper-tools">
         <div class="views" role="group" :aria-label="t('page.meetings.title')">
-          <button type="button" :aria-pressed="!sources" @click="sources = false">
-            <file-icon />{{ t("page.meetings.minutes") }}
-          </button>
-          <button v-if="meeting.can_read_sources" type="button" :aria-pressed="sources" @click="sources = true">
-            <mic-icon />{{ t("page.meetingSpace.sources") }}
-          </button>
+          <template v-for="item in tabs" :key="item.id">
+            <button v-if="item.show" type="button" :aria-pressed="tab === item.id" :aria-label="item.title" :data-testid="`meeting-tab-${item.id}`" @click="tab = item.id">
+              <component :is="item.icon" aria-hidden="true" />
+              <span class="full">{{ item.title }}</span><span class="short">{{ tr(`${item.id}Short`) }}</span>
+              <span v-if="item.id === 'materials' && count" class="count">{{ count }}</span>
+            </button>
+          </template>
         </div>
-        <n-button v-if="!sources" class="download-minutes" text size="small" :aria-label="t('page.meetings.downloadMinutes')" :title="t('page.meetings.downloadMinutes')" @click="$emit('download')">
-          <template #icon>
-            <download-icon />
-          </template><span class="download-label">{{ t("page.meetings.downloadMinutes") }}</span>
+        <n-button v-if="tab === 'minutes' && meeting.body.trim()" class="download-minutes" text size="small" :aria-label="t('page.meetings.downloadMinutes')" :title="t('page.meetings.downloadMinutes')" @click="$emit('download')">
+          <template #icon><download-icon /></template><span class="download-label">{{ t("page.meetings.downloadMinutes") }}</span>
         </n-button>
       </header>
-      <div v-show="!sources" class="minutes" :class="{ 'repeats-title': repeatsTitle }" @click="$emit('citation', $event)">
+      <div v-if="tab === 'agenda'" class="minutes agenda-page">
+        <slot name="agenda" />
+      </div>
+      <div v-show="tab === 'materials'" class="source-content">
+        <slot name="materials" />
+      </div>
+      <div v-if="tab === 'minutes'" class="minutes" :class="{ 'repeats-title': repeatsTitle }" @click="$emit('citation', $event)">
         <document-markdown v-if="meeting.body.trim()" :body="meeting.body" :format="meeting.body_format || 'aimd'" />
         <p v-else class="aira-type-meta">
           {{ t("page.meetings.noMinutes") }}
+          <n-button v-if="meeting.can_edit" text type="primary" :disabled="disabled" @click="$emit('write')">{{ tr("writeMinutes") }}</n-button>
         </p>
         <work-references :body="meeting.body" />
       </div>
-      <div v-show="sources && meeting.can_read_sources" class="source-content">
+      <div v-show="tab === 'sources' && meeting.can_read_sources" class="source-content">
         <slot name="sources" />
       </div>
-      <footer class="paper-footer">
+      <footer v-if="tab === 'minutes' || tab === 'agenda'" class="paper-footer">
         <span>{{ t("page.meetings.updated") }} <time :datetime="meeting.updated_at">{{ new Date(meeting.updated_at).toLocaleDateString(locale) }}</time></span>
         <n-button text size="small" @click="$emit('history')">
           <template #icon>
@@ -134,7 +164,10 @@ const repeatsTitle = computed(() => {
 .metadata, .attendees, .paper-footer { color: var(--aira-text-secondary); font-size: .85rem; }
 .metadata span, .attendees div { display: inline-flex; align-items: baseline; gap: .4rem; }
 .metadata span { align-items: center; }
-.work-jump { color: #2163af; }
+.jumps,.jumps a,.people-toggle { display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap; color:#32557f; font-size:13px; }
+.jumps a { border-radius:7px; background:#f4f7fb; padding:6px 10px; }
+.jumps a:hover,.people-toggle:hover { color:#1258ba; background:#eaf3ff; }
+@container meeting-page (min-width:1100px) { .jumps { display:none; } }
 .reader svg { flex: none; width: 1rem; height: 1rem; }
 .attendees, .attendees dd { margin: 0; }
 .attendees dt { flex: none; color: var(--aira-text-muted); }
@@ -158,17 +191,45 @@ const repeatsTitle = computed(() => {
 .document-info[open] { flex-basis: 100%; }
 .document-info div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1rem; padding: .4rem 0; }
 .document-info a { color: #2163af; }
-@media (max-width: 480px) {
-  .download-minutes { min-width: 2.75rem; min-height: 2.75rem; }
-  .download-label { display: none; }
-  .views { flex: 1; min-width: 0; }
-  .views button { padding-inline: .4rem; }
-  .heading-actions :deep(.n-button) { min-height: 40px; }
-  .paper-tools { align-items: flex-start; }
+.reader-paper { container-type:inline-size; }
+.reader-head .metadata > * { max-width:100%; }
+.metadata time { overflow-wrap:anywhere; }
+@container meeting-page (min-width:1100px) {
+  .reader-head { padding-top:2px; }
 }
-@media (max-width: 600px) {
-  .heading-row h1 { flex-basis: 100%; }
-  .views button { min-height: 2.75rem; }
-  .paper-tools { gap: .4rem .65rem; }
+.paper-tools { padding-block:0; gap:0; }
+.views { gap:clamp(4px,1.2vw,20px); }
+.views button { position:relative; padding:.85rem .2rem; border-radius:0; color:#51627b; min-height:48px; }
+
+.views button[aria-pressed=true]::after { content:""; position:absolute; inset:auto 0 -1px; height:3px; background:#2574de; border-radius:4px; }
+.count { display:inline-grid; place-items:center; min-width:1.3rem; padding:0 4px; border-radius:6px; background:#edf2f9; font-size:12px; line-height:1.3rem; }
+.short { display:none; }
+.agenda-page { padding:clamp(1rem, 2vw, 1.5rem); }
+.agenda-page :deep(.aimd-renderer) { margin:0; max-width:84ch; }
+.agenda-page :deep(.reading) { border-top:1px solid #e8eef5; padding-top:12px; }
+@container (max-width:750px) {
+  .download-label { display:none; }
+  .views { gap:.45rem; }
+  .download-minutes { min-width:2.25rem; min-height:2.75rem; }
+}
+@container (max-width:690px) {
+  .full { display:none; }
+  .short { display:inline; }
+}
+@container (max-width:515px) {
+  .views { flex:1; gap:3px; }
+  .views button { flex:auto; font-size:13px; gap:4px; padding:.6rem .15rem; }
+  .views button svg { display:none; }
+}
+@container (max-width:335px) {
+  .views { gap:0; }
+  .views button { font-size:12px; }
+  .download-minutes { min-width:1.8rem; }
+  .count { font-size:11px; padding:0 2px; min-width:1rem; }
+}
+@media (max-width:600px) {
+  .heading-actions :deep(.n-button) { min-height:38px; }
+  .paper-tools { padding-inline:6px; }
+  .heading-row { gap:.5rem; }
 }
 </style>

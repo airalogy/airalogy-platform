@@ -22,7 +22,7 @@ The bilingual practice template contains two required fields, example values and
 
 Use **WYSIWYG** to edit the procedure alongside its field controls. Switch to **Source** to edit AIMD directly. From the Protocol detail page, select **Edit** to open the AIMD source for that version. Select **Edit** in the editor to create a local draft with the source files. If the package is unavailable, you can still read the saved AIMD when available and select **Retry** to load the complete package.
 
-In **Preview**, choose **Test with example data**. Edit the example values and choose **Validate test form** to see which fields need attention. **Exit test** discards the test form. Draft checks use current AIMD declarations. A published version can also use its stored validation schema. Python code runs only in the normal Platform execution workflow.
+The editor opens in **Document preview**. If the template contains fields, steps or checks, switch to **Form preview** and choose **Test with example data**. Edit the example values and choose **Validate test form** to see which fields need attention. **Exit test** discards the test form. Draft checks use current AIMD declarations. A published version can also use its stored validation schema. Python code runs only in the normal Platform execution workflow.
 
 ## Edit with intent
 

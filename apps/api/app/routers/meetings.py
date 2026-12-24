@@ -10,6 +10,9 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, or_, select
 
+from app.services.aimd_body import stored_body
+from app.routers import meeting_assets
+from app.services import meeting_plans
 from app.services.organization_modules import require_module
 from app.config import config
 from app.services.meeting_rooms import reserve
@@ -23,7 +26,7 @@ from app.models.meeting import (
     MeetingParticipant,
     MeetingWorkLink,
 )
-from app.models.meeting_workspace import MeetingSpace
+from app.models.meeting_workspace import MeetingSpace, MeetingAudio, MeetingTranscript
 from app.models.project_person import ProjectPerson
 from app.models.project_work import ProjectWork
 from app.models.research import ResearchTask
@@ -51,13 +54,16 @@ from app.services.project_answer_evidence import verify_sources
 from app.services.project_answers import answer_project
 from app.services.project_people import organization_accounts, organization_names
 from app.services.project_work import project_context, visible_snapshot, work_snapshot
+from app.services.work_dependencies import add_work_dependencies
 from app.services.project_work_contracts import EvidenceLink, WorkContent, WorkCreate
 from app.services.research_runtime import has_research_capability
 
 router = APIRouter(prefix="/meetings", tags=["meetings"])
+router.include_router(meeting_assets.router)
 
 
 class Create(MeetingContent):
+    previous_id: UUID | None = None
     id: UUID
     project_id: UUID
 
@@ -70,6 +76,8 @@ class Comment(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: UUID
     body: str = Field(min_length=1, max_length=10000)
+    kind: Literal["comment", "review", "private"] = "comment"
+    reply_to: UUID | None = None
 
 
 class WorkLink(BaseModel):
@@ -299,10 +307,18 @@ async def payload(db, user, entry, meeting, project, detail=True):
     }
     if detail:
         doc = await db.get(ResearchDocument, entry.id)
+        result.update(await meeting_plans.neighbors(db, user, project, meeting))
+        result["assets"] = await meeting_assets.linked_assets(db, user, entry)
+        result["agenda"] = await meeting_plans.read_agenda(db, user, project, entry.id, entry.revision)
+        result["can_prepare"] = bool(config.effective_ai_enabled and result["can_edit"])
         result["body_format"] = "md" if doc.format_version == "md.v1" else "aimd"
         result["can_read_sources"] = own or bool(await db.scalar(select(attending_account(entry.id, user.id))))
         if result["can_read_sources"]:
             result["booking"] = meeting.booking
+            result["has_sources"] = await db.scalar(select(or_(
+                select(MeetingTranscript.meeting_id).where(MeetingTranscript.meeting_id == entry.id).exists(),
+                select(MeetingAudio.meeting_id).where(MeetingAudio.meeting_id == entry.id).exists(),
+            )))
         rows = (
             await db.execute(
                 select(MeetingWorkLink, ResearchTask, ProjectWork)
@@ -310,6 +326,7 @@ async def payload(db, user, entry, meeting, project, detail=True):
                 .join(ProjectWork, ProjectWork.task_id == ResearchTask.id)
                 .where(
                     MeetingWorkLink.meeting_id == entry.id,
+                    ResearchTask.project_id == project.id,
                     ResearchTask.archived_at.is_(None),
                 )
             )
@@ -324,6 +341,8 @@ async def payload(db, user, entry, meeting, project, detail=True):
             }
             for link, task, work in rows
         ]
+        await add_work_dependencies(db, [link["item"] for link in result["work"]])
+        result["deliveries"] = await meeting_plans.deliveries(db, user, project, result["work"])
     return result
 
 
@@ -677,6 +696,26 @@ async def update_meeting(
     return result
 
 
+@router.get("/{meeting_id}/agenda/{revision_number}")
+async def agenda_history(meeting_id: UUID, revision_number: int, current_user: CurrentUser, db_session: DBSession):
+    entry, _, project = await context(db_session, current_user, meeting_id)
+    if not 1 <= revision_number <= entry.revision:
+        raise HTTPException(404, "Revision unavailable")
+    return await meeting_plans.read_agenda(db_session, current_user, project, meeting_id, revision_number)
+
+
+@router.post("/{meeting_id}/prepare")
+async def prepare_follow_up(meeting_id: UUID, data: meeting_plans.PreparationRequest, current_user: CurrentUser, db_session: DBSession):
+    entry, meeting, project = await context(db_session, current_user, meeting_id, "edit")
+    proposal, original = await meeting_plans.prepare(db_session, current_user, project, entry, meeting, data)
+    db_session.expire_all()
+    await db_session.refresh(current_user)
+    entry, meeting, project = await context(db_session, current_user, meeting_id, "edit")
+    if original != await meeting_plans.preparation_sources(db_session, current_user, project, entry, meeting):
+        raise HTTPException(409, "Sources changed. Prepare again.")
+    return proposal
+
+
 @router.get("/{meeting_id}/comments")
 async def list_comments(
     meeting_id: UUID,
@@ -684,11 +723,21 @@ async def list_comments(
     db_session: DBSession,
     page: int = Query(1, ge=1),
 ):
+    return await list_comments_impl(meeting_id, current_user, db_session, page, include_own_notes=True)
+
+
+async def list_comments_impl(meeting_id, current_user, db_session, page, *, include_own_notes=False):
     await context(db_session, current_user, meeting_id)
+    visible = MeetingComment.kind != "private"
+    if include_own_notes:
+        visible = or_(visible, MeetingComment.author_id == current_user.id)
     query = (
         select(MeetingComment, User)
         .join(User, User.id == MeetingComment.author_id)
-        .where(MeetingComment.meeting_id == meeting_id)
+        .where(
+            MeetingComment.meeting_id == meeting_id,
+            visible,
+        )
     )
     total = await db_session.scalar(select(func.count()).select_from(query.subquery()))
     rows = (
@@ -703,6 +752,8 @@ async def list_comments(
             {
                 "id": c.id,
                 "body": c.body,
+                "kind": c.kind,
+                "reply_to": c.reply_to,
                 "author": {"id": u.id, "name": u.name, "username": u.username},
                 "created_at": c.created_at,
             }
@@ -716,7 +767,23 @@ async def list_comments(
 async def add_comment(
     meeting_id: UUID, data: Comment, current_user: CurrentUser, db_session: DBSession
 ):
-    await context(db_session, current_user, meeting_id, "comment")
+    result = await add_comment_impl(meeting_id, data, current_user, db_session)
+    await db_session.commit()
+    return result
+
+
+async def add_comment_impl(meeting_id, data: Comment, current_user, db_session):
+    _, meeting, project = await context(
+        db_session, current_user, meeting_id, "read" if data.kind == "private" else "comment"
+    )
+    if data.kind == "private":
+        await require_module(db_session, project.lab_id, "meetings")
+    if data.kind == "review" and meeting.status != "held":
+        raise HTTPException(422, "Retrospectives require a held meeting")
+    if data.reply_to:
+        parent = await db_session.get(MeetingComment, data.reply_to)
+        if not parent or parent.meeting_id != meeting_id or parent.kind == "private" or data.kind != "comment":
+            raise HTTPException(404, "Reply target unavailable")
     if not data.body.strip():
         raise HTTPException(422, "Comment cannot be empty")
     await db_session.scalar(
@@ -727,7 +794,8 @@ async def add_comment(
         if (
             existing.meeting_id != meeting_id
             or existing.author_id != current_user.id
-            or existing.body != data.body.strip()
+            or existing.body not in (data.body, data.body.strip())
+            or existing.kind != data.kind or existing.reply_to != data.reply_to
         ):
             raise HTTPException(409, "Comment key belongs to another request")
         return {"id": existing.id}
@@ -736,10 +804,10 @@ async def add_comment(
             id=data.id,
             meeting_id=meeting_id,
             author_id=current_user.id,
-            body=data.body.strip(),
+            body=data.body, kind=data.kind, reply_to=data.reply_to,
         )
     )
-    await db_session.commit()
+    await db_session.flush()
     return {"id": data.id}
 
 
@@ -776,6 +844,9 @@ async def create_meeting_impl(
     definition = data.model_dump(mode="json", exclude={"body_format"} if data.body_format != "md" else set())
     if data.booking is None:
         definition.pop("booking", None)
+    for key in ("previous_id", "agenda"):
+        if definition.get(key) is None:
+            definition.pop(key, None)
     digest = canonical_digest(definition)
     existing = await db_session.get(Meeting, data.id)
     if existing:
@@ -788,6 +859,10 @@ async def create_meeting_impl(
                 409, "Meeting creation key belongs to different content"
             )
         return await payload(db_session, current_user, entry, meeting, project)
+    if data.previous_id:
+        if data.status != "planned":
+            raise HTTPException(422, "Follow-ups must start as planned")
+        await meeting_plans.check_previous(db_session, current_user, project, data.previous_id)
     from app.services.feishu_meeting import validate_choice
     await validate_choice(db_session, data.id, project.lab_id, current_user, None, data.booking, None, data.status)
     if await db_session.get(ResearchLogEntry, data.id):
@@ -799,7 +874,7 @@ async def create_meeting_impl(
         project_id=project.id,
         kind="meeting",
         title=data.title,
-        body=data.body,
+        body=stored_body(data.body, data.body_format),
         occurred_at=data.occurred_at or data.scheduled_at or datetime.now(UTC),
         created_by_user_id=current_user.id,
         revision=1,
@@ -809,7 +884,7 @@ async def create_meeting_impl(
     db_session.add(
         ResearchDocument(
             id=entry.id,
-            format_version="md.v1" if data.body_format == "md" else "aimd.v1",
+            format_version="aimd.v1",
             state="draft",
             record_data={},
             file_ids=[],
@@ -833,12 +908,14 @@ async def create_meeting_impl(
         },
         booking=data.booking.model_dump(mode="json") if data.booking else None,
         create_digest=digest,
+        previous_id=data.previous_id,
     )
     db_session.add(meeting)
     await db_session.flush()
     meeting.booking = await reserve(db_session, data.id, project.lab_id, current_user, data.booking, data.scheduled_at, data.status, project=True)
     await set_people(db_session, current_user, project, entry, data)
     await db_session.flush()
+    await meeting_plans.save_agenda(db_session, current_user, project, entry, data.agenda)
     await revision(db_session, current_user, entry, meeting, "Meeting created")
     await db_session.flush()
     return await payload(db_session, current_user, entry, meeting, project)
@@ -852,6 +929,9 @@ async def update_meeting_impl(
     )
     if entry.revision != data.expected_revision:
         raise HTTPException(409, "Meeting changed. Reload and compare before saving.")
+    if meeting.previous_id and meeting.status == "cancelled" and data.status != "cancelled":
+        await project_context(db_session, current_user, project.id, write=True, lock=True)
+        await meeting_plans.check_successor(db_session, meeting.previous_id)
     if entry.created_by_user_id != current_user.id:
         current_people, _ = await people(db_session, meeting_id)
         old = [
@@ -883,23 +963,25 @@ async def update_meeting_impl(
                 meeting.booking = await reserve(db_session, meeting_id, project.lab_id, current_user, saved_booking, data.scheduled_at, data.status, project=True, previous=meeting.booking)
         except ValueError as exc:
             raise HTTPException(422, "Invalid booking interval") from exc
-    if data.body_format:
-        doc = await db_session.get(ResearchDocument, entry.id)
-        doc.format_version = data.body_format + ".v1"
-    entry.title, entry.body = data.title, data.body
+    doc = await db_session.get(ResearchDocument, entry.id)
+    source = data.body_format or ("md" if doc.format_version == "md.v1" else "aimd")
+    entry.title, entry.body = data.title, stored_body(data.body, source)
+    doc.format_version = "aimd.v1"
     entry.occurred_at = data.occurred_at or data.scheduled_at or entry.occurred_at
     entry.revision += 1
     entry.updated_at = datetime.now(UTC)
     for key in ["status", "visibility", "scheduled_at", "time_precision", "time_zone"]:
         setattr(meeting, key, getattr(data, key))
     await db_session.flush()
+    await meeting_plans.save_agenda(db_session, current_user, project, entry, data.agenda)
     await revision(db_session, current_user, entry, meeting, "Meeting updated")
     await db_session.flush()
     return await payload(db_session, current_user, entry, meeting, project)
 
 
 async def link_work_impl(
-    meeting_id: UUID, data: WorkLink, current_user: CurrentUser, db_session: DBSession
+    meeting_id: UUID, data: WorkLink, current_user: CurrentUser, db_session: DBSession,
+    *, return_meeting: bool = True,
 ):
     entry, meeting, project = await context(
         db_session, current_user, meeting_id, "comment", lock=True
@@ -923,11 +1005,13 @@ async def link_work_impl(
             )
         )
         await db_session.flush()
-    return await payload(db_session, current_user, entry, meeting, project)
+    if return_meeting:
+        return await payload(db_session, current_user, entry, meeting, project)
 
 
 async def create_action_impl(
-    meeting_id: UUID, data: Action, current_user: CurrentUser, db_session: DBSession
+    meeting_id: UUID, data: Action, current_user: CurrentUser, db_session: DBSession,
+    *, return_meeting: bool = True,
 ):
     from app.routers.project_work import create_work_impl
 
@@ -962,7 +1046,23 @@ async def create_action_impl(
             )
         )
     await db_session.flush()
-    return await payload(db_session, current_user, entry, meeting, project)
+    if return_meeting:
+        return await payload(db_session, current_user, entry, meeting, project)
+
+
+def ordered_actions(actions: list[ActionDraft]) -> list[ActionDraft]:
+    """Resolve local references first. Existing project references use normal validation."""
+    remaining = {action.id: action for action in actions}
+    ordered = []
+    while remaining:
+        # At most 50 rows. Pick the first eligible row to keep independent work in order.
+        for action in remaining.values():
+            if remaining.keys().isdisjoint(action.dependency_ids):
+                break
+        else:
+            raise HTTPException(422, "Dependencies cannot form a cycle")
+        ordered.append(remaining.pop(action.id))
+    return ordered
 
 
 async def action_batch_impl(meeting_id, data, current_user, db_session):
@@ -988,12 +1088,13 @@ async def action_batch_impl(meeting_id, data, current_user, db_session):
     identities = [a.id for a in data.actions] + data.existing_work_ids
     if len(identities) != len(set(identities)):
         raise HTTPException(422, "An action may appear only once in a batch")
-    for action in data.actions:
+    for action in ordered_actions(data.actions):
         await create_action_impl(
             meeting_id,
             Action(**action.model_dump(), expected_revision=data.expected_revision),
             current_user,
             db_session,
+            return_meeting=False,
         )
     for identity in data.existing_work_ids:
         await link_work_impl(
@@ -1001,6 +1102,7 @@ async def action_batch_impl(meeting_id, data, current_user, db_session):
             WorkLink(task_id=identity, expected_revision=data.expected_revision),
             current_user,
             db_session,
+            return_meeting=False,
         )
     db_session.add(
         MeetingActionBatch(

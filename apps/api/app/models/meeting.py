@@ -33,7 +33,9 @@ class Meeting(Base):
         ),
     )
     document_id: Mapped[UUID] = mapped_column(
-        Uuid(), ForeignKey("research_documents.id", ondelete="RESTRICT"), primary_key=True
+        Uuid(),
+        ForeignKey("research_documents.id", ondelete="RESTRICT"),
+        primary_key=True,
     )
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     visibility: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -41,7 +43,21 @@ class Meeting(Base):
     time_precision: Mapped[str] = mapped_column(String(16), nullable=False)
     time_zone: Mapped[str] = mapped_column(String(64), nullable=False)
     booking: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    previous_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("meetings.document_id"), index=True
+    )
     create_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class MeetingAgenda(Base):
+    """A new row only when the agenda changes. Materials always require live ACL checks."""
+
+    __tablename__ = "meeting_agendas"
+    meeting_id: Mapped[UUID] = mapped_column(
+        ForeignKey("meetings.document_id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[int] = mapped_column(primary_key=True)
+    content: Mapped[dict] = mapped_column(JSON)
 
 
 class MeetingParticipant(Base):
@@ -80,6 +96,13 @@ class MeetingAccess(Base):
 
 class MeetingComment(Base):
     __tablename__ = "meeting_comments"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('comment','review','private')", name="ck_meeting_comment_kind"
+        ),
+    )
+    kind: Mapped[str] = mapped_column(String(16), server_default="comment")
+    reply_to: Mapped[UUID | None] = mapped_column(ForeignKey("meeting_comments.id"))
     id: Mapped[UUID] = mapped_column(primary_key=True)
     meeting_id: Mapped[UUID] = mapped_column(
         ForeignKey("meetings.document_id", ondelete="RESTRICT"), index=True
@@ -131,4 +154,33 @@ class MeetingConversation(Base):
     title: Mapped[str] = mapped_column(String(120))
     turns: Mapped[list[dict]] = mapped_column(JSON)
     proposal: Mapped[dict | None] = mapped_column(JSON)
-    updated_at: Mapped[datetime] = mapped_column(default=datetime.now, onupdate=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(
+        default=datetime.now, onupdate=datetime.now
+    )
+
+
+class MeetingAsset(Base):
+    """Immutable bytes, scoped to the source meeting even after unlinking."""
+
+    __tablename__ = "meeting_assets"
+    __table_args__ = (
+        CheckConstraint(
+            "audience IN ('invited','meeting','selected')",
+            name="ck_meeting_asset_audience",
+        ),
+        CheckConstraint("kind IN ('file','document')", name="ck_meeting_asset_kind"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    meeting_id: Mapped[UUID] = mapped_column(
+        ForeignKey("meetings.document_id"), index=True
+    )
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    blob_id: Mapped[UUID] = mapped_column(ForeignKey("research_file_blobs.id"))
+    filename: Mapped[str] = mapped_column(String(512))
+    kind: Mapped[str] = mapped_column(String(12))
+    audience: Mapped[str] = mapped_column(String(12))
+    recipients: Mapped[list[str]] = mapped_column(JSON)
+    linked: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

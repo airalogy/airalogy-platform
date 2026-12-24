@@ -9,6 +9,7 @@ import OrganizationRoom from "@/views/meetings/organization-room.vue"
 import ActionPanel from "@/views/project-work/action-panel.vue"
 import ActionStatus from "@/views/project-work/action-status.vue"
 import { onDetachedUndo } from "@/views/project-work/completion"
+import DependencyStatus from "@/views/project-work/dependency-status.vue"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import ClearIcon from "~icons/tabler/circle-check"
 import MessageIcon from "~icons/tabler/message-circle"
@@ -235,6 +236,8 @@ function kindLabel(kind: string) {
                   {{ entry.due === localDocumentDate() ? t("page.myWork.today") : t("page.myWork.due", { day: entry.due }) }}
                 </span>
               </div>
+              <dependency-status v-if="entry.status !== 'done' && entry.status !== 'cancelled'" :items="entry.prerequisites" />
+              <dependency-status v-if="entry.status !== 'done' && entry.status !== 'cancelled'" reverse :items="entry.dependents" />
               <router-link v-for="meeting in entry.meetings" :key="meeting.id" :to="meeting.href" class="meeting-ref text-sm text-primary hover:underline">
                 <calendar-icon />{{ t(meeting.relation === 'created' ? 'page.myWork.created' : 'page.myWork.discussed') }} · {{ meeting.title }}
               </router-link>
@@ -273,7 +276,7 @@ function kindLabel(kind: string) {
 .todo-list li + li { border-top:1px solid #e7edf5; }
 .todo { padding:1rem 1.2rem; overflow-wrap:anywhere; }
 .todo:hover { background:#f9fbfe; }
-.todo-head, .todo-meta, .todo-meta span, .meeting-ref { display:flex; align-items:center; gap:5px; }
+.todo-head, .todo-meta, .todo-meta > span, .meeting-ref { display:flex; align-items:center; gap:5px; }
 .todo-head { justify-content:space-between; gap:.65rem; font-size:1rem; }
 .todo-head > div { min-width:0; }
 .todo-meta { flex-wrap:wrap; gap:.35rem 1rem; margin-top:.35rem; }

@@ -9,7 +9,8 @@ import type {
 } from "@/service/api/research-documents"
 import type { AimdChange, AimdSelection } from "@/utils/documentSelection"
 import type { AimdProtocolRecordData } from "@airalogy/aimd-recorder"
-import DocumentMarkdown from "@/components/common/document-markdown.vue"
+import AimdWritingHelp from "@/components/common/aimd-writing-help.vue"
+import { useAimdToolbar } from "@/composables/useAimdToolbar"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { fetchResearchFile } from "@/service/api/knowledge"
@@ -28,9 +29,9 @@ import {
 } from "@/service/api/research-documents"
 import { useInstanceStore } from "@/store/modules/instance"
 import { useOrganizationModules } from "@/store/modules/organizationModules"
+import { aimdBody, downloadAimd, importAimdBody } from "@/utils/aimdBody"
 import { documentBrowseQuery, documentDateInstant, localDocumentDate } from "@/utils/documentBrowse"
 import { aimdSourceSelection, aimdVisualSelection, applyAimdChange } from "@/utils/documentSelection"
-import { downloadBlob } from "@/utils/downloadBlob"
 import { preserveVisualFenceMetadata } from "@/utils/recorderMarkdown"
 import { createResearchDocumentId } from "@/utils/research-document-id"
 import CodexWriting from "@/views/external-access/components/codex-writing.vue"
@@ -49,6 +50,7 @@ import TemplateEditorDialog from "./template-editor-dialog.vue"
 const features = useOrganizationModules()
 const instance = useInstanceStore()
 const surveyOpen = ref(false)
+const { expanded: toolbarExpanded } = useAimdToolbar("document")
 const { locale } = useI18n()
 const { t } = useOrganizationTranslation()
 const route = useRoute()
@@ -147,8 +149,8 @@ function contentOf(value: ResearchDocument): DocumentContent {
   return {
     title: value.title,
     kind: value.kind,
-    body: value.body,
-    body_format: value.body_format || "aimd",
+    body: aimdBody(value.body, value.body_format),
+    body_format: "aimd",
     record_data: {
       var: value.record_data.var || {},
       step: value.record_data.step || {},
@@ -175,23 +177,7 @@ function selectedPassage() {
     return
   const body = form.value.body
   let range: AimdSelection | undefined
-  if (form.value.body_format === "md") {
-    if (mode.value === "source") {
-      const input = writingSurface.value?.querySelector("textarea")
-      if (input && input.selectionStart !== input.selectionEnd)
-        range = { from: input.selectionStart, to: input.selectionEnd }
-    }
-    else {
-      const text = window.getSelection()?.toString()
-      if (text) {
-        const from = body.indexOf(text)
-        if (from < 0 || from !== body.lastIndexOf(text))
-          throw new RangeError("Ambiguous selection")
-        range = { from, to: from + text.length }
-      }
-    }
-  }
-  else if (mode.value === "source") {
+  if (mode.value === "source") {
     const editor = sourceEditor.value?.getMonacoEditor()
     if (editor)
       range = aimdSourceSelection(body, editor)
@@ -593,30 +579,29 @@ async function importSource(event: Event) {
   const content = form.value
   if (!file || !content || !editable.value)
     return
-  if (!/\.(?:md|aimd)$/i.test(file.name) || file.size > 800000) {
+  flushVisualContent()
+  const previous = content.body
+  const text = await importAimdBody(file)
+  if (text === undefined) {
     error.value = t("page.meetingSpace.invalidFile")
     return
   }
-  if (content.body && !(await confirmChange(t("page.meetingSpace.replace"))))
-    return
-  const format = file.name.toLowerCase().endsWith(".aimd") ? "aimd" : "md"
-  if (format === "md" && Object.values(content.record_data).some(group => Object.keys(group || {}).length)) {
+  if (/\.md$/i.test(file.name) && Object.values(content.record_data).some(group => Object.keys(group || {}).length)) {
     error.value = t("page.meetingSpace.structuredValues")
     return
   }
-  const text = await file.text()
-  if (content !== form.value || text.length > 200000) {
-    error.value = t("page.meetingSpace.invalidFile")
+  if (previous && !(await confirmChange(t("page.meetingSpace.replace"))))
     return
-  }
+  if (content !== form.value || previous !== content.body || !editable.value)
+    return
   await switchMode("source")
-  content.body_format = format
+  error.value = ""
   updateBody(text)
 }
 function downloadSource() {
-  const content = form.value
-  if (content)
-    downloadBlob(new Blob([content.body], { type: "text/plain;charset=utf-8" }), `${content.title}.${content.body_format || "aimd"}`)
+  flushVisualContent()
+  if (form.value)
+    downloadAimd(form.value)
 }
 async function downloadAttachment(id: string) {
   try {
@@ -846,9 +831,6 @@ onBeforeUnmount(() => {
             :aria-label="t('page.researchDocuments.bodyLabel')"
           >
             <div class="mb-3 flex flex-wrap items-center gap-2">
-              <label v-if="editable">{{ t("page.meetingSpace.format") }}
-                <select v-model="form.body_format" :disabled="Object.values(form.record_data).some(group => Object.keys(group || {}).length)"><option value="aimd">AIMD</option><option value="md">Markdown</option></select>
-              </label>
               <template v-if="editable">
                 <input ref="importInput" hidden type="file" accept=".md,.aimd" @change="importSource">
                 <n-button size="small" @click="importInput?.click()">
@@ -856,9 +838,9 @@ onBeforeUnmount(() => {
                 </n-button>
               </template>
               <n-button size="small" @click="downloadSource">
-                {{ t("page.meetingSpace.export") }} .{{ form.body_format }}
+                {{ t("page.meetingSpace.export") }} .aimd
               </n-button>
-              <n-button v-if="editable && mode === 'source' && form.body_format !== 'md'" size="small" :disabled="saving || busy" @click="showField = true">
+              <n-button v-if="editable && mode === 'source'" size="small" :disabled="saving || busy" @click="showField = true">
                 {{ t('page.researchDocuments.addField') }}
               </n-button>
               <n-button
@@ -878,15 +860,13 @@ onBeforeUnmount(() => {
               </n-button>
             </div>
             <div ref="writingSurface" class="min-w-0" @pointerup.capture="captureSelection" @keyup.capture="captureSelection" @select="captureSelection">
-              <template v-if="form.body_format === 'md'">
-                <n-input v-if="mode === 'source'" type="textarea" :readonly="!editable" :value="form.body" :autosize="{ minRows: 10 }" @update:value="updateBody($event)" />
-                <document-markdown v-else :body="form.body" format="md" />
-              </template>
               <aimd-editor
-                v-else-if="mode === 'source'"
+                v-model:toolbar-expanded="toolbarExpanded" toolbar-collapsible
+                v-if="mode === 'source'"
                 ref="sourceEditor"
                 :model-value="form.body"
                 mode="source"
+                :show-top-bar="false"
                 :readonly="!editable"
                 :locale="locale"
                 :min-height="400"
@@ -895,9 +875,11 @@ onBeforeUnmount(() => {
                 @update:mode="switchMode"
               />
               <aimd-recorder-wysiwyg-surface
+                v-model:toolbar-expanded="toolbarExpanded" toolbar-collapsible
                 v-else
                 :key="`${doc.id}:${surfaceRevision}`"
                 ref="visualSurface"
+                :show-mode-switch="false"
                 :content="form.body"
                 :model-value="form.record_data"
                 :readonly="!editable"
@@ -910,6 +892,7 @@ onBeforeUnmount(() => {
                 @update:model-value="updateValues"
               />
             </div>
+            <aimd-writing-help />
           </section>
           <aside v-if="showDetails" id="document-details" class="min-w-0 space-y-4" data-testid="document-details">
             <p class="aira-type-meta">

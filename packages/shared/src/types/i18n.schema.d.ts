@@ -502,6 +502,8 @@ declare namespace I18n {
       directSaveUnavailable: string
       firstDirectUpload: string
       directMeetingUpload: string
+      minutesFormat: string
+      literalExamples: string
       timedTranscript: string
       untimedTranscript: string
       meetingUpload: string
@@ -519,6 +521,11 @@ declare namespace I18n {
       title: string
     }
     common: {
+      aimdName: string
+      aimdHelp: string
+      aimdHint: string
+      aimdExamples: string
+      aimdImport: string
       workspace: string
       language: string
       workspaceNavigation: string
@@ -6766,6 +6773,39 @@ declare namespace I18n {
         blocker: string
         nextStep: string
         dependencies: string
+        dependsWaiting: string
+        graphView: string
+        graphCollapse: string
+        graphImpact: string
+        graphDirect: string
+        graphLeft: string
+        graphRight: string
+        graphUpstream: string
+        graphIsolated: string
+        graphLocate: string
+        graphBranch: string
+        graphReset: string
+        graphWaiting: string
+        graphReady: string
+        graphOpen: string
+        graphRelated: string
+        graphContext: string
+        graphExternal: string
+        graphSummary: string
+        graphIndirect: string
+        graphDirection: string
+        graphRestricted: string
+        graphNoLinks: string
+        dependsReady: string
+        dependsMissing: string
+        dependsNext: string
+        dependsHint: string
+        dependsPick: string
+        dependsNew: string
+        dependsConfirm: string
+        dependsInvalid: string
+        dependsMore: string
+        dependsRefresh: string
         evidence: string
         linkEvidence: string
         evidenceHint: string
@@ -6887,6 +6927,8 @@ declare namespace I18n {
           board: string
           plan: string
         }
+        reply: string
+        earlierComment: string
         earlierDecision: string
         linkedWork: string
         wrongProject: string
@@ -6912,6 +6954,119 @@ declare namespace I18n {
         timing: string
         deadlineNote: string
         findPerson: string
+      }
+      meetingPlan: {
+        roster: string
+        agendaShort: string
+        minutesShort: string
+        materialsShort: string
+        sourcesShort: string
+        assetTitle: string
+        addAsset: string
+        uploadFiles: string
+        writeFile: string
+        existing: string
+        drag: string
+        fileHint: string
+        visibility: string
+        invited: string
+        meeting: string
+        selected: string
+        scopeNote: string
+        invitedNote: string
+        existingNote: string
+        pickMembers: string
+        savingHint: string
+        retry: string
+        failure: string
+        assetFailed: string
+        unlink: string
+        unlinkNote: string
+        relink: string
+        removed: string
+        documentTitle: string
+        newBody: string
+        noFiles: string
+        sourceFilter: string
+        library: string
+        moreFiles: string
+        openFiles: string
+        noAgenda: string
+        agendaHint: string
+        writeAgenda: string
+        writeMinutes: string
+        optional: string
+        template: string
+        templateBody: string
+        removeFile: string
+        sheetSave: string
+        reviewMaterials: string
+        dropFiles: string
+        projectLinks: string
+        changeScope: string
+        meetingLink: string
+        editLink: string
+        attached: string
+        discardFile: string
+        chooseFiles: string
+        inlineError: string
+        visibilityChanged: string
+        agendaFull: string
+        editNext: string
+        focus: string
+        topicMaterial: string
+        postponeTime: string
+        setTime: string
+        pending: string
+        checkDraft: string
+        agenda: string
+        minutes: string
+        goal: string
+        goalHint: string
+        topic: string
+        speaker: string
+        duration: string
+        decision: string
+        add: string
+        up: string
+        down: string
+        materials: string
+        attach: string
+        submitted: string
+        locked: string
+        generate: string
+        draftReview: string
+        aiHint: string
+        aiFailed: string
+        briefing: string
+        use: string
+        discussion: string
+        comment: string
+        review: string
+        private: string
+        privateHint: string
+        reviewHint: string
+        onlyMe: string
+        readers: string
+        savePrivate: string
+        postReview: string
+        reply: string
+        earlier: string
+        action: string
+        toAgenda: string
+        schedule: string
+        previous: string
+        next: string
+        carry: string
+        check: string
+        cannotAdd: string
+        history: string
+        empty: string
+        failed: string
+        deliver: string
+        pin: string
+        unpin: string
+        pinned: string
       }
       meetings: {
         writeComment: string

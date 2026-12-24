@@ -25,6 +25,8 @@ export interface ExternalOperation {
   summary?: {
     scope_type?: string
     project_name?: string
+    body_format?: "aimd"
+    protected_examples?: boolean
     transcript_format?: string
     segment_count?: number
     has_timeline?: boolean

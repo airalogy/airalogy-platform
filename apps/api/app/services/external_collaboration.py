@@ -131,6 +131,7 @@ class WorkNote(Identity):
     expected_revision: int = Field(ge=1)
     kind: Literal["comment", "progress"]
     body: str = Field(min_length=1, max_length=20000, pattern=r"\S")
+    reply_to: UUID | None = None
 
 
 class WorkReviewState(Identity):
@@ -140,12 +141,28 @@ class WorkReviewState(Identity):
     change_reason: str = Field(min_length=1, max_length=4000, pattern=r"\S")
 
 
-class MeetingDraft(Strict):
+class MeetingComments(Strict):
+    meeting_id: UUID
+    page: int = Field(default=1, ge=1, le=100000)
+
+
+class MeetingComment(Strict):
+    meeting_id: UUID
     id: UUID
+    kind: Literal["comment", "review"] = "comment"
+    body: str = Field(min_length=1, max_length=10000, pattern=r"\S")
+    reply_to: UUID | None = None
+
+
+class MeetingInput(Identity):
     content: MeetingContent
 
 
-class MeetingEdit(MeetingDraft):
+class MeetingDraft(MeetingInput):
+    previous_id: UUID | None = None
+
+
+class MeetingEdit(MeetingInput):
     expected_revision: int = Field(ge=1)
 
 
@@ -197,8 +214,20 @@ COLLABORATION_TOOLS = {
         Identity,
         True,
     ),
+    "list_meeting_comments": (
+        "Read meeting discussion and retrospectives, oldest first, 50 per page. Excludes private notes.",
+        MeetingComments,
+        True,
+    ),
+    "add_meeting_comment": (
+        "Post to meeting readers with a stable comment id. Use kind=review for a held meeting retrospective, "
+        "or kind=comment with reply_to from list_meeting_comments to reply. Never share private notes.",
+        MeetingComment,
+        False,
+    ),
     "create_meeting": (
-        "Create minutes idempotently using a stable UUID. Do not invent dates or participants.",
+        "Create a meeting with a stable UUID. Set previous_id to a held meeting for its planned follow-up. "
+        "Do not invent dates or participants.",
         MeetingDraft,
         False,
     ),
@@ -208,12 +237,13 @@ COLLABORATION_TOOLS = {
         False,
     ),
     "create_meeting_with_actions": (
-        "Atomically save minutes and explicit action rows. Reuse UUIDs on retries; never copy private minutes into project-visible tasks.",
+        "For a planned follow-up, pass previous_id and carry forward existing_work_ids without copying tasks. "
+        "Atomically save minutes and explicit action rows. Reuse UUIDs on retries. dependency_ids can reference other rows in any order or existing work in this project. Never copy private minutes into project-visible tasks.",
         MeetingAndActions,
         False,
     ),
     "save_meeting_actions": (
-        "Atomically create/link action rows with stable IDs and source revision; tasks are project-visible.",
+        "Atomically create/link action rows with stable IDs and source revision. dependency_ids may reference the same batch in any order. Tasks are project-visible.",
         Actions,
         False,
     ),
@@ -232,6 +262,7 @@ COLLABORATION_TOOLS = {
     "add_project_work_note": (
         "Append a project-visible comment or progress note the user asked to share. "
         "Never copy a private chat. Use the current revision and a stable request ID. "
+        "To reply, set kind=comment and reply_to to a comment or progress event id from list_project_work_activity. "
         "Does not change assignment, status or acceptance.",
         WorkNote,
         False,
@@ -338,8 +369,8 @@ async def tool_call(db, access, name, args):
             page_size=40,
         )
     else:
-        identity = args.meeting_id if name == "save_meeting_actions" else args.id
-        if name in {"get_meeting", "update_meeting", "save_meeting_actions"}:
+        identity = args.meeting_id if isinstance(args, (Actions, MeetingComments, MeetingComment)) else args.id
+        if name in {"get_meeting", "update_meeting", "save_meeting_actions", "list_meeting_comments", "add_meeting_comment"}:
             _, _, target = await meetings.context(db, access.user, identity)
             if target.id != project.id:
                 fail("object_outside_authorized_project", 404)
@@ -353,6 +384,14 @@ async def tool_call(db, access, name, args):
                 fail("object_outside_authorized_project", 404)
         if name == "get_meeting":
             result = await meetings.get_meeting(identity, access.user, db)
+        elif name == "list_meeting_comments":
+            page = await meetings.list_comments_impl(identity, access.user, db, args.page)
+            # Keep comment IDs distinct from the parent URL and paginate only public discussion.
+            result = {"id": identity, "comments": page["items"], "total": page["total"]}
+        elif name == "add_meeting_comment":
+            comment = meetings.Comment(**args.model_dump(exclude={"meeting_id"}))
+            receipt = await meetings.add_comment_impl(identity, comment, access.user, db)
+            result = {"id": identity, "comment_id": receipt["id"], "kind": args.kind, "reply_to": args.reply_to}
         elif name == "get_project_work":
             result = await project_work.get_work(identity, access.user, db)
         elif name == "list_project_work_activity":
@@ -363,6 +402,8 @@ async def tool_call(db, access, name, args):
             receipt = await project_work.add_activity_impl(identity, note, access.user, db)
             result = {
                 "id": str(identity),
+                "event_id": receipt["id"],
+                "reply_to": args.reply_to,
                 "revision": receipt["revision"],
                 "replayed": receipt["replayed"],
             }
@@ -372,7 +413,8 @@ async def tool_call(db, access, name, args):
         elif name == "create_meeting":
             result = await meetings.create_meeting_impl(
                 meetings.Create(
-                    id=args.id, project_id=project.id, **args.content.model_dump()
+                    id=args.id, project_id=project.id, previous_id=args.previous_id,
+                    **args.content.model_dump(),
                 ),
                 access.user,
                 db,
@@ -401,7 +443,8 @@ async def tool_call(db, access, name, args):
         elif name == "create_meeting_with_actions":
             data = meetings.MeetingWithActions(
                 meeting=meetings.Create(
-                    id=args.id, project_id=project.id, **args.content.model_dump()
+                    id=args.id, project_id=project.id, previous_id=args.previous_id,
+                    **args.content.model_dump(),
                 ),
                 actions=meetings.ActionBatch(
                     request_id=args.request_id,

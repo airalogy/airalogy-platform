@@ -40,11 +40,29 @@ def test_meeting_task_upgrade_preserves_existing_scopes_and_tool_shapes():
         ("preview_meeting_upload", ["meetings:upload"]),
         ("save_validated_meeting_upload", ["meetings:upload", "meetings:upload:direct"]),
         ("list_meetings", ["collaboration:read"]),
+        ("list_meeting_comments", ["collaboration:read"]),
+        ("add_meeting_comment", ["collaboration:read", "collaboration:write"]),
+        ("upload_meeting_attachment", [
+            "meetings:upload", "meetings:upload:direct", "collaboration:read", "collaboration:write",
+        ]),
         ("create_meeting", ["collaboration:read", "collaboration:write"]),
     ]:
         desc = delegated_schema(name, False)
         assert desc["securitySchemes"] == desc["_meta"]["securitySchemes"]
         assert desc["securitySchemes"] == [{"type": "oauth2", "scopes": scopes}]
+
+
+def test_meeting_extension_tool_boundaries():
+    def fields(name):
+        return delegated_schema(name, False)["inputSchema"]["properties"]
+
+    assert "previous_id" in fields("create_meeting")
+    assert "previous_id" in fields("create_meeting_with_actions")
+    assert "previous_id" not in fields("update_meeting")
+    assert "reply_to" in fields("add_project_work_note")
+    assert set(fields("add_meeting_comment")["kind"]["enum"]) == {"comment", "review"}
+    assert fields("upload_meeting_attachment")["audience"]["default"] == "invited"
+    assert fields("upload_meeting_attachment")["content_base64"]["maxLength"] < MAX_EXTERNAL_BODY
 
 
 @pytest.mark.parametrize(

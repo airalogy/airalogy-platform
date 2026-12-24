@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { Meeting, MeetingActionDraft, MeetingMember } from "@/service/api/meetings"
 import PeoplePicker from "@/components/project/people-picker.vue"
+import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
 import { saveMeetingActions } from "@/service/api/meetings"
 import { blankWork } from "@/service/api/project-work"
 import PlanPicker from "@/views/project-work/plan-picker.vue"
 import { useI18n } from "vue-i18n"
+import ActionDependencies from "./action-dependencies.vue"
 
 const props = withDefaults(defineProps<{ meeting: Meeting, members: MeetingMember[], disabled: boolean, draft?: boolean, showHeading?: boolean, initialTitles?: string[] }>(), { showHeading: true })
 const emit = defineEmits<{ saved: [meeting: Meeting], dirty: [value: boolean], rows: [value: MeetingActionDraft[]] }>()
@@ -26,6 +28,17 @@ function start() {
   if (!rows.value.length)
     add()
 }
+const confirmChange = useConfirmDocumentChange()
+async function removeRow(row: MeetingActionDraft) {
+  const affected = rows.value.filter(other => other.dependency_ids.includes(row.id))
+  if (affected.length && !await confirmChange(t("page.projectWork.dependsConfirm")))
+    return
+  if (busy.value || props.disabled)
+    return
+  for (const other of affected)
+    other.dependency_ids = other.dependency_ids.filter(id => id !== row.id)
+  rows.value = rows.value.filter(other => other.id !== row.id)
+}
 function removeEmptyRow() {
   if (!props.draft && rows.value.length === 1 && empty(rows.value[0]))
     rows.value = []
@@ -40,7 +53,17 @@ function appendSuggestions(values: string[]) {
   additions.forEach(add)
   return true
 }
-defineExpose({ appendSuggestions, start })
+function fromComment(body: string) {
+  const title = body.trim().split("\n")[0].slice(0, 255)
+  const count = rows.value.filter(row => !empty(row)).length
+  if (!appendSuggestions([title]) || count >= rows.value.filter(row => !empty(row)).length)
+    return false
+  const row = rows.value.at(-1)!
+  if (body.trim() !== title)
+    row.goal = body.trim()
+  return true
+}
+defineExpose({ appendSuggestions, fromComment, start })
 function importTitles() {
   const values = titles.value.split(/\r?\n/).map(v => v.replace(/^\s*(?:[-*]|\d+[.)、])\s*/, "").trim()).filter(Boolean)
   if (values.length)
@@ -77,7 +100,10 @@ async function save() {
   }
   catch (e) {
     const status = (e as { response?: { status?: number } }).response?.status
-    error.value = t(status === 409 ? "page.meetings.conflict" : "page.meetings.batchFailed")
+    const detail = (e as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
+    error.value = typeof detail === "string" && detail.startsWith("Dependencies ")
+      ? t("page.projectWork.dependsInvalid")
+      : t(status === 409 ? "page.meetings.conflict" : "page.meetings.batchFailed")
   }
   finally { busy.value = false }
 }
@@ -104,7 +130,7 @@ async function save() {
       <div class="flex items-start gap-2">
         <span class="pt-1 text-gray-500">{{ index + 1 }}</span>
         <n-input v-model:value="row.title" :maxlength="255" :disabled="busy || disabled" :placeholder="t('page.meetings.actionTitle')" data-testid="meeting-action-title" />
-        <n-button quaternary :disabled="busy || disabled" @click="rows.splice(index, 1)">
+        <n-button quaternary :disabled="busy || disabled" @click="removeRow(row)">
           {{ t("common.delete") }}
         </n-button>
       </div>
@@ -117,6 +143,7 @@ async function save() {
         </div>
         <label class="sm:col-span-2">{{ t("page.projectWork.deadlineNote") }}<n-input v-model:value="row.deadline_note" :maxlength="1000" :disabled="busy || disabled" /></label>
       </div>
+      <action-dependencies v-model="row.dependency_ids" :row="row" :rows="rows" :project-id="meeting.project_id" :disabled="busy || disabled" />
       <details>
         <summary class="cursor-pointer text-sm">
           {{ t("page.meetings.actionDetails") }}

@@ -15,6 +15,69 @@ async function load(source) {
   return import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`)
 }
 const { scheduleImpact } = await load(source("workSchedule"))
+const dependencySource = name => readFileSync(new URL(`../src/views/project-work/dependency-${name}.ts`, import.meta.url), "utf8")
+const { branch, indexDependencies, orderedItems, reachable, waitingFor } = await load(dependencySource("graph"))
+const { dependencyLayout } = await load(dependencySource("layout").replace("@dagrejs/dagre", import.meta.resolve("@dagrejs/dagre")))
+
+test("dependency focus includes indirect successors once, not siblings or unrelated items", () => {
+  const items = [
+    { id: "review", parents: ["audit", "requirements"] },
+    { id: "requirements", parents: ["examples"] },
+    { id: "audit", parents: ["examples"] },
+    { id: "roadmap", parents: [] },
+    { id: "examples", parents: [] },
+  ]
+  const index = indexDependencies(items)
+  assert.deepEqual(branch(index, ["audit"]), new Set(["examples", "audit", "review"]))
+  assert.deepEqual(reachable(index.after, ["examples"]), new Set(["examples", "audit", "requirements", "review"]))
+  const ordered = orderedItems(index, branch(index, ["examples"]))
+  assert.equal(ordered[0].id, "examples")
+  assert.equal(ordered.at(-1).id, "review")
+  for (const width of [240, 320, 740, 1100]) {
+    const layout = dependencyLayout(ordered, width)
+    assert.equal(layout.edges.length, 4)
+    assert.ok(layout.edges.every(edge => !edge.path.includes("NaN")))
+    for (const { from, to } of layout.edges) {
+      const parent = layout.positions.get(from)
+      const child = layout.positions.get(to)
+      if (width <= 320) {
+        assert.ok(parent.y + parent.height < child.y)
+        assert.ok(child.x + child.width <= width)
+      }
+      else {
+        assert.ok(parent.x + parent.width < child.x)
+      }
+    }
+  }
+})
+
+test("unrelated chains do not interleave in the narrow layout", () => {
+  const items = [
+    { id: "a", parents: [] },
+    { id: "x", parents: [] },
+    { id: "b", parents: ["a"] },
+    { id: "y", parents: ["x"] },
+  ]
+  const index = indexDependencies(items)
+  assert.deepEqual(orderedItems(index, new Set(index.byId.keys())).map(item => item.id), ["a", "b", "x", "y"])
+})
+
+test("only completed visible prerequisites satisfy a dependency", () => {
+  const task = { id: "task", parents: ["a", "b", "missing", null] }
+  const index = indexDependencies([{ id: "a", parents: [], state: "done" }, { id: "b", parents: [], state: "cancelled" }, task])
+  assert.deepEqual(waitingFor(index, task), ["b", "missing", null])
+  assert.deepEqual(branch(index, ["task"]), new Set(["task", "a", "b"]))
+})
+
+test("dependency chains span list pages without requiring dates or recursive traversal", () => {
+  const items = Array.from({ length: 240 }, (_, i) => ({ id: String(i), parents: i ? [String(i - 1)] : [] }))
+  const index = indexDependencies(items.reverse())
+  assert.equal(reachable(index.after, ["0"]).size, 240)
+  const ordered = orderedItems(index, branch(index, ["120"]))
+  assert.equal(ordered.length, 240)
+  assert.equal(dependencyLayout(ordered, 760).edges.length, 239)
+})
+
 function row(id, start, end, parents = []) {
   return {
     id,

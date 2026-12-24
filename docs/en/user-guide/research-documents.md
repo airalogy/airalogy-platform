@@ -4,9 +4,37 @@ Project **Overview** opens recent research notes. Choose **New document** to sta
 
 ## Write, save and revisit
 
-Use visual AIMD editing or source mode. Add fields when useful; you can leave prose, syntax and field values unfinished while saving. **Saved** only confirms persistence, not scientific or schema validation. The server retains revisions. Restoring a revision creates a new revision. Concurrent edits are rejected instead of overwriting another saved version.
+Airalogy Markdown (AIMD) supports plain text and familiar Markdown syntax. Visual and Source edit the same document.
+
+- **Import text** accepts `.md` or `.aimd`. Download the body as `.aimd`. Field examples such as `{{var|x}}` in Markdown become inline code. Use an AIMD file or insert fields in the editor to make them fillable.
+- **Upload files** preserves original filenames, formats and bytes. To keep the original and edit its contents, upload it to Materials and create a document from the extracted text.
+- **Legacy documents** retain the original reading format. Saving an edit, copying or restoring Markdown creates new AIMD content. Prior revisions and submissions stay unchanged.
+
+Add fields when useful; you can leave prose, syntax and field values unfinished while saving. **Saved** only confirms persistence, not scientific or schema validation. The server retains revisions. Restoring a revision creates a new revision. Concurrent edits are rejected instead of overwriting another saved version.
 
 Research notes also appear in the Log timeline: both views reference the same entry. Existing Log and Knowledge content is not converted or reinterpreted. Use **Tags** and **Collection** for lightweight organization; they do not change permissions.
+
+## Add a Gantt chart
+
+Switch a document to source mode, paste this example, and switch back to visual mode. The `after examples` dependency starts the feature review when the team finishes collecting examples.
+
+```mermaid
+gantt
+    title Product roadmap
+    dateFormat YYYY-MM-DD
+    axisFormat %m/%d
+    tickInterval 1day
+    todayMarker off
+    section Planning
+    Collect examples :done, examples, 2026-12-25, 4d
+    Review features :review, after examples, 3d
+    section Milestones
+    Team review :milestone, 2026-12-31, 0d
+```
+
+The chart uses dates and dependencies written in the document. Project work item changes do not update it automatically. Each saved version draws its own chart from the source in that version. The `todayMarker off` line hides the moving current date marker.
+
+On narrow screens, select **Actual size** to scroll across the chart. Download an SVG or PNG for readers without Mermaid support. An exported `.aimd` file keeps the editable code block.
 
 ## Record one experiment
 

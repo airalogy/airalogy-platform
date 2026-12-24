@@ -292,7 +292,11 @@ for (const width of [1440, 759, 390]) {
       expect(cannotEditOther.status()).toBe(404)
       await guest.goto(`/collaboration?project=${shared.id}&protocol=${worksheet.id}`)
       await guest.getByRole("button", { name: zh.page.guests.revise }).click()
-      await guest.getByRole("textbox", { name: zh.page.guests.revise }).fill(revision.aimd)
+      const writing = guest.getByTestId("guest-revision")
+      await writing.getByRole("button", { name: "源码", exact: true }).click()
+      await writing.locator(".monaco-editor .view-lines").click()
+      await guest.keyboard.press("ControlOrMeta+a")
+      await guest.keyboard.insertText(revision.aimd)
       const savingRevision = guest.waitForResponse(r => r.url().endsWith("/revisions") && r.request().method() === "POST")
       await guest.getByRole("button", { name: zh.common.save, exact: true }).click()
       const publishResult = await savingRevision

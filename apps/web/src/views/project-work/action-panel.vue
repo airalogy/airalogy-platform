@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import type { Task } from "@/service/api/meeting-workspace"
-import type { ProjectWork, WorkEvent, WorkState } from "@/service/api/project-work"
+import type { ProjectWork, WorkEvent, WorkEvidence, WorkState } from "@/service/api/project-work"
+import AimdWriting from "@/components/common/aimd-writing.vue"
+import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
 import { templateError } from "@/service/api/document-templates"
 import { workspaceGet, workspaceSave } from "@/service/api/meeting-workspace"
 import { addWorkActivity, getProjectWork, moveProjectWork, projectWorkHistory, scheduleProjectWork, workStates } from "@/service/api/project-work"
 import { workActivityKey } from "@/utils/workActivity"
 import CodexHandoff from "@/views/external-access/components/codex-handoff.vue"
+import DependencyStatus from "@/views/project-work/dependency-status.vue"
 import WorkReferences from "@/views/project-work/work-references.vue"
 import { createReusableTemplate } from "@vueuse/core"
 import CalendarIcon from "~icons/tabler/calendar-event"
@@ -16,7 +19,9 @@ import { useI18n } from "vue-i18n"
 import { closed, period, type Timing } from "./action-plan"
 import ActionStatus from "./action-status.vue"
 import { useCompletionUndo } from "./completion"
+import EvidenceLinks from "./evidence-links.vue"
 import PlanPicker from "./plan-picker.vue"
+import WorkReply from "./work-reply.vue"
 
 const props = defineProps<{ id: string, restricted?: boolean, embedded?: boolean }>()
 const emit = defineEmits<{ close: [], saved: [item: ProjectWork | Task] }>()
@@ -33,10 +38,21 @@ const item = ref<ProjectWork | Task>()
 const project = computed(() => item.value && "project_id" in item.value ? item.value : undefined)
 const canWrite = computed(() => item.value && ("project_id" in item.value ? item.value.can_write : item.value.can_update))
 const busy = ref(false)
+const writing = ref(false)
 const failed = ref(false)
 const error = ref("")
 const message = ref("")
 const note = ref("")
+const replyTarget = ref<WorkEvent>()
+const replyEditor = ref<InstanceType<typeof AimdWriting>>()
+async function replyTo(event: WorkEvent) {
+  if (busy.value || mode.value !== "comment" || props.restricted)
+    return
+  replyTarget.value = event
+  await nextTick()
+  replyEditor.value?.$el.scrollIntoView({ block: "center" })
+  replyEditor.value?.focus()
+}
 const acceptance = ref("")
 const week = ref<string | null>(null)
 const long = ref(false)
@@ -47,16 +63,18 @@ const total = ref(0)
 const page = ref(0)
 const needAcceptance = computed(() => project.value && mode.value === "done" && !project.value.acceptance.trim())
 const planChanged = computed(() => week.value !== (item.value?.plan_week || null) || long.value !== !!item.value?.long_term || due.value !== (currentEnd.value || ""))
-const unsaved = computed(() => !!note.value.trim() || !!acceptance.value.trim() || planChanged.value)
+const delivery = ref<WorkEvidence[]>([])
+const unsaved = computed(() => !!delivery.value.length || !!note.value.trim() || !!acceptance.value.trim() || planChanged.value)
 const resumeState = computed(() => item.value?.state === "on_hold" ? item.value.resume_state === "pending" ? "pending" : "in_progress" : null)
 const actionLabel = (value: string) => tr(value === resumeState.value ? "resume" : value)
+const waiting = computed(() => project.value?.prerequisites?.some(parent => parent?.state !== "done"))
 const transitions = computed(() => {
   const state = item.value?.state || ""
   const options = closed(state) ? ["pending"] : workStates.filter(s => (s !== "pending" || s === resumeState.value) && s !== state)
-  return options.map(value => ({ key: value, label: actionLabel(value) }))
+  return options.map(value => ({ key: value, label: actionLabel(value), disabled: value === "done" && waiting.value }))
 })
 const optional = computed(() => ["pending", "in_progress", "on_hold", "done"].includes(mode.value))
-const valid = computed(() => (optional.value || note.value.trim())
+const valid = computed(() => note.value.length <= 4000 && (optional.value || note.value.trim())
   && (!needAcceptance.value || acceptance.value.trim())
   && (mode.value !== "schedule" || (planChanged.value && (!due.value || !project.value?.planned_start || due.value >= project.value.planned_start))))
 let key = ""
@@ -64,14 +82,16 @@ let payload = ""
 async function choose(next: Mode) {
   if (busy.value || next === mode.value)
     return
-  if (planChanged.value || acceptance.value.trim()) {
+  if (delivery.value.length || planChanged.value || acceptance.value.trim()) {
     if (!await confirm(tr("discard")))
       return
     week.value = item.value?.plan_week || null
     long.value = !!item.value?.long_term
     due.value = currentEnd.value || ""
     acceptance.value = ""
+    delivery.value = []
   }
+  replyTarget.value = undefined
   mode.value = next
   message.value = error.value = ""
   // A draft note or missing completion criterion gets a review step.
@@ -122,7 +142,7 @@ async function more() {
   }
 }
 async function leave() {
-  return !busy.value && (!unsaved.value || await confirm(t("page.meetings.unsavedLeave")))
+  return !writing.value && (!unsaved.value || await confirm(t("page.meetings.unsavedLeave")))
 }
 async function close() {
   if (await leave())
@@ -134,20 +154,21 @@ onBeforeRouteUpdate(leave)
 watch(() => route.fullPath, () => emit("close"))
 onMounted(() => refresh())
 async function submit() {
+  replyEditor.value?.flush()
   if (!item.value || !canWrite.value || !valid.value || busy.value)
     return
   const before = item.value
   const action = mode.value
-  const body = note.value.trim()
+  const body = note.value.trim() ? note.value : ""
   const plan = { plan_week: week.value, long_term: long.value }
   const version = item.value.revision
-  const signature = JSON.stringify([version, action, body, plan, due.value, acceptance.value])
+  const signature = JSON.stringify([version, action, body, replyTarget.value?.id, plan, due.value, acceptance.value, delivery.value])
   if (payload !== signature) {
     payload = signature
     key = crypto.randomUUID()
   }
   const meta = { expected_revision: version, request_id: key }
-  busy.value = true
+  writing.value = busy.value = true
   error.value = message.value = ""
   try {
     if (props.restricted) {
@@ -158,7 +179,7 @@ async function submit() {
       })
     }
     else if (action === "comment" || action === "report") {
-      await addWorkActivity(props.id, { ...meta, body, kind: action === "report" ? "progress" : "comment", evidence: [], rationale: "", scope: "", occurred_at: null, outcome: null, supersedes: null })
+      await addWorkActivity(props.id, { ...meta, body, reply_to: replyTarget.value?.id, kind: action === "report" ? "progress" : "comment", evidence: delivery.value, rationale: "", scope: "", occurred_at: null, outcome: null, supersedes: null })
     }
     else if (action === "schedule") {
       await scheduleProjectWork(props.id, { ...meta, ...plan, planned_end: due.value || null, change_reason: body })
@@ -175,7 +196,10 @@ async function submit() {
     window.dispatchEvent(new Event("workspace-work-changed"))
     if (action === "done")
       offerUndo(before, () => { void refresh(true) })
+    replyTarget.value = undefined
     note.value = acceptance.value = ""
+    delivery.value = []
+    writing.value = false
     message.value = tr("saved")
     await refresh(true)
   }
@@ -190,7 +214,7 @@ async function submit() {
       error.value = tr(code === 409 ? "conflict" : code === 422 ? "invalid" : "saveError")
   }
   finally {
-    busy.value = false
+    writing.value = busy.value = false
   }
 }
 function eventState(e: WorkEvent) {
@@ -212,7 +236,6 @@ function planText(plan: Timing) {
 <template>
   <define-panel>
     <div class="action-panel" :class="{ embedded }" data-testid="action-panel">
-      <p v-if="message && !embedded" class="flash" role="status">{{ message }}</p>
       <div v-if="failed" role="alert">{{ tr("loadError") }} <n-button text @click="refresh(true)">{{ t("common.retry") }}</n-button></div>
       <n-skeleton v-else-if="!item" text :repeat="5" />
       <template v-else>
@@ -225,17 +248,23 @@ function planText(plan: Timing) {
             <span v-if="currentEnd">{{ t("page.myWork.due", { day: currentEnd }) }}</span>
             <codex-handoff v-if="project" kind="work" :project-id="project.project_id" :source-id="project.id" :title="project.title" />
           </div>
-          <p v-if="project?.goal || 'description' in item && item.description">{{ 'description' in item ? item.description : item.goal }}</p>
+          <document-markdown v-if="project?.goal" :body="project.goal" format="aimd" />
+          <p v-else-if="'description' in item && item.description">{{ item.description }}</p>
           <p v-if="project?.acceptance"><b>{{ t('page.projectWork.acceptance') }}</b> · {{ project.acceptance }}</p>
           <p v-if="project?.state === 'blocked'"><b>{{ t('page.projectWork.blocker') }}</b> · {{ project.blocker }}</p>
+          <dependency-status detail :items="project?.prerequisites" />
+          <dependency-status detail reverse :items="project?.dependents" />
+          <n-button v-if="waiting" quaternary size="small" :disabled="busy || unsaved" @click="refresh(true)">
+            {{ t("page.projectWork.dependsRefresh") }}
+          </n-button>
         </header>
         <form v-if="canWrite" class="compose" @submit.prevent="submit">
           <div class="controls">
-            <button type="button" :aria-pressed="mode === 'comment'" @click="choose('comment')"><comment-icon />{{ tr("comment") }}</button>
-            <button v-if="!restricted" type="button" :aria-pressed="mode === 'report'" @click="choose('report')"><icon-tabler-trending-up />{{ tr("report") }}</button>
-            <button v-if="!closed(item.state)" type="button" :aria-pressed="mode === 'schedule'" @click="choose('schedule')"><calendar-icon />{{ tr("schedule") }}</button>
+            <button type="button" :disabled="busy" :aria-pressed="mode === 'comment'" @click="choose('comment')"><comment-icon />{{ tr("comment") }}</button>
+            <button v-if="!restricted" type="button" :disabled="busy" :aria-pressed="mode === 'report'" @click="choose('report')"><icon-tabler-trending-up />{{ tr("report") }}</button>
+            <button v-if="!closed(item.state)" type="button" :disabled="busy" :aria-pressed="mode === 'schedule'" @click="choose('schedule')"><calendar-icon />{{ tr("schedule") }}</button>
             <n-dropdown trigger="click" :options="transitions" @select="choose">
-              <button type="button" :aria-pressed="mode !== 'comment' && mode !== 'report' && mode !== 'schedule'" data-testid="choose-action">
+              <button type="button" :disabled="busy" :aria-pressed="mode !== 'comment' && mode !== 'report' && mode !== 'schedule'" data-testid="choose-action">
                 <check-icon />{{ mode === 'comment' || mode === 'report' || mode === 'schedule' ? tr('status') : actionLabel(mode) }} <span aria-hidden="true">▾</span>
               </button>
             </n-dropdown>
@@ -248,13 +277,16 @@ function planText(plan: Timing) {
           <label v-if="needAcceptance">{{ t("page.projectWork.acceptance") }}
             <n-input v-model:value="acceptance" maxlength="10000" :disabled="busy" data-testid="action-acceptance" />
           </label>
-          <label>
+          <div class="min-w-0">
             <span v-if="mode !== 'comment' && mode !== 'report'">{{ tr(optional ? "optionalReason" : "reason") }}</span>
-            <n-input v-model:value="note" :aria-label="tr(mode === 'comment' || mode === 'report' ? mode : optional ? 'optionalReason' : 'reason')" type="textarea" :autosize="{ minRows: embedded ? 2 : 3, maxRows: 7 }" :placeholder="tr(`${mode}Hint`)" :disabled="busy" maxlength="4000" data-testid="action-note" @input="message = ''" />
-          </label>
+            <work-reply v-if="replyTarget" editing :disabled="busy"
+                        :preview="{ actor: replyTarget.actor, body: replyTarget.payload.body || '' }" @cancel="replyTarget = undefined" />
+            <aimd-writing purpose="followup" ref="replyEditor" v-model="note" :label="tr(mode === 'comment' || mode === 'report' ? mode : optional ? 'optionalReason' : 'reason')" compact :placeholder="tr(`${mode}Hint`)" :disabled="busy" :maxlength="4000" data-testid="action-note" @input.capture="message = ''" @update:model-value="message = ''" />
+          </div>
           <div v-if="error" role="alert">{{ error }} <n-button text type="primary" @click="refresh(true)">{{ tr("refresh") }}</n-button></div>
+          <evidence-links v-if="project && mode === 'report'" v-model="delivery" :project-id="project.project_id" editable purpose="delivery" />
           <div class="submit">
-            <small><span v-if="embedded && message" class="flash" role="status">{{ message }} · </span>{{ tr(restricted ? "private" : "shared") }}</small>
+            <small><span v-if="message" class="flash" role="status">{{ message }} · </span>{{ tr(restricted ? "private" : "shared") }}</small>
             <n-button attr-type="submit" :type="mode === 'cancelled' ? 'error' : 'primary'" :disabled="!valid" :loading="busy" data-testid="save-action">{{ mode === "comment" ? tr("send") : mode === "schedule" ? tr("savePlan") : actionLabel(mode) }}</n-button>
           </div>
         </form>
@@ -267,13 +299,19 @@ function planText(plan: Timing) {
               <div class="meta">
                 <b>{{ event.actor }}</b>
                 <span class="event-label" :class="event.payload.state_changed ? eventState(event) : ''">{{ eventLabel(event) }}</span>
+                <n-button v-if="project && !restricted && canWrite && mode === 'comment' && ['comment', 'progress'].includes(event.kind)"
+                          text size="small" type="primary" :disabled="busy" data-testid="reply-work-note" @click="replyTo(event)">
+                  {{ t("page.projectWork.reply") }}
+                </n-button>
                 <time>{{ new Date(event.created_at).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) }}</time>
               </div>
               <small v-if="event.payload.state_changed && event.payload.previous_state">
                 {{ t(`page.projectWork.states.${event.payload.previous_state}`) }} → {{ t(`page.projectWork.states.${eventState(event)}`) }}
               </small>
-              <p v-if="event.payload.body || event.payload.reason">{{ event.payload.body || event.payload.reason }}</p>
+              <work-reply v-if="event.payload.reply_to" :preview="event.payload.reply_preview" />
+              <document-markdown v-if="event.payload.body || event.payload.reason" :body="event.payload.body || event.payload.reason || ''" format="aimd" />
               <work-references v-if="project && event.payload.body" :body="event.payload.body" :project-uid="project.project_uid" />
+              <evidence-links v-if="project && event.payload.evidence?.length" :project-id="project.project_id" :model-value="event.payload.evidence" />
               <small v-if="event.payload.schedule_changed">
                 <template v-if="event.payload.previous_plan">{{ planText(event.payload.previous_plan) }} → </template>
                 {{ planText(event.payload.snapshot || event.payload) }}

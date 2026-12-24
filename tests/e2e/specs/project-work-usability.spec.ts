@@ -108,7 +108,7 @@ test("activity date and outcome survive reload before body text is entered", asy
   await editor.getByTestId("work-activity-tab").click()
   await expect(editor.locator("input[type=datetime-local]")).toHaveValue("2026-11-13T10:00")
   await expect(editor.getByTestId("work-activity-panel")).toContainText(labels.outcomes.passed)
-  await expect(editor.getByTestId("work-activity-body").locator("textarea")).toHaveValue("")
+  await expect(editor.getByTestId("work-activity-body").locator(".ProseMirror[contenteditable=true]")).toHaveText("")
   await expect(editor.getByTestId("work-activity-save")).toBeDisabled()
   // Switching panels must retain both kinds of unsaved input.
   await editor.getByTestId("work-details-tab").click()
@@ -209,11 +209,13 @@ test("work filters, hold and revision-safe quick completion share a single drawe
   await expect(list.getByTestId("work-held")).toHaveAttribute("aria-expanded", "false")
   await list.getByTestId("work-sort").selectOption("created_desc")
   await list.getByTestId("work-range").selectOption("week")
-  for (const width of [1739, 1280, 768, 390, 320]) {
+  for (const width of [1739, 1280, 1049, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(row).toBeVisible()
     await expect(list.locator(".n-spin-body")).toBeHidden()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy()
+    const views = list.locator(".issue-views")
+    expect(await views.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
     const rows = list.locator(".work-row")
     await expect(rows).toHaveCount(4)
     const layout = await rows.evaluateAll(entries => entries.map((entry) => {
@@ -262,7 +264,7 @@ test("work filters, hold and revision-safe quick completion share a single drawe
     await page.locator(".n-dropdown-option").getByText(label, { exact: true }).click()
   }
   await panel.getByRole("button", { name: zh.page.actions.report }).click()
-  await panel.getByTestId("action-note").locator("textarea").first().fill("已完成第一轮检查")
+  await panel.getByTestId("action-note").locator(".ProseMirror[contenteditable=true]").first().fill("已完成第一轮检查")
   await panel.getByTestId("save-action").click()
   await expect(panel.locator("ol")).toContainText(labels.events.progress)
   await choose(zh.page.actions.on_hold)

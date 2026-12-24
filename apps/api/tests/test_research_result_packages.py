@@ -276,6 +276,27 @@ def test_markdown_result_package_is_human_readable_and_retains_raw_snapshot():
     assert "# 科研结果包: 处理实验" in chinese
 
 
+def test_result_package_download_defaults_in_ui_keep_legacy_format_compatible(monkeypatch):
+    package = complete_package()
+    digest = result_package_digest(package)
+    task = SimpleNamespace(id=uuid4(), title="Example {{var|value}}")
+    snapshot = {"digest": digest, "sealed": True, "finalized_at": package["reviewed_at"]}
+    monkeypatch.setattr(
+        result_package_router, "_result_package_envelope",
+        AsyncMock(return_value=(
+            {"package": package, "snapshot": snapshot}, task, SimpleNamespace(run_number=2),
+        )),
+    )
+    for fmt, extension in (("aimd", "aimd"), ("markdown", "md")):
+        response = asyncio.run(result_package_router.export_research_result_package(
+            task.id, None, None, format=fmt,
+        ))
+        assert response.headers["content-disposition"].endswith(f'.{extension}"')
+        assert response.headers["X-Airalogy-Result-Digest"] == digest
+        assert digest in response.body.decode()
+        assert ("Example `{{var|value}}`" in response.body.decode()) == (fmt == "aimd")
+
+
 def test_legacy_package_is_readable_without_claiming_it_was_finalized(monkeypatch):
     source_access = AsyncMock()
     monkeypatch.setattr(

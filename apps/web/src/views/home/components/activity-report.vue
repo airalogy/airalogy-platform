@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ReviewReport, ReviewSource, ReviewWindow } from "@/service/api/activity-review"
 import type { CalendarPeriod } from "@/utils/activity-review-period"
+import AimdWriting from "@/components/common/aimd-writing.vue"
 import { reviewApi } from "@/service/api/activity-review"
 import { createResearchDocument } from "@/service/api/research-documents"
 import { activityReportBody } from "@/utils/activityReport"
@@ -124,7 +125,7 @@ async function prepare(mode: "aira" | "analysis" | "list" | "manual") {
   }
 }
 async function save() {
-  if (saving.value || !draft.value.trim() || !title.value.trim())
+  if (saving.value || !draft.value.trim() || draft.value.length > 200000 || !title.value.trim())
     return
   saving.value = true
   problem.value = ""
@@ -177,7 +178,7 @@ async function save() {
       </p>
       <template v-if="prepared">
         <n-input v-model:value="title" :disabled="saving" :maxlength="512" :input-props="{ 'aria-label': t('writing.reportTitle') }" />
-        <n-input v-model:value="draft" data-testid="report-body" type="textarea" :disabled="saving" :maxlength="200000" :input-props="{ 'aria-label': t('writing.reportBody') }" />
+        <aimd-writing purpose="report" v-model="draft" data-testid="report-body" :disabled="saving" :min-height="260" :label="t('writing.reportBody')" />
         <small v-if="count">{{ t("writing.sourceCount", { count }) }}</small>
       </template>
       <div v-else-if="busy" class="choices" role="status">
@@ -215,7 +216,7 @@ async function save() {
         <n-button :disabled="saving" @click="prepared = false; problem = ''">
           {{ t("writing.dismiss") }}
         </n-button>
-        <n-button type="primary" data-testid="report-save" :disabled="!draft.trim() || !title.trim()" :loading="saving" @click="save">
+        <n-button type="primary" data-testid="report-save" :disabled="!draft.trim() || draft.length > 200000 || !title.trim()" :loading="saving" @click="save">
           {{ t("writing.save") }}
         </n-button>
       </div>
@@ -228,7 +229,6 @@ async function save() {
 .report-draft header { display:grid; gap:2px; background:#f2f6fc; border-radius:10px; padding:12px 14px; overflow-wrap:anywhere; }
 .adjust { justify-self:start; margin-top:.45rem; }
 .report-draft header span, small { color:#546982; font-size:13px; }
-.report-draft :deep(textarea) { min-height:min(36dvh, 360px) !important; line-height:1.65; }
 .choices { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .footer { justify-content:flex-end; }
 [role=alert] { color:#98500c; }

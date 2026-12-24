@@ -29,13 +29,14 @@ for (const scope of ["project", "organization"] as const) {
     const card = page.getByTestId("booking-card")
     await expect(card.getByRole("link", { name: /加入会议/ })).toHaveAttribute("href", url)
     await page.reload()
-    await expect(card).toContainText("预约信息")
+    const summary = project ? page.getByTestId("meeting-reading").locator(".metadata") : card
+    await expect(summary).toContainText(project ? "会前准备" : "预约信息")
     const edit = page.getByRole("button", { name: "修改", exact: true }).first()
     await edit.click()
     await box.locator("input[type=\"datetime-local\"]").first().fill("2032-04-02T09:00")
     await box.locator("input[type=\"datetime-local\"]").first().press("Tab")
     await page.getByRole("button", { name: "保存", exact: true }).first().click()
-    await expect(card).toContainText("2032")
+    await expect(summary).toContainText("2032")
     await edit.click()
     if (project) {
       await page.getByTestId("meeting-status").click()
@@ -45,7 +46,7 @@ for (const scope of ["project", "organization"] as const) {
       await page.locator("select").filter({ has: page.locator("option[value=cancelled]") }).selectOption("cancelled")
     }
     await page.getByRole("button", { name: "保存", exact: true }).first().click()
-    await expect(card).toContainText("已取消")
+    await expect(summary).toContainText("已取消")
     await expect(card.getByRole("link")).toHaveCount(0)
   })
 }

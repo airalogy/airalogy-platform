@@ -22,7 +22,7 @@ const hue = computed(() => Array.from(props.name).reduce((n, c) => (n * 31 + c.c
 </template>
 
 <style scoped>
-.person-avatar { display: inline-grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: hsl(var(--hue) 65% 94%); color: hsl(var(--hue) 58% 31%); font-size: 12px; font-weight: 600; line-height: 1; overflow: hidden; }
+.person-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: hsl(var(--hue) 65% 94%); color: hsl(var(--hue) 58% 31%); font-size: 12px; font-weight: 600; line-height: 1; overflow: hidden; }
 .person-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .person-avatar.unassigned { background: #f8fafc; border: 1px dashed #93a0b2; }
 </style>

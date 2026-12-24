@@ -247,6 +247,14 @@ The Meetings and work preset grants `collaboration:read` and `collaboration:writ
 
 Tools cover authorized-project discovery (`list_projects` returns only the connection's project), project people, meeting and work search/read/create/update. `create_project_person` records a name without an account; `create_meeting_with_actions` atomically saves minutes and actions, while `save_meeting_actions` creates or links batches to a saved meeting revision. Successful writes return saved objects, revisions and browser URLs.
 
+### Meeting discussions, work replies and follow-ups
+
+- Call `list_meeting_comments` with `meeting_id` for discussion in chronological order, 50 entries per page. Private notes are excluded from results, counts and reply targets. Post with `add_meeting_comment`, a stable comment `id`, `meeting_id` and `body`. To reply, set `kind=comment` and pass a comment or retrospective ID from the same meeting as `reply_to`. Only held meetings accept a retrospective (`kind=review`). Meeting readers see the discussion. The minutes stay unchanged.
+- Find the comment or progress event ID using `list_project_work_activity`. Call `add_project_work_note` with the work item `id`, `expected_revision`, `request_id`, `kind=comment`, `reply_to` and `body`. A retry returns the same `event_id`. Replies leave the work state unchanged.
+- Supply a top-level `previous_id` and `content.status=planned` to `create_meeting` or `create_meeting_with_actions`. The caller must manage the previous, held meeting. Check the schedule, participants and visibility separately. Never copy private content automatically. Only one non-cancelled successor is allowed. Pass `existing_work_ids` in the batch to link the original work. Invalid links roll back the batch. Verify `previous_meeting` and `next_meeting` with `get_meeting`.
+
+Set `dependency_ids` to UUIDs of existing work in this project or other actions in the same batch in any order. Allocate stable IDs first and retry with the same content, row order and request ID. Invalid references and cycles reject the entire batch. Add only agreed dependencies.
+
 Ordinary collaboration saves execute directly within the explicit grant and current user permissions. Read before updating and supply the expected revision. Reuse stable object and request UUIDs for retries; conflicts require reviewing current data. Account association, audience changes and deletion remain platform operations. Existing Protocol/Record/analysis preview and confirmation gates continue to apply.
 
 The platform's authorization check is not evidence that a client is connected. Verify the client by listing tools and calling `access_context`; it reports the actual project, deployment version, scopes and available collaboration tools.
@@ -260,7 +268,7 @@ Call `access_context` with `{"task":"project_meetings"}`, or `{"task":"meeting_m
 Enable **Upload meeting materials** (`meetings:upload`) on the external connection in personal settings. Choose the project for a project meeting or the organization for an organization meeting, including a meeting without a project. Existing connections need explicit consent. This scope alone is sufficient. Ordinary members can authorize uploads to organization meetings they own.
 
 1. Provide the meeting link and file to the external tool. Call `preview_meeting_upload` with the linked `meeting_id`, `filename`, original UTF-8 `content`, and a stable `request_key`. A multi-project connection must also supply the authorized `project_id`. Use one key per file and reuse it on retry.
-2. Follow the confirmation link to review the meeting, file, text and audience. SRT, WebVTT (.vtt) and TXT become original transcripts. Markdown (.md) and AIMD (.aimd) become a new minutes revision. Submit one file at a time, up to 1 MiB and up to 200,000 characters for minutes.
+2. Follow the confirmation link to review the meeting, file, text and audience. SRT, WebVTT (.vtt) and TXT become original transcripts. Markdown (.md) and AIMD (.aimd) become a new AIMD minutes revision. Markdown field examples remain code. Native AIMD retains its field syntax. Submit one file at a time, up to 1 MiB and up to 200,000 characters for minutes.
 3. After you approve in Platform, the tool calls `execute_operation`. Approval expires after 15 minutes. Repeating the same operation returns its receipt. If the meeting revision changed, review the current minutes and prepare a fresh preview.
 
 Platform validates transcripts before preview and at save time. SRT and WebVTT must parse completely. Invalid timing or a missing utterance returns `invalid_transcript` with a reason and a line or cue number when available. Plain UTF-8 TXT can contain informal speech without a timeline. Convert timestamped speaker exports such as Tencent Meeting TXT to SRT or WebVTT first. The preview identifies the format, segment count and timeline status.
@@ -268,3 +276,11 @@ Platform validates transcripts before preview and at save time. SRT and WebVTT m
 For recurring uploads to one project, select one project and **Upload meeting materials**, then choose **Save after validation** under the meeting save mode. OAuth clients request both `meetings:upload` and `meetings:upload:direct`. Call `upload_meeting_material` to validate and save a file in one request. Supply the reviewed `expected_revision` to replace existing minutes. Alternatively, call `preview_meeting_upload`, then pass its `id` as `operation_id` and its `digest` to `save_validated_meeting_upload`. Platform rechecks the meeting revision and access at save time. Retries return the same receipt. Existing, organization and multi-project connections continue to use per-file review.
 
 The same permissions apply as in the web app. Organization meeting owners can upload. Project meeting editors can upload minutes, while original transcripts require source-management access. The participant list, meeting audience and separately shared minutes editions keep their existing permissions. A different file cannot overwrite an original transcript.
+
+### Attach an ordinary file
+
+Grant `collaboration:read`, `collaboration:write`, `meetings:upload` and `meetings:upload:direct` for one project. Check that `access_context` lists `upload_meeting_attachment`. The caller must be able to edit the meeting.
+
+1. Verify the project, audience and revision with `get_meeting`.
+2. Call `upload_meeting_attachment` with `meeting_id`, stable `request_id`, `expected_revision`, a path-free `filename`, standard Base64 `content_base64` and lowercase hexadecimal `sha256` of the original bytes. Use the web app for files over 1 MiB. This preserves original files, including .md attachments. Use `upload_meeting_material` for minutes and transcripts.
+3. The default `audience=invited` covers invited and attending accounts, the organizer and the uploader. Only on explicit instruction, set `audience=meeting` for all meeting readers or `audience=selected` with `recipients` containing account IDs that can already read the meeting. An attachment cannot grant meeting access. Retry with identical arguments and check `asset.id`, audience and checksum in the receipt.

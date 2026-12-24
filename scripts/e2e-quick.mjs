@@ -7,7 +7,7 @@ import { aiIndependentSpecs, profileSpecs, runBrowserMatrix } from "./e2e-matrix
 
 const fileFor = name => `tests/e2e/specs/${name}.spec.ts`
 const isSpec = path => /^tests\/e2e\/specs\/[\w-]+\.spec\.ts$/.test(path)
-const workSpecs = ["project-work", "project-work-usability", "my-work", "meeting-action-plan", "organization-research-overview", "meetings", "home-projects"]
+const workSpecs = ["project-work", "project-work-usability", "my-work", "meeting-action-plan", "meeting-continuity", "organization-research-overview", "meetings", "home-projects"]
 const areas = [
   [/^apps\/web\/src\/views\/project-protocols\/my\.vue$/, ["my-protocols", "my-protocol-filters"]],
   [/^apps\/web\/src\/views\/project\/(?:protocols|modules\/project-protocol-list)\.vue$/, ["project-protocol-toolbar", "protocol-description", "protocol-rating"]],

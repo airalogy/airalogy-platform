@@ -135,11 +135,11 @@
           JSON
         </n-button>
         <n-button
-          :loading="downloading === 'markdown'"
+          :loading="downloading === 'aimd'"
           :disabled="!envelope"
-          @click="downloadPackage('markdown')"
+          @click="downloadPackage('aimd')"
         >
-          Markdown
+          AIMD
         </n-button>
         <n-button type="primary" @click="visible = false">
           {{ $t("common.close") }}
@@ -175,7 +175,7 @@ const message = useMessage()
 const visible = ref(false)
 const loading = ref(false)
 const loadError = ref(false)
-const downloading = ref<"json" | "markdown" | "">("")
+const downloading = ref<"json" | "aimd" | "">("")
 const envelope = ref<ResearchResultPackageEnvelope | null>(null)
 
 const hasPackage = computed(() => Object.keys(props.resultPackage || {}).length > 0)
@@ -192,7 +192,7 @@ const packageMetrics = computed(() => {
 })
 const downloadOptions = computed(() => [
   { label: "JSON", key: "json" },
-  { label: "Markdown", key: "markdown" },
+  { label: "AIMD", key: "aimd" },
 ])
 
 function outcomeLabel(value: string) {
@@ -225,7 +225,7 @@ function openPackage() {
 
 async function downloadPackage(selectedFormat: string | number) {
   const format = String(selectedFormat)
-  if (format !== "json" && format !== "markdown")
+  if (format !== "json" && format !== "aimd")
     return
   downloading.value = format
   try {
@@ -238,7 +238,7 @@ async function downloadPackage(selectedFormat: string | number) {
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement("a")
     anchor.href = url
-    anchor.download = `research-task-${props.taskId}.${format === "json" ? "json" : "md"}`
+    anchor.download = `research-task-${props.taskId}.${format}`
     document.body.append(anchor)
     anchor.click()
     anchor.remove()

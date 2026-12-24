@@ -262,6 +262,19 @@ def test_batch_is_atomic_revisioned_and_retry_safe_including_meeting_creation():
                     await http.get(f"/project-work/{first}", headers=owner)
                 ).status_code == 404
                 batch["actions"][1].pop("assignee_person_id")
+                # A cycle must roll back the meeting as well as all work.
+                batch["actions"][0]["dependency_ids"] = [second]
+                batch["actions"][1]["dependency_ids"] = [first]
+                cycle = await http.post(
+                    "/meetings/with-actions",
+                    headers=owner,
+                    json={"meeting": content, "actions": batch},
+                )
+                assert cycle.status_code == 422 and "cycle" in cycle.text
+                assert (
+                    await http.get(f"/meetings/{meeting_id}", headers=owner)
+                ).status_code == 404
+                batch["actions"][1].pop("dependency_ids")
                 response = await http.post(
                     "/meetings/with-actions",
                     headers=owner,
@@ -269,6 +282,12 @@ def test_batch_is_atomic_revisioned_and_retry_safe_including_meeting_creation():
                 )
                 assert response.status_code == 200, response.text
                 assert len(response.json()["work"]) == 2
+                saved = {row["item"]["id"]: row["item"] for row in response.json()["work"]}
+                assert saved[first]["prerequisites"][0]["id"] == second
+                assert saved[first]["prerequisites"][0]["state"] == "pending"
+                parent = (await http.get(f"/project-work/{second}", headers=owner)).json()
+                assert [row["id"] for row in parent["dependents"]] == [first]
+                assert "Private source discussion" not in str(parent["dependents"])
                 retry = await http.post(
                     "/meetings/with-actions",
                     headers=owner,
@@ -450,35 +469,77 @@ def test_independent_mcp_client_saves_and_reads_meeting_actions():
                     "list_project_people",
                 } <= names
                 identity, task_id = str(uuid4()), str(uuid4())
+                sibling, source, independent = (str(uuid4()) for _ in range(3))
+                collaborator = str(uuid4())
+                person = await session.call_tool(
+                    "create_project_person", {"id": collaborator, "name": "Synthetic reviewer"}
+                )
+                assert not person.isError, person
                 request = {
                     "id": identity,
                     "request_id": str(uuid4()),
                     "content": {
                         "title": "Synthetic MCP meeting",
-                        "occurred_at": "2020-01-01T00:00:00Z",
+                        "occurred_at": "2020-01-01T09:00:00+08:00",
+                        "body_format": "md",
+                        "time_precision": "datetime",
+                        "time_zone": "Asia/Shanghai",
+                        "body": "## Review plan\n\nPrepare the list and audit the product in parallel.",
+                        "participants": [
+                            {"user_id": str(seed.owner.id)}, {"person_id": collaborator},
+                        ],
                     },
                     "actions": [
                         {
                             "id": task_id,
                             "title": "Synthetic MCP action",
+                            "assignee_user_id": str(seed.owner.id),
+                            "collaborator_person_ids": [collaborator],
+                            "dependency_ids": [source],
                             "acceptance": "Confirm the layout in both views",
                             "deadline_note": "Next meeting",
-                        }
+                        },
+                        {"id": independent, "title": "Independent planning"},
+                        {"id": sibling, "title": "Audit features", "dependency_ids": [source],
+                         "acceptance": "Coverage checked"},
+                        {"id": source, "title": "Collect examples", "acceptance": "Examples shared"},
                     ],
                 }
                 result = await session.call_tool("create_meeting_with_actions", request)
                 assert not result.isError, result
                 assert (
                     result.structuredContent["saved"]
-                    and len(result.structuredContent["work"]) == 1
+                    and len(result.structuredContent["work"]) == 4
                 )
                 retry = await session.call_tool("create_meeting_with_actions", request)
-                assert not retry.isError and len(retry.structuredContent["work"]) == 1
+                assert not retry.isError and len(retry.structuredContent["work"]) == 4
                 read_back = await session.call_tool("get_meeting", {"id": identity})
-                assert (
-                    not read_back.isError
-                    and read_back.structuredContent["work"][0]["item"]["id"] == task_id
-                )
+                assert not read_back.isError
+                linked = {v["item"]["id"]: v["item"] for v in read_back.structuredContent["work"]}
+                assert set(linked) == {task_id, sibling, source, independent}
+                assert not linked[independent]["dependency_ids"]
+                assert read_back.structuredContent["body"] == request["content"]["body"]
+                assert linked[task_id]["assignee_user_id"] == str(seed.owner.id)
+                assert linked[task_id]["collaborator_person_ids"] == [collaborator]
+                assert linked[task_id]["collaborator_ids"] == []
+                for child in (task_id, sibling):
+                    assert linked[child]["dependency_ids"] == [source]
+                    early = await session.call_tool("set_project_work_review_state", {
+                        "id": child, "expected_revision": linked[child]["revision"],
+                        "request_id": str(uuid4()), "state": "done", "change_reason": "Too soon",
+                    })
+                    assert early.isError
+                complete = await session.call_tool("set_project_work_review_state", {
+                    "id": source, "expected_revision": linked[source]["revision"],
+                    "request_id": str(uuid4()), "state": "done", "change_reason": "Examples ready",
+                })
+                assert not complete.isError, complete
+                updated = await session.call_tool("get_meeting", {"id": identity})
+                children = [v["item"] for v in updated.structuredContent["work"]
+                            if v["item"]["id"] in (task_id, sibling)]
+                assert len(children) == 2
+                assert all(c["state"] == "pending" and c["prerequisites"][0]["state"] == "done"
+                           for c in children)
                 assert (
                     "saved" in read_back.structuredContent
                     and read_back.structuredContent["saved"] is False

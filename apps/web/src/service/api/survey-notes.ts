@@ -1,4 +1,5 @@
 import type { ResearchDocument } from "./research-documents"
+import { aimdBody } from "@/utils/aimdBody"
 import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { documentRequest, getResearchDocument, previewResearchDocument, saveResearchDocument } from "./research-documents"
 
@@ -27,13 +28,13 @@ export async function appendSurvey(doc: ResearchDocument, draft: SurveyDraft, su
   const content = {
     title: doc.title,
     kind: doc.kind,
-    body_format: doc.body_format,
+    body_format: "aimd" as const,
     record_data: doc.record_data,
     file_ids: doc.file_ids,
     tags: doc.tags,
     collection: doc.collection,
     occurred_at: doc.occurred_at,
-    body: [doc.body, `## ${draft.title.trim()}\n\n${draft.body.trim()}`].filter(Boolean).join("\n\n"),
+    body: [aimdBody(doc.body, doc.body_format), `## ${draft.title.trim()}\n\n${draft.body}`].filter(Boolean).join("\n\n"),
     expected_revision: doc.revision,
     change_summary: summary,
   }

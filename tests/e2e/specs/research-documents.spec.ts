@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test"
 import { Buffer } from "node:buffer"
+import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
 
 async function expectVisualToolbarLayout(page: Page) {
@@ -98,7 +99,7 @@ test("original material is archived without a Protocol and attached to a new not
   await expect(page.locator(".material-row").filter({ hasText: filename })).toBeVisible()
   const row = page.locator(".material-row").filter({ hasText: filename }).last()
   await row.getByRole("button", { name: "Extract text", exact: true }).click()
-  await expect(page.getByRole("dialog").locator("textarea")).toHaveValue("Synthetic original observation")
+  await expect(page.getByRole("dialog").locator(".ProseMirror")).toContainText("Synthetic original observation")
   await page.getByRole("dialog").getByRole("button", { name: "Create document from this text", exact: true }).click()
   await page.getByTestId("document-details-toggle").click()
   await expect(page.getByTestId("document-details")).toContainText(filename)
@@ -124,17 +125,19 @@ test("one document entry offers templates and saves a reusable starter without m
   await page.getByTestId("document-more").click()
   await page.getByTestId("save-as-document-template").click()
   const editor = page.getByTestId("template-editor-dialog")
-  await editor.getByTestId("template-title").locator("input").fill("Synthetic reusable meeting")
+  const templateName = `Synthetic reusable meeting ${randomUUID().slice(0, 8)}`
+  const versionTwo = `${templateName} v2`
+  await editor.getByTestId("template-title").locator("input").fill(templateName)
   await editor.getByTestId("template-save").click()
   await expect(editor.getByTestId("template-save")).toHaveText("Confirm template save")
   await expect(editor).not.toContainText("Do not reuse this measured value")
   await editor.getByTestId("template-save").click()
   await expect(editor).toHaveCount(0)
   await page.getByRole("link", { name: "Document templates", exact: true }).click()
-  await expect(page.getByTestId("template-library")).toContainText("Synthetic reusable meeting")
-  const row = page.locator("article").filter({ hasText: "Synthetic reusable meeting" })
+  await expect(page.getByTestId("template-library")).toContainText(templateName)
+  const row = page.locator("article").filter({ hasText: templateName })
   await row.getByRole("button", { name: "View and edit template", exact: true }).click()
-  await page.getByTestId("template-title").locator("input").fill("Synthetic reusable meeting v2")
+  await page.getByTestId("template-title").locator("input").fill(versionTwo)
   await page.getByTestId("template-save").click()
   await page.getByTestId("template-save").click()
   await expect(page.getByTestId("template-library")).toContainText("Version 2")
@@ -142,15 +145,15 @@ test("one document entry offers templates and saves a reusable starter without m
   await page.getByTestId("new-research-document").click()
   await page.getByTestId("document-browse-templates").click()
   await page.getByTestId("document-template-source").selectOption("personal")
-  await page.getByRole("button", { name: /Synthetic reusable meeting v2/ }).click()
+  await page.getByRole("button", { name: versionTwo }).click()
   await page.getByTestId("create-document-confirm").click()
   const value = page.locator("[data-rec-focus-key=\"var:observation\"]")
   await expect(value).toHaveValue("")
   await expect(value).toBeEditable()
   await page.getByTestId("document-back").click()
   await page.getByTestId("new-research-document").click()
-  await expect(page.getByTestId("recent-document-templates")).toContainText("Synthetic reusable meeting v2")
-  await page.getByTestId("recent-document-templates").getByRole("button", { name: /Synthetic reusable meeting v2/ }).click()
+  await expect(page.getByTestId("recent-document-templates")).toContainText(versionTwo)
+  await page.getByTestId("recent-document-templates").getByRole("button", { name: versionTwo }).click()
   await page.getByTestId("create-document-confirm").click()
   await expect(value).toHaveValue("")
   await page.setViewportSize({ width: 390, height: 844 })

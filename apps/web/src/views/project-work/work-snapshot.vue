@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork } from "@/service/api/project-work"
+import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import PersonAvatar from "@/components/common/person-avatar.vue"
+import DependencyStatus from "@/views/project-work/dependency-status.vue"
 import { useI18n } from "vue-i18n"
 import ActionStatus from "./action-status.vue"
 import EvidenceLinks from "./evidence-links.vue"
@@ -38,7 +40,7 @@ const fields = computed(() => [
   ["timing", [props.item.plan_week ? t("page.actions.weekOf", { date: props.item.plan_week }) : props.item.long_term ? t("page.actions.long") : "", props.item.deadline_note].filter(Boolean).join(" · ")],
   ["blocker", props.item.blocker],
   ["nextStep", props.item.next_step],
-  ["dependencies", props.item.dependency_ids.map(id => props.items.find(item => item.id === id)?.title || t("page.projectWork.linkedWork")).join(" · ")],
+  ["dependencies", props.item.prerequisites ? "" : props.item.dependency_ids.map(id => props.items.find(item => item.id === id)?.title || t("page.projectWork.linkedWork")).join(" · ")],
 ])
 </script>
 
@@ -54,10 +56,15 @@ const fields = computed(() => [
       <template v-for="[key, value] in fields" :key="key!">
         <div v-if="value" class="row">
           <dt class="text-sm text-gray-500">{{ t(key === "planProtocol" ? "page.workPlanning.planProtocol" : `page.projectWork.${key}`) }}</dt>
-          <dd class="m-0 whitespace-pre-wrap break-words"><person-avatar v-if="key === 'assignee'" class="mr-2 align-middle" :src="ownerAvatar" :name="value" :unassigned="!item.assignee_user_id && !item.assignee_person_id" />{{ value }}</dd>
+          <dd v-if="key === 'goal'" class="m-0 min-w-0">
+            <document-markdown :body="value" format="aimd" />
+          </dd>
+          <dd v-else class="m-0 whitespace-pre-wrap break-words"><person-avatar v-if="key === 'assignee'" class="mr-2 align-middle" :src="ownerAvatar" :name="value" :unassigned="!item.assignee_user_id && !item.assignee_person_id" />{{ value }}</dd>
         </div>
       </template>
     </dl>
+    <dependency-status detail :items="item.prerequisites" />
+    <dependency-status detail reverse :items="item.dependents" />
     <evidence-links v-if="item.evidence.length" class="mt-3" :model-value="item.evidence" :project-id="projectId" />
   </section>
 </template>

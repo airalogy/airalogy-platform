@@ -1,7 +1,22 @@
+import type { Locator } from "@playwright/test"
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
 
 test.skip(process.env.E2E_DEPLOYMENT_MODE !== "single_organization", "Single-organization fixtures")
+
+async function expectCenteredInitials(container: Locator) {
+  const avatar = container.locator(".person-avatar").filter({ hasText: /\S/ }).first()
+  await expect(avatar).toBeVisible()
+  const offset = await avatar.evaluate(async (el) => {
+    await document.fonts.ready
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const text = range.getBoundingClientRect()
+    const circle = el.getBoundingClientRect()
+    return Math.abs((text.left + text.right - circle.left - circle.right) / 2)
+  })
+  expect(offset).toBeLessThanOrEqual(1)
+}
 
 test("the same action can be discussed, deferred, closed and reopened from meetings and my work", async ({ page, request }, testInfo) => {
   test.setTimeout(120_000)
@@ -49,6 +64,7 @@ test("the same action can be discussed, deferred, closed and reopened from meeti
   await expect(list.getByTestId("group-this")).toContainText(title)
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
+    await expectCenteredInitials(list)
     expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
     await list.screenshot({ path: testInfo.outputPath(`list-${width}.png`), animations: "disabled" })
   }
@@ -60,7 +76,7 @@ test("the same action can be discussed, deferred, closed and reopened from meeti
   await list.getByRole("button", { name: `跟进 · ${title}` }).click()
   const panel = page.getByTestId("action-panel")
   async function send(note: string) {
-    await panel.getByTestId("action-note").locator("textarea").first().fill(note)
+    await panel.getByTestId("action-note").locator(".ProseMirror[contenteditable=true]").first().fill(note)
     await panel.getByTestId("save-action").click()
     await expect(panel.locator("ol")).toContainText(note)
   }
@@ -102,6 +118,7 @@ test("the same action can be discussed, deferred, closed and reopened from meeti
   await page.goto(`/my-work?view=todos&focus=next&project=${project.id}`)
   const task = page.locator("article").filter({ hasText: title })
   await expect(task).toBeVisible()
+  await expectCenteredInitials(task)
   await page.screenshot({ path: testInfo.outputPath("inbox-390.png"), animations: "disabled" })
   await task.getByRole("button", { name: "跟进" }).click()
   await expect(panel.locator("ol")).toContainText("追加验证小屏")
@@ -135,7 +152,7 @@ test("the same action can be discussed, deferred, closed and reopened from meeti
   await expect(list.getByText("仅自己可见", { exact: true })).toBeVisible()
   await privateList.getByRole("button", { name: "跟进 · 个人复盘" }).click()
   await send("仅在个人范围内保留")
-  await panel.getByTestId("action-note").locator("textarea").first().fill("个人复盘完成")
+  await panel.getByTestId("action-note").locator(".ProseMirror[contenteditable=true]").first().fill("个人复盘完成")
   await state("完成并关闭")
   await send("个人复盘完成")
   await close()
@@ -166,4 +183,152 @@ test("the same action can be discussed, deferred, closed and reopened from meeti
   await expect(list.getByTestId("group-long")).not.toContainText("规划第二轮试用")
   await page.reload()
   await expect(list.getByTestId("group-long")).toContainText("规划第二轮试用")
+})
+
+test("meeting prerequisites can point forward, unblock two parallel actions and stay visible in My Work", async ({ page, request }, testInfo) => {
+  test.setTimeout(120_000)
+  const login = await request.post("/api/signin_by_email", { data: {
+    email: process.env.E2E_OWNER_EMAIL || "dev.owner@airalogy.dev",
+    password: process.env.E2E_OWNER_PASSWORD || "AiralogyDev123!",
+  } })
+  const { token, user } = await login.json()
+  const headers = { "Auth-Token": token }
+  const { lab } = await (await request.get("/api/instance")).json()
+  const uid = `depends_${randomUUID().slice(0, 8)}`
+  const project = await (await request.post("/api/projects", { headers, data: { lab_id: lab.id, uid, name: "项目分工验收" } })).json()
+  const meeting = await (await request.post("/api/meetings", { headers, data: {
+    id: randomUUID(),
+    project_id: project.id,
+    title: "需求评审准备（模拟）",
+    status: "held",
+    occurred_at: new Date().toISOString(),
+    visibility: "project",
+    body: "分批收集实例，并行开展评审准备。",
+    body_format: "md",
+  } })).json()
+  const base = `/projects/${uid}`
+  const url = `${base}/meetings?meeting=${meeting.id}`
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  await page.goto(url)
+  const list = page.getByTestId("meeting-work")
+  await list.getByTestId("meeting-add-item").click()
+  await page.locator(".n-dropdown-option").filter({ hasText: "新建事项" }).click()
+  const row = (i: number) => page.getByTestId(`meeting-action-row-${i}`)
+  const titles = ["编制需求清单", "核查已有功能", "收集工作实例", "梳理路线图"]
+  for (const [i, title] of titles.entries()) {
+    if (i)
+      await page.getByTestId("meeting-add-action-row").click()
+    await row(i).getByTestId("meeting-action-title").locator("input").fill(title)
+  }
+  for (const i of [0, 1, 2]) {
+    const field = row(i).getByTestId("action-dependencies")
+    await field.getByRole("button").click()
+    await field.locator(".n-select").click()
+    const choices = page.locator(".n-base-select-option:visible")
+    if (i === 2) {
+      await expect(choices.filter({ hasText: titles[3] })).toBeVisible()
+      await expect(choices.filter({ hasText: titles[0] })).toHaveCount(0)
+      await expect(choices.filter({ hasText: titles[1] })).toHaveCount(0)
+    }
+    else {
+      await choices.filter({ hasText: titles[2] }).click()
+      await expect(field).toContainText(titles[2])
+    }
+    await row(i).getByTestId("meeting-action-title").locator("input").click()
+    await expect(choices).toHaveCount(0)
+  }
+  const saved = page.waitForResponse(r => r.url().endsWith(`/api/meetings/${meeting.id}/actions/batch`))
+  await page.getByTestId("meeting-create-action").click()
+  const response = await saved
+  expect(response.ok(), await response.text()).toBeTruthy()
+  const result = await response.json()
+  expect(result.work).toHaveLength(4)
+  const source = result.work.find((link: { item: { title: string } }) => link.item.title === titles[2]).item
+  const extra = await request.post("/api/project-work", { headers, data: {
+    id: randomUUID(),
+    project_id: project.id,
+    title: "复核评审材料",
+    assignee_user_id: user.id,
+    dependency_ids: [source.id],
+  } })
+  expect(extra.ok(), await extra.text()).toBeTruthy()
+  const review = await extra.json()
+  const next = await request.post("/api/project-work", { headers, data: {
+    id: randomUUID(),
+    project_id: project.id,
+    title: "安排下一轮评审",
+    dependency_ids: [review.id],
+  } })
+  expect(next.ok(), await next.text()).toBeTruthy()
+  await page.reload()
+  const pending = list.getByTestId("prerequisites")
+  await expect(pending).toHaveCount(2)
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 920 })
+    await expect(pending.first()).toContainText(titles[2])
+    expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
+    await list.screenshot({ path: testInfo.outputPath(`dependencies-${width}.png`), animations: "disabled" })
+  }
+  const mine = `/my-work?view=todos&project=${project.id}`
+  await page.goto(mine)
+  const todo = page.locator("article").filter({ hasText: "复核评审材料" })
+  await expect(todo.getByTestId("prerequisites")).toContainText(titles[2])
+  await expect(todo.getByTestId("dependents")).toContainText("安排下一轮评审")
+  await todo.getByTestId("prerequisites").getByRole("link").click()
+  await expect(page.getByTestId("work-editor").getByTestId("dependents")).toContainText(titles[1])
+  await page.goto(`${base}/work`)
+  await page.getByTestId("issue-view-dependencies").click()
+  const graph = page.getByTestId("dependency-graph")
+  const card = (title: string) => graph.locator("[data-node]").filter({ hasText: title })
+  await expect(graph.locator("[data-node]")).toHaveCount(6)
+  await card(titles[2]).click()
+  await expect(graph.locator(".counts")).toContainText("影响 4 项")
+  await expect(card("安排下一轮评审")).toHaveClass(/impact/)
+  await graph.getByTestId("graph-focus").click()
+  await expect(graph.locator("[data-node]")).toHaveCount(5)
+  await card("复核评审材料").click()
+  await expect(graph.locator("[data-node]")).toHaveCount(3)
+  await expect(card(titles[0])).toHaveCount(0)
+  await graph.getByTestId("graph-open").click()
+  await expect(page.getByTestId("work-editor")).toContainText("复核评审材料")
+  await page.goto(url)
+  await list.getByRole("button", { name: `跟进 · ${titles[0]}` }).click()
+  const panel = page.getByTestId("action-panel")
+  await expect(panel.getByTestId("prerequisites")).toContainText("可先开展工作")
+  await panel.getByTestId("choose-action").click()
+  await expect(page.locator(".n-dropdown-option-body").filter({ hasText: "完成并关闭" })).toHaveClass(/disabled/)
+  await page.locator(".n-dropdown-option").filter({ hasText: "开始处理" }).click()
+  await panel.getByTestId("action-note").locator(".ProseMirror[contenteditable=true]").fill("已收到部分实例，先整理第一批。")
+  await panel.getByTestId("save-action").click()
+  await expect(panel.locator("ol")).toContainText("已收到部分实例")
+  await page.keyboard.press("Escape")
+  await expect(panel).toBeHidden()
+  await list.getByTestId("meeting-view-dependencies").click()
+  await expect(graph.locator("[data-node]")).toHaveCount(4)
+  await expect(card(titles[0])).toContainText("进行中")
+  await expect(card("复核评审材料")).toHaveCount(0)
+  await card(titles[2]).click()
+  await expect(graph.locator(".counts")).toContainText("影响 2 项")
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 920 })
+    await expect(graph.locator(".graph-body")).toHaveAttribute("data-direction", width > 600 ? "horizontal" : "vertical")
+    await expect(graph.locator(".connections > path.impact")).toHaveCount(2)
+    expect(await graph.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
+    await graph.screenshot({ path: testInfo.outputPath(`graph-${width}.png`), animations: "disabled" })
+  }
+  await graph.getByRole("button", { name: "跟进", exact: true }).click()
+  await panel.getByTestId("choose-action").click()
+  await page.locator(".n-dropdown-option").filter({ hasText: "完成并关闭" }).click()
+  await panel.getByTestId("action-acceptance").locator("input").fill("实例全部提交")
+  await panel.getByTestId("save-action").click()
+  await expect(card(titles[0])).toContainText("前置已完成")
+  await expect(card(titles[0])).toContainText("进行中")
+  await expect(card(titles[1])).toContainText("前置已完成")
+  await expect(card(titles[1])).toContainText("待开始")
+  await page.keyboard.press("Escape")
+  await expect(panel).toBeHidden()
+  await list.getByTestId("meeting-view-list").click()
+  await expect(pending).toHaveText([/前置事项已完成/, /前置事项已完成/])
+  await page.goto(mine)
+  await expect(todo.getByTestId("prerequisites")).toContainText("前置事项已完成")
 })

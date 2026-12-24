@@ -12,9 +12,9 @@ packages:
 
 catalog:
   '@airalogy/aimd-core': 2.19.0
-  '@airalogy/aimd-editor': 1.16.0
-  '@airalogy/aimd-recorder': 1.32.1
-  '@airalogy/aimd-renderer': 2.17.1
+  '@airalogy/aimd-editor': 1.18.0
+  '@airalogy/aimd-recorder': 1.34.0
+  '@airalogy/aimd-renderer': 2.18.0
   '@playwright/test': 1.62.0
   playwright: 1.62.0
   '@antfu/eslint-config': ^3.7.3
@@ -140,7 +140,6 @@ catalog:
   localforage: ^1.10.0
   lodash-es: ^4.17.21
   markdown-it-mathjax3: ^4.3.2
-  mermaid: ^11.10.1
   minisearch: ^7.1.1
   monaco-editor: ^0.52.2
   monaco-editor-core: ^0.52.2

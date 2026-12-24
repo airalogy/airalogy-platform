@@ -141,6 +141,45 @@ def test_preexisting_transcript_segments_have_stable_distinct_citation_targets()
 
 
 @integration
+def test_previously_shared_markdown_edition_stays_pinned_after_edit():
+    from datetime import UTC, datetime
+
+    from app.models.meeting_workspace import MeetingSpace
+    from app.services.meeting_workspace import add_minutes_edition
+
+    async def exercise():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            async with sessions() as db:
+                original = "    Indented example\n\n{{var|example}}\n"
+                room = MeetingSpace(
+                    id=uuid4(), lab_id=seed.lab.id, owner_id=seed.owner.id,
+                    title="Prior minutes", occurred_at=datetime.now(UTC), digest="0" * 64,
+                    body_format="md", body=original, revision=1,
+                )
+                db.add(room)
+                await db.flush()
+                add_minutes_edition(db, room)
+                await db.commit()
+                share = meeting_workspace.Share(revision=1, users=[seed.recorder.id])
+                await meeting_workspace.share_minutes(room.id, share, seed.owner, db)
+
+                # A legacy client might not send a format on update.
+                update = meeting_workspace.Room(
+                    id=room.id, lab_id=room.lab_id, title="Revised minutes",
+                    occurred_at=room.occurred_at, body=original, expected_revision=1,
+                )
+                current = await meeting_workspace.save_room(room.id, update, seed.owner, db)
+                assert current["revision"] == 2 and current["body_format"] == "aimd"
+                assert current["body"] == "    Indented example\n\n`{{var|example}}`\n"
+                shared = await meeting_workspace.get_room(room.id, seed.recorder, db)
+                assert shared["revision"] == 1 and shared["body_format"] == "md"
+                assert shared["body"] == original and not shared["can_read_sources"]
+
+    asyncio.run(exercise())
+
+
+@integration
 def test_organization_conversation_and_independent_audiences(monkeypatch):
     from datetime import timedelta
 
@@ -202,7 +241,9 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                     assert response.status_code == code, response.text
                     return response
 
-                uid = lambda user: str(user.id)
+                def uid(user):
+                    return str(user.id)
+
                 room_id = str(uuid4())
                 base = "/meeting-workspace/rooms/" + room_id
                 org = str(seed.lab.id)
@@ -217,7 +258,7 @@ def test_organization_conversation_and_independent_audiences(monkeypatch):
                     participants=[uid(seed.analyst)],
                     project_ids=[],
                 )
-                assert (await call("PUT", base, json=room)).json()["revision"] == 1
+                assert (await call("PUT", base, json=room)).json()["body_format"] == "aimd"
                 assert (await call("PUT", base, json=room)).json()["revision"] == 1
                 await call("GET", base, seed.analyst)
                 await call("GET", base, seed.outsider, 404)

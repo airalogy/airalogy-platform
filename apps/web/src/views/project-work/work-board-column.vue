@@ -2,6 +2,7 @@
 import type { ProjectWork, WorkState } from "@/service/api/project-work"
 import PersonAvatar from "@/components/common/person-avatar.vue"
 import { workStates } from "@/service/api/project-work"
+import DependencyStatus from "@/views/project-work/dependency-status.vue"
 import { useSortable } from "@airalogy/composables"
 import { useI18n } from "vue-i18n"
 import ActionStatus from "./action-status.vue"
@@ -52,6 +53,7 @@ watch(() => props.enabled, enabled => sortable.option("disabled", !enabled))
         <button type="button" class="board-card-main w-full p-3 text-left" :class="{ 'cursor-grab': enabled }" @click="emit('open', item.id)">
           <small>{{ t(`page.projectWork.kinds.${item.kind}`) }}</small>
           <strong class="my-1 block break-words"><span v-if="item.work_number" class="mr-1 font-mono text-sm text-gray-500">#{{ item.work_number }}</span>{{ item.title }}</strong>
+          <dependency-status v-if="item.state !== 'done' && item.state !== 'cancelled'" compact :items="item.prerequisites" />
           <span class="flex items-center gap-2 text-gray-500"><person-avatar :name="owner(item)" :src="avatar(item)" :unassigned="!item.assignee_user_id && !item.assignee_person_id" />{{ owner(item) }}</span>
           <time v-if="item.planned_end" class="mt-1 block text-xs">{{ item.planned_end }}</time>
         </button>
@@ -64,7 +66,7 @@ watch(() => props.enabled, enabled => sortable.option("disabled", !enabled))
           <option disabled selected value="">
             {{ t("page.projectWork.moveTo") }}
           </option>
-          <option v-for="target in targets" :key="target.key" :value="target.key">
+          <option v-for="target in targets" :key="target.key" :value="target.key" :disabled="target.key === 'done' && item.prerequisites?.some(parent => parent?.state !== 'done')">
             {{ target.label }}
           </option>
         </select>

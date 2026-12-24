@@ -26,6 +26,27 @@ Component versions may differ when only the backend or frontend changes. The pro
 - Masterbrain now uses Pydantic AI for streaming chat, project search and structured writing, with the OpenAI SDK for compatible services. Each model round records usage separately. Platform still checks access and verifies references.
 - Rebuild the API and Protocol executor together. LiteLLM, LangChain and LangGraph are no longer included. Migrate custom Protocols that import those packages before upgrading. Existing conversations and usage records are preserved.
 
+- AIMD Editor and Recorder share a collapsible **Aa** formatting toolbar. Comments, reviews and work updates start with compact tools hidden. Documents and meeting notes start expanded on larger screens. The browser remembers the choice for each writing context and screen size. Work descriptions now support AIMD formatting. A version-specific Milkdown listener patch prevents delayed updates from accessing a disposed view after a quick mode switch. Meeting documents capture the last edit before upload, and the retry button waits for the upload to finish.
+
+- Post meeting comments, replies and retrospectives over MCP. Schedule a linked follow-up with existing work items. Single-project grants combining collaboration read/write and direct meeting uploads can attach original files. Reply to specific work comments and progress notes on the web and over MCP.
+
+- Share the AIMD visual and source editor with writing tips across meeting minutes, agendas, meeting documents, discussions, work updates, review reports, document templates and guest Protocol revisions.
+
+- Use Airalogy Markdown (AIMD) for native writing and downloads. Markdown imported through the web or MCP becomes AIMD with literal field examples. Preserve original attachments, historical revisions and shared editions. Editing legacy Markdown saves a new AIMD revision.
+
+- Fix a stray vertical scrollbar in the project work view switcher while keeping horizontal scrolling on narrow screens.
+
+- Upgrade AIMD Renderer to 2.18.0, Editor to 1.18.0 and Recorder to 1.34.0. Keep research inputs visible and editable alongside Mermaid previews. Protocol source editing opens the document preview first. Protocols with record fields also offer a form preview that retains examples when switching tabs.
+- Use the shared AIMD renderer for Mermaid diagrams in Markdown, AIMD, meeting history, protocol previews, recording forms and saved reports. Chinese labels are preserved in SVG and PNG exports. Narrow screens can toggle between a fitted view and the original size.
+
+- Project meetings have separate tabs for the optional AIMD agenda, minutes, materials and recordings. Add files, write a document or reference an existing revision while scheduling or after the meeting. New materials default to invitees and appear in project documents or files only for authorized readers.
+- Schedule a follow-up from a held meeting and continue tracking existing items. Submit document revisions with progress updates and pin live documents to the project overview.
+- Reply to meeting comments, publish retrospectives or keep personal notes. Use Aira to draft an agenda or retrospective from minutes and linked progress without sending discussion or personal notes.
+
+- Explore dependencies in meetings and project work, including undated items. Select an item to highlight upstream and downstream work or narrow the graph to one chain. Personal to-dos also link to the open items they affect.
+- Fixed off-center initials in assignee avatars in meeting actions and personal to-dos.
+- Meeting actions can depend on existing project work or other drafts in any order. Meetings, project work, personal to-dos and Gantt details show live prerequisites. Shifting successor dates requires an explicit selection.
+
 - Work → Calendar combines meetings, dated work and private personal events across projects. Switch between day, week and month, select multiple projects or pin Calendar in the sidebar.
 - Meeting details combine shared and restricted items in one list. Choose the audience when creating an item, link existing work, revisit earlier meetings and add comments in Discussion.
 

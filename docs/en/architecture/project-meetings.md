@@ -37,3 +37,21 @@ A weekly review needs a visible owner, a next step and a durable result for each
 A target week is an absolute local Monday, separate from the optional due date. A long-term flag and a target week are mutually exclusive. With neither, use the due date for grouping, otherwise show unscheduled. Do not interpret old free-text timing notes or invent deadlines. Moving a plan records a reason and leaves execution status unchanged. Closed and cancelled items stay accessible in meeting history, outside the active inbox.
 
 Private and selected-reader follow-ups keep the original access boundary. Only the owner and assignee can update them. Their history is stored separately and is never mirrored to project events. Recheck current access and expected revision on every change. No account is created or invited by assigning a name.
+
+## Meeting continuity
+
+Migration `0123_meeting_continuity` adds a predecessor on project meetings, sparse agenda revisions, comment kinds and reply targets, and a project document pin flag. Existing comments remain shared comments. Downgrade is blocked once these fields contain user data. Back up the database and rehearse the migration on a restored copy first. Never run a pre-migration reader against populated personal notes because it does not apply the author filter.
+
+The project lock serializes creation of follow-ups. The organizer starts a planned successor to a held meeting in that project. A cancelled successor can be replaced. Both navigation directions apply the viewer's current meeting access. The original task identity and its current progress remain in project work.
+
+A meeting revision reads the last agenda at or before that revision. Older clients that omit the agenda preserve it. Resolve each material at read time using project evidence checks, including historical reads. Project references store only source identity and revision. The optional AIMD body replaces topic forms. Historical goals, topics and index-based references remain readable. Explicit text edits flatten the old outline while preserving its referenced materials and earlier revisions. Pins are shortcuts to the current document and do not create document revisions.
+
+Discussion reads and counts filter private entries by author. Replies must target a shared entry in the same meeting. Aira preparation requires edit access, validates structured output, and rechecks access and source consistency before returning a draft. It reads up to 16,000 characters of minutes, at most 50 linked project items and their three latest progress, acceptance, test or decision updates. The request excludes discussion, personal notes and raw media.
+
+## Meeting-owned files
+
+Migration `0124_meeting_assets` adds logical meeting files backed by the existing deduplicated research blobs. The project file and document libraries query the same rows. No project-wide file grant or document entry is created. Each logical attachment counts against its uploader’s quota. A downgrade refuses to discard a populated table.
+
+Require current project and meeting access on listing, download and search. Apply the same audience predicate before pagination and counts. A material can be visible to current invited or attending accounts, all meeting readers or named accounts. The meeting author and uploader retain access within the current meeting audience. Unlinking hides the attachment on the meeting without deleting or widening access to the original. Archived meetings are excluded. Original file names and bytes are excluded from agenda suggestions, meeting exports and public minutes.
+
+Upload after meeting creation, using the saved revision to guard audience changes and a stable request UUID per file for retries. Preserve failed items in the current browser tab. Downloads verify integrity and use attachment disposition. Existing resource references continue to use their own live permissions and version checks.

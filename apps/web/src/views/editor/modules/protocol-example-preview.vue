@@ -1,6 +1,6 @@
 <template>
   <div class="mb-3 flex flex-wrap items-center gap-2">
-    <n-button v-if="!example" size="small" :disabled="!content.trim()" data-testid="test-example-data" @click="start">
+    <n-button v-if="!example" size="small" :disabled="!fields || !content.trim()" data-testid="test-example-data" @click="start">
       {{ $t("editor.examplePreview.start") }}
     </n-button>
     <template v-else>
@@ -20,19 +20,19 @@
       @update:model-value="validation = ''"
     />
   </div>
-  <aimd-recorder v-else-if="active && content.trim()" v-protocol-preview-assets="resolveAsset" :key="content" :content="content" :locale="locale"
+  <aimd-recorder v-else-if="content.trim()" v-protocol-preview-assets="resolveAsset" :key="content" :content="content" :locale="locale"
                  :validation-schema="schema" :show-search="false" :request-collector-permission="denyCollector" />
 </template>
 
 <script setup lang="ts">
+import type { ExtractedAimdFields } from "@airalogy/aimd-core/types"
 import type { AimdProtocolRecordData, AimdRecordValidationSchema } from "@airalogy/aimd-recorder"
 import { vProtocolPreviewAssets } from "@/utils/protocolPreviewAssets"
 import { AimdRecorder } from "@airalogy/aimd-recorder"
 import { createExampleRecord } from "@airalogy/aimd-recorder/record"
-import { parseAndExtract } from "@airalogy/aimd-renderer"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps<{ resolveAsset: (path: string) => Promise<{ url: string } | null>, active: boolean, content: string, schema?: AimdRecordValidationSchema, assigned: string[], modelSource: string, assignerSource: string }>()
+const props = defineProps<{ fields?: ExtractedAimdFields, resolveAsset: (path: string) => Promise<{ url: string } | null>, content: string, schema?: AimdRecordValidationSchema, assigned: string[], modelSource: string, assignerSource: string }>()
 const { t, locale } = useI18n()
 const recorder = ref<InstanceType<typeof AimdRecorder>>()
 const example = ref<AimdProtocolRecordData>()
@@ -47,9 +47,11 @@ function close() {
   error.value = ""
 }
 function start() {
+  if (!props.fields)
+    return
   close()
   try {
-    const result = createExampleRecord(parseAndExtract(props.content), {
+    const result = createExampleRecord(props.fields, {
       schema: props.schema,
       assignedFields: props.assigned,
       locale: locale.value,
@@ -69,5 +71,5 @@ async function check() {
     validation.value = result.valid ? t("editor.examplePreview.valid") : t("editor.examplePreview.issues", { count: result.issues.length })
   }
 }
-watch(() => [props.active, props.content, props.schema, props.assigned, props.modelSource, props.assignerSource], close)
+watch(() => [props.content, props.schema, props.assigned, props.modelSource, props.assignerSource], close)
 </script>

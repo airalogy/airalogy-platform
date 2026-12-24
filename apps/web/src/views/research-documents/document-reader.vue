@@ -3,7 +3,7 @@ import type { ResearchDocument } from "@/service/api/research-documents"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { fetchResearchFile } from "@/service/api/knowledge"
-import { getResearchDocument } from "@/service/api/research-documents"
+import { getResearchDocument, pinProjectDocument } from "@/service/api/research-documents"
 import { useInstanceStore } from "@/store/modules/instance"
 import { documentBrowseQuery, localDocumentDate } from "@/utils/documentBrowse"
 import { AimdRecorderWysiwygSurface } from "@airalogy/aimd-recorder"
@@ -17,8 +17,26 @@ const { locale } = useI18n()
 const { t } = useOrganizationTranslation()
 const route = useRoute()
 const instance = useInstanceStore()
-const surveyOpen = ref(false)
 const doc = ref<ResearchDocument>()
+const pinBusy = ref(false)
+const pinFailed = ref(false)
+async function togglePin() {
+  const current = doc.value
+  if (!current || pinBusy.value)
+    return
+  pinBusy.value = true
+  pinFailed.value = false
+  try {
+    current.overview_pin = (await pinProjectDocument(current.id, !current.overview_pin)).pinned
+  }
+  catch {
+    pinFailed.value = true
+  }
+  finally {
+    pinBusy.value = false
+  }
+}
+const surveyOpen = ref(false)
 const loading = ref(false)
 const error = ref("")
 const heading = ref<HTMLElement>()
@@ -106,6 +124,10 @@ onBeforeUnmount(() => sequence++)
         <p class="aira-type-meta">
           {{ t('page.documentBrowse.recordedDate') }}：{{ localDocumentDate(doc.occurred_at || doc.created_at) }} · {{ t('page.documentBrowse.updated') }}：{{ new Date(doc.updated_at).toLocaleString() }}
         </p>
+        <n-button v-if="doc.project_id && doc.can_edit && !doc.meeting_id" text type="primary" size="small" class="mb-2" :loading="pinBusy" data-testid="document-pin" @click="togglePin">
+          <template #icon><icon-tabler-pin /></template>{{ t(doc.overview_pin ? 'page.meetingPlan.unpin' : 'page.meetingPlan.pin') }}
+        </n-button>
+        <p v-if="pinFailed" role="alert">{{ t('page.meetingPlan.failed') }}</p>
         <document-audience compact :scope="doc" :name="doc.scope_name" />
         <div class="mt-4 min-w-0 overflow-x-auto">
           <document-markdown v-if="doc.body_format === 'md'" :body="doc.body" format="md" />

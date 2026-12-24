@@ -2,7 +2,9 @@
 
 import asyncio
 import io
+import json
 import os
+import zipfile
 from uuid import UUID, uuid4
 
 import pytest
@@ -419,21 +421,22 @@ def test_plain_markdown_preserves_literal_aimd_across_copy_export_and_submit():
         async with database() as sessions:
             seed = await seed_analysis(sessions)
             source = "Example syntax: {{var|temperature: float}}"
+            converted = "Example syntax: `{{var|temperature: float}}`"
             data = api.DocumentCreate(id=uuid4(), title="Markdown", scope_type="project",
                                       project_id=seed.project.id, body_format="md", body=source)
             async with sessions() as db:
                 doc = await api.create_document(data, seed.owner, db)
-                assert doc["body_format"] == "md"
+                assert doc["body_format"] == "aimd" and doc["body"] == converted
                 validation = await api.check_document(data.id, seed.owner, db)
                 assert validation["valid"] and not validation["schema"].get("properties")
                 artifact = await api.export_document(data.id, seed.owner, db)
                 content, _, _ = read_document_archive(artifact.body)
-                assert content.body_format == "md" and content.body == source
+                assert content.body_format == "aimd" and content.body == converted
                 copy = await api.create_document(api.DocumentCreate(id=uuid4(), title="Copy", scope_type="project",
                         project_id=seed.project.id, source_document_id=data.id), seed.owner, db)
-                assert copy["body_format"] == "md" and copy["body"] == source
+                assert copy["body_format"] == "aimd" and copy["body"] == converted
                 submission = await api.submit_document(data.id, api.RevisionRequest(expected_revision=1), seed.owner, db)
-                assert submission["snapshot"]["content"]["body_format"] == "md"
+                assert submission["snapshot"]["content"]["body_format"] == "aimd"
     asyncio.run(exercise())
 
 
@@ -555,5 +558,66 @@ def test_combined_document_locations_apply_access_before_paging_and_calendar():
                     {"date": "2026-06-01", "count": 1},
                     {"date": "2026-06-02", "count": 1},
                 ]
+
+    asyncio.run(exercise())
+
+
+def test_legacy_md_changes_only_on_save_and_restore_creates_an_aimd_revision():
+    async def exercise():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            raw = "旧文档 {{var|temperature: float}}"
+            protected = "旧文档 `{{var|temperature: float}}`"
+            owner = seed.owner
+            key = uuid4()
+            async with sessions() as db:
+                entry, doc = await api.create_document_in_transaction(
+                    api.DocumentCreate(id=key, scope_type="personal", title="Legacy", body=raw), owner, db
+                )
+                entry.revision = 2
+                doc.format_version = "md.v1"
+                api._save_revision(db, entry, doc, owner, "Legacy plain Markdown")
+                await db.commit()
+                before = await api.get_document(key, owner, db)
+                assert before["body_format"] == "md" and before["body"] == raw
+                # The original .md body must match its manifest before conversion.
+                archive = io.BytesIO()
+                with zipfile.ZipFile(archive, "w") as legacy:
+                    legacy.writestr("document.json", json.dumps({
+                        "format": api.DOCUMENT_FORMAT, "revision": 2,
+                        "content": api._content(entry, doc), "files": [],
+                    }))
+                    legacy.writestr("document.md", raw)
+                import_key = uuid4()
+
+                async def restore_archive(digest=None):
+                    return await api.import_document(
+                        owner, db, UploadFile(filename="old.zip", file=io.BytesIO(archive.getvalue())),
+                        ResearchLogScope.PERSONAL, import_key, preview_digest=digest,
+                    )
+
+                archive_preview = await restore_archive()
+                assert archive_preview["snapshot"]["body"] == protected
+                imported = await restore_archive(archive_preview["preview_digest"])
+                assert imported["body_format"] == "aimd" and imported["body"] == protected
+                artifact = await api.export_document(key, owner, db)
+                content, _, _ = read_document_archive(artifact.body)
+                assert content.body_format == "aimd" and content.body == protected
+                assert (await api.get_document(key, owner, db))["revision"] == 2
+                update = api.DocumentUpdate(title="New", body=raw + "!", expected_revision=2)
+                saved = await api.update_document(key, update, owner, db)
+                assert saved["body_format"] == "aimd" and saved["body"] == protected + "!"
+                request = api.RevisionRequest(expected_revision=3)
+                preview = await api.restore_document(key, 2, request, owner, db)
+                assert preview["snapshot"]["body"] == raw
+                assert preview["snapshot"]["document"]["format_version"] == "md.v1"
+                request.preview_digest = preview["preview_digest"]
+                restored = await api.restore_document(key, 2, request, owner, db)
+                assert restored["revision"] == 4 and restored["body_format"] == "aimd"
+                assert restored["body"] == protected
+                old = await db.scalar(select(ResearchLogRevision).where(
+                    ResearchLogRevision.log_entry_id == key, ResearchLogRevision.revision == 2
+                ))
+                assert old.snapshot == preview["snapshot"]
 
     asyncio.run(exercise())

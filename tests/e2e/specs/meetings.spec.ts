@@ -139,7 +139,7 @@ test("meeting follow-ups use the current project and persist a personal task", a
   const downloadEvent = page.waitForEvent("download")
   await reader.getByRole("button", { name: "下载纪要" }).click()
   const download = await downloadEvent
-  expect(download.suggestedFilename()).toBe(`${title}.md`)
+  expect(download.suggestedFilename()).toBe(`${title}.aimd`)
   expect(await readFile((await download.path())!, "utf8")).toBe(body)
   await testInfo.attach("local-meeting-url", { body: page.url(), contentType: "text/plain" })
   const work = page.getByTestId("meeting-work")
@@ -212,7 +212,7 @@ test("project meeting, participants, comments, shared action and activity day su
   await page.getByRole("button", { name: "添加评论" }).click()
   await page
     .getByTestId("meeting-comment")
-    .locator("textarea")
+    .locator(".ProseMirror[contenteditable=true]")
     .fill("Synthetic participant follow-up")
   await page.getByTestId("meeting-comment-send").click()
   await expect(page.getByTestId("meeting-comments")).toContainText(
@@ -822,6 +822,7 @@ for (const mode of ["visual", "source", "md"] as const) {
       data: { id, project_id: projectId, title: "Synthetic citations", occurred_at: new Date().toISOString(), body: "AB", body_format: mode === "md" ? "md" : "aimd" },
     })
     expect(meeting.ok(), await meeting.text()).toBeTruthy()
+    expect((await meeting.json()).body_format).toBe("aimd")
     const lines = Array.from({ length: 43 }, (_, i) => `Guest：Statement number ${i + 1}`)
     const upload = await page.request.post(`/api/meeting-workspace/rooms/${id}/transcript`, {
       headers,
@@ -833,13 +834,7 @@ for (const mode of ["visual", "source", "md"] as const) {
     const section = page.getByTestId("meeting-minutes")
     if (mode === "source")
       await section.locator(".aimd-editor-mode-btn").first().click()
-    if (mode === "md") {
-      await section.locator("textarea").evaluate((input) => {
-        input.focus()
-        input.setSelectionRange(1, 1)
-      })
-    }
-    else if (mode === "visual") {
+    if (mode !== "source") {
       const textBlock = section.locator("[contenteditable=true] p").filter({ hasText: /^AB$/ })
       await textBlock.click()
       await textBlock.evaluate(el => window.getSelection()!.collapse(el.firstChild!, 1))

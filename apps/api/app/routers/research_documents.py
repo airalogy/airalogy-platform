@@ -15,6 +15,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Date, and_, cast, func, or_, select
 
+from app.services.aimd_body import aimd_body, stored_body
 from app.config import config
 from app.database import DBSession
 from app.libs.file_storage import get_file_content
@@ -244,6 +245,7 @@ async def _payload(db, user, entry, doc):
         "format": DOCUMENT_FORMAT,
         "origin": doc.origin,
         "can_edit": can_edit and not meeting,
+        "overview_pin": doc.overview_pin,
         "scope_type": entry.scope_type,
         "lab_id": entry.lab_id,
         "project_id": entry.project_id,
@@ -617,7 +619,7 @@ async def create_document_in_transaction(params, current_user, db_session):
     if await db_session.get(ResearchLogEntry, params.id):
         raise HTTPException(409, "Creation key already exists")
     origin = {}
-    body = params.body
+    body = stored_body(params.body, params.body_format)
     if (
         sum(
             bool(x)
@@ -663,7 +665,7 @@ async def create_document_in_transaction(params, current_user, db_session):
                 "Copy within the same scope; cross-scope publication requires a separate review",
             )
         await require_shareable_meeting_source(db_session, source)
-        body = source.body
+        body = stored_body(source.body, "md" if source_doc.format_version == "md.v1" else "aimd")
         origin = {
             "kind": "document",
             "id": str(source.id),
@@ -725,7 +727,7 @@ async def create_document_in_transaction(params, current_user, db_session):
     # Copies never carry historical measured values or attachments implicitly.
     doc = ResearchDocument(
         id=entry.id,
-        format_version=source_doc.format_version if params.source_document_id else ("md.v1" if params.body_format == "md" and not origin else "aimd.v1"),
+        format_version="aimd.v1",
         state="draft",
         record_data=defaults if origin else params.record_data.model_dump(mode="json"),
         file_ids=[] if origin else [str(x) for x in params.file_ids],
@@ -773,6 +775,8 @@ async def import_document(
         raise HTTPException(
             422, "Invalid document archive: " + str(error)[:300]
         ) from error
+    # Check the original manifest and attachment bytes before adapting a legacy body.
+    body = stored_body(content.body, content.body_format)
     digest = canonical_digest(
         {
             "archive": hashlib.sha256(raw).hexdigest(),
@@ -786,7 +790,8 @@ async def import_document(
             "requires_confirmation": True,
             "snapshot": {
                 "title": content.title,
-                "body": content.body,
+                "body": body,
+                "body_format": "aimd",
                 "record_data": content.record_data.model_dump(),
                 "files": [meta for meta, _ in attachments],
                 "scope_type": scope.scope_type,
@@ -839,7 +844,7 @@ async def import_document(
             **scope.model_values(),
             kind=content.kind,
             title=content.title,
-            body=content.body,
+            body=body,
             occurred_at=content.occurred_at or datetime.now(UTC),
             created_by_user_id=current_user.id,
             revision=1,
@@ -849,7 +854,7 @@ async def import_document(
         doc = ResearchDocument(
             id=entry.id,
             state="draft",
-            format_version="md.v1" if content.body_format == "md" else "aimd.v1",
+            format_version="aimd.v1",
             record_data=content.record_data.model_dump(mode="json"),
             file_ids=ids,
             tags=content.tags,
@@ -875,6 +880,32 @@ async def import_document(
         raise
 
 
+@router.get("/overview-pins")
+async def overview_pins(project_id: UUID, current_user: CurrentUser, db_session: DBSession):
+    await _scope_context(
+        db_session, current_user, scope_type=ResearchLogScope.PROJECT,
+        project_id=project_id, lab_id=None, capability="log.read",
+    )
+    rows = await db_session.execute(
+        select(ResearchLogEntry.id, ResearchLogEntry.title, ResearchLogEntry.revision)
+        .join(ResearchDocument, ResearchDocument.id == ResearchLogEntry.id)
+        .where(ResearchLogEntry.project_id == project_id, ResearchLogEntry.archived_at.is_(None),
+               ResearchDocument.overview_pin.is_(True), ResearchLogEntry.kind != "meeting")
+        .order_by(ResearchLogEntry.updated_at.desc())
+    )
+    return {"items": [dict(row) for row in rows.mappings()]}
+
+
+@router.put("/{document_id}/overview-pin")
+async def pin_document(document_id: UUID, pinned: bool, current_user: CurrentUser, db_session: DBSession):
+    entry, doc = await _context(db_session, current_user, document_id, write=True)
+    if not entry.project_id or entry.scope_type != "project" or entry.kind == "meeting":
+        raise HTTPException(422, "Only project documents can be pinned")
+    doc.overview_pin = pinned
+    await db_session.commit()
+    return {"pinned": pinned}
+
+
 @router.get("/{document_id}")
 async def get_document(
     document_id: UUID, current_user: CurrentUser, db_session: DBSession
@@ -883,12 +914,21 @@ async def get_document(
     return await _payload(db_session, current_user, entry, doc)
 
 
-def _update_preview(entry, doc, params):
+def _proposed_content(doc, params):
     values = params.model_dump(include=set(DocumentContent.model_fields))
     values["body_format"] = values.get("body_format") or ("md" if doc.format_version == "md.v1" else "aimd")
     if values["body_format"] == "md" and any(values["record_data"].values()):
         raise HTTPException(422, "Structured field values require AIMD format")
-    proposed = DocumentContent.model_validate(values)
+    values["body"] = stored_body(values["body"], values["body_format"])
+    values["body_format"] = "aimd"
+    return DocumentContent.model_validate(values)
+
+
+def _update_preview(entry, doc, params):
+    return _content_preview(entry, doc, _proposed_content(doc, params))
+
+
+def _content_preview(entry, doc, proposed):
     impact = document_change_impact(_content(entry, doc), proposed)
     digest = canonical_digest(
         {
@@ -935,23 +975,21 @@ async def update_document_in_transaction(document_id, params, current_user, db_s
     ):
         raise HTTPException(422, "Change meeting type/time in the meeting page")
     _assert_revision(entry, params.expected_revision)
-    preview = await asyncio.to_thread(_update_preview, entry, doc, params)
+    proposed = _proposed_content(doc, params)
+    preview = await asyncio.to_thread(_content_preview, entry, doc, proposed)
     if (
         preview["impact"]["requires_confirmation"]
         and params.preview_digest != preview["preview_digest"]
     ):
         raise HTTPException(409, {"code": "definition_review_required", **preview})
     await _files(db_session, current_user, entry, params.file_ids)
-    entry.title, entry.body, entry.kind = params.title, params.body, params.kind
+    entry.title, entry.body, entry.kind = proposed.title, proposed.body, proposed.kind
     if params.occurred_at:
         entry.occurred_at = params.occurred_at
     entry.revision += 1
     entry.updated_at = datetime.now(UTC)
     doc.state = "draft"
-    if params.body_format:
-        doc.format_version = params.body_format + ".v1"
-    if doc.format_version == "md.v1" and any(params.record_data.model_dump().values()):
-        raise HTTPException(422, "Structured field values require AIMD format")
+    doc.format_version = "aimd.v1"
     doc.record_data = params.record_data.model_dump(mode="json")
     doc.file_ids = [str(item) for item in params.file_ids]
     doc.tags, doc.collection = params.tags, params.collection
@@ -1015,11 +1053,11 @@ async def restore_document(
     await _files(db_session, current_user, entry, data["file_ids"])
     entry.title, entry.body, entry.kind = (
         old.snapshot["title"],
-        old.snapshot["body"],
+        stored_body(old.snapshot["body"], "md" if data.get("format_version") == "md.v1" else "aimd"),
         old.snapshot["kind"],
     )
     entry.occurred_at = datetime.fromisoformat(old.snapshot["occurred_at"])
-    doc.format_version = data.get("format_version", "aimd.v1")
+    doc.format_version = "aimd.v1"
     for key in ("record_data", "file_ids", "tags", "collection"):
         setattr(doc, key, deepcopy(data[key]))
     doc.state = "draft"
@@ -1235,14 +1273,17 @@ async def export_document(
         )
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("document.md" if doc.format_version == "md.v1" else "document.aimd", entry.body)
+        content = _content(entry, doc)
+        content["body"] = aimd_body(entry.body, content["body_format"])
+        content["body_format"] = "aimd"
+        archive.writestr("document.aimd", content["body"])
         archive.writestr(
             "document.json",
             json.dumps(
                 {
                     "format": DOCUMENT_FORMAT,
                     "revision": entry.revision,
-                    "content": _content(entry, doc),
+                    "content": content,
                     "files": files,
                 },
                 ensure_ascii=False,

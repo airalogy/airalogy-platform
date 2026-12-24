@@ -1,0 +1,18 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1,4 +1,4 @@
+-import { InitReady, SerializerReady, serializerCtx, prosePluginsCtx, EditorViewReady } from "@milkdown/core";
++import { editorViewCtx, InitReady, SerializerReady, serializerCtx, prosePluginsCtx, EditorViewReady } from "@milkdown/core";
+ import { createSlice } from "@milkdown/ctx";
+ import { PluginKey, Plugin } from "@milkdown/prose/state";
+ import { debounce } from "lodash-es";
+@@ -124,6 +124,8 @@
+           if (!(tr.docChanged || tr.storedMarksSet) || tr.getMeta("addToHistory") === false)
+             return;
+           const handler = debounce(() => {
++            // A mode switch can destroy the view before this delayed serialization.
++            if (!ctx.isInjected(editorViewCtx)) return;
+             const { doc } = tr;
+             if (listeners.updated.length > 0 && prevDoc && !prevDoc.eq(doc)) {
+               listeners.updated.forEach((fn) => {

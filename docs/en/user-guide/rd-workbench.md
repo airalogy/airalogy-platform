@@ -70,7 +70,13 @@ Describe an open question in **Next step**, choose a common action, link a pendi
 
 ## Schedule, assignments and purchasing
 
-Open the Gantt chart from the project overview. Drag a bar or enter its dates, then preview changes. Review the list of successors and decide whether to shift them too. Cancel discards the proposal. Select a connector on the chart followed by a successor, or edit prerequisites in the form. Unscheduled work appears below the chart.
+Open the Gantt chart from the project overview. Drag a bar or enter its dates, then preview changes. Review affected successors. Only the selected item moves unless you opt in to shifting successors. Cancel discards the proposal. Select a connector on the chart followed by a successor, or edit prerequisites in the form. Unscheduled work appears below the chart.
+
+Open an item to see its prerequisites and the work that depends on it. Follow pending links from a meeting or your to-dos. Completing all prerequisites updates the indicator and preserves the status and dates of each successor.
+
+Switch to **Dependencies** in project work to see links even without dates. Arrows point from prerequisites to dependent items. Find an item by number or title or select its card to highlight direct and indirect links. An item reached by several paths counts once. **Focus on this chain** keeps the selected item, its prerequisites and its successors. Parallel items that only share a prerequisite are excluded. **Show all** restores the filtered view.
+
+Dashed outlines distinguish accessible items outside the current date, state or assignee filters. Personal to-dos link to pending prerequisites and the open items directly affected by your work.
 
 The people view groups work owned or supported by each person in this project. Open an item to claim it or change its owner. In organization inventory, members can request an item and quantity, claim a request, and mark it ordered and received. Enter inventory receipts or financial payments separately when needed.
 

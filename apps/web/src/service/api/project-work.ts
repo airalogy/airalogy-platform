@@ -54,7 +54,17 @@ export interface WorkContent {
   dependency_ids: string[]
   evidence: WorkEvidence[]
 }
+export interface WorkReference {
+  id: string
+  work_number?: number | null
+  state: WorkState
+  title: string
+  assignee_name?: string | null
+  href: string
+}
 export interface ProjectWork extends WorkContent {
+  prerequisites?: (WorkReference | null)[]
+  dependents?: WorkReference[]
   resume_state?: WorkState | null
   work_number?: number | null
   assignee_name?: string | null
@@ -86,6 +96,8 @@ export interface WorkEvent {
     scope?: string
     outcome?: string
     occurred_at?: string | null
+    reply_to?: string
+    reply_preview?: { actor: string | null, body: string }
     supersedes?: string
     reason?: string
     state?: WorkState
@@ -240,6 +252,7 @@ export function addWorkActivity(
     scope: string
     outcome: string | null
     occurred_at: string | null
+    reply_to?: string | null
     supersedes: string | null
     evidence: WorkEvidence[]
   },

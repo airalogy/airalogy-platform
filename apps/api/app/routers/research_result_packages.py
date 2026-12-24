@@ -11,6 +11,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 
+from app.services.aimd_body import aimd_body
 from app.database import DBSession
 from app.models.project import Project
 from app.models.research import (
@@ -152,7 +153,7 @@ async def export_research_result_package(
     current_user: CurrentUser,
     db_session: DBSession,
     run_id: UUID | None = None,
-    format: Literal["json", "markdown"] = "json",
+    format: Literal["json", "aimd", "markdown"] = "json",
     language: Literal["en", "zh"] = "en",
 ):
     envelope, task, run = await _result_package_envelope(
@@ -162,7 +163,7 @@ async def export_research_result_package(
         run_id=run_id,
     )
     snapshot = envelope["snapshot"]
-    if format == "markdown":
+    if format in {"markdown", "aimd"}:
         content = render_result_package_markdown(
             task_title=task.title,
             run_number=run.run_number,
@@ -174,6 +175,9 @@ async def export_research_result_package(
         )
         media_type = "text/markdown; charset=utf-8"
         extension = "md"
+        if format == "aimd":
+            content = aimd_body(content, "md")
+            extension = "aimd"
     else:
         content = json.dumps(
             envelope,

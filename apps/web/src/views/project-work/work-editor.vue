@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork, WorkContent, WorkEvent } from "@/service/api/project-work"
+import AimdWriting from "@/components/common/aimd-writing.vue"
+import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import PeoplePicker from "@/components/project/people-picker.vue"
 import { workspaceShortcutsKey } from "@/composables/useWorkspaceShortcuts"
 import { templateError } from "@/service/api/document-templates"
@@ -32,6 +34,7 @@ import ActionPanel from "./action-panel.vue"
 import { useCompletionUndo } from "./completion"
 import EvidenceLinks from "./evidence-links.vue"
 import PlanPicker from "./plan-picker.vue"
+import WorkReply from "./work-reply.vue"
 import WorkSnapshot from "./work-snapshot.vue"
 
 const props = defineProps<{
@@ -91,6 +94,8 @@ async function switchPanel(next: Panel) {
 const reason = ref("")
 const members = ref<{ id: string, name: string, username: string, avatar_url?: string | null }[]>([])
 const events = ref<WorkEvent[]>([])
+const descriptionEditor = ref<InstanceType<typeof AimdWriting>>()
+const replyEditor = ref<InstanceType<typeof AimdWriting>>()
 const eventPage = ref(1)
 const eventTotal = ref(0)
 const recovered = ref<string>()
@@ -109,6 +114,7 @@ const activity = reactive({
   outcome: null as string | null,
   occurred: "",
   supersedes: null as string | null,
+  replyTo: null as string | null,
   evidence: [] as WorkContent["evidence"],
 })
 const activityDirty = computed(() => Boolean(
@@ -148,7 +154,7 @@ async function searchDependencies(q = "") {
   }
 }
 const dependencyOptions = computed(() =>
-  [...new Map([...props.items, ...dependencyMatches.value].map(item => [item.id, item])).values()]
+  [...new Map([...(currentItem.value?.prerequisites || []).filter(item => !!item), ...props.items, ...dependencyMatches.value].map(item => [item.id, item])).values()]
     .filter(item => item.id !== id.value)
     .map(item => ({
       value: item.id,
@@ -343,6 +349,7 @@ const optionalChange = computed(() => {
   return JSON.stringify({ ...form.value, state: before.state }) === savedContent.value
 })
 async function save() {
+  descriptionEditor.value?.flush()
   if (!editing.value || busy.value || !canWrite.value)
     return
   error.value = ""
@@ -433,8 +440,20 @@ async function save() {
     busy.value = false
   }
 }
+const replyPreview = computed(() => {
+  const parent = events.value.find(event => event.id === activity.replyTo)
+  return parent && { actor: parent.actor, body: parent.payload.body || "" }
+})
+async function replyTo(event: WorkEvent) {
+  activity.replyTo = event.id
+  await nextTick()
+  replyEditor.value?.$el.scrollIntoView({ block: "center" })
+  replyEditor.value?.focus()
+}
+
 async function postActivity() {
-  if (busy.value || dirty.value || !canWrite.value || !revision.value || !activity.body.trim())
+  replyEditor.value?.flush()
+  if (busy.value || dirty.value || !canWrite.value || !revision.value || !activity.body.trim() || activity.body.length > 20000)
     return
   if (activity.evidence.some(item => item.available === false)) {
     error.value = t("page.projectWork.unavailableSave")
@@ -456,6 +475,7 @@ async function postActivity() {
       outcome: activity.outcome,
       occurred_at: activity.occurred ? new Date(activity.occurred).toISOString() : null,
       supersedes: activity.supersedes,
+      reply_to: activity.replyTo,
       evidence: activity.evidence,
     })
     revision.value = result.revision
@@ -468,6 +488,7 @@ async function postActivity() {
       outcome: null,
       occurred: "",
       supersedes: null,
+      replyTo: null,
       evidence: [],
     })
     storeDraft()
@@ -546,6 +567,7 @@ watch(
   () => {
     activity.outcome = null
     activity.supersedes = null
+    activity.replyTo = null
   },
   { flush: "sync" },
 )
@@ -714,13 +736,11 @@ async function createPlan() {
                 data-testid="work-state"
                 :options="options(workStates, 'page.projectWork.states')"
               /></label>
-              <label class="block">{{ t("page.projectWork.goal")
-              }}<n-input
-                v-model:value="form.goal"
-                :disabled="!canWrite || busy"
-                type="textarea"
-                :autosize="{ minRows: 3, maxRows: 12 }"
-              /></label>
+              <div>
+                <div class="mb-1">{{ t("page.projectWork.goal") }}</div>
+                <aimd-writing ref="descriptionEditor" v-model="form.goal" compact purpose="description"
+                              :disabled="!canWrite || busy" :maxlength="20000" :label="t('page.projectWork.goal')" data-testid="work-goal" />
+              </div>
               <label v-if="form.state === 'done'" class="block">{{ t("page.projectWork.acceptance")
               }}<n-input
                 v-model:value="form.acceptance"
@@ -852,13 +872,9 @@ async function createPlan() {
                   )
                 "
               />
-              <n-input
-                v-model:value="activity.body"
-                :disabled="!canWrite || busy"
-                type="textarea"
-                :placeholder="t('page.projectWork.activityBody')"
-                data-testid="work-activity-body"
-              />
+              <work-reply v-if="activity.replyTo" editing :disabled="busy" :preview="replyPreview" @cancel="activity.replyTo = null" />
+              <aimd-writing purpose="followup" compact ref="replyEditor" v-model="activity.body" :disabled="!canWrite || busy" :maxlength="20000"
+                            :label="t('page.projectWork.activityBody')" :placeholder="t('page.projectWork.activityBody')" data-testid="work-activity-body" />
               <label class="block">{{ t("page.projectWork.occurredAt")
               }}<input v-model="activity.occurred" type="datetime-local" class="work-date"></label>
               <template v-if="outcomes.length">
@@ -914,17 +930,18 @@ async function createPlan() {
               >
                 <div class="flex flex-wrap gap-x-2 text-sm">
                   <strong>{{ t(workActivityKey(event.kind, event.payload.state_changed ? event.payload.snapshot?.state : undefined, event.payload.previous_state)) }}</strong><span>{{ event.actor }}</span><time>{{ new Date(event.created_at).toLocaleString() }}</time>
+                  <n-button v-if="canWrite && activity.kind === 'comment' && ['comment', 'progress'].includes(event.kind)"
+                            text type="primary" size="small" :disabled="busy" data-testid="reply-work-note" @click="replyTo(event)">
+                    {{ t("page.projectWork.reply") }}
+                  </n-button>
                 </div>
+                <work-reply v-if="event.payload.reply_to" :preview="event.payload.reply_preview" />
                 <p v-if="event.payload.outcome" class="font-semibold">
                   {{
                     t(`page.projectWork.outcomes.${event.payload.outcome}`)
                   }}
                 </p>
-                <p v-if="event.payload.body" class="whitespace-pre-wrap break-words">
-                  {{
-                    event.payload.body
-                  }}
-                </p>
+                <document-markdown v-if="event.payload.body" :body="event.payload.body" format="aimd" />
                 <work-references v-if="event.payload.body" :body="event.payload.body" />
                 <p v-if="event.payload.occurred_at" class="text-sm text-gray-500">
                   {{ t("page.projectWork.occurredAt") }}:
@@ -951,7 +968,7 @@ async function createPlan() {
                     {{
                       t("page.projectWork.version", { revision: event.payload.snapshot.revision })
                     }}
-                    <template v-if="event.payload.reason">· {{ event.payload.reason }}</template>
+                    <document-markdown v-if="event.payload.reason" :body="event.payload.reason" format="aimd" />
                   </summary><work-snapshot :item="event.payload.snapshot" :members="members" :items="items" :project-id="projectId" />
                 </details>
               </li>
@@ -987,7 +1004,7 @@ async function createPlan() {
               {{ t(revision ? "common.save" : "page.projectWork.newSave") }}
             </n-button>
           </div>
-          <n-button v-else type="primary" :disabled="dirty || !activity.body.trim()" :loading="busy" data-testid="work-activity-save" @click="postActivity">
+          <n-button v-else type="primary" :disabled="dirty || !activity.body.trim() || activity.body.length > 20000" :loading="busy" data-testid="work-activity-save" @click="postActivity">
             {{ t("page.projectWork.post") }}
           </n-button>
         </div>
