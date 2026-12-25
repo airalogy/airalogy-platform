@@ -39,7 +39,11 @@ export function shortcutKey(item: Reference) {
   return [item.kind, item.id, item.draft].join(":")
 }
 
-function projectLink(p: WorkspaceProject): Shortcut {
+export function shortcutGroup(item: Reference) {
+  return item.kind === Kind.Project ? "projects" : "quick"
+}
+
+function projectLink(p: Pick<WorkspaceProject, "id" | "name" | "lab_uid" | "uid">): Shortcut {
   return { kind: Kind.Project, id: p.id, title: p.name, to: { name: "project-overview", params: { labUid: p.lab_uid, projectUid: p.uid } } }
 }
 
@@ -363,10 +367,23 @@ export function useWorkspaceShortcuts() {
     const link = pinnedLink(p, drafts.value)
     return link && available(link) ? link : []
   }))
-  const frequent = computed(() => projects.value.filter(p => p.lastUsed && !pinned.value.some(item => item.kind === Kind.Project && item.id === p.id))
-    .sort((a, b) => b.lastUsed - a.lastUsed)
-    .slice(0, 4))
   const keys = computed(() => new Set(pinned.value.map(shortcutKey)))
+  const frequent = computed(() => projects.value.filter(p => p.lastUsed)
+    .sort((a, b) => b.lastUsed - a.lastUsed)
+    .map(projectLink)
+    .filter(item => !keys.value.has(shortcutKey(item))))
+  async function searchProjects(name: string, page: number) {
+    const params = { page, pageSize: 20 }
+    const data = instance.isSingleLab && instance.lab
+      ? await fetchProjectList({ ...params, name, labUid: instance.lab.uid, ...units.filter })
+      : await fetchUserProjects(owner.value, { ...params, nameContains: name })
+    if (!data)
+      return
+    return {
+      items: data.projects.filter(p => !p.organization_reader).map(projectLink),
+      more: page * params.pageSize < data.total_count,
+    }
+  }
   const candidates = computed(() => {
     const links = [...drafts.value]
     for (const project of recent.value) {
@@ -441,12 +458,15 @@ export function useWorkspaceShortcuts() {
       return mutate(() => deletePinnedItem(item.pin!))
   }
   function move(item: Shortcut, delta: number) {
-    const visible = pinned.value.map(i => i.pin!)
-    const swap = visible[visible.indexOf(item.pin!) + delta]
+    // The API requires the complete order. Swap two slots in the same section,
+    // leaving the other section and any unavailable resources in place.
+    const visible = pinned.value.filter(i => shortcutGroup(i) === shortcutGroup(item))
+    const index = visible.findIndex(i => i.pin === item.pin)
+    const swap = index < 0 ? undefined : visible[index + delta]?.pin
     if (!swap)
       return
     const order = pins.value.map(p => p.id === swap ? item.pin! : p.id === item.pin ? swap : p.id)
     return mutate(() => reorderPinnedItems(order))
   }
-  return { overview, todoCount, overviewError, loadOverview, draftsLoading, workLoading, projects, frequent, historyLoading, historyError, draftError, workError, drafts, work, owner, current, currentTitle, active, pinned, resume, choices, busy, failed, refresh, pin, unpin, move, hide }
+  return { overview, todoCount, overviewError, loadOverview, draftsLoading, workLoading, projects, frequent, searchProjects, historyLoading, historyError, draftError, workError, drafts, work, owner, current, currentTitle, active, pinned, resume, choices, busy, failed, refresh, pin, unpin, move, hide }
 }

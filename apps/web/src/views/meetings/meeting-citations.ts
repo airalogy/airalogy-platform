@@ -1,3 +1,4 @@
+import type AimdWriting from "@/components/common/aimd-writing.vue"
 import type { EditorView } from "@tiptap/pm/view"
 import type { editor as Monaco } from "monaco-editor"
 
@@ -21,15 +22,11 @@ function markdown({ label, href }: SpeechCitation) {
   return `[${escaped}](${href})`
 }
 
-export function captureTextarea(input?: HTMLTextAreaElement | null): InsertCitation | undefined {
+export function captureWriting(input?: InstanceType<typeof AimdWriting>) {
   if (!input)
     return
-  const { selectionStart, selectionEnd } = input
-  return (citation) => {
-    input.setRangeText(markdown(citation), selectionStart, selectionEnd, "end")
-    input.dispatchEvent(new Event("input", { bubbles: true }))
-    return () => input.focus()
-  }
+  return captureSourceEditor(input.getMonacoEditor())
+    || captureVisualEditor(input.getVisualView())
 }
 
 export function captureSourceEditor(editor?: Monaco.IStandaloneCodeEditor | null): InsertCitation | undefined {

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { WorkEvidence } from "@/service/api/project-work"
-import { projectWorkSources, workDocumentSnapshot, workProtocolSnapshot } from "@/service/api/project-work"
-import SnapshotPreview from "@/views/research-documents/snapshot-preview.vue"
+import { projectWorkSources } from "@/service/api/project-work"
 import { useI18n } from "vue-i18n"
+import EvidenceVersion from "./evidence-version.vue"
 
-const props = defineProps<{ projectId: string, modelValue: WorkEvidence[], editable?: boolean }>()
+const props = defineProps<{ projectId: string, modelValue: WorkEvidence[], editable?: boolean, hidePicker?: boolean, purpose?: "agenda" }>()
 const emit = defineEmits<{ "update:modelValue": [value: WorkEvidence[]] }>()
 const { t } = useI18n()
 const choosing = ref(false)
@@ -15,8 +15,7 @@ const loading = ref(false)
 const error = ref("")
 const external = ref("")
 const label = ref("")
-const snapshot = ref<Record<string, unknown>>()
-const types = [
+const allTypes = [
   "document",
   "protocol",
   "record",
@@ -25,6 +24,7 @@ const types = [
   "research_task",
   "external",
 ] as const
+const types = computed(() => allTypes.filter(value => !props.purpose || !["external", "research_task"].includes(value)))
 let sequence = 0
 async function search() {
   const ticket = ++sequence
@@ -78,15 +78,7 @@ function addExternal() {
     error.value = t("page.projectWork.invalidUrl")
   }
 }
-async function openDocument(item: WorkEvidence) {
-  try {
-    const fetchSnapshot = item.kind === "protocol" ? workProtocolSnapshot : workDocumentSnapshot
-    snapshot.value = (await fetchSnapshot(props.projectId, item.id!, item.version!)).snapshot
-  }
-  catch {
-    error.value = t("page.projectWork.sourceUnavailable")
-  }
-}
+defineExpose({ choose })
 watch(kind, search)
 </script>
 
@@ -100,14 +92,12 @@ watch(kind, search)
       <span v-if="item.available === false" class="text-gray-500">{{
         t("page.projectWork.sourceUnavailable")
       }}</span>
-      <button
+      <evidence-version
         v-else-if="['document', 'protocol'].includes(item.kind)"
-        type="button"
+        :item="item"
+        :project-id="projectId"
         class="min-w-0 break-words text-left text-primary"
-        @click="openDocument(item)"
-      >
-        {{ item.label || item.id }} · v{{ item.version }}
-      </button>
+      />
       <a
         v-else
         :href="item.href || (item.kind === 'external' ? item.id : undefined)"
@@ -122,7 +112,7 @@ watch(kind, search)
         size="tiny"
         quaternary
         class="ml-auto shrink-0"
-        :aria-label="t('common.delete')"
+        :aria-label="t(purpose === 'agenda' ? 'page.meetingPlan.unlink' : 'common.delete')"
         @click="
           emit(
             'update:modelValue',
@@ -130,15 +120,15 @@ watch(kind, search)
           )
         "
       >
-        {{ t("common.delete") }}
+        {{ t(purpose === 'agenda' ? 'page.meetingPlan.unlink' : 'common.delete') }}
       </n-button>
     </div>
     <n-button
-      v-if="editable"
+      v-if="editable && !hidePicker"
       size="small"
       @click="choose"
     >
-      + {{ t("page.projectWork.linkEvidence") }}
+      + {{ t(purpose === "agenda" ? "page.meetingPlan.attach" : "page.projectWork.linkEvidence") }}
     </n-button>
     <n-alert v-if="error" type="error">{{ error }}</n-alert>
     <n-modal
@@ -150,6 +140,7 @@ watch(kind, search)
     >
       <p class="text-gray-500">{{ t("page.projectWork.evidenceHint") }}</p>
       <n-select
+        v-if="types.length > 1"
         v-model:value="kind"
         :options="types.map(value => ({ value, label: t(`page.projectWork.sources.${value}`) }))"
       />
@@ -157,7 +148,7 @@ watch(kind, search)
         <n-input
           v-model:value="external"
           :placeholder="t('page.projectWork.url')"
-          aria-label="URL"
+          :input-props="{ 'aria-label': 'URL' }"
         />
         <n-input v-model:value="label" :placeholder="t('page.projectWork.linkLabel')" />
         <n-button attr-type="submit" type="primary">{{ t("common.add") }}</n-button>
@@ -180,16 +171,6 @@ watch(kind, search)
           <p v-if="!loading && !options.length">{{ t("page.projectWork.noSources") }}</p>
         </div>
       </template>
-    </n-modal>
-    <n-modal
-      :show="Boolean(snapshot)"
-      preset="card"
-      class="aira-dialog max-w-3xl"
-      :title="t('page.projectWork.exactSnapshot')"
-      :aria-label="t('page.projectWork.exactSnapshot')"
-      @update:show="snapshot = undefined"
-    >
-      <snapshot-preview :snapshot="snapshot" />
     </n-modal>
   </div>
 </template>

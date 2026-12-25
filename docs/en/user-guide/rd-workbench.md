@@ -2,7 +2,7 @@
 
 Open **Project → Issues** to create requirements, tasks, issues and milestones. A Protocol, automated Run or AI service is not required. Protocols remain a prominent Project entry and can be linked when repeatable execution is useful.
 
-Under **Organization management → Members**, owners and authorized administrators can set an organization display name. Clearing it restores the member’s profile name. Personal notes are visible only to their author. Meeting and work-item pickers show the organization display name and store the account ID. Renaming a member preserves existing assignments and the participant names recorded in earlier meetings.
+Under **Organization management → Members**, owners and authorized administrators can set an organization display name. Clearing it restores the member’s profile name. Personal notes are visible only to their author. Participants, assignees and collaborators share the project directory. Saving a selected member reuses or creates a person. You can also register a name first and have an administrator link the account later. Renaming a member preserves assignments and names in past meetings. See [project meetings](./project-meetings.md).
 
 Drag a board card to another status column or use its Move to menu. Moving to Blocked requires a blocker. Completing work requires acceptance conditions and completed dependencies. The change appears in the item history.
 
@@ -48,7 +48,11 @@ The first visit shows unfinished issues, most recently updated first. On-hold it
 
 Your browser remembers the view, status, assignee, personal filter, sort and date range for each account and project. Searches are temporary. Select Newest first and Last 7 days to review recent additions. Choose Least recently updated to spot issues that may need attention. Date filters use local calendar days and include both endpoints. Hover over a timestamp for both exact times.
 
-Open an item to see its details, follow-up history, discussions and linked materials in one drawer. Use feedback for questions and Report progress for work completed. Only creation, status changes, progress, decisions, tests and acceptance count in the research log, heatmap and Aira review. Save changed details before posting evidence or formal outcomes.
+The item drawer has three tabs for details, follow-up and links. The footer’s **Follow up** button focuses the editor. Switching tabs preserves your draft. Save or cancel edits to item details before posting.
+
+In **Follow up**, use **Comment** to ask a question or reply and **Report progress** to describe work and link deliverables. **More** offers rescheduling, decisions, test results and, for approvers, business acceptance. Decisions, tests and acceptance require an outcome, reasoning and linked evidence. Tests and acceptance also need the actual time. The timeline shows the newest entries first. Expand a revision to inspect the item at that point.
+
+Only creation, status changes, progress, decisions, tests and acceptance count in the research log, heatmap and Aira review.
 
 Choose the completion action to close eligible work immediately. To include a note, type it first, then choose completion and confirm. Undo is available for nine seconds. It records a new transition and checks the revision so it cannot overwrite a colleague’s changes.
 
@@ -70,7 +74,19 @@ Describe an open question in **Next step**, choose a common action, link a pendi
 
 ## Schedule, assignments and purchasing
 
-Open the Gantt chart from the project overview. Drag a bar or enter its dates, then preview changes. Review the list of successors and decide whether to shift them too. Cancel discards the proposal. Select a connector on the chart followed by a successor, or edit prerequisites in the form. Unscheduled work appears below the chart.
+Open the Gantt chart from the project overview or Issues. The left column keeps titles and dates visible while you pan the timeline. Select a title or marker to open an issue.
+
+- Bars show date ranges. A diamond marks a due date without a start, and a circle with a dashed line marks a start without a due date. Only issues with neither date appear below the chart.
+- Drag a marker to move its existing date. Pull the left grip of a deadline to add a start, or the right grip of a start marker to add a due date. Opening the chart leaves unknown dates blank.
+- Purple diamonds mark milestones. Overdue work appears in red until completed or cancelled.
+
+Drag the empty grid to pan the timeline. Drag the middle of a bar to move both dates, the left grip to change the start or the right grip to change the due date. The chart shows a preview while you drag. You can adjust the same item again or enter dates in the form. Select **Confirm schedule** below the chart to save. Review affected successors. Only the selected item moves unless you opt in to shifting successors. Cancel discards the proposal. Select a connector on the chart followed by a successor, or edit prerequisites in the form.
+
+Open an item to see its prerequisites and the work that depends on it. Follow pending links from a meeting or your to-dos. Completing all prerequisites updates the indicator and preserves the status and dates of each successor.
+
+Switch to **Dependencies** in project work to see links even without dates. Arrows point from prerequisites to dependent items. Find an item by number or title or select its card to highlight direct and indirect links. An item reached by several paths counts once. **Focus on this chain** keeps the selected item, its prerequisites and its successors. Parallel items that only share a prerequisite are excluded. **Show all** restores the filtered view.
+
+Dashed outlines distinguish accessible items outside the current date, state or assignee filters. Personal to-dos link to pending prerequisites and the open items directly affected by your work.
 
 The people view groups work owned or supported by each person in this project. Open an item to claim it or change its owner. In organization inventory, members can request an item and quantity, claim a request, and mark it ordered and received. Enter inventory receipts or financial payments separately when needed.
 

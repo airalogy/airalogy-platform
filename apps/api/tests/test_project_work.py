@@ -216,6 +216,68 @@ def test_manual_lifecycle_permissions_revision_and_idempotency():
 
 
 @integration
+def test_dependency_summaries_respect_scope_and_personal_filters():
+    from app.routers.my_work import readable_projects, todo_rows
+    from app.services.work_dependencies import add_work_dependencies
+
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            other = await seed_analysis(sessions)
+            headers = {"Auth-Token": create_access_token(seed.owner)}
+            async with client(sessions) as http:
+                parent = draft(seed.project, title="Input", assignee_user_id=str(seed.analyst.id))
+                child = draft(seed.project, title="Review", dependency_ids=[parent["id"]],
+                              assignee_user_id=str(seed.owner.id))
+                for item in (parent, child):
+                    saved = await http.post("/project-work", json=item, headers=headers)
+                    assert saved.status_code == 200, saved.text
+                outside = draft(other.project, title="Unrelated input")
+                response = await http.post(
+                    "/project-work", json=outside,
+                    headers={"Auth-Token": create_access_token(other.owner)},
+                )
+                assert response.status_code == 200
+                invalid = draft(seed.project, dependency_ids=[outside["id"]])
+                response = await http.post("/project-work", json=invalid, headers=headers)
+                assert response.status_code == 422
+                page = await http.get(
+                    "/project-work", headers=headers,
+                    params={"project_id": str(seed.project.id), "q": "Review", "page_size": 1},
+                )
+                ref = page.json()["items"][0]["prerequisites"][0]
+                assert ref["title"] == "Input" and ref["id"] == parent["id"]
+                assert ref["assignee_name"] == seed.analyst.name
+                assert ref["href"].endswith(f"/work?item={parent['id']}")
+                assert "goal" not in ref and "evidence" not in ref
+                async with sessions() as db:
+                    projects = await readable_projects(db, seed.owner, "mine", seed.project.id)
+                    rows = await todo_rows(
+                        db, seed.owner, projects, "mine", "Asia/Shanghai",
+                        date(2027, 1, 3), 0, 1, project_filter=seed.project.id,
+                    )
+                    assert str(rows[0]["id"]) == child["id"]
+                    assert rows[0]["prerequisites"] == [ref]
+                    assert rows[0]["dependents"] == []
+                    batch = [dict(id=item["id"], project_id=item["project_id"])
+                             for item in (parent, child, outside)]
+                    await add_work_dependencies(db, batch, include_dependents=True)
+                    assert [r["id"] for r in batch[0]["dependents"]] == [child["id"]]
+                    assert batch[1]["prerequisites"] == [ref]
+                    assert not batch[1]["dependents"] and not batch[2]["dependents"]
+                    # A malformed edge cannot disclose another project's item, even
+                    # on a mixed page containing rows from both projects.
+                    mixed = [
+                        {**child, "dependency_ids": [outside["id"]]},
+                        {**outside, "dependency_ids": [parent["id"]]},
+                    ]
+                    await add_work_dependencies(db, mixed)
+                    assert all(row["prerequisites"] == [None] for row in mixed)
+
+    asyncio.run(run())
+
+
+@integration
 def test_dependency_cycles_parallel_retries_and_private_sources():
     async def run():
         async with database() as sessions:

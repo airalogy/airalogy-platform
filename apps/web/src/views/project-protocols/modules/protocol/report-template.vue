@@ -55,7 +55,7 @@
         <aimd-markdown-preview
           v-if="props.item?.aimd"
           :content="props.item.aimd"
-          :mermaid-component="MermaidBlock"
+          :render-options="{ locale }"
           :resolve-url="resolveProtocolFile"
           body-class="markdown-body"
           mode="preview"
@@ -88,7 +88,6 @@ import { resolveProtocolFile as resolveProtocolFileUtil } from "@/utils/resolveP
 import ApplyProtocolModal from "@/views/hub/components/apply-protocol-modal.vue"
 import AddLogModal from "@/views/project-protocols/modules/add-log-modal.vue"
 import { AimdMarkdownPreview } from "@airalogy/aimd-renderer/vue"
-import MermaidBlock from "@airalogy/components/markdown-editor/modules/mermaid/mermaid-block.vue"
 import ProtocolBubbleMenu from "@airalogy/components/protocol-bubble-menu.vue"
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
@@ -100,6 +99,7 @@ import ReuseIcon from "~icons/local/reuse"
 
 import { type DropdownOption, NAlert, NIcon, NTooltip } from "naive-ui"
 import { nanoid } from "nanoid"
+import { useI18n } from "vue-i18n"
 import { useOrProvideProjectInfoStore } from "../../hooks/useProjectInfoStore"
 
 interface IProps {
@@ -110,7 +110,7 @@ interface IProps {
 const props = withDefaults(defineProps<IProps>(), {
   showActions: true,
 })
-
+const { locale } = useI18n()
 const aira = useWorkspaceAira()
 const readingSurface = ref<HTMLElement | null>(null)
 const { projectInfo } = useOrProvideProjectInfoStore(null)

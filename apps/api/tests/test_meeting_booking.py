@@ -49,6 +49,11 @@ def test_booking_access_and_organization_agenda():
                 for who, visible in [(seed.analyst, True), (seed.recorder,False)]:
                     response = await call("GET", f"/meetings/{identity}", who)
                     assert ("booking" in response) == visible
+                listing = "/meetings?project_id=" + str(seed.project.id)
+                for who in [seed.owner, seed.analyst, seed.recorder]:
+                    item = next(r for r in (await call("GET", listing, who))["items"] if r["id"] == identity)
+                    assert bool(item.get("confirmation_due_at")) == (who == seed.owner)
+                    assert "booking" not in item
                 room_id = str(uuid4())
                 path = "/meeting-workspace/rooms/" + room_id
                 room = dict(id=room_id, lab_id=str(seed.lab.id), title="Weekly review", body="", occurred_at=START,
@@ -62,6 +67,10 @@ def test_booking_access_and_organization_agenda():
                 assert {row["id"] for row in full["meetings"]} == {identity, room_id}
                 assert all(row["time_precision"] == "datetime" and row["ends_at"] for row in full["meetings"])
                 assert BOOKING["join_url"] not in str(full)
+                assert not any(r.get("confirmation_due_at") for r in full["meetings"])
+                own = await call("GET", calendar)
+                assert all(r["confirmation_due_at"] for r in own["meetings"])
+                assert {r["id"] for r in own["meetings"]} == {identity, room_id}
                 assert not (await call("GET", calendar, seed.recorder))["meetings"]
                 # At UTC-2 both start yesterday. The room ends at midnight and only the project overlaps.
                 overlap = await call("GET", calendar + "&time_zone=America/Noronha", seed.analyst)

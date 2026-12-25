@@ -10,8 +10,9 @@ test("the sidebar reopens the exact draft, keeps its focus and never deletes hid
   const marker = randomUUID().slice(0, 6)
   const field = page.locator('#form-research_variable-study_id [data-rec-focus-key="var:study_id"]')
   const pin = page.getByTestId("pin-current")
-  const pinned = page.getByTestId("sidebar-pinned")
-  const resume = page.getByTestId("sidebar-resume")
+  const quick = page.getByTestId("sidebar-quick")
+  const pinned = quick.locator('[data-pinned="true"]')
+  const resume = quick.locator('[data-pinned="false"]')
   const keys: string[] = []
   for (const value of ["A", "B"]) {
     await page.goto(add)
@@ -42,9 +43,9 @@ test("the sidebar reopens the exact draft, keeps its focus and never deletes hid
   await resume.locator(second).click()
   await expect(field).toHaveValue(`${marker}B`)
   const link = await resume.locator(second).getAttribute("href")
-  const row = resume.locator(".shortcut").filter({ has: page.locator(second) })
+  const row = resume.filter({ has: page.locator(second) })
   await row.hover()
-  await row.getByRole("button").last().click()
+  await row.getByTestId("shortcut-hide").click()
   await expect(resume.locator(second)).toHaveCount(0)
   await page.reload()
   await expect(pinned.locator(first)).toBeVisible()
@@ -52,7 +53,7 @@ test("the sidebar reopens the exact draft, keeps its focus and never deletes hid
   await page.goto(link!)
   await expect(field).toHaveValue(`${marker}B`)
   await page.getByTestId("collapse-sidebar").click()
-  await expect(pinned).toBeHidden()
+  await expect(quick).toBeHidden()
   await page.reload()
   await expect(page.getByTestId("workspace-menu-trigger")).toBeVisible()
   await page.getByTestId("workspace-menu-trigger").click()
@@ -65,9 +66,10 @@ test("the sidebar reopens the exact draft, keeps its focus and never deletes hid
     const mobile = await other.newPage()
     await mobile.goto(new URL(`${root}/overview`, page.url()).href)
     await mobile.getByTestId("workspace-menu-trigger").click()
-    await expect(mobile.getByTestId("sidebar-pinned").locator(first)).toBeVisible()
+    const mobilePin = mobile.getByTestId("sidebar-quick").locator('[data-pinned="true"]').locator(first)
+    await expect(mobilePin).toBeVisible()
     await mobile.screenshot({ path: testInfo.outputPath("sidebar-phone.png"), animations: "disabled" })
-    await mobile.getByTestId("sidebar-pinned").locator(first).click()
+    await mobilePin.click()
     await expect(mobile.getByTestId("workspace-sidebar")).toBeHidden()
     await expect(mobile.locator('[data-rec-focus-key="var:study_id"]').first()).toHaveValue(`${marker}A`)
     await mobile.getByTestId("pin-current").click()
@@ -78,6 +80,67 @@ test("the sidebar reopens the exact draft, keeps its focus and never deletes hid
   finally {
     await other.close()
   }
+})
+
+test("mixed account pins stay in their own sidebar sections and reorder without moving other resources", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
+  const project = (id: number) => ({ id: randomUUID(), lab_uid: "dev_lab", name: `Project ${id}`, uid: `project_${id}` })
+  const a = project(1)
+  const b = project(2)
+  const c = project(3)
+  const pins = [a, { ...project(4), name: "Protocol A", project_uid: a.uid }, b, { ...project(5), name: "Protocol B", project_uid: b.uid }, c]
+    .map((resource, index) => ({ id: index + 1, resource_type: index % 2 ? 3 : 2, resource_id: resource.id, resource }))
+  let order = [1, 2, 3, 4]
+  await page.route("**/api/pinned_items**", async (route) => {
+    const request = route.request()
+    if (request.method() === "GET") {
+      const items = request.url().includes("compact=true") ? order.map(id => pins[id - 1]) : []
+      return route.fulfill({ json: { items, total: items.length } })
+    }
+    if (request.method() === "PUT")
+      order = request.postDataJSON().pinned_item_ids
+    if (request.method() === "POST" && request.postDataJSON().resource_id === c.id)
+      order.push(5)
+    if (request.method() === "DELETE")
+      order = order.filter(id => !request.url().endsWith(`/${id}`))
+    return route.fulfill({ json: { success: true } })
+  })
+  const items = [a, b, c].map(p => ({ ...p, visited_at: new Date().toISOString(), target: null }))
+  await page.route("**/api/workspace/recent-projects", route => route.fulfill({ json: { items } }))
+  // Drafts from earlier tests can contribute extra projects to the same group.
+  await page.route("**/api/workspace/draft-destinations", route => route.fulfill({ json: { items: [] } }))
+  await page.goto("/projects/my")
+  const sidebar = page.getByTestId("workspace-sidebar")
+  const projects = sidebar.getByTestId("sidebar-frequent")
+  const quick = sidebar.getByTestId("sidebar-quick")
+  // Dropdowns from previously opened rows may still be mounted but hidden.
+  const menu = page.locator(".n-dropdown-menu:visible")
+  await expect(sidebar.locator(".shortcut-group")).toHaveCount(2)
+  await expect(projects.locator(".destination")).toHaveText(["Project 1", "Project 2", "Project 3"])
+  await expect(quick.locator('[data-pinned="true"] .destination')).toHaveText(["Protocol A", "Protocol B"])
+  const third = projects.locator(".shortcut").filter({ hasText: "Project 3" })
+  await third.hover()
+  await third.getByTestId("shortcut-pin").click()
+  await expect(projects.locator('[data-pinned="true"]')).toHaveCount(3)
+  await expect(third).toHaveCount(1)
+  await third.hover()
+  await third.getByTestId("shortcut-menu").click()
+  await menu.getByText("Move up", { exact: true }).click()
+  await expect(projects.locator(".destination")).toHaveText(["Project 1", "Project 3", "Project 2"])
+  expect(order).toEqual([1, 2, 5, 4, 3])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByTestId("workspace-menu-trigger").click()
+  await quick.getByTestId("shortcut-menu").first().click()
+  await menu.getByText("Move down", { exact: true }).click()
+  await expect(quick.locator('[data-pinned="true"] .destination')).toHaveText(["Protocol B", "Protocol A"])
+  expect(order).toEqual([1, 4, 5, 2, 3])
+  await expect(menu).toHaveCount(0)
+  await third.getByTestId("shortcut-menu").click()
+  await menu.getByText("Unpin", { exact: true }).click()
+  await expect(third).toHaveAttribute("data-pinned", "false")
+  await expect(projects.locator(".destination")).toHaveText(["Project 1", "Project 2", "Project 3"])
+  expect(order).toEqual([1, 4, 2, 3])
 })
 
 test("Aira stays beside New when scrolling or collapsing and toggles the same project draft", async ({ page }) => {

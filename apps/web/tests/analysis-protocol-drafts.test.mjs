@@ -54,6 +54,7 @@ async function harness(overrides = {}) {
     }])),
     defineProps: () => props,
     defineEmits: () => () => {},
+    useAimdToolbar: () => ({ expanded: ref(true) }),
     useI18n: () => ({ t: key => key }),
     useRouter: () => ({ resolve: value => ({ href: `/protocol/${value.params.protocolUid}` }) }),
     useDialog: () => ({ warning: config => config.onPositiveClick() }),

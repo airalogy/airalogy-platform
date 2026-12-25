@@ -11,7 +11,6 @@ from sqlalchemy.dialects.postgresql import JSONB
 from app.models.activity_time import activity_instant
 from app.models.lab import Lab
 from app.models.meeting import Meeting, MeetingWorkLink
-from app.models.project_person import ProjectPerson
 from app.models.project_work import ProjectWork
 from app.models.protocol import Protocol
 from app.models.record import Record
@@ -21,7 +20,7 @@ from app.models.research_log import ResearchLogEntry, ResearchLogRevision
 from app.services.browser_paths import project_browser_path
 from app.services.document_browse import date_bounds
 from app.services.meetings import meeting_read_condition
-from app.services.project_people import organization_names
+from app.services.project_people import organization_names, show_current_owners
 from app.services.project_work_contracts import PUBLIC_STATES
 from app.services.record_analyses import analysis_scope
 from app.services.research_runtime import has_research_capability
@@ -525,22 +524,16 @@ class ProjectEvidence:
                 self.project.lab_id,
                 {w.assignee_user_id for _, w in rows if w.assignee_user_id},
             )
-            people = dict(
-                (
-                    await self.db.execute(
-                        select(ProjectPerson.id, ProjectPerson.name).where(
-                            ProjectPerson.project_id == self.project.id,
-                            ProjectPerson.id.in_(
-                                [
-                                    w.assignee_person_id
-                                    for _, w in rows
-                                    if w.assignee_person_id
-                                ]
-                            ),
-                        )
-                    )
-                ).all()
-            )
+            assignments_info = [
+                {"project_id": self.project.id, "assignee_person_id": w.assignee_person_id}
+                for _, w in rows if w.assignee_person_id
+            ]
+            await show_current_owners(self.db, assignments_info)
+            people = {i["assignee_person_id"]: i.get("assignee_name") for i in assignments_info}
+            linked_accounts = {
+                i["assignee_person_id"]: UUID(i["assignee_user_id"])
+                for i in assignments_info if i.get("assignee_user_id")
+            }
             if self.coverage.get("scope") == "current_work_only":
                 assignments = []
                 for task, work in rows:
@@ -548,7 +541,10 @@ class ProjectEvidence:
                         work.assignee_user_id
                     )
                     state = PUBLIC_STATES[task.status]
-                    owner = work.assignee_user_id or work.assignee_person_id
+                    # Count legacy account assignments with the same linked person.
+                    owner = work.assignee_user_id or linked_accounts.get(
+                        work.assignee_person_id, work.assignee_person_id
+                    )
                     assignments.append((owner, name, task.work_number, state))
                     self.add(
                         "work",

@@ -247,6 +247,18 @@ pnpm agent:codex:test
 
 可用工具包括 `list_projects`（仅返回此连接授权的项目）、`list_project_people`、 `create_project_person`、会议的查询/读取/创建/更新，以及事项的查询/读取/创建/更新。 `create_meeting_with_actions` 原子保存纪要和行动项；`save_meeting_actions` 批量创建或关联已有事项。写入返回实际保存对象、版本和可打开的链接。
 
+调用 `list_project_people` 时先核对 `people` 中的人员及 `members` 中可用的项目账号。已登记的人员复用 `person_id`、`assignee_person_id` 或 `collaborator_person_ids`。成员尚无人员记录时可以传入账号 ID，保存时系统会建立项目人员。只有 `can_assign=true` 的成员可直接分配。可用 `person_id` 筛选会议和事项，或用 `assignee_id` 按账号查事项。不得仅凭姓名合并或关联人员。
+
+### 会议讨论、事项回复和下次会议
+
+- 用 `list_meeting_comments` 和 `meeting_id` 按时间从早到晚读取讨论，每页 50 条。个人笔记不进入列表、计数或回复目标。用 `add_meeting_comment` 提交 `meeting_id`、稳定的评论 `id` 和 `body`。回复时设置 `kind=comment`，将同一场会议的评论或复盘 ID 传给 `reply_to`。仅已召开的会议支持 `kind=review`。评论与复盘对会议读者可见，不改变纪要正文。
+- 用 `list_project_work_activity` 查找原评论或进展的事件 ID。调用 `add_project_work_note` 时传入事项 `id`、`expected_revision`、`request_id`、`kind=comment`、`reply_to` 和 `body`。重试返回同一 `event_id`。回复不会改变事项状态。
+- 安排下次会议时，在 `create_meeting` 或 `create_meeting_with_actions` 的顶层传入已召开会议的 `previous_id`，并设 `content.status=planned`。需有管理上次会议的权限。核对下次会议的时间、人员和可见范围，勿自动复制私密内容。同一场会议只能有一个未取消的下次会议。批量创建时用 `existing_work_ids` 关联原事项，关联失败会撤销整批创建。用 `get_meeting` 核对 `previous_meeting` 和 `next_meeting`。
+
+- 已有项目预约时，先用 `get_meeting` 核对会议 ID、版本、预约时间和权限。在同一 ID 上用 `upload_meeting_material` 上传逐字稿（需直传授权），或按下文流程预览后保存。上传后重新读取。只有组织者明确确认已召开时，才用 `update_meeting` 传入当前 `expected_revision` 和完整 `content`，填写 `status=held`、实际 `occurred_at`、相应的时间精度和纪要正文。保留预约时间、人员与访问范围，省略 `agenda` 可保留原议程。不得根据预约推断出席情况。若版本已变，重新核对后再提交。
+
+用 `dependency_ids` 指定本项目的已有事项或同一批次中其他待办的 UUID，提交顺序不限。为每行预先分配稳定的 UUID，重试时保留原始顺序、内容和请求 ID。循环依赖或无效的前置事项会使整批保存失败。只在分工已明确时建立依赖。
+
 普通协作写入在明确授权范围内直接保存。先读再改，更新需携带当前版本；创建和批量请求使用稳定 UUID，重试复用原 ID，遇到冲突先重新读取，不生成新 ID 来掩盖失败。账号关联、权限调整和删除仍在平台中单独处理。Protocol、Record 与分析结果的既有预览/确认流程保持不变。
 
 平台页面的授权检查只证明平台和凭据可用。客户端是否已连接，应由客户端成功列出工具并调用 `access_context` 来验证；该结果同时说明实际项目、权限、部署版本及可用协作工具。
@@ -260,7 +272,7 @@ ChatGPT 插件和独立 MCP 客户端都使用同一实例的 `/api/mcp`。已�
 在个人设置的「外部 AI 工具」为连接勾选「上传会议材料」（`meetings:upload`）。项目会议选择其所在项目，组织会议选择其所在组织。未关联项目的组织会议也可以上传。已有连接需明确补授权。仅授予这一项就能完成上传，普通成员也可以为自己创建的组织会议授权。
 
 1. 把目标会议的链接和文件交给外部 AI。让它按链接中的会议 ID 调用 `preview_meeting_upload`，传入 `meeting_id`、`filename`、UTF-8 原文 `content` 和稳定的 `request_key`。多项目连接还需传入授权的 `project_id`。每份文件使用独立的请求标识，重试沿用原标识。
-2. 打开返回的确认链接，核对会议、文件、内容与可见范围。逐字稿支持 SRT、WebVTT（.vtt）和 TXT。纪要支持 Markdown（.md）和 AIMD（.aimd），确认后会成为纪要的新版本。每次提交一份文件，最多 1 MiB，纪要最多 20 万字符。
+2. 打开返回的确认链接，核对会议、文件、内容与可见范围。逐字稿支持 SRT、WebVTT（.vtt）和 TXT。纪要支持导入 `.md` 和 `.aimd`，保存后生成 AIMD 新版本。`.md` 中的字段示例会显示为代码，`.aimd` 中的字段保留原有含义。每次提交一份文件，最多 1 MiB，纪要最多 20 万字符。
 3. 本人在平台确认后，由 AI 调用 `execute_operation` 保存。确认有效期为 15 分钟，重复执行同一请求会返回原回执。若会议版本已经改变，请检查最新内容后重新预览。
 
 平台会在预览和保存时检查逐字稿。SRT 和 WebVTT 需要能完整解析并保留时间轴。损坏的时间码、缺少发言正文等错误会返回 `invalid_transcript`，附校验原因及可定位的行号或段号。普通 UTF-8 TXT 可以保存无时间轴的口语逐字稿。腾讯会议等带时间戳的发言导出，请先转换成 SRT 或 WebVTT。预览列出文件格式、发言段数和时间轴状态。
@@ -268,3 +280,11 @@ ChatGPT 插件和独立 MCP 客户端都使用同一实例的 `/api/mcp`。已�
 如果希望在某个项目连续上传，选择单个项目和「上传会议材料」，在「会议材料保存方式」中选择「校验后直接保存」。OAuth 客户端需同时申请 `meetings:upload` 和 `meetings:upload:direct`。客户端可以调用 `upload_meeting_material`，在一次请求中校验文件并保存。替换已有纪要时传入已核对的 `expected_revision`。也可以先调用 `preview_meeting_upload`，再将返回的 `id` 和 `digest` 传给 `save_validated_meeting_upload`（参数名为 `operation_id` 和 `digest`）。保存前会再次核对会议版本和权限。请求重试会返回同一回执。现有连接、组织级连接和多项目连接仍按原确认流程上传。
 
 上传沿用网页上的权限。组织会议由创建者上传。项目会议的纪要允许会议编辑者上传，逐字稿按原始材料的管理权限上传。参会名单、会议可见范围、已单独分享的纪要版本均保持原设置。已存在的逐字稿原件不能被另一份文件覆盖。
+
+### 添加普通附件
+
+为单个项目同时授予协作读写及会议材料直传权限（`collaboration:read`、`collaboration:write`、`meetings:upload`、`meetings:upload:direct`），并确认 `access_context` 返回 `upload_meeting_attachment`。只有能编辑该会议的账号可以添加附件。
+
+1. 用 `get_meeting` 核对项目、可见范围和当前版本。
+2. 调用 `upload_meeting_attachment`，传入 `meeting_id`、稳定的 `request_id`、`expected_revision`、不含路径的 `filename`、原件的标准 Base64 编码 `content_base64` 和小写十六进制 `sha256`。单个文件不超过 1 MiB，更大的文件请在网页上传。普通附件保留原格式，包括 .md 文件。写入纪要或逐字稿请用 `upload_meeting_material`。
+3. 默认 `audience=invited`，仅受邀或已参会的账号、会议创建者及上传者可见。经用户明确指定，才可用 `meeting` 分享给全体会议读者，或用 `selected` 并传入有权查看会议的账号 ID 列表 `recipients`。附件不授予会议访问权。按原请求重试，核对回执中的 `asset.id`、可见范围和校验值。

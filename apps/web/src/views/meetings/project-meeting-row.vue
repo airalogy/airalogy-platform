@@ -8,7 +8,7 @@ import LockIcon from "~icons/tabler/lock"
 import UsersIcon from "~icons/tabler/users"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps<{ meeting: Meeting }>()
+const props = defineProps<{ meeting: Meeting, awaiting: boolean }>()
 const route = useRoute()
 const { t, locale } = useI18n()
 const when = computed(() => {
@@ -29,13 +29,17 @@ const when = computed(() => {
     time: m.time_precision === "datetime" ? formatter({ timeStyle: "short" }).format(date) : "",
   }
 })
-const people = computed(() =>
-  new Intl.ListFormat(locale.value, { style: "narrow" }).format(props.meeting.participants.map(p => p.name)),
-)
+const people = computed(() => {
+  const { status, participants } = props.meeting
+  const names = participants.filter(p => status !== "held" || p.attendance === "attended").map(p => p.name)
+  if (!names.length && participants.length)
+    return t(participants.some(p => p.attendance !== "absent") ? "page.meetingPlan.awaitingAttendance" : "page.meetingPlan.noAttendees")
+  return new Intl.ListFormat(locale.value, { style: "narrow" }).format(names)
+})
 </script>
 
 <template>
-  <li data-testid="meeting-list-item">
+  <li data-testid="meeting-list-item" :class="{ awaiting }">
     <router-link
       class="meeting-row"
       :to="{ name: 'project-meetings', params: route.params, query: { ...route.query, meeting: meeting.id } }"
@@ -51,7 +55,7 @@ const people = computed(() =>
       <span class="row-content">
         <span class="row-heading">
           <span class="row-title">{{ meeting.title }}</span>
-          <span class="meeting-status" :data-status="meeting.status">{{ t(`page.meetings.${meeting.status}`) }}</span>
+          <span class="meeting-status" :data-status="awaiting ? 'awaiting' : meeting.status">{{ awaiting ? t("page.meetingPlan.awaiting") : t(`page.meetings.${meeting.status}`) }}</span>
         </span>
         <span class="row-meta">
           <span v-if="when?.time"><clock-icon aria-hidden="true" />{{ when.time }}</span>
@@ -62,7 +66,10 @@ const people = computed(() =>
           </span>
         </span>
       </span>
-      <chevron-icon class="row-chevron" aria-hidden="true" />
+      <chevron-icon v-if="!awaiting" class="row-chevron" aria-hidden="true" />
+    </router-link>
+    <router-link v-if="awaiting" class="record-link" :to="{ name: 'project-meetings', params: route.params, query: { meeting: meeting.id, tab: 'record' } }">
+      <icon-tabler-notes />{{ t("page.meetingPlan.backfill") }}
     </router-link>
   </li>
 </template>
@@ -78,6 +85,11 @@ const people = computed(() =>
   color: var(--aira-text-primary);
   text-decoration: none;
 }
+.awaiting { display: flex; flex-wrap: wrap; align-items: center; }
+.awaiting .meeting-row { flex: 1 1 20rem; grid-template-columns: 4.75rem minmax(0, 1fr); }
+.meeting-status[data-status="awaiting"] { color: #8b4d04; background: #fff4dd; }
+.record-link { display: inline-flex; gap: .35rem; align-items: center; color: #165bab; font-size: .875rem; margin: .25rem 1rem .25rem auto; min-height: 40px; }
+.record-link:hover { text-decoration: underline; }
 li + li { border-top: 1px solid #e4eaf1; }
 .meeting-row:hover, .meeting-row:focus-visible { background: #f6f9fd; }
 .meeting-row:focus-visible { outline: 2px solid #266aba; outline-offset: -2px; }
@@ -99,6 +111,8 @@ li + li { border-top: 1px solid #e4eaf1; }
 @media (max-width: 520px) {
   .meeting-row { grid-template-columns: 4.5rem minmax(0, 1fr); gap: .75rem; align-items: start; }
   .row-chevron { display: none; }
+  .awaiting .meeting-row { flex-basis: 100%; padding-bottom: .125rem; }
+  .record-link { margin: 0 .75rem .5rem 6.25rem; }
   .date-tile { min-height: 3.5rem; padding-inline: .125rem; }
   .row-meta { gap: .25rem .65rem; }
 }

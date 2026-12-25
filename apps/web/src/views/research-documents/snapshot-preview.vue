@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
+import SnapshotBody from "./snapshot-body.vue"
 
 const props = defineProps<{ snapshot?: Record<string, unknown> }>()
 const { t } = useOrganizationTranslation()
@@ -26,7 +27,7 @@ function display(value: unknown) {
     <h3 class="aira-type-card-title break-words">
       {{ content.title }}
     </h3>
-    <pre class="whitespace-pre-wrap break-words font-inherit">{{ content.body }}</pre>
+    <snapshot-body :snapshot="content" />
     <h4 v-if="values.length">
       {{ t("page.researchDocuments.fill") }}
     </h4>

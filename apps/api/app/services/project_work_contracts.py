@@ -138,8 +138,8 @@ class WorkContent(WorkPlan):
             raise ValueError("Explain the blocker and what is needed next")
         if self.state == "done" and not self.acceptance.strip():
             raise ValueError("Record the acceptance conditions before completing work")
-        if self.assignee_person_id and self.assignee_user_id:
-            raise ValueError("Choose one responsible person or account")
+        # Reads include the linked account for older clients. When echoed,
+        # assign_people validates the pair against this project's current link.
         for key in ("collaborator_ids", "collaborator_person_ids", "dependency_ids"):
             if len(set(getattr(self, key))) != len(getattr(self, key)):
                 raise ValueError(f"Duplicate {key}")
@@ -207,13 +207,15 @@ class WorkActivity(BaseModel):
     rationale: str = Field(default="", max_length=10000)
     scope: str = Field(default="", max_length=4000)
     supersedes: UUID | None = None
+    reply_to: UUID | None = None
     evidence: list[EvidenceLink] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
     def coherent(self):
-        self.body = self.body.strip()
-        if not self.body:
+        if not self.body.strip():
             raise ValueError("Content is required")
+        if self.reply_to and self.kind != "comment":
+            raise ValueError("Only a comment can reply to a work note")
         outcomes = {
             "decision": {"proposed", "adopted"},
             "test": {"passed", "failed", "inconclusive"},

@@ -1,14 +1,16 @@
 """Participant-only cross-project meetings, confirmed minutes and scoped follow-up."""
 
 from datetime import UTC, date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from sqlalchemy import delete, func, select
 
+from app.services.aimd_body import stored_body
 from app.services.organization_modules import enabled_for, require_module
+from app.services.meeting_booking import Booking
 from app.services.meeting_rooms import check_scope, reserve, scoped_labs
 from app.database import DBSession
 from app.models.lab import Lab, LabUser
@@ -49,14 +51,12 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
-from app.services.meeting_booking import Booking
-
 
 class Room(Strict):
     id: UUID
     lab_id: UUID
     title: str = Field(min_length=1, max_length=512)
-    body: str = Field(max_length=200000)
+    body: Annotated[str, StringConstraints(strip_whitespace=False, max_length=200000)]
     body_format: Literal["md", "aimd"] = "aimd"
     occurred_at: datetime
     project_ids: list[UUID] = Field(default_factory=list, max_length=50)
@@ -107,7 +107,8 @@ class State(WorkPlan):
 
     @model_validator(mode="after")
     def validate_change(self):
-        self.note = self.note.strip()
+        if not self.note.strip():
+            self.note = ""
         schedule = {"due", "plan_week", "long_term"} & self.model_fields_set
         if schedule and (len(schedule) != 3 or self.state is not None):
             raise ValueError("Supply a complete plan separately from a status change")
@@ -194,7 +195,14 @@ async def save_room(identity: UUID, data: Room, user: CurrentUser, db: DBSession
             id=identity, lab_id=data.lab_id, owner_id=user.id, revision=0
         )
         db.add(space)
-    space.title, space.body, space.body_format = data.title, data.body, data.body_format
+    if (
+        data.booking_status == "held"
+        and (space.booking_status != "held" or space.occurred_at != data.occurred_at)
+        and data.occurred_at > datetime.now(UTC)
+    ):
+        raise HTTPException(422, "A future booking cannot be marked as held")
+    source = data.body_format if "body_format" in data.model_fields_set else space.body_format
+    space.title, space.body, space.body_format = data.title, stored_body(data.body, source), "aimd"
     space.occurred_at, space.digest = data.occurred_at, digest
     from app.services.feishu_meeting import validate_choice
     await validate_choice(db, identity, space.lab_id, user, space.booking, data.booking, space.booking_status, data.booking_status)
@@ -369,7 +377,8 @@ async def display_assignees(db, items):
             .where(User.id.in_(ids))
         )).all())
         for item in items:
-            item["assignee_name"] = names.get(item["assignee_id"])
+            if not item.get("assignee_name"):
+                item["assignee_name"] = names.get(item["assignee_id"])
     return items
 
 
@@ -384,6 +393,7 @@ async def list_actions(identity: UUID, user: CurrentUser, db: DBSession):
     result = [task_view(row) for row in rows]
     from app.models.project_work import ProjectWork
     from app.routers.my_work import readable_projects
+    from app.services.project_people import show_current_owners
 
     projects = await readable_projects(db, user, "visible", None)
     shared = await db.execute(
@@ -404,6 +414,8 @@ async def list_actions(identity: UUID, user: CurrentUser, db: DBSession):
                 state=PUBLIC_STATES.get(task.status, task.status),
                 audience="project",
                 work_number=task.work_number,
+                project_id=task.project_id,
+                assignee_person_id=detail.assignee_person_id,
                 assignee_id=detail.assignee_user_id,
                 due=detail.planned_end,
                 plan_week=detail.plan_week,
@@ -411,6 +423,10 @@ async def list_actions(identity: UUID, user: CurrentUser, db: DBSession):
                 href=f"{projects[task.project_id]['path']}/work?item={task.id}",
             )
         )
+    await show_current_owners(db, result)
+    for row in result:
+        if row.get("assignee_user_id"):
+            row["assignee_id"] = UUID(row.pop("assignee_user_id"))
     return await display_assignees(db, result)
 
 

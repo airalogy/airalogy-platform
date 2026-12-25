@@ -56,17 +56,18 @@ In a project, open **More** to pin a section or choose **Customize navigation** 
 
 Use the sidebar to move between **Home**, **Work**, **Projects**, **Protocols** and **Documents**. **Work** opens your to-dos. Switch to **Meetings** to see your calendar and shared minutes, **Review** to check activity or **Reports** to write and reopen reports.
 
-Open **More** and select the pin beside an entry such as **Meetings**, **Work reports**, **Knowledge** or **Log**. Shortcuts appear above **More** in the order you pin them. Select the filled pin again to remove a shortcut. On phones, open the top-left menu first. Navigation pins follow your account across devices, respect current access and do not count toward the **Pinned** item limit.
+Open **More** and select the pin beside an entry such as **Meetings**, **Work reports**, **Knowledge** or **Log**. Shortcuts appear above **More** in the order you pin them. Select the filled pin again to remove a shortcut. On phones, open the top-left menu first. Navigation pins follow your account across devices, respect current access and do not count toward the shared limit for the two sections below.
 
-Frequent projects follow your recent activity. Pinned projects appear in Pinned. Collapse the sidebar beside the logo or open the menu at the top left on a phone. Project tabs stay below the project title. Find New near the top of the sidebar and language and account controls at the bottom. When AI is enabled, click **Aira** beside **New** to open or close the conversation on the right. Aira stays visible when you collapse the sidebar. On phones, tap **Aira** in the toolbar to open the conversation full screen.
+Collapse the sidebar beside the logo or open the menu at the top left on a phone. Project tabs stay below the project title. Find New near the top of the sidebar and language and account controls at the bottom. When AI is enabled, click **Aira** beside **New** to open or close the conversation on the right. Aira stays visible when you collapse the sidebar. On phones, tap **Aira** in the toolbar to open the conversation full screen.
 
 Open **About Airalogy** at the bottom of the sidebar to see the version or visit the Help Center. If the sidebar is collapsed, select the circled “i”. On a phone, open the top-left menu first. Select **Copy diagnostics** to share version and build details with support.
 
 ### Keep work within reach
 
-- **Resume** shows recently edited unfinished issues and compatible Record drafts. Open a draft to return to the last field you edited. Distinguish drafts for the same Protocol by their short ID and time. The × hides an entry in this browser. Editing it again brings it back.
-- **Pinned** holds up to 10 items. Open a project, Protocol, document or Record and use the pin beside Pinned (in the toolbar on phones), or choose **Pin to sidebar** in issue details. A synced draft can be pinned and opens the Record after submission. Use the plus sign beside Pinned to choose from recent items.
-- Use the menu beside a pin to move it up, move it down or unpin it. Pins and their order follow your account and respect current access. Removing a shortcut leaves the original intact. Unfinished work can return to Resume. Select either section heading to collapse or expand it.
+- **Frequent projects** lists pinned projects first, followed by other recently used projects. Select **+** to search by project name. Use the project identifier to distinguish matching names. The pin in the project list controls the same shortcut. Starred projects are separate.
+- **Quick access** puts pinned documents, Protocols, Records, issues and drafts above recently edited unfinished issues and compatible Record drafts. Select **+** to search recent items. You can also open a page and select the pin beside the section heading or in the toolbar on phones. A synced draft can be pinned and opens the Record after submission.
+- Hover over a row or focus it with the keyboard to reveal the pin. On phones, tap **⋯**. Use **⋯** on a pinned item to move it within its section or unpin it. The two sections share a limit of 10 pins. Pins and their order follow your account and respect current access.
+- Select a section heading to collapse or expand it. Pinned items appear only once and can return to recent items when unpinned. Open a draft to return to the last field you edited. Distinguish drafts for the same Protocol by their short ID and time. Hiding a recent issue or draft affects only this browser. Editing it again brings it back.
 
 ### Return to work from Home
 

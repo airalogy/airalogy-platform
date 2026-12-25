@@ -127,8 +127,9 @@ def test_meeting_upload_visibility_and_retries(monkeypatch):
                     meeting_id=room_id,
                     filename="minutes.md",
                     request_key=uuid4().hex,
-                    content="# Decisions\n\nPrivate minutes\n",
+                    content="# Decisions\n\nPrivate minutes {{var|example}}\n",
                 )
+                converted = "# Decisions\n\nPrivate minutes `{{var|example}}`\n"
                 for denied_token in (
                     legacy["token"],
                     await issue(participant, **org_target),
@@ -216,8 +217,8 @@ def test_meeting_upload_visibility_and_retries(monkeypatch):
                 for user in [organizer, participant]:
                     response = await http.get(room, headers=browser(user))
                     assert (
-                        response.json()["body"] == minutes["content"]
-                        and response.json()["body_format"] == "md"
+                        response.json()["body"] == converted
+                        and response.json()["body_format"] == "aimd"
                     )
                     assert response.json()["participants"] == [str(participant.id)]
                     response = await http.get(
@@ -290,7 +291,8 @@ def test_meeting_upload_visibility_and_retries(monkeypatch):
                 shared = (await http.get(room, headers=browser(other))).json()
                 assert (
                     shared["revision"] == 3
-                    and shared["body"] == minutes["content"].strip()
+                    and shared["body"] == converted
+                    and shared["body_format"] == "aimd"
                 )
                 assert not shared["can_read_sources"]
                 assert (

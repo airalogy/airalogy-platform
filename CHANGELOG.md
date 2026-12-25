@@ -14,6 +14,35 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Cancel new issues and meeting action items from the form. Empty forms close immediately, and discarding entered details requires confirmation.
+
+- Confirm project meeting attendance with checkboxes, add walk-ins without granting access to restricted materials, and keep absent and unconfirmed people separate in the meeting record.
+
+- Organizers can record a meeting from its booking, list or work calendar. Elapsed bookings await confirmation, keep their agenda and linked work, and allow minutes to be added later.
+
+- Fixed oversized meeting links in issue details when navigating from a meeting.
+
+- Edit meeting details, the agenda or the minutes separately. Save and Cancel stay together as you scroll. Cancelling only asks for confirmation if that section has unsaved changes.
+
+- Switch between linked items and dependencies in place while reading meeting minutes. Expand the graph and return with the same issue and chain selected.
+
+- The project Gantt chart now shows due-only and start-only issues with dependency arrows, distinguishes milestones and overdue work, and keeps names and dates visible when scrolling. Moving a marker preserves the missing date until you add it.
+
+- Gantt charts now use the selected time scale on first load, show live dates and resize grips, keep proposed changes visible until confirmation and avoid clipping the last row on systems with scrollbars.
+
+- Meetings and issues now share project people. Add assignees and collaborators before registration, distinguish matching names, review assignments in Team and link accounts later. MCP can filter meetings and work by project person.
+
+- Moved the active project tab underline closer to its label while keeping each tab at least 44 pixels tall.
+- The sidebar now groups pinned projects under Frequent projects and other pins under Quick access. Both sections support search, ordering within the section and touch menus while keeping existing pins in order.
+
+- Work items now have a single Follow up tab for comments, progress, status changes and history. More groups rescheduling, decisions, test results and authorized acceptance. Project issues, meetings and My Work share the same composer and timeline.
+
+- Work items now show the source meeting and follow-up meetings under the title. Open a meeting to see its revision history. Other attachments and records appear in the Links tab.
+
+- Meeting and project work items now show “Due date” for the deadline. Meeting forms stack fields in narrow spaces and let you keep a timing note after clearing the date.
+
+- Meeting tabs mark the active section with a blue underline. Project meeting replies and their editor stay with the original discussion, with links back to individual replies.
+
 - Project and meeting tasks use a single, keyboard-accessible schedule selector that highlights only the active plan and wraps on small screens.
 
 - Single-organization workspaces show project names without the redundant organization prefix. The project literature and knowledge pages can switch projects directly. Shared and private destinations remain distinct.
@@ -25,6 +54,27 @@ Component versions may differ when only the backend or frontend changes. The pro
 - Aira can summarize current project work by owner and status without counting earlier updates again. The summary identifies ties and omits rankings for incomplete lists.
 - Masterbrain now uses Pydantic AI for streaming chat, project search and structured writing, with the OpenAI SDK for compatible services. Each model round records usage separately. Platform still checks access and verifies references.
 - Rebuild the API and Protocol executor together. LiteLLM, LangChain and LangGraph are no longer included. Migrate custom Protocols that import those packages before upgrading. Existing conversations and usage records are preserved.
+
+- AIMD Editor and Recorder share a collapsible **Aa** formatting toolbar. Comments, reviews and work updates start with compact tools hidden. Documents and meeting notes start expanded on larger screens. The browser remembers the choice for each writing context and screen size. Work descriptions now support AIMD formatting. A version-specific Milkdown listener patch prevents delayed updates from accessing a disposed view after a quick mode switch. Meeting documents capture the last edit before upload, and the retry button waits for the upload to finish.
+
+- Post meeting comments, replies and retrospectives over MCP. Schedule a linked follow-up with existing work items. Single-project grants combining collaboration read/write and direct meeting uploads can attach original files. Reply to specific work comments and progress notes on the web and over MCP.
+
+- Share the AIMD visual and source editor with writing tips across meeting minutes, agendas, meeting documents, discussions, work updates, review reports, document templates and guest Protocol revisions.
+
+- Use Airalogy Markdown (AIMD) for native writing and downloads. Markdown imported through the web or MCP becomes AIMD with literal field examples. Preserve original attachments, historical revisions and shared editions. Editing legacy Markdown saves a new AIMD revision.
+
+- Fix a stray vertical scrollbar in the project work view switcher while keeping horizontal scrolling on narrow screens.
+
+- Upgrade AIMD Renderer to 2.18.0, Editor to 1.18.0 and Recorder to 1.34.0. Keep research inputs visible and editable alongside Mermaid previews. Protocol source editing opens the document preview first. Protocols with record fields also offer a form preview that retains examples when switching tabs.
+- Use the shared AIMD renderer for Mermaid diagrams in Markdown, AIMD, meeting history, protocol previews, recording forms and saved reports. Chinese labels are preserved in SVG and PNG exports. Narrow screens can toggle between a fitted view and the original size.
+
+- Project meetings have separate tabs for the optional AIMD agenda, minutes, materials and recordings. Add files, write a document or reference an existing revision while scheduling or after the meeting. New materials default to invitees and appear in project documents or files only for authorized readers.
+- Schedule a follow-up from a held meeting and continue tracking existing items. Submit document revisions with progress updates and pin live documents to the project overview.
+- Reply to meeting comments, publish retrospectives or keep personal notes. Use Aira to draft an agenda or retrospective from minutes and linked progress without sending discussion or personal notes.
+
+- Explore dependencies in meetings and project work, including undated items. Select an item to highlight upstream and downstream work or narrow the graph to one chain. Personal to-dos also link to the open items they affect.
+- Fixed off-center initials in assignee avatars in meeting actions and personal to-dos.
+- Meeting actions can depend on existing project work or other drafts in any order. Meetings, project work, personal to-dos and Gantt details show live prerequisites. Shifting successor dates requires an explicit selection.
 
 - Work → Calendar combines meetings, dated work and private personal events across projects. Switch between day, week and month, select multiple projects or pin Calendar in the sidebar.
 - Meeting details combine shared and restricted items in one list. Choose the audience when creating an item, link existing work, revisit earlier meetings and add comments in Discussion.

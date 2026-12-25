@@ -9,6 +9,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     JSON,
+    false,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -32,6 +33,7 @@ class ResearchDocument(Base):
     id: Mapped[UUID] = mapped_column(
         ForeignKey("research_log_entries.id", ondelete="CASCADE"), primary_key=True
     )
+    overview_pin: Mapped[bool] = mapped_column(server_default=false())
     format_version: Mapped[str] = mapped_column(
         String(32), nullable=False, default="aimd.v1"
     )

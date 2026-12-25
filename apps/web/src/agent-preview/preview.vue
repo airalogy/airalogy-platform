@@ -5,7 +5,9 @@ import { AimdRecorder } from "@airalogy/aimd-recorder"
 import { createExampleRecord } from "@airalogy/aimd-recorder/record"
 import { parseAndExtract } from "@airalogy/aimd-renderer"
 import { computed, ref, watch } from "vue"
+import { useAimdToolbar } from "../composables/useAimdToolbar"
 
+const { expanded: toolbarExpanded } = useAimdToolbar("protocol")
 const zh = navigator.language.startsWith("zh")
 const label = (cn: string, en: string) => zh ? cn : en
 const source = ref("# Synthetic example\n\n{{var|measurement: float}}\n")
@@ -65,7 +67,7 @@ function save() {
     <pre v-if="status" role="status">{{ status }}</pre>
     <div class="columns">
       <section aria-label="Protocol editor">
-        <aimd-editor v-model="source" v-model:mode="mode" :keep-inactive-editors-mounted="false" :locale="locale" />
+        <aimd-editor v-model:toolbar-expanded="toolbarExpanded" toolbar-collapsible v-model="source" v-model:mode="mode" :keep-inactive-editors-mounted="false" :locale="locale" />
       </section>
       <section aria-label="Recorder preview">
         <aimd-recorder ref="recorder" v-model="values" :content="source" :locale="locale" :show-search="false" :request-collector-permission="() => false" />

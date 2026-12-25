@@ -7,14 +7,14 @@ import { aiIndependentSpecs, profileSpecs, runBrowserMatrix } from "./e2e-matrix
 
 const fileFor = name => `tests/e2e/specs/${name}.spec.ts`
 const isSpec = path => /^tests\/e2e\/specs\/[\w-]+\.spec\.ts$/.test(path)
-const workSpecs = ["project-work", "project-work-usability", "my-work", "meeting-action-plan", "organization-research-overview", "meetings", "home-projects"]
+const workSpecs = ["project-work", "project-work-usability", "my-work", "meeting-action-plan", "meeting-continuity", "organization-research-overview", "meetings", "home-projects"]
 const areas = [
   [/^apps\/web\/src\/views\/project-protocols\/my\.vue$/, ["my-protocols", "my-protocol-filters"]],
   [/^apps\/web\/src\/views\/project\/(?:protocols|modules\/project-protocol-list)\.vue$/, ["project-protocol-toolbar", "protocol-description", "protocol-rating"]],
   [/^apps\/web\/src\/views\/home\/(?:index|components\/(?:continue-work|project-workspaces|pinned-items|pinned-manage-modal))\.vue$/, ["home-projects", "my-work", "workspace-shortcuts"]],
   [/^apps\/web\/src\/views\/home\/components\/(?:work-calendar|personal-event-editor)\.vue$/, ["work-calendar", "my-work", "home-projects"]],
   [/^apps\/web\/src\/views\/research-documents\/(?:index|document-list|document-calendar|project-workspace)\.vue$/, ["document-list-layout", "document-browsing", "document-locations", "document-ux", "research-documents"]],
-  [/^apps\/web\/src\/views\/project-work\//, workSpecs],
+  [/^apps\/web\/src\/views\/project-work\//, [...workSpecs, "work-gantt"]],
   [/^apps\/web\/src\/views\/meetings\//, [...workSpecs, "meeting-booking", "meeting-room-timeline", "meeting-speakers"]],
   [/^apps\/web\/src\/views\/project\/navigation-(?:layout|editor)\.vue$/, ["project-navigation", "organization-routing", "home-projects"]],
   [/^apps\/web\/src\/views\/home\/my-work\.vue$/, [...workSpecs, "work-calendar"]],

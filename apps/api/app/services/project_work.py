@@ -245,8 +245,12 @@ def work_snapshot(task, detail):
     }
 
 
-async def visible_snapshot(db, user, project, snapshot):
+async def visible_snapshot(db, user, project, snapshot, *, current_owner=True):
     snapshot = deepcopy(snapshot)
+    if current_owner and snapshot.get("assignee_person_id"):
+        from app.services.project_people import show_current_owners
+
+        await show_current_owners(db, [snapshot])
     plan = snapshot.get("planned_protocol")
     if plan:
         snapshot["planned_protocol"] = (await safe_evidence(db, user, project, [plan]))[0]

@@ -4,15 +4,23 @@ Open **Work → Meetings** for your meeting timeline and minutes shared with you
 
 Project Documents lists standalone documents by default, including manually written meeting notes. Searching titles or text, or selecting the meeting type, also finds accessible formal minutes and opens the corresponding meeting directly. In Meetings, expand Filters to narrow results by participant or dates.
 
+In a saved meeting, choose **Edit meeting details** next to the title to change the time, participants or visibility. Open the agenda or minutes and select **Edit agenda** or **Edit minutes** to edit that section alone. **Cancel** returns to reading. If you have unsaved changes, you can keep editing or discard them.
+
 Open Team → Add member to select organization accounts. Search by organization display name or username, choose each project role, and confirm the selection together. Accounts with a direct project role are omitted from the picker.
 
-Open Team next to Meetings to view accounts with project access and participants recorded by name. The second list includes unlinked contacts from the shared project directory. Names entered for a single meeting stay in that meeting.
+Open **Project → Team** to see members with access and the project directory. You can switch between people with and without linked accounts. Names entered for a single meeting stay in that meeting.
 
 Open Meetings in a Project to record a completed meeting. Enter its actual date; exact time is optional. Backdated minutes remain on the occurrence date. You may prepare an agenda before the meeting, with an optional scheduled time. Planned and cancelled meetings are excluded from occurred activity.
 
 ## Participants and access
 
-Select project accounts or record external participants by name and organization. Attendance distinguishes attended, invited, absent and unconfirmed. Attendance does not grant access. Project readers are the default audience; selected-member meetings require explicit viewer/commenter/editor grants. The author retains access and manages people and audience. Underlying project permissions are rechecked, and no membership or guest invitation is created. Audience applies to minutes and their history.
+When scheduling, choose project accounts or record external guests by name and organization. Use the invitation list to check attendance later.
+
+To record attendance, check the people present. You can mark everyone present and uncheck those absent, or use **Mark absent** next to a name. Bulk changes preserve confirmed absences. Untouched invitations appear as unconfirmed after the meeting. Remove only mistaken entries. You can undo the last removal before saving.
+
+Choose **Add a walk-in** to select a person or create a directory entry that can be linked to an account later. **This meeting only** records a name and optional organization without creating a directory entry. Walk-ins are marked present by default and receive no additional access to restricted materials, audio or transcripts. To correct attendance later, edit the meeting details and expand the participants section.
+
+Attendance does not grant access. Project readers are the default audience; selected-member meetings require explicit viewer/commenter/editor grants. The author retains access and manages people and audience. Underlying project permissions are rechecked, and no membership or guest invitation is created. Audience applies to minutes and their history.
 
 Meeting lists, document reads/history/browsing, activity counts and work evidence enforce the same meeting access. Minutes share one document and revision history. Attachments retain their own scope: meeting access does not make a project file participant-only or grant access to an otherwise private file. External-account invitations and guest sharing are not part of this delivery.
 
@@ -33,7 +41,9 @@ Open **Work → Calendar** or select **View calendar** on Home. Pin Calendar fro
 
 ## Minutes, discussion and linked items
 
-Select **Discussion → Add comment** to add context without changing the minutes. Each comment keeps its author and timestamp.
+Add a comment, reply or post a retrospective after the meeting. All meeting readers can see these entries. With permission, you can start a work draft or a follow-up topic from an entry. Check the text and audience before saving, especially when taking a restricted discussion into project work. The original minutes are unchanged.
+
+Only the author can read personal notes while they retain meeting access. Personal notes cannot be replied to or converted to work or agenda topics.
 
 In a project meeting, open **Linked items → Add item** to create new work, link existing work or follow up on a previous meeting. Choose **Project members**, **Selected people** or **Only me** for a new item. A lock marks restricted items. Counts and assignee filters only include items visible to you. Expand the closed group to revisit completed or cancelled items.
 
@@ -53,11 +63,21 @@ Recurring schedules, reminders, real-time text collaboration, and transcription 
 
 ## Names, accounts and action batches
 
-A project person can be recorded by name before they register. Use “Add a person / link an account” in participant and work selectors. These contacts are shared within the project; a meeting-only name remains local to that meeting.
+Search by name or username when choosing participants, assignees or collaborators. Choose **Add person** at the bottom of the selector to save a name and an optional organization or note. When names match, reuse the existing entry or confirm that this is a different person. A meeting-only name stays out of the shared directory.
 
-Once the person has an account with project access, a project administrator can associate that account with the contact. The confirmation shows the number of responsible tasks affected. Existing assignments then appear in that account's My tasks without individual reassignment. Association grants no permissions, never merges matching names, and retains historical minutes and an account-link history. Administrators can correct a mistaken association.
+Under **Project → Team → Project people**, select the assignment or collaboration count to open the relevant work. You can assign work before someone registers. On single-organization installations, organization administrators can start a membership invitation here. If the account already exists, add the member to the project with an appropriate role as needed.
 
-Saved meetings open in reading mode. Use Edit to change the minutes. During creation, add several action rows and save the meeting and actions together. Existing minutes also accept batches or links to existing work. Paste one title per line, then fill in people, goals, acceptance and timing. Use a timing note for “before the next meeting” rather than guessing a date. A failed batch leaves no partial tasks and keeps the entered rows; retries reuse the same IDs.
+Once the account has project access, a project administrator can choose **Edit or link**. Verify the account and the number of affected assignments before saving. Open assignments appear in My work without individual reassignment. A project can link each account to one person. To correct a link, edit the linked person, clear or replace the account and confirm. The link grants no project access. Names in past meetings and account-link history are retained.
+
+Saved meetings open in reading mode. Use Edit to change the minutes. During creation, add several action rows and save the meeting and actions together. Existing minutes also accept batches or links to existing work. Paste one title per line, then fill in people, goals, acceptance and timing. Enter a due date to track overdue items. For a relative deadline such as “before the next meeting”, use the timing note and leave the date blank. The system will not infer a date. A failed batch keeps the entered rows without creating partial work. Retries reuse the same IDs.
+
+Under **Item information**, the source meeting is where the item was created. Follow-up meetings include later discussions and planned reviews. Select a meeting to open its current content. Use its agenda or minutes history to find earlier versions. Open **Related materials** for other attachments and records.
+
+Choose **Depends on** for a project action. Select another draft in the same meeting or search this project by title or number. Rows can appear in any order. Circular dependencies are rejected.
+
+For example, both a requirements list and a feature audit can depend on collecting examples. Start either task or post updates while examples arrive. Once collection is marked complete, each task can be closed independently. Cancelling a prerequisite does not resolve it.
+
+Switch to **Dependencies** in the meeting's linked items. The graph opens in place and flows vertically in a narrow column or on a phone. Choose **Expand graph** for a larger view. Closing it preserves your selection. Select a card to see which other items in this meeting depend on it, then follow up to post progress or change its status. Direct prerequisites from the same project that are outside the meeting are labeled **Outside meeting** and excluded from meeting totals. Use the project's Dependencies view to trace effects across meetings.
 
 When preparing a weekly meeting, expand “Follow up on a previous meeting” and choose a held meeting you can view in the project. Review the current owner, blocker and next step, select unfinished items for discussion, then save the meeting. In a saved meeting, use the same picker under **Add item** and click “Add to this discussion”. Open an item by its title to update it across all linked meetings.
 
@@ -66,7 +86,7 @@ When preparing a weekly meeting, expand “Follow up on a previous meeting” an
 Give each deliverable its own action, with one assignee and optional collaborators. Leave the assignee blank if responsibility is undecided. Filter actions by person in the meeting or open the same work item from Project Work or My Work.
 
 - **Plan the work.** Choose this week, next week, another week or long term. Weeks start on Monday. Earlier plans stay visible until someone reschedules them. Tasks with no explicit plan use their due date for grouping. Tasks with neither appear under Unscheduled.
-- **Follow up.** Post a comment, describe a blocker or request review. Rescheduling records your explanation and preserves the current state. Moving work to another week leaves the due date intact unless you change it too.
+- **Follow up.** Post a comment, describe a blocker or request review. For project issues choose **More → Reschedule**. For personal and restricted tasks choose **Reschedule** directly. Rescheduling records your explanation and preserves the current state. Moving work to another week leaves the due date intact unless you change it too.
 - **Close or reopen.** Describe the result and provide completion criteria for project work. Give a reason when cancelling. Cancelled items are counted separately and excluded from completion ratios. Use Closed in My Work to review, comment or reopen.
 - **Check access.** Project feedback follows work item permissions. Personal and restricted feedback is visible only to the task audience. Only its creator and assignee can update it. Assignment does not grant access to the meeting or its sources.
 
@@ -82,7 +102,7 @@ Upload a recording or import an SRT, WebVTT or UTF-8 text transcript under Recor
 
 After import, review speaker suggestions by display name or account handle. Attendees appear first. Accept individual accounts, select all unique matches, or skip linking. For generic labels or ambiguous names, choose the account manually. A single segment can also be reassigned. Saving confirms the links without granting access. Download the original bytes at any time, or export corrected text and timed subtitles.
 
-On deployments with Aira configured, the organizer can generate draft minutes from the transcript, review the result and then save it. When a decision or action in the draft has a matching source excerpt, Aira adds a link to that passage. Readers with source access can open it and play the recording if available. Sharing minutes alone grants access only to the shared edition. Minutes accept Markdown and AIMD. Imported .md files retain plain Markdown semantics, while .aimd files use Airalogy extensions.
+On deployments with Aira configured, the organizer can generate draft minutes from the transcript, review the result and then save it. When a decision or action in the draft has a matching source excerpt, Aira adds a link to that passage. Readers with source access can open it and play the recording if available. Sharing minutes alone grants access only to the shared edition. Agendas and minutes use Airalogy Markdown (AIMD). Import `.md` or `.aimd` into the editor and download minutes as `.aimd`. Markdown field examples stay literal. Choose **Upload files** in Meeting materials to keep the original file. Existing shares remain pinned to the shared edition.
 
 ## Schedule a meeting
 
@@ -90,9 +110,40 @@ Use **Schedule meeting** in a project's Meetings tab or in My Work for an organi
 
 Single-organization installations use the current organization automatically. Users with more than one eligible organization choose one. Under organization settings, managers can register meeting rooms. Choose a listed room to reserve it across all projects, type a one-off location, or leave it open. A location can accompany an online meeting link. Rescheduling conflicts preserve the original booking. Cancelling releases the room.
 
+### Record a meeting on its existing booking
+
+After the scheduled start, the organizer can choose **Take notes**. Saving notes uses the meeting’s existing audience and leaves it scheduled. After the end, the organizer sees **Awaiting confirmation** and can select **Add meeting record** in the list, calendar or meeting itself. If it did not take place, reschedule or cancel it and review the change before saving.
+
+1. For a project meeting, check the actual start and the attendance list. Check attendance now or save and complete it later. Organization meetings use the booked time. Edit the booking first if it changed.
+2. Write minutes or expand the audio and transcript section. Uploaded files are saved immediately and remain if you cancel editing. Review the transcript before asking Aira to draft minutes.
+3. Choose **Save and mark as held**. The link, agenda, materials and linked work stay with the same meeting. You can add minutes later and follow up on linked work.
+
+Create a separate past meeting only when there was no booking.
+
 ### Find a time for a room
 
 Choose **Find a time** beside Location, then set the day and duration. On a desktop, compare rooms on the timeline and click or drag across a free interval. As you drag, the blue band shows your range and the summary gives the room, times and duration. An orange striped band marks an unavailable range. On a phone, choose a room and tap an available start time. Select **Show all hours** for early or late meetings. **Use this time** returns the room and interval to the form, retaining the subject and participants. The room is held when you confirm the booking. If someone else books it first, open the picker again to choose another time.
+
+### From deliverable to review
+
+1. Maintain your roadmap in project documents. Authors can pin the current document to the project overview. Submit a specific document revision with a progress update on the related item. Readers can still open that revision after the document changes.
+2. Schedule a follow-up from a held meeting. Review the proposed title, time, people and audience. Save without a reservation if the time is undecided. Suggested attendance grants no access and sends no calendar invitation.
+3. The optional AIMD agenda opens in Visual mode. Switch to Source to edit the text directly. Expand **Writing tips** for formatting examples. A short note, a template or a detailed schedule with presenters and decisions all work. Link a document revision submitted with a previous update.
+4. Check the items to continue tracking. Both meetings show the current state of those same items. Follow the links between meetings. History shows the agenda and reading list at that revision, subject to current source permissions.
+
+### Add meeting materials
+
+Planned meetings open on the agenda. Held meetings open on minutes or, when minutes are empty and the reader has source access, on available recordings and transcripts. Agenda edits leave formal minutes unchanged.
+
+Use **Add material** under the agenda during scheduling and editing, or open **Meeting materials** directly in a saved meeting. You can drop multiple files. Queued uploads start after saving the meeting. If some fail, keep the page open and retry the remaining files.
+
+- **Upload files** stores originals. Find them by filename or meeting title in the project file library under **From meetings**.
+- **Write a document** creates a readable AIMD attachment in the project documents view under **From meetings**. Maintain ongoing roadmaps as project documents and reference a specific revision for review.
+- **Link an existing resource** keeps the existing resource and its access rules. Save your selection to associate the reference.
+
+New attachments default to invited or attending accounts on the original list. A name alone grants no access. You can choose all meeting readers or specific authorized accounts. The organizer and uploader retain access. Everyone must still be able to open the project and meeting. Unlinking keeps the original and its permissions in **From meetings**, where it can be linked back. Audio and transcripts retain separate permissions.
+
+When AI is enabled, editors can request agenda suggestions with a focus or draft a retrospective. Review the briefing and choose whether to append the topics. Aira uses minutes, agenda, recent progress on linked project work and names of accessible project references. Discussion, personal notes, recordings and transcripts are excluded from this request. Review and save or post the result yourself.
 
 ### Schedule with Feishu
 

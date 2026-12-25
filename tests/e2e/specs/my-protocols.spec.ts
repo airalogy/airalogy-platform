@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test"
+import { loadFixtures } from "./fixtures"
 
 test("my protocols shows each Protocol's Lab and Project", async ({ page }) => {
-  await page.goto("/protocols/my")
+  // Other specs may import newer Protocols into different Projects.
+  const { project } = await loadFixtures()
+  await page.goto(`/protocols/my?project=${project.id}`)
 
   const filters = page.getByRole("search", { name: "Search protocol name" })
   await expect(filters.getByRole("textbox", { name: "Search protocol name" })).toHaveValue("")

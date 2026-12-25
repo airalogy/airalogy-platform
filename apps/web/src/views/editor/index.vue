@@ -3,6 +3,7 @@
     ref="editorRef"
     :style="{ '--aira-rail-width': `${panelWidth}px`, '--aira-header-height': '0px', 'width': aira.expanded.value && !panelDrawer ? 'calc(100% - var(--aira-rail-width))' : '100%' }"
     v-model:is-preview-mode="isPreviewMode"
+    :has-record-fields="hasRecordFields"
     v-model:is-full-screen="isFullScreen"
     :save-disabled="editBlocked || loading || (!isReadOnly && !validationPanel)" :loading="loading" :protocol-info="protocolInfo" :side-menus="sideMenus" :emit-zip="false" :package-id="packageId" :reload-flag="reloadFlag" :is-read-only="isReadOnly" @save:dry="handleSaveProtocol" @new-file="handleNewProtocol"
   >
@@ -56,12 +57,14 @@
         <div class="relative min-h-0 flex-1">
           <template v-if="showAimdEditor">
             <aimd-editor
+              v-model:toolbar-expanded="toolbarExpanded" toolbar-collapsible
               v-if="authorMode === 'source'" data-testid="protocol-source-editor"
               :model-value="liveProtocolContent" mode="source" :locale="locale" :readonly="isReadOnly"
               class="size-full" :min-height="0" :keep-inactive-editors-mounted="false"
               @update:model-value="handleAuthorChange" @update:mode="authorMode = $event"
             />
             <aimd-recorder-wysiwyg-surface
+              v-model:toolbar-expanded="toolbarExpanded" toolbar-collapsible
               v-else :key="visualSourceRevision" data-testid="protocol-visual-editor" :content="liveProtocolContent" :locale="locale" :readonly="isReadOnly"
               class="h-full overflow-auto" :min-height="0" :show-mode-switch="true"
               :request-collector-permission="denyCollector"
@@ -114,7 +117,7 @@
           <aimd-markdown-preview
             ref="rawRef"
             :content="liveProtocolContent"
-            :mermaid-component="MermaidBlock"
+            :render-options="previewOptions"
             :resolve-url="resolveProtocolFile"
             body-class="markdown-body"
             mode="preview"
@@ -128,7 +131,8 @@
     </template>
     <template #preview>
       <protocol-example-preview
-        :key="route.fullPath" :active="isPreviewMode" :content="liveProtocolContent" :resolve-asset="resolveProtocolFile"
+        :key="route.fullPath" :content="liveProtocolContent" :resolve-asset="resolveProtocolFile"
+        :fields="rawRef?.rendering ? undefined : rawRef?.fields"
         :schema="exampleValidationSchema" :assigned="exampleAssignedFields"
         :model-source="liveModelContent || protocolModel" :assigner-source="liveAssignerContent || protocolAssigner"
       />
@@ -199,7 +203,7 @@ import type { BreadcrumbSection } from "@/components/Layout/protocol-title-secti
 import type { ProtocolData } from "@/constants/protocol"
 import type { ProtocolSourceFile } from "@/service/api/protocol-generate"
 import type { ProtocolImprovementProposal } from "@/service/api/research-assets"
-import type { AimdTemplateEnv } from "@airalogy/aimd-core/types"
+import type { ExtractedAimdFields } from "@airalogy/aimd-core/types"
 import type { ExposeState } from "@airalogy/components/monaco-editor/layout.vue"
 import type { DiffModelInfo, ModelInfo } from "@airalogy/components/monaco-editor/store/editorStore"
 import type { ProtocolModels } from "@airalogy/shared"
@@ -211,6 +215,7 @@ import ContextAiraPanel from "@/components/common/context-aira-panel.vue"
 import ProtocolTitleSection from "@/components/Layout/protocol-title-section.vue"
 import ProtocolInfoCard from "@/components/protocol/protocol-info-card.vue"
 import { useBoolean, useClosableMessage, useLoading, useRouterPush, useShowModal } from "@/composables"
+import { useAimdToolbar } from "@/composables/useAimdToolbar"
 import { useAiraPanelSize } from "@/composables/useAiraPanelSize"
 import { provideWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { DEFAULT_FILE_ID_MAP } from "@/constants/protocol"
@@ -221,12 +226,12 @@ import { fetchProtocolImprovement } from "@/service/api/research-assets"
 import { useInstanceStore } from "@/store/modules/instance"
 import { preserveVisualFenceMetadata } from "@/utils/recorderMarkdown"
 import { resolveProtocolFile as resolveProtocolFileUtil } from "@/utils/resolveProtocolFile"
+import { collectAimdRecordFieldRefs } from "@airalogy/aimd-core/utils"
 import { AimdEditor } from "@airalogy/aimd-editor/vue"
 import { AimdRecorderWysiwygSurface } from "@airalogy/aimd-recorder"
 import { AimdMarkdownPreview } from "@airalogy/aimd-renderer/vue"
 import { useChatProvider } from "@airalogy/components/chat/providers/useChatProvider"
 import { useChatStore } from "@airalogy/components/chat/store"
-import MermaidBlock from "@airalogy/components/markdown-editor/modules/mermaid/mermaid-block.vue"
 import { readProtocolArchive, useFileUpload } from "@airalogy/components/monaco-editor/composables/useFileUpload"
 import EditorLayout from "@airalogy/components/monaco-editor/layout.vue"
 import EditorChatPanel from "@airalogy/components/monaco-editor/modules/panel/chat.vue"
@@ -901,7 +906,6 @@ onMounted(async () => {
     await initializeEditor()
 })
 
-const { bool: contentReady, setTrue: setContentReady } = useBoolean()
 const { bool: modelLoading, setTrue: setModelLoading, setFalse: stopModelLoading } = useBoolean()
 
 const protocolModel = computed(() => {
@@ -998,6 +1002,7 @@ const showAimdEditor = computed(() => {
   return activeFileId === DEFAULT_FILE_ID_MAP.protocol || activeFileName === "protocol.aimd"
 })
 
+const { expanded: toolbarExpanded } = useAimdToolbar("protocol")
 const { locale } = useI18n()
 const denyCollector = () => false
 function handleAuthorChange(value: string) {
@@ -1171,50 +1176,23 @@ const exampleAssignedFields = computed(() => Object.entries(exampleVersion.value
 
 // AIMD preview
 
-interface AimdMarkdownPreviewExpose {
-  env: AimdTemplateEnv
-  reload: () => Promise<void>
-  rootElement: HTMLElement | null
-}
+const previewOptions = computed(() => ({ locale: locale.value }))
+const rawRef = ref<{ fields: ExtractedAimdFields, rendering: boolean, rootElement: HTMLElement | null }>()
+// The renderer already extracts the fields while processing the document.
+const hasRecordFields = computed(() => collectAimdRecordFieldRefs(rawRef.value?.fields).length > 0)
+const isPreviewMode = ref(route.query.preview === "form")
 
-const rawRef = ref<AimdMarkdownPreviewExpose>()
-const isPreviewMode = ref(true)
-
-watch([protocolModel, liveProtocolContent, liveTomlContent, isPreviewMode], async ([modelCode, aimdContent, tomlContent, isPreviewModeVal], [prevModelCode, prevAIMDContent, prevTomlContent, prevIsPreviewModeVal]) => {
-  // Skip if no content at all (initial state before loading)
-  if (!aimdContent && !prevAIMDContent) {
-    // Only set to null if model code is also empty
-    if (!modelCode && !prevModelCode) {
-      setContentReady()
-      return
-    }
-  }
-
-  if (modelCode === prevModelCode && aimdContent === prevAIMDContent && tomlContent === prevTomlContent && isPreviewModeVal === prevIsPreviewModeVal) {
-    if (contentReady.value) {
-      return
-    }
-  }
-
+watch(liveTomlContent, (tomlContent) => {
+  if (!tomlContent)
+    return
   try {
-    if (isPreviewModeVal) {
-      // Update protocol data when TOML changes
-      if (tomlContent && tomlContent !== prevTomlContent) {
-        uploadModel.value.tomlContent = tomlContent
-        processUpdatedTomlContent(uploadModel, protocolData)
-      }
-    }
-    else {
-      rawRef.value?.reload?.()
-    }
+    uploadModel.value.tomlContent = tomlContent
+    processUpdatedTomlContent(uploadModel, protocolData)
   }
   catch (e) {
     console.error("[Editor Watch] Error:", e)
   }
-  finally {
-    setContentReady()
-  }
-}, { immediate: true })
+})
 </script>
 
 <style scoped lang="sass">

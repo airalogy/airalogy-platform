@@ -13,7 +13,7 @@ declare module "frappe-gantt" {
       tasks: Task[],
       options: {
         view_mode: string
-        view_modes: string[]
+        upper_header_height: number
         language: string
         readonly_dates: boolean
         readonly_progress: boolean
@@ -29,6 +29,7 @@ declare module "frappe-gantt" {
     gantt_start: Date
     gantt_end: Date
     setup_gantt_dates(refresh: boolean): void
+    get_bar(id: string): { update_arrow_position: () => void }
     bind_bar_events(): void
     refresh(tasks: Task[]): void
     change_view_mode(mode: string): void

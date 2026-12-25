@@ -66,7 +66,13 @@ async def assert_research_file_upload_quota(
     # Project DataAsset. Count each logical output as well, including failed
     # jobs' retained uploads, so deduplication and private scope cannot bypass
     # the same storage quota used by every other research-file writer.
+    from app.models.meeting import MeetingAsset
+
     logical_files = union_all(
+        select(ResearchFileBlob.size_bytes.label("size_bytes"))
+        .select_from(MeetingAsset)
+        .join(ResearchFileBlob, ResearchFileBlob.id == MeetingAsset.blob_id)
+        .where(MeetingAsset.author_id == user_id),
         select(ResearchFileBlob.size_bytes.label("size_bytes"))
         .select_from(ExternalAnalysisFile)
         .join(AnalysisRun, AnalysisRun.id == ExternalAnalysisFile.run_id)

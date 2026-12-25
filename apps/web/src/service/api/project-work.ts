@@ -54,7 +54,17 @@ export interface WorkContent {
   dependency_ids: string[]
   evidence: WorkEvidence[]
 }
+export interface WorkReference {
+  id: string
+  work_number?: number | null
+  state: WorkState
+  title: string
+  assignee_name?: string | null
+  href: string
+}
 export interface ProjectWork extends WorkContent {
+  prerequisites?: (WorkReference | null)[]
+  dependents?: WorkReference[]
   resume_state?: WorkState | null
   work_number?: number | null
   assignee_name?: string | null
@@ -86,6 +96,8 @@ export interface WorkEvent {
     scope?: string
     outcome?: string
     occurred_at?: string | null
+    reply_to?: string
+    reply_preview?: { actor: string | null, body: string }
     supersedes?: string
     reason?: string
     state?: WorkState
@@ -127,9 +139,13 @@ export function blankWork(): WorkContent {
   }
 }
 export function workContent(item: WorkContent): WorkContent {
-  return Object.fromEntries(
+  const content = Object.fromEntries(
     Object.keys(blankWork()).map(key => [key, item[key as keyof WorkContent] ?? blankWork()[key as keyof WorkContent]]),
   ) as unknown as WorkContent
+  // A linked account is projected for older readers. Keep one writable owner.
+  if (content.assignee_person_id)
+    content.assignee_user_id = null
+  return content
 }
 export function evidencePayload(items: WorkEvidence[]) {
   return items
@@ -240,6 +256,7 @@ export function addWorkActivity(
     scope: string
     outcome: string | null
     occurred_at: string | null
+    reply_to?: string | null
     supersedes: string | null
     evidence: WorkEvidence[]
   },

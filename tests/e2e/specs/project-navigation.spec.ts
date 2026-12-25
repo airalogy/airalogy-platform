@@ -201,7 +201,8 @@ test("narrow project navigation keeps meeting actions and the selected tab acces
   const more = page.getByTestId("project-more")
   const aira = page.getByTestId("project-aira")
   const nav = page.locator(".project-tabs > .n-tabs-nav")
-  const selected = nav.locator('.n-tabs-tab--active[data-name="project-meetings"] .n-tabs-tab__label')
+  const meetingTab = nav.locator(".n-tabs-tab--active[data-name='project-meetings']")
+  const selected = meetingTab.locator(".n-tabs-tab__label")
   await expect(aira).toBeVisible()
   for (const width of [390, 320, 733, 1049, 1440, 375]) {
     await page.setViewportSize({ width, height: 844 })
@@ -213,6 +214,11 @@ test("narrow project navigation keeps meeting actions and the selected tab acces
     if (single)
       await expect(nav.getByRole("button", { name: "分享", exact: true })).toBeInViewport({ ratio: 1 })
     const tab = (await selected.boundingBox())!
+    const indicator = (await nav.locator(".n-tabs-bar").boundingBox())!
+    const gap = indicator.y - tab.y - tab.height
+    expect((await meetingTab.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect(gap).toBeGreaterThanOrEqual(4)
+    expect(gap).toBeLessThanOrEqual(10)
     const menu = (await more.boundingBox())!
     const action = (await aira.boundingBox())!
     expect(Math.abs(tab.y + tab.height / 2 - menu.y - menu.height / 2)).toBeLessThan(2)

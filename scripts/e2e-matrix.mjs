@@ -25,7 +25,7 @@ export const aiIndependentSpecs = [
 
 const fileFor = name => `tests/e2e/specs/${name}.spec.ts`
 export const profileSpecs = new Map([
-  ...["external-collaborators", "meeting-action-plan", "my-work", "organization-backup-settings", "organization-management", "organization-modules", "organization-ownership", "single-organization-workspace", "unit-workspace"].map(name => [fileFor(name), ["single_organization"]]),
+  ...["external-collaborators", "meeting-action-plan", "meeting-continuity", "my-work", "organization-backup-settings", "organization-management", "organization-modules", "organization-ownership", "single-organization-workspace", "unit-workspace"].map(name => [fileFor(name), ["single_organization"]]),
   [fileFor("single-lab-workspace"), ["single_lab"]],
   [fileFor("workspace-sharing"), ["single_organization", "single_lab"]],
 ])

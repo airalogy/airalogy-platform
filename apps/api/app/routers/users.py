@@ -235,6 +235,9 @@ class UserProjectQueryParams(BaseModel):
         ]
         | None
     ) = None
+    name_contains: Annotated[
+        str, StringConstraints(min_length=1, max_length=64, strip_whitespace=True)
+    ] | None = None
     lab_uid: UidStr | None = None
 
 
@@ -361,8 +364,12 @@ async def get_user_projects(
     """
 
     project_filter_conditions = Project.conditions_from_dict(
-        params.model_dump(exclude_none=True, exclude={"lab_uid"})
+        params.model_dump(exclude_none=True, exclude={"lab_uid", "name_contains"})
     )
+    if params.name_contains:
+        project_filter_conditions.append(
+            Project.name.icontains(params.name_contains, autoescape=True)
+        )
     project_filter_conditions.append(Project.deleted_at.is_(None))
     if config.is_single_lab:
         project_filter_conditions.append(

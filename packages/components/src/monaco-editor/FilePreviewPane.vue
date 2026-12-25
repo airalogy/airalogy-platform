@@ -6,6 +6,7 @@
     :theme-overrides="{ tabFontSizeMedium: '14px', tabPaddingMediumSegment: '3px 6px', tabBorderRadius: '6px' }"
     pane-class="overflow-y-auto rounded-lg !p-3 bg-white"
     :disabled="props.disabled"
+    :value="props.hasRecordFields && props.isPreviewMode ? 'preview' : 'raw'"
     @update-value="handleChangeMode"
   >
     <template #prefix>
@@ -26,11 +27,11 @@
         </template>
       </n-button>
     </template>
-    <n-tab-pane name="preview" :tab="$t('editor.previewTabs.form')" display-directive="show">
-      <slot name="preview" />
-    </n-tab-pane>
     <n-tab-pane name="raw" :tab="$t('editor.previewTabs.document')" display-directive="show">
       <slot name="raw" />
+    </n-tab-pane>
+    <n-tab-pane v-if="props.hasRecordFields" name="preview" :tab="$t('editor.previewTabs.form')" display-directive="show:lazy">
+      <slot name="preview" />
     </n-tab-pane>
 
     <!-- Content Area -->
@@ -51,12 +52,13 @@ interface Props {
   compact?: boolean
   isFullScreen?: boolean
   isPreviewMode?: boolean
+  hasRecordFields?: boolean
   disabled?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   isFullScreen: false,
-  isPreviewMode: true,
+  isPreviewMode: false,
   disabled: false,
 })
 

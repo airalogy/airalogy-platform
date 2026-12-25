@@ -70,17 +70,30 @@ async function verifyTranscript(page: Page, request: APIRequestContext, width: n
     await organization.selectOption(lab)
   await page.getByLabel("会议主题").fill(title)
   await page.getByText("文稿工具", { exact: true }).click()
-  await page.getByLabel("正文格式").selectOption("md")
+  await expect(page.getByLabel("正文格式")).toHaveCount(0)
   const minutesSource = "## 本次决定\n\n- 第一项\n- 第二项\n\n| 工作 | 负责人 |\n| --- | --- |\n| 核对 | 主持人 |"
-  await page.getByLabel("会议纪要", { exact: true }).fill([minutesSource, "", "```text", "long_code_line".repeat(24), "```"].join("\n"))
+  const md = [minutesSource, "", "字段示例 {{var|example: int}}", "", "```text", "long_code_line".repeat(24), "```"].join("\n")
+  await page.locator('input[type="file"][accept=".md,.aimd"]').setInputFiles({ name: "周会纪要.md", buffer: Buffer.from(md), mimeType: "text/markdown" })
+  const aimd = md.replace("{{var|example: int}}", "`{{var|example: int}}`")
+  const editor = page.getByTestId("organization-minutes-body")
+  await expect(editor.locator(".ProseMirror")).toContainText("{{var|example: int}}")
+  await editor.getByRole("button", { name: "源码", exact: true }).click()
+  await expect(editor.locator(".monaco-editor")).toBeVisible()
+  await editor.getByRole("button", { name: "可视化", exact: true }).click()
+  await expect(editor.locator(".ProseMirror")).toContainText("本次决定")
   const savedRoom = page.waitForResponse(response =>
     response.request().method() === "PUT" && /\/meeting-workspace\/rooms\/[^/]+$/.test(new URL(response.url()).pathname),
   )
   await page.getByRole("button", { name: "保存", exact: true }).click()
   const saved = await savedRoom
   expect(saved.ok()).toBeTruthy()
-  expect(await saved.json()).toMatchObject({ lab_id: lab, title })
+  expect(await saved.json()).toMatchObject({ lab_id: lab, title, body_format: "aimd", body: aimd })
   await expect(page.getByRole("heading", { name: title })).toBeVisible()
+  const exported = page.waitForEvent("download")
+  await page.getByRole("button", { name: /\.aimd$/ }).click()
+  const minutesFile = await exported
+  expect(minutesFile.suggestedFilename()).toBe(`${title}.aimd`)
+  expect(await readFile(await minutesFile.path(), "utf8")).toBe(aimd)
   const optionsUrl = `**/meeting-workspace/organizations/${lab}/options*`
   await page.route(optionsUrl, route => route.fulfill({ status: 422, json: { detail: "Invalid options" } }))
   await page.getByTestId("meeting-add-item").click()
@@ -246,17 +259,27 @@ async function verifyTranscript(page: Page, request: APIRequestContext, width: n
   await expect(page.getByRole("button", { name: "引用此时间点" })).toHaveCount(0)
   await page.getByRole("button", { name: "会议纪要", exact: true }).click()
   await page.getByRole("button", { name: "修改", exact: true }).click()
-  const body = page.getByRole("textbox", { name: "会议纪要" })
-  await body.fill("决定：。下次复核。\n\n[旧时间引用](#recording-0)")
-  await body.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(3, 3))
   await expect(page.getByRole("button", { name: "引用发言" })).toBeHidden()
   await page.getByText("文稿工具", { exact: true }).click()
+  await page.locator('input[type="file"][accept=".md,.aimd"]').setInputFiles({
+    name: "纪要.aimd",
+    mimeType: "text/plain",
+    buffer: Buffer.from("决定：。下次复核。\n\n[旧时间引用](#recording-0)"),
+  })
+  await page.getByRole("button", { name: "确认", exact: true }).click()
+  const paragraph = editor.locator(".ProseMirror p").filter({ hasText: "决定：。下次复核。" })
+  await paragraph.click()
+  await paragraph.evaluate(el => window.getSelection()!.collapse(el.firstChild!, 3))
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.anchorOffset)).toBe(3)
   await page.getByRole("button", { name: "引用发言" }).click()
   const picker = page.getByRole("dialog", { name: "引用发言" })
   await picker.getByRole("textbox").fill(statement)
   await picker.getByRole("button", { name: /访客.*周五复核清单/ }).click()
-  await expect(body).toHaveValue(/^决定：\[00:00:02 · 访客\]\(#meeting-cue-[\da-f-]+\)。下次复核。\n\n\[旧时间引用\]\(#recording-0\)$/)
+  const citationSave = page.waitForResponse(r => r.request().method() === "PUT" && /\/meeting-workspace\/rooms\/[^/]+$/.test(new URL(r.url()).pathname))
   await page.getByRole("button", { name: "保存", exact: true }).click()
+  const revision = await (await citationSave).json()
+  expect(revision.body_format).toBe("aimd")
+  expect(revision.body.trimEnd()).toMatch(/^决定：\[00:00:02 · 访客\]\(#meeting-cue-[\da-f-]+\)。下次复核。\n\n\[旧时间引用\]\(#recording-0\)$/)
   await page.reload()
   await page.getByRole("link", { name: "旧时间引用" }).click()
   await expect(page.locator('.transcript-cue[aria-current="location"]')).toContainText("原稿署名")
@@ -290,14 +313,20 @@ async function verifyTranscript(page: Page, request: APIRequestContext, width: n
   await expect(linked).toHaveCount(0)
   const draftApi = "**/rooms/*/draft?locale=zh"
   const draftButton = page.getByRole("button", { name: "用 Aira 起草纪要" })
-  await page.route(draftApi, route => route.fulfill({ status: 409, json: { detail: "Transcript changed" } }), { times: 1 })
+  const drafted = `## 待办\n\n- 访客将在周五复核清单。 [查看原话](${sourceHref})`
+  // Keep interception active across the conflict and retry. Replacing a
+  // one-shot route can let the next request reach a real model endpoint.
+  let attempts = 0
+  await page.route(draftApi, route => ++attempts === 1
+    ? route.fulfill({ status: 409, json: { detail: "Transcript changed" } })
+    : route.fulfill({ json: { body: drafted, actions: [] } }))
   await draftButton.click()
   await expect(page.getByRole("alert")).toContainText("起草期间逐字稿有更新")
-  const drafted = `## 待办\n\n- 访客将在周五复核清单。 [查看原话](${sourceHref})`
-  await page.route(draftApi, route => route.fulfill({ json: { body: drafted, actions: [] } }), { times: 1 })
   await draftButton.click()
   await page.getByRole("button", { name: "确认", exact: true }).click()
-  await expect(body).toHaveValue(drafted)
+  expect(attempts).toBe(2)
+  await expect(editor.locator(".ProseMirror")).toContainText("访客将在周五复核清单。")
+  await expect(editor.getByRole("link", { name: "查看原话" })).toHaveAttribute("href", sourceHref!)
   await page.getByRole("button", { name: "保存", exact: true }).click()
   await expect(page.getByRole("link", { name: "查看原话" })).toBeVisible()
   await page.reload()

@@ -92,6 +92,27 @@
     "path": "/meetings/aira/answer",
     "description": "Answer project questions with sources the requester can open."
   },
+  "meeting-preparation": {
+    "discovery": {
+      "group": "team",
+      "location": "meeting",
+      "title": { "zh": "准备下次会议与复盘", "en": "Prepare a follow-up or retrospective" },
+      "inputs": {
+        "zh": "本次纪要、关联事项进展与可见的交付材料名称",
+        "en": "Minutes, linked progress and accessible deliverable titles"
+      },
+      "result": {
+        "zh": "供审阅的议程或复盘草稿",
+        "en": "An editable agenda or retrospective draft"
+      }
+    },
+    "project_capability": "log.write",
+    "scenes": ["meeting"],
+    "mode": "draft",
+    "scope": "Editable project meeting and accessible work updates",
+    "path": "/meetings/{meeting_id}/prepare",
+    "description": "Draft the next agenda or a retrospective from an authorized project meeting."
+  },
   "project-conversation": {
     "discovery": {
       "group": "team",

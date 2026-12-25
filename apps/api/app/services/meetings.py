@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import Date, case, cast, exists, func, or_, select
 
 from app.models.meeting import Meeting, MeetingAccess, MeetingParticipant, MeetingWorkLink
+from app.services.meeting_plans import Agenda
 from app.models.project_person import ProjectPerson
 from app.models.research import ResearchTask
 from app.models.research_log import ResearchLogEntry
@@ -25,13 +26,17 @@ def meeting_day(time_zone):
     return cast(func.timezone(zone, ResearchLogEntry.occurred_at), Date)
 
 
-def attending_account(identity, user_id):
-    return select(MeetingParticipant.id).outerjoin(
+def attending_account(identity, user_id, *, include_walk_ins=False):
+    """Only personal calendar membership includes attendance-only accounts."""
+    participants = select(MeetingParticipant.id).outerjoin(
         ProjectPerson, ProjectPerson.id == MeetingParticipant.person_id
     ).where(
         MeetingParticipant.meeting_id == identity, MeetingParticipant.attendance != "absent",
-        or_(MeetingParticipant.user_id == user_id, ProjectPerson.user_id == user_id),
-    ).exists()
+        func.coalesce(MeetingParticipant.user_id, ProjectPerson.user_id) == user_id,
+    )
+    if not include_walk_ins:
+        participants = participants.where(MeetingParticipant.attendance_only.is_(False))
+    return participants.exists()
 
 
 class Participant(BaseModel):
@@ -70,6 +75,7 @@ class MeetingContent(BaseModel):
     occurred_at: datetime | None = None
     scheduled_at: datetime | None = None
     booking: Booking | None = None
+    agenda: Agenda | None = None
     time_precision: Literal["date", "datetime"] = "date"
     time_zone: str = Field(default="UTC", max_length=64)
     visibility: Literal["project", "selected"] = "project"

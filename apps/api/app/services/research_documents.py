@@ -23,6 +23,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.services.aimd_body import schema_source
 from app.services.knowledge import canonical_digest
 
 DOCUMENT_FORMAT = "airalogy.research-document.v1"
@@ -177,6 +178,7 @@ def _model(nodes, name="DocumentValues", depth=0):
 
 
 def document_schema(body: str) -> tuple[dict, dict]:
+    body = schema_source(body)
     diagnostics = validate_aimd(body)
     # SDK releases return a boolean tuple or raise for invalid syntax; parse_aimd
     # remains the source of the field definitions (not a second regex parser).
@@ -282,7 +284,7 @@ def validate_document(body: str, data: dict) -> dict[str, Any]:
                     }
                 )
     valid_quiz, quiz_errors = validate_record_quiz_answers_with_aimd(
-        {"data": {**data, "quiz": data.get("quiz", {})}}, body
+        {"data": {**data, "quiz": data.get("quiz", {})}}, schema_source(body)
     )
     if not valid_quiz:
         errors.extend(

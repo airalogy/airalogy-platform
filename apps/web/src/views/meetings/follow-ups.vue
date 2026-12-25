@@ -13,6 +13,7 @@ import {
 import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { createResearchDocumentId } from "@/utils/research-document-id"
 import PlanPicker from "@/views/project-work/plan-picker.vue"
+import { useDiscardNewWork } from "@/views/project-work/useDiscardNewWork"
 import ChevronIcon from "~icons/tabler/chevron-down"
 import PlusIcon from "~icons/tabler/plus"
 import { useI18n } from "vue-i18n"
@@ -30,8 +31,10 @@ const props = defineProps<{
   people?: ProjectPerson[]
   editing?: boolean
   disabled?: boolean
+  batchDirty?: boolean
+  batchSaving?: boolean
 }>()
-const emit = defineEmits<{ saved: [item: ProjectWork], link: [], openBatch: [], privateDirty: [value: boolean] }>()
+const emit = defineEmits<{ saved: [item: ProjectWork], link: [], openBatch: [], discardBatch: [], privateDirty: [value: boolean] }>()
 const features = useOrganizationModules()
 const { t } = useI18n()
 const tr = (key: string) => t(`page.meetingSpace.${key}`)
@@ -71,10 +74,6 @@ function openProject() {
     mode.value = "create"
   }
 }
-watch(() => props.editing, (editing) => {
-  if (editing)
-    openProject()
-}, { immediate: true })
 watch([canBatch, canPrivate], () => {
   if (props.meeting && audience.value === "project" && !canBatch.value)
     audience.value = "personal"
@@ -92,9 +91,8 @@ const description = ref("")
 const due = ref("")
 const week = ref<string | null>(null)
 const long = ref(false)
-watch([title, description, due, long, week, readers, assignee], () => {
-  emit("privateDirty", Boolean(title.value.trim() || description.value.trim() || due.value || long.value || week.value || readers.value.length || assignee.value))
-})
+const privateDirty = computed(() => Boolean(title.value.trim() || description.value.trim() || due.value || long.value || week.value || readers.value.length || assignee.value))
+watch(privateDirty, value => emit("privateDirty", value))
 const busy = ref(false)
 const listError = ref(false)
 const optionsError = ref(false)
@@ -102,6 +100,29 @@ const saveError = ref("")
 const loaded = ref(false)
 let sequence = 0
 let key = createResearchDocumentId()
+const confirmDiscard = useDiscardNewWork()
+const addButton = ref<{ $el: HTMLButtonElement }>()
+function resetPrivate() {
+  key = createResearchDocumentId()
+  title.value = description.value = due.value = saveError.value = ""
+  week.value = null
+  long.value = false
+  readers.value = []
+  assignee.value = null
+  project.value = props.meeting?.project_id || ""
+  audience.value = canBatch.value ? "project" : "personal"
+}
+async function cancelNew() {
+  if (!expanded.value || busy.value || props.batchSaving)
+    return
+  if ((privateDirty.value || props.batchDirty) && !await confirmDiscard(true))
+    return
+  emit("discardBatch")
+  resetPrivate()
+  close()
+  await nextTick()
+  addButton.value?.$el.focus()
+}
 async function load() {
   const ticket = ++sequence
   listError.value = false
@@ -173,13 +194,7 @@ async function save() {
       assignee_id: audience.value === "personal" ? null : assignee.value,
       readers: audience.value === "selected" ? readers.value : [],
     })
-    key = createResearchDocumentId()
-    title.value = description.value = due.value = ""
-    week.value = null
-    long.value = false
-    readers.value = []
-    assignee.value = null
-    audience.value = canBatch.value ? "project" : "personal"
+    resetPrivate()
     close()
     await load()
   }
@@ -203,14 +218,17 @@ defineExpose({ fromSelection, close, openProject })
   <section :id="meeting ? 'meeting-actions' : undefined" class="follow-ups space-y-3">
     <meeting-action-list :meeting="features.enabled('work') ? meeting : undefined" :members="members" :people="people" :tasks="visibleTasks" :loaded="loaded" @saved="emit('saved', $event)" @refresh="load">
       <template #tools>
-        <n-dropdown v-if="menu.length > 1" trigger="click" placement="bottom-end" :options="menu" @select="choose">
-          <n-button size="small" type="primary" :disabled="busy || disabled" data-testid="meeting-add-item">
+        <n-button v-if="expanded" size="small" :disabled="busy || batchSaving" data-testid="meeting-cancel-new" @click="cancelNew">
+          <template #icon><icon-tabler-x /></template>{{ t("common.cancel") }}
+        </n-button>
+        <n-dropdown v-else-if="menu.length > 1" trigger="click" placement="bottom-end" :options="menu" @select="choose">
+          <n-button ref="addButton" size="small" type="primary" :disabled="busy || disabled" data-testid="meeting-add-item">
             <template #icon>
               <plus-icon />
             </template>{{ t("page.meetings.addItem") }}<chevron-icon class="ml-1" />
           </n-button>
         </n-dropdown>
-        <n-button v-else-if="menu.length" type="primary" size="small" :disabled="busy || disabled" data-testid="meeting-add-item" @click="choose(menu[0].key)">
+        <n-button v-else-if="menu.length" ref="addButton" type="primary" size="small" :disabled="busy || disabled" data-testid="meeting-add-item" @click="choose(menu[0].key)">
           <template #icon>
             <plus-icon />
           </template>{{ menu[0].key === 'create' ? t('page.meetings.addItem') : menu[0].label }}
@@ -236,19 +254,19 @@ defineExpose({ fromSelection, close, openProject })
       <div v-show="mode" class="composer">
         <header class="tasks-head">
           <label v-if="expanded" class="visibility">{{ tr("audience") }}
-            <select v-model="audience" :disabled="busy" data-testid="item-visibility" @change="batch && emit('openBatch')">
+            <select v-model="audience" :disabled="busy || batchSaving" data-testid="item-visibility" @change="batch && emit('openBatch')">
               <option v-if="canBatch || (!meeting && projects.length && features.enabled('work'))" value="project">{{ tr("project") }}</option>
               <option v-if="canPrivate" value="selected">{{ tr("selected") }}</option>
               <option v-if="canPrivate" value="personal">{{ tr("personal") }}</option>
             </select>
           </label>
           <strong v-else>{{ menu.find(item => item.key === mode)?.label }}</strong>
-          <n-button size="small" text :disabled="busy" @click="close">
+          <n-button v-if="!expanded" size="small" text :disabled="busy" @click="close">
             {{ t("common.collapse") }}
           </n-button>
         </header>
         <div v-show="expanded && batch">
-          <slot name="project" />
+          <slot name="project" :cancel="cancelNew" />
         </div>
         <slot v-if="mode === 'link'" name="link" />
         <slot v-if="mode === 'previous'" name="previous" />
@@ -291,12 +309,15 @@ defineExpose({ fromSelection, close, openProject })
             value-field="id"
             label-field="name"
           /></label>
-          <div>{{ t("page.actions.plan") }}<plan-picker v-model:week="week" v-model:long-term="long" :disabled="busy" /></div>
-          <label>{{ tr("due") }} <input v-model="due" type="date"></label>
+          <label>{{ tr("due") }} <input v-model="due" type="date" class="action-date" :disabled="busy"></label>
+          <div class="plan-field">{{ t("page.actions.plan") }}<plan-picker v-model:week="week" v-model:long-term="long" :disabled="busy" /></div>
           <p v-if="audience === 'project'">
             {{ tr("projectAudience") }}
           </p>
-          <div>
+          <div class="justify-end">
+            <n-button attr-type="button" :disabled="busy" data-testid="meeting-cancel-private" @click="cancelNew">
+              {{ t("common.cancel") }}
+            </n-button>
             <n-button
               attr-type="submit"
               type="primary"
@@ -312,15 +333,21 @@ defineExpose({ fromSelection, close, openProject })
   </section>
 </template>
 
+<style scoped src="./action-fields.css"></style>
+
 <style scoped>
 .tasks-head, .task-error, .task-form > div:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; }
 .tasks-head { justify-content: space-between; }
 .task-error { color: var(--aira-text-secondary); }
 .composer { padding:1rem; margin-top:1rem; border:1px solid #dce6f3; border-radius:12px; background:#f8fbff; }
-.visibility { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; font-weight:500; }
-.visibility select { background:white; min-height:2.25rem; padding:0 .65rem; border-radius:7px; border:1px solid #cad7e7; }
-.task-form { padding-top:1rem; }
-@media(max-width:550px) { .composer { padding:.65rem; } .visibility { font-size:.82rem; } }
-.task-form label { display: grid; gap: .25rem; }
-.task-form select, .task-form input[type=date] { width: 100%; min-height: 2.15rem; padding: .25rem .55rem; border: 1px solid var(--n-border-color, #ccd5df); border-radius: .3rem; }
+.visibility { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; font-weight:500; min-width:0; }
+.visibility select { background:white; max-width:100%; min-width:0; min-height:2.25rem; padding:0 .65rem; border-radius:7px; border:1px solid #cad7e7; }
+.task-form { padding-top:1rem; gap:16px; grid-template-columns:minmax(0,1fr); }
+@media(max-width:550px) {
+  .composer { padding:.65rem; }
+  .visibility { font-size:.82rem; }
+  .task-form > div:last-child .n-button { flex:1 0 auto; min-height:44px; }
+}
+.task-form > label, .plan-field { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; font-size:14px; font-weight:500; }
+.task-form select { width:100%; min-width:0; min-height:3rem; padding:0 12px; border:1px solid var(--n-border-color, #ccd5df); border-radius:8px; background:white; }
 </style>

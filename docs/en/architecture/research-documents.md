@@ -29,3 +29,13 @@ Saving from a document requires explicit prose review: prose may itself contain 
 Document lists and monthly calendar counts reuse the same scope-authorized query and `ResearchLogEntry.occurred_at`; no separate diary copy or date column is introduced. Inclusive local calendar dates are converted to a half-open UTC interval using the supplied IANA timezone, with separate local-midnight boundaries for DST. Record-date and update-date ordering both use document ID as a stable tie-breaker. Monthly counts include only unarchived documents readable within the exact requested scope and matching search/type; public Project visibility supplies no additional access.
 
 Reading uses the normal document/file authorization paths and a readonly SDK surface. The UI retains allowlisted browsing filters across pagination and editor navigation, fetches adjacent pages on demand, and rejects late responses after a scope/filter change. Missing or changed results never silently broaden filters. Editing a record date uses the existing revision-checked document save, so Research Log and document views stay consistent without migration or duplicate events.
+
+## AIMD authoring
+
+Use `components/common/aimd-writing.vue` for prose that accepts Airalogy Markdown. It uses the published `@airalogy/aimd-editor` for Visual and Source modes. Use the compact layout for discussion and progress updates. The writing tips share one translation and one set of examples. For read-only prose use `document-markdown.vue` and the saved format.
+
+The input format identifies the source. New writes use AIMD. A legacy `md.v1` body remains readable as Markdown until an explicit save creates a new revision. An omitted format on update inherits the input interpretation of the current revision. Copies, restores and archive imports convert only the new body, after checking any original manifest. Downloads convert in memory. Never rewrite immutable submissions, snapshots or shared editions. Attachments keep their original bytes, filename and access rules.
+
+Use `utils/aimdBody.ts` to preview local imports before upload. Use `services/aimd_body.py` for legacy API clients, MCP and archive imports. Both run against `tests/fixtures/aimd-import.json`. Protect literal Markdown field examples and reserved code blocks. Never infer the input format from braces. Native AIMD source passes through unchanged.
+
+The Protocol IDE and document editor need their own selection, file or value state. These surfaces use the same editor package for source editing and the Recorder for data entry. Keep free-text prompts, titles, filenames and transcript cues as plain inputs.

@@ -1125,7 +1125,7 @@ export function fetchResearchResultPackage(taskId: string, runId?: string) {
 
 export async function downloadResearchResultPackage(
   taskId: string,
-  format: "json" | "markdown",
+  format: "json" | "aimd",
   language: "en" | "zh",
   runId?: string,
 ) {

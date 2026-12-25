@@ -67,10 +67,10 @@
         <n-tabs v-model:value="activeFile" type="line" class="mt-3" data-testid="analysis-protocol-draft-files">
           <n-tab-pane v-for="path in Object.keys(files)" :key="path" :name="path" :tab="path" display-directive="if">
             <template v-if="path === 'protocol.aimd'">
-              <aimd-editor :model-value="files[path]" :readonly="!canEdit" :min-height="240" :show-top-bar="false" :show-toolbar="canEdit" :show-aimd-toolbar="canEdit" :show-md-toolbar="canEdit" data-testid="analysis-protocol-draft-aimd" @update:model-value="value => editFile(path, value)" />
+              <aimd-editor v-model:toolbar-expanded="toolbarExpanded" toolbar-collapsible :model-value="files[path]" :readonly="!canEdit" :min-height="240" :show-top-bar="false" :show-toolbar="canEdit" :show-aimd-toolbar="canEdit" :show-md-toolbar="canEdit" data-testid="analysis-protocol-draft-aimd" @update:model-value="value => editFile(path, value)" />
               <n-collapse class="mt-3">
                 <n-collapse-item :title="t('page.analysisProtocolDraft.renderPreview')" name="render">
-                  <aimd-markdown-preview :content="files[path]" body-class="markdown-body" mode="preview" />
+                  <aimd-markdown-preview :content="files[path]" body-class="markdown-body" mode="preview" :render-options="{ locale }" />
                 </n-collapse-item>
               </n-collapse>
             </template>
@@ -174,6 +174,7 @@
 <script setup lang="ts">
 import type { AnalysisProtocolDestination, AnalysisProtocolDraft, AnalysisProtocolDraftRequest, AnalysisProtocolDraftSummary, AnalysisProtocolPreview, AnalysisProtocolRevision, AnalysisProtocolRevisionRequest, AnalysisProtocolTemplate } from "@/service/api/analysis-protocol-drafts"
 import type { WorkflowAnalysisPublication } from "@/service/api/workflow-analysis-methods"
+import { useAimdToolbar } from "@/composables/useAimdToolbar"
 import { analysisProtocolDraftFingerprint, analysisProtocolPublishRequest, analysisProtocolReviewRequest, confirmAnalysisProtocolDraft, confirmAnalysisProtocolRevision, editAnalysisProtocolFile, fetchAnalysisProtocolDraft, fetchAnalysisProtocolDrafts, fetchAnalysisProtocolRevision, fetchAnalysisProtocolTemplate, previewAnalysisProtocolDraft, previewAnalysisProtocolPublish, previewAnalysisProtocolRevision, publishAnalysisProtocolDraft, reviewAnalysisProtocolDraft, supportsAnalysisProtocolDraft } from "@/service/api/analysis-protocol-drafts"
 import { createWorkflowId } from "@/utils/workflow-editor"
 import { AimdEditor } from "@airalogy/aimd-editor/vue"
@@ -185,7 +186,8 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from "vue-router"
 
 const props = defineProps<{ show: boolean, method: WorkflowAnalysisPublication | null }>()
 const emit = defineEmits<{ "update:show": [value: boolean] }>()
-const { t } = useI18n()
+const { expanded: toolbarExpanded } = useAimdToolbar("protocol")
+const { locale, t } = useI18n()
 const router = useRouter()
 const dialog = useDialog()
 const supported = computed(() => supportsAnalysisProtocolDraft(props.method))

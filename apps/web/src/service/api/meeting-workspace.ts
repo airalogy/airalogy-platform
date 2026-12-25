@@ -56,6 +56,7 @@ export interface Task {
   due: string | null
   state: string
   assignee_id: string | null
+  assignee_person_id?: string | null
   audience: string
   revision: number
   href?: string

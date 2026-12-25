@@ -86,19 +86,8 @@ def _payload(file, blob, material):
     }
 
 
-async def persist_material(
-    db,
-    user,
-    scope,
-    *,
-    filename,
-    data,
-    source_note,
-    occurred_at,
-    request_key,
-    uploaded_keys,
-):
-    """Stage a logical file in the caller's transaction; never commit here."""
+async def material_blob(db, filename, data, uploaded_keys):
+    """Store bytes once. Callers create separate permissions for each logical file."""
     content_type = await asyncio.to_thread(material_content_type, data, filename)
     checksum = hashlib.sha256(data).hexdigest()
     blob = await db.scalar(
@@ -131,6 +120,23 @@ async def persist_material(
         if identity is None:
             await delete_file(key)
             uploaded_keys.remove(key)
+    return blob
+
+
+async def persist_material(
+    db,
+    user,
+    scope,
+    *,
+    filename,
+    data,
+    source_note,
+    occurred_at,
+    request_key,
+    uploaded_keys,
+):
+    """Stage a logical file in the caller's transaction; never commit here."""
+    blob = await material_blob(db, filename, data, uploaded_keys)
     visibility = {
         "personal": Visibility.PRIVATE,
         "lab": Visibility.LAB,

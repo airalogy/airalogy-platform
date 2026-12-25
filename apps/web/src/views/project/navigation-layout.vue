@@ -265,6 +265,13 @@ function quickPin(id: Section) {
 .project-tabs > .n-tabs-nav > .n-tabs-nav-scroll-wrapper {
   --n-tab-font-size: 16px;
   --n-tab-gap: 12px;
+  --n-tab-padding: 10px 0;
+}
+.project-tabs > .n-tabs-nav .n-tabs-tab {
+  min-height: 44px;
+}
+.project-tabs > .n-tabs-nav .n-tabs-bar {
+  height: 3px;
 }
 @container project-tabs (max-width: 460px) {
   .project-tabs > .n-tabs-nav .n-tabs-tab__label svg { display: none; }

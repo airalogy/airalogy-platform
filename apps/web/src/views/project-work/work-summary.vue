@@ -9,12 +9,12 @@ const router = useRouter()
 const items = ref<ProjectWork[]>([])
 const members = ref<{ id: string, name: string }[]>([])
 function ownerName(item: ProjectWork) {
-  return item.people_snapshot?.find(person => person.id === item.assignee_person_id)?.name
+  return item.assignee_name || item.people_snapshot?.find(person => person.id === item.assignee_person_id)?.name
     || members.value.find(person => person.id === item.assignee_user_id)?.name
     || t(item.assignee_user_id || item.assignee_person_id ? "page.projectWork.formerMember" : "page.workPlanning.noOwner")
 }
 function ownerFilter(item: ProjectWork) {
-  return item.assignee_person_id ? `person:${item.assignee_person_id}` : item.assignee_user_id ? `user:${item.assignee_user_id}` : undefined
+  return item.assignee_user_id ? `user:${item.assignee_user_id}` : item.assignee_person_id ? `person:${item.assignee_person_id}` : undefined
 }
 const failed = ref(false)
 const loading = ref(true)

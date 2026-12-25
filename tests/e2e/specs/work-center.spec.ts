@@ -49,7 +49,7 @@ test("reports can be pinned individually and never trigger a model on navigation
   await expect(picker.or(page.locator("#review-filters:visible"))).toBeVisible()
   if (await picker.isVisible()) {
     await ui("report-manual").click()
-    await expect(ui("report-body").locator("textarea")).not.toHaveValue("")
+    await expect(ui("report-body").locator(".ProseMirror")).not.toHaveText("")
     await page.keyboard.press("Escape")
   }
   await ui("work-tab-reports").click()

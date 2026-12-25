@@ -11,6 +11,7 @@ import { useInstanceStore } from "@/store/modules/instance"
 import CalendarIcon from "~icons/tabler/calendar-stats"
 import MembersIcon from "~icons/tabler/users"
 import { useOrProvideProjectInfoStore } from "../project-protocols/hooks/useProjectInfoStore"
+import ProjectDirectory from "./project-directory.vue"
 import ProjectGuestRows from "./project-guest-rows.vue"
 import ProjectGuestTeam from "./project-guest-team.vue"
 import ProjectMemberPicker from "./project-member-picker.vue"
@@ -31,6 +32,9 @@ const loadingMembers = ref(false)
 const teamFailed = ref(false)
 const membersFailed = ref(false)
 const route = useRoute()
+const SingleLabInviteModal = defineAsyncComponent(() => import("@/views/labs/modules/lab/single-lab-invite-modal.vue"))
+const canInviteToOrganization = computed(() => instance.isSingleLab && LAB_OWNER_AND_MANAGER.includes(projectInfo.value?.user_lab_role))
+const organizationInvite = ref<InstanceType<typeof SingleLabInviteModal>>()
 const ActivityReview = defineAsyncComponent(() => import("@/views/home/activity-review.vue"))
 const showActivity = computed(() => route.query.view === "activity")
 const router = useRouter()
@@ -193,23 +197,8 @@ watch([projectId, page, revision, person], async ([id, currentPage, , filter], _
           {{ $t("page.projectTeam.noMembers") }}
         </p>
       </section>
-      <section aria-labelledby="project-team-names" class="team-section" data-testid="team-participants">
-        <h2 id="project-team-names" class="aira-type-section-title m-0">
-          {{ $t("page.projectTeam.namedParticipants") }}
-        </h2>
-        <p class="aira-type-meta m-0">
-          {{ $t("page.projectTeam.namedHint") }}
-        </p>
-        <ul v-if="team?.participants.length" class="team-list">
-          <li v-for="participant in team.participants" :key="participant.id">
-            <span class="break-words">{{ participant.name }}</span>
-            <span v-if="participant.organization" class="aira-type-meta break-words">{{ participant.organization }}</span>
-          </li>
-        </ul>
-        <p v-else-if="team" class="aira-type-meta">
-          {{ $t("page.projectTeam.noParticipants") }}
-        </p>
-      </section>
+      <project-directory v-if="projectId && !person" :project-id="projectId" :can-invite="canInviteToOrganization" @invite="organizationInvite?.openForPerson($event)" />
+      <single-lab-invite-modal v-if="canInviteToOrganization && projectInfo" ref="organizationInvite" :key="projectInfo.id" hide-trigger :current-role="projectInfo.user_lab_role" />
     </div>
   </div>
 </template>
@@ -223,7 +212,4 @@ watch([projectId, page, revision, person], async ([id, currentPage, , filter], _
 .team-views svg { width: 1rem; height: 1rem; flex: none; }
 @media (max-width: 600px) { .team-views a { min-height: 2.75rem; } }
 .team-section { display: grid; gap: 0.6rem; min-width: 0; }
-.team-section + .team-section { border-top: 1px solid var(--n-border-color, #e5e7eb); padding-top: 1rem; }
-.team-list { list-style: none; padding: 0; margin: 0; }
-.team-list li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 0.75rem; padding: 0.45rem 0; overflow-wrap: anywhere; }
 </style>

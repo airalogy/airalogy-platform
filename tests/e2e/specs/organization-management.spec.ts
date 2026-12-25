@@ -17,19 +17,17 @@ async function login(page: Page, account: "owner" | "viewer") {
   await expect(page).not.toHaveURL(/\/login/)
 }
 
-test("people directory and departments share one management tab and preserve bookmarks", async ({ page }, testInfo) => {
-  await login(page, "owner")
-  let withTeam = false
-  const team = { id: 7, parent_unit_id: null, name: "验收研发组", uid: "qa_research", unit_type: "research_group", members: [] }
-  await page.route("**/api/access/labs/*/organizational-units", route => route.fulfill({
-    json: { organizational_units: withTeam ? [team] : [] },
-  }))
-
-  for (const width of [1440, 390]) {
-    withTeam = false
+for (const width of [1440, 390]) {
+  test(`people directory and departments share one management tab and preserve bookmarks at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
+    await login(page, "owner")
     await page.goto("/organization")
     await expect(page).toHaveURL(/\/organization\/members$/)
+    let withTeam = false
+    const team = { id: 7, parent_unit_id: null, name: "验收研发组", uid: "qa_research", unit_type: "research_group", members: [] }
+    await page.route("**/api/access/labs/*/organizational-units", route => route.fulfill({
+      json: { organizational_units: withTeam ? [team] : [] },
+    }))
     const active = page.locator(".n-tabs-tab--active")
     await expect(active).toContainText("人员与团队")
     const views = page.getByRole("navigation", { name: "人员与团队" })
@@ -60,10 +58,12 @@ test("people directory and departments share one management tab and preserve boo
     await expect(page.getByRole("heading", { name: "验收研发组" })).toBeVisible()
     await expect(page.getByRole("button", { name: "添加成员", exact: true })).toBeVisible()
     await directory.click()
+    // Vue Router must commit this history entry before Back can restore the team view.
+    await expect(directory).toHaveAttribute("aria-current", "page")
     await page.goBack()
     await expect(teams).toHaveAttribute("aria-current", "page")
-  }
-})
+  })
+}
 
 test("an ordinary member can browse departments without a create action", async ({ page }) => {
   await login(page, "viewer")
@@ -157,7 +157,8 @@ test("ordinary members see their member directory instead of administrator contr
     await expect(page).toHaveURL(/\/projects\/research-overview$/)
     await expect(page.getByRole("alert")).toContainText(zh.route["403"])
     await expect(page.getByTestId("org-research-overview")).toHaveCount(0)
-    await page.goto("/organization/members")
+    if (width === 1440)
+      await page.goto("/organization/members")
   }
 })
 

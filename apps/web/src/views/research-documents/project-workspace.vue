@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
+import { projectDocumentPins } from "@/service/api/research-documents"
 import { fetchKitShortcuts } from "@/service/api/scenario-kits"
 import { useAuthStore } from "@/store/modules/auth"
 import { useOrganizationModules } from "@/store/modules/organizationModules"
@@ -9,6 +10,7 @@ import { useI18n } from "vue-i18n"
 import { useProjectInfoStore } from "../project-protocols/hooks/useProjectInfoStore"
 import DocumentList from "./document-list.vue"
 import MaterialLibrary from "./material-library.vue"
+import MeetingLibrary from "./meeting-library.vue"
 
 const features = useOrganizationModules()
 const { projectInfo } = useProjectInfoStore()
@@ -27,6 +29,20 @@ const scope = computed(() =>
 const overview = computed(() => route.name === "project-overview")
 const materials = computed(() => route.name === "project-materials")
 const { locale } = useI18n()
+const pins = ref<Awaited<ReturnType<typeof projectDocumentPins>>["items"]>([])
+watchEffect((cleanup) => {
+  let active = true
+  cleanup(() => {
+    active = false
+  })
+  pins.value = []
+  if (overview.value && auth.isLogin && scope.value?.project_id && !projectInfo.value?.organization_reader) {
+    void projectDocumentPins(scope.value.project_id).then(({ items }) => {
+      if (active)
+        pins.value = items
+    }).catch(() => {})
+  }
+})
 const shortcuts = ref<Awaited<ReturnType<typeof fetchKitShortcuts>>>([])
 watchEffect(async (onCleanup) => {
   const project = projectInfo.value
@@ -79,6 +95,12 @@ watchEffect(async (onCleanup) => {
           </router-link>
         </template>
       </nav>
+      <section v-if="overview && pins.length" class="min-w-0 border rounded-lg p-4">
+        <h2 class="aira-type-section-title mb-2 flex items-center gap-2"><icon-tabler-pin />{{ t("page.meetingPlan.pinned") }}</h2>
+        <router-link v-for="doc in pins" :key="doc.id" class="flex items-center gap-2 py-1 text-primary" :to="{ name: 'research-document-detail', params: { documentId: doc.id } }">
+          <icon-tabler-file-text class="shrink-0" /><span class="break-words">{{ doc.title }}</span><small>v{{ doc.revision }}</small>
+        </router-link>
+      </section>
       <work-summary v-if="overview && features.enabled('work')" :project-id="scope.project_id" />
       <section v-if="overview && shortcuts.length" class="border border-gray-200 rounded-lg p-4" data-testid="project-kit-shortcuts">
         <h2 class="aira-type-section-title mb-2">
@@ -91,6 +113,7 @@ watchEffect(async (onCleanup) => {
         </div>
       </section>
       <research-activity v-if="overview" :scope="scope" compact />
+      <meeting-library v-if="!overview && features.enabled('meetings')" :project="scope.project_id" :files="materials" />
       <material-library v-if="materials" :scope="scope" />
       <document-list v-else :scope="scope" :scope-name="projectInfo?.name" :compact="overview" />
       <router-link v-if="overview" :to="{ name: 'project-documents', params: route.params }" class="inline-block text-primary">

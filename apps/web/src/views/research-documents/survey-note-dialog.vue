@@ -2,6 +2,7 @@
 import type { TemplateScope } from "@/service/api/document-templates"
 import type { ResearchDocument } from "@/service/api/research-documents"
 import type { SurveyDraft } from "@/service/api/survey-notes"
+import AimdWriting from "@/components/common/aimd-writing.vue"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { scopeKey, scopeParams, templateError, templateScopes } from "@/service/api/document-templates"
 import { fetchPapers } from "@/service/api/knowledge"
@@ -45,7 +46,7 @@ const sourceLimit = computed(() => paperIds.value.length > 12 || referenceLines.
 const scopeLabel = computed(() => base.value?.scope_name || scopeOptions.value.find(s => s.value === selected.value)?.label || "")
 const canGenerate = computed(() => scope.value && !sourceLimit.value && instruction.value.trim()
   && conversation.value.length <= 32000 && previousDraft.value.length <= 24000 && !locked.value && !conflict.value)
-const canSave = computed(() => draft.value?.body.trim() && draft.value.title.trim() && scope.value && !pending.value && !conflict.value)
+const canSave = computed(() => draft.value?.body.trim() && draft.value.body.length <= 200000 && draft.value.title.trim() && scope.value && !pending.value && !conflict.value)
 let alive = true
 onBeforeUnmount(() => {
   alive = false
@@ -173,9 +174,9 @@ async function confirm() {
         ...scopeParams(scope.value),
         id: creationId,
         kind: "document",
-        body_format: "md",
+        body_format: "aimd",
         title: draft.value.title.trim(),
-        body: draft.value.body.trim(),
+        body: draft.value.body,
       })
     if (alive)
       emit("saved", saved)
@@ -226,7 +227,7 @@ async function confirm() {
         <label class="block">{{ t("page.survey.title") }}<n-input v-model:value="draft.title" :disabled="locked" :maxlength="240" /></label>
         <section>
           <h3 class="mb-2 font-semibold">{{ t(base ? "page.survey.addition" : "page.survey.body") }}</h3>
-          <document-markdown :body="draft.body" format="md" data-testid="survey-preview" />
+          <document-markdown :body="draft.body" format="aimd" data-testid="survey-preview" />
           <details v-if="draft.sources?.length" class="mt-3">
             <summary>{{ t("page.survey.checkSources") }}</summary>
             <ol class="list-decimal space-y-2 pl-6">
@@ -234,7 +235,7 @@ async function confirm() {
             </ol>
           </details>
           <details class="mt-3"><summary>{{ t("page.survey.edit") }}</summary>
-            <n-input v-model:value="draft.body" type="textarea" :disabled="locked" :aria-label="t('page.survey.edit')" :autosize="{ minRows: 5, maxRows: 12 }" data-testid="survey-body" />
+            <aimd-writing v-model="draft.body" :disabled="locked" :label="t('page.survey.edit')" data-testid="survey-body" />
           </details>
         </section>
         <p class="aira-type-meta">{{ t("page.survey.review", { name: scopeLabel }) }}</p>

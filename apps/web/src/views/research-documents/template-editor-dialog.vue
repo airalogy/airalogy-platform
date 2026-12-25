@@ -2,26 +2,24 @@
 import type { DocumentTemplate, TemplateContent, TemplateScope } from "@/service/api/document-templates"
 import type { DocumentPreview, ResearchDocument } from "@/service/api/research-documents"
 import type { ResearchLogScopeParams } from "@/service/api/research-log"
+import AimdWriting from "@/components/common/aimd-writing.vue"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
 import { createDocumentTemplate, scopeKey, scopeParams, templateError, templateHistory, templateScopes, updateDocumentTemplate } from "@/service/api/document-templates"
+import { aimdBody } from "@/utils/aimdBody"
 import { createResearchDocumentId } from "@/utils/research-document-id"
-import { AimdEditor } from "@airalogy/aimd-editor/vue"
 import { useDialog } from "naive-ui"
-import { useI18n } from "vue-i18n"
 import DocumentSelect from "./document-select.vue"
 import SnapshotPreview from "./snapshot-preview.vue"
 
 const props = defineProps<{ scope: ResearchLogScopeParams, template?: DocumentTemplate, copyTemplate?: DocumentTemplate, sourceDocument?: ResearchDocument }>()
 const emit = defineEmits<{ close: [], saved: [DocumentTemplate] }>()
-const { locale } = useI18n()
 const { t } = useOrganizationTranslation()
 const dialog = useDialog()
 const original = props.template || props.copyTemplate || props.sourceDocument
-const form = reactive<TemplateContent>({ title: original?.title || "", description: props.template?.description || props.copyTemplate?.description || "", kind: original?.kind || "document", body: original?.body || "" })
+const form = reactive<TemplateContent>({ title: original?.title || "", description: props.template?.description || props.copyTemplate?.description || "", kind: original?.kind || "document", body: aimdBody(original?.body || "", props.sourceDocument?.body_format) })
 const scopes = ref<TemplateScope[]>([])
 const destination = ref(scopeKey(props.scope))
 const key = createResearchDocumentId()
-const mode = ref<"source" | "wysiwyg">("wysiwyg")
 const error = ref("")
 const busy = ref(false)
 const preview = ref<DocumentPreview>()
@@ -104,15 +102,7 @@ onMounted(async () => {
       </p>
       <n-form-item :label="t('page.documentTemplates.body')">
         <div class="template-body min-w-0 w-full" data-testid="template-body">
-          <div v-if="!editable" class="mb-2 flex gap-2">
-            <n-button size="small" :type="mode === 'wysiwyg' ? 'primary' : 'default'" @click="mode = 'wysiwyg'">
-              {{ t('page.researchDocuments.visual') }}
-            </n-button>
-            <n-button size="small" :type="mode === 'source' ? 'primary' : 'default'" data-testid="template-source-mode" @click="mode = 'source'">
-              {{ t('page.researchDocuments.source') }}
-            </n-button>
-          </div>
-          <aimd-editor v-model="form.body" v-model:mode="mode" :readonly="!editable || busy" :show-toolbar="editable" :locale="locale" :min-height="280" :keep-inactive-editors-mounted="false" />
+          <aimd-writing purpose="template" v-model="form.body" field-tools :disabled="!editable || busy" :label="t('page.documentTemplates.body')" :min-height="280" />
         </div>
       </n-form-item>
     </n-form>
@@ -129,7 +119,7 @@ onMounted(async () => {
       <n-button :disabled="busy" @click="close">
         {{ t('common.cancel') }}
       </n-button>
-      <n-button v-if="editable" type="primary" :disabled="!form.title.trim() || (!template && !chosen?.can_write)" :loading="busy" data-testid="template-save" @click="save(Boolean(preview))">
+      <n-button v-if="editable" type="primary" :disabled="!form.title.trim() || form.body.length > 200000 || (!template && !chosen?.can_write)" :loading="busy" data-testid="template-save" @click="save(Boolean(preview))">
         {{ t(preview ? 'page.documentTemplates.confirmSave' : 'page.documentTemplates.previewSave') }}
       </n-button>
     </div>
@@ -144,5 +134,4 @@ onMounted(async () => {
 
 <style scoped>
 .template-editor-dialog { width: min(1000px, calc(100vw - 32px)); }
-.template-body { overflow: hidden; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px; }
 </style>

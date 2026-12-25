@@ -104,6 +104,7 @@
                   :compact="compact"
                   v-model:is-full-screen="isFullScreen"
                   v-model:is-preview-mode="isPreviewMode"
+                  :has-record-fields="props.hasRecordFields"
                   :disabled="props.disabled"
                 >
                   <template #prefix>
@@ -203,6 +204,7 @@ interface IProps {
   isReadOnly?: boolean
   isFullScreen?: boolean
   isPreviewMode?: boolean
+  hasRecordFields?: boolean
   protocolInfo?: ProtocolModels.ProjectProtocolInfo | null
   sideMenus?: ISideMenuItem[]
   uploadPackage?: (id: string, data: FileSystemItem[]) => Promise<void>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AimdProtocolRecordData } from "@airalogy/aimd-recorder"
+import AimdWriting from "@/components/common/aimd-writing.vue"
 import { type GuestProject, guestProjects, guestProtocol, type GuestProtocol, guestProtocols, reviseGuestProtocol } from "@/service/api/project-guests"
 import { request } from "@/service/request"
 import { useAuthStore } from "@/store/modules/auth"
@@ -135,7 +136,7 @@ function logout() {
           {{ t("page.guests.revise") }}
         </n-button>
         <form v-if="editing" class="grid my-3 gap-3" @submit.prevent="publish">
-          <label>{{ t("page.guests.revise") }}<n-input v-model:value="text" type="textarea" :autosize="{ minRows: 5, maxRows: 16 }" /></label>
+          <aimd-writing purpose="protocol" v-model="text" field-tools :disabled="busy" :label="t('page.guests.revise')" data-testid="guest-revision" />
           <label>{{ t("page.guests.newVersion") }}<n-input v-model:value="nextVersion" /></label>
           <div class="flex gap-2">
             <n-button :disabled="busy" @click="editing = false">

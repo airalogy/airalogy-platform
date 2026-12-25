@@ -2,6 +2,7 @@
 import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork, WorkState } from "@/service/api/project-work"
 import PersonAvatar from "@/components/common/person-avatar.vue"
+import { personOptions, usePersonUpdates } from "@/components/project/people"
 import { templateError } from "@/service/api/document-templates"
 import { listProjectPeople } from "@/service/api/project-people"
 import { listProjectWork, projectWorkMembers, workSorts, workStates } from "@/service/api/project-work"
@@ -10,8 +11,10 @@ import { localDay } from "@/utils/workSchedule"
 import CollectionFilters from "@/views/project/collection-filters.vue"
 import CollectionHeader from "@/views/project/collection-header.vue"
 import { useProjectInfoStore } from "@/views/project-protocols/hooks/useProjectInfoStore"
+import DependencyStatus from "@/views/project-work/dependency-status.vue"
 import { useNow } from "@vueuse/core"
 import TimelineIcon from "~icons/tabler/calendar-week"
+import BranchIcon from "~icons/tabler/git-branch"
 import BoardIcon from "~icons/tabler/layout-kanban"
 import ListIcon from "~icons/tabler/list"
 import UsersIcon from "~icons/tabler/users"
@@ -51,19 +54,11 @@ const dates = computed(() => dateFilter(sort.value, range.value, start.value, en
 const expanded = ref(false)
 const temporaryOwner = ref(false)
 const filtersOpen = ref(false)
-const ownerOptions = computed(() => {
-  const linked = new Set(people.value.map(p => p.user_id))
-  return [
-    ...people.value.map(p => ({
-      value: p.user_id ? `user:${p.user_id}` : `person:${p.id}`,
-      label: [p.display_name || p.name, p.organization].filter(Boolean).join(" · "),
-    })),
-    ...members.value.filter(m => !linked.has(m.id)).map(m => ({ value: `user:${m.id}`, label: m.name })),
-  ]
-})
+usePersonUpdates(() => projectInfo.value?.id, people)
+const ownerOptions = computed(() => personOptions(people.value, members.value))
 const hasFilters = computed(() => Boolean(appliedQuery.value || mine.value || personFilter.value || stateFilter.value !== "all" || range.value !== "allTime" || sort.value !== "updated_desc"))
 function remember() {
-  if (!storageKey.value || !dates.value)
+  if (!storageKey.value || !dates.value || (temporaryOwner.value && (route.query.scope === "assigned" || route.query.focusPerson)))
     return
   try {
     localStorage.setItem(storageKey.value, JSON.stringify({
@@ -83,6 +78,7 @@ const views = [
   { key: "list", label: "page.projectWork.views.list", icon: ListIcon },
   { key: "board", label: "page.projectWork.views.board", icon: BoardIcon },
   { key: "plan", label: "page.workPlanning.schedule", icon: TimelineIcon },
+  { key: "dependencies", label: "page.projectWork.graphView", icon: BranchIcon },
   { key: "team", label: "page.projectWork.peopleView", icon: UsersIcon },
 ] as const
 const stateOptions = computed(() => [
@@ -142,7 +138,7 @@ function avatar(item: ProjectWork) {
   return members.value.find(m => m.id === uid)?.avatar_url
 }
 function owner(item: ProjectWork) {
-  return item.assignee_name || people.value.find(p => p.id === item.assignee_person_id)?.display_name
+  return people.value.find(p => p.id === item.assignee_person_id)?.display_name || item.assignee_name
     || item.people_snapshot?.find(p => p.id === item.assignee_person_id)?.name
     || members.value.find(m => m.id === item.assignee_user_id)?.name
     || (item.assignee_user_id ? t("page.projectWork.formerMember") : t("page.projectWork.unassigned"))
@@ -257,8 +253,8 @@ function updateOwner() {
   if (personFilter.value)
     mine.value = false
   temporaryOwner.value = false
-  if (route.query.who)
-    void router.replace({ name: "project-work", params: route.params, query: { ...route.query, who: undefined } })
+  if (route.query.who || route.query.focusPerson)
+    void router.replace({ name: "project-work", params: route.params, query: { ...route.query, who: undefined, scope: undefined, focusPerson: undefined } })
   search()
 }
 function clearFilters() {
@@ -309,17 +305,18 @@ watch(
     tracking.value = ""
     q.value = appliedQuery.value = ""
     const saved = storedPreferences(storageKey.value)
-    stateFilter.value = saved.state
+    const fromDirectory = (route.query.scope === "assigned" && typeof route.query.who === "string") || typeof route.query.focusPerson === "string"
+    stateFilter.value = fromDirectory ? "all" : saved.state
     preferredView.value = saved.view
     sort.value = saved.sort
-    range.value = saved.range
+    range.value = fromDirectory ? "allTime" : saved.range
     start.value = saved.start
     end.value = saved.end
     filtersOpen.value = false
     expanded.value = false
-    temporaryOwner.value = typeof route.query.who === "string"
-    personFilter.value = typeof route.query.who === "string" ? route.query.who : saved.person
-    mine.value = !personFilter.value && saved.mine
+    temporaryOwner.value = fromDirectory || typeof route.query.who === "string"
+    personFilter.value = typeof route.query.who === "string" ? route.query.who : fromDirectory ? null : saved.person
+    mine.value = !fromDirectory && !personFilter.value && saved.mine
     total.value = 0
     canWrite.value = false
     showNew.value = false
@@ -400,7 +397,7 @@ onBeforeUnmount(() => sequence++)
       </collection-filters>
     </template>
     <n-spin v-if="dates" :show="loading" class="min-h-64">
-      <work-plan v-if="projectInfo && (view === 'plan' || view === 'team')" :key="projectInfo.id" :project-id="projectInfo.id" :dates="dates" :team="view === 'team'" :q="appliedQuery" :state="stateFilter" :mine="mine" :person="personFilter" :members="members" :people="people" :can-write="canWrite" :refresh-key="refreshKey" @open="open" @saved="load" />
+      <work-plan v-if="projectInfo && ['plan', 'team', 'dependencies'].includes(view)" :key="projectInfo.id" :project-id="projectInfo.id" :dates="dates" :team="view === 'team'" :graph="view === 'dependencies'" :q="appliedQuery" :state="stateFilter" :mine="mine" :person="personFilter" :members="members" :people="people" :can-write="canWrite" :refresh-key="refreshKey" @open="open" @saved="load" />
       <div
         v-else-if="!items.length && !loading && !error"
         class="work-empty"
@@ -443,7 +440,8 @@ onBeforeUnmount(() => sequence++)
                 <span class="issue-meta">
                   <span>{{ t(`page.projectWork.kinds.${item.kind}`) }}</span>
                   <span v-if="item.blocker && item.state === 'blocked'" class="blocked-count">{{ item.blocker }}</span>
-                  <span v-else-if="item.next_step">{{ item.next_step }}</span>
+                  <span v-else-if="item.next_step" class="step-summary">{{ item.next_step }}</span>
+                  <dependency-status v-if="item.state !== 'done' && item.state !== 'cancelled'" compact :items="item.prerequisites" />
                 </span>
                 <n-tooltip :delay="0">
                   <template #trigger>
@@ -548,7 +546,10 @@ onBeforeUnmount(() => sequence++)
 .issue-counts, .issue-number, .issue-owner, .issue-meta, .issue-time { color: #64748b; font-size: .86rem; }
 .issue-counts { gap: 14px; }
 .blocked-count { color: #995400; }
-.issue-views { max-width: 100%; }
+.view-line .issue-views { display: flex; max-width: 100%; height: auto; overflow-x: auto; overflow-y: hidden; white-space: nowrap; }
+.issue-views > :deep(*) { flex-shrink: 0; }
+.issue-views :deep(.n-radio-button) { display: inline-flex; align-items: center; justify-content: center; }
+.view-label { line-height: 1.4; }
 .view-label svg { width: 16px; height: 16px; }
 .issue-list { border: 1px solid #e0e6ef; border-radius: 12px; container: issues / inline-size; }
 .work-entry { display: flex; gap: 14px; align-items: center; padding: 0 16px; }
@@ -578,7 +579,7 @@ onBeforeUnmount(() => sequence++)
 .issue-number { font-variant-numeric: tabular-nums; flex: none; }
 .issue-meta { grid-area: meta; align-self: start; min-width: 0; }
 .issue-meta > :first-child { flex: none; }
-.issue-meta > span:nth-child(2) { border-left: 1px solid #ccd6e3; padding-left: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.issue-meta > :is(.step-summary, .blocked-count) { border-left: 1px solid #ccd6e3; padding-left: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .issue-time { grid-area: stamp; justify-self: start; cursor: help; font-variant-numeric: tabular-nums; }
 .issue-owner { grid-area: owner; display: grid; gap: 4px; min-width: 0; justify-self: start; max-width: 100%; }
 .issue-owner > span { width: fit-content; max-width: 100%; min-width: 0; }
@@ -602,7 +603,7 @@ onBeforeUnmount(() => sequence++)
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 6px 8px;
   }
-  .issue-meta > span:nth-child(2) { display: none; }
+  .issue-meta > :is(.step-summary, .blocked-count) { display: none; }
   .issue-time, .work-row .action-status { justify-self: end; text-align: right; }
   .issue-owner { display: flex; flex-wrap: wrap; gap: 3px 6px; }
 }
@@ -626,10 +627,9 @@ onBeforeUnmount(() => sequence++)
   .time-filters select { min-height: 40px; width: 100%; }
   .date-range { width: 100%; }
   .date-range input { flex: 1; }
-  .issue-views { width: 100%; display: flex; }
-  .issue-views :deep(.n-radio-button) { flex: 1; justify-content: center; padding-inline: 5px; }
-  .issue-views :deep(.n-radio-button__label) { width: 100%; padding-inline: 0; }
-  .view-label { gap: 4px; justify-content: center; }
+  .issue-views { width: 100%; }
+  .issue-views :deep(.n-radio-button) { flex-grow: 1; padding-inline: 5px; }
+  .view-label { gap: 4px; }
   .view-label svg { display: none; }
 }
 </style>

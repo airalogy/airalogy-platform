@@ -5,10 +5,13 @@ import { useAuthStore } from "@/store/modules/auth"
 import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { localDocumentDate } from "@/utils/documentBrowse"
 import AssignedTask from "@/views/meetings/assigned-task.vue"
+import { needsConfirmation } from "@/views/meetings/booking/recording"
 import OrganizationRoom from "@/views/meetings/organization-room.vue"
 import ActionPanel from "@/views/project-work/action-panel.vue"
 import ActionStatus from "@/views/project-work/action-status.vue"
 import { onDetachedUndo } from "@/views/project-work/completion"
+import DependencyStatus from "@/views/project-work/dependency-status.vue"
+import { useNow } from "@vueuse/core"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import ClearIcon from "~icons/tabler/circle-check"
 import MessageIcon from "~icons/tabler/message-circle"
@@ -19,6 +22,7 @@ import WorkReports from "./components/work-reports.vue"
 
 const features = useOrganizationModules()
 const { t, locale } = useI18n()
+const now = useNow({ interval: 30000 })
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -202,7 +206,12 @@ function kindLabel(kind: string) {
                 </router-link>
                 <div class="aira-type-meta mt-1 flex flex-wrap items-center gap-x-2">
                   <time v-if="entry.at && entry.time_precision === 'datetime'" :datetime="entry.at">{{ new Date(entry.at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) }}</time>
-                  <span>{{ entry.project }}</span><span>{{ t(`page.meetings.${entry.status}`) }}</span>
+                  <span>{{ entry.project }}</span>
+                  <template v-if="needsConfirmation(entry, now.getTime())">
+                    <span class="text-amber-800">{{ t("page.meetingPlan.awaiting") }}</span>
+                    <router-link class="text-primary hover:underline" :to="`${entry.href}&tab=record`">{{ t("page.meetingPlan.backfill") }}</router-link>
+                  </template>
+                  <span v-else>{{ t(`page.meetings.${entry.status}`) }}</span>
                   <router-link v-if="entry.open_count" class="text-primary" :to="`${entry.href}#meeting-actions`">
                     {{ t("page.myWork.open", { count: entry.open_count }) }}
                   </router-link>
@@ -235,6 +244,8 @@ function kindLabel(kind: string) {
                   {{ entry.due === localDocumentDate() ? t("page.myWork.today") : t("page.myWork.due", { day: entry.due }) }}
                 </span>
               </div>
+              <dependency-status v-if="entry.status !== 'done' && entry.status !== 'cancelled'" :items="entry.prerequisites" />
+              <dependency-status v-if="entry.status !== 'done' && entry.status !== 'cancelled'" reverse :items="entry.dependents" />
               <router-link v-for="meeting in entry.meetings" :key="meeting.id" :to="meeting.href" class="meeting-ref text-sm text-primary hover:underline">
                 <calendar-icon />{{ t(meeting.relation === 'created' ? 'page.myWork.created' : 'page.myWork.discussed') }} · {{ meeting.title }}
               </router-link>
@@ -273,7 +284,7 @@ function kindLabel(kind: string) {
 .todo-list li + li { border-top:1px solid #e7edf5; }
 .todo { padding:1rem 1.2rem; overflow-wrap:anywhere; }
 .todo:hover { background:#f9fbfe; }
-.todo-head, .todo-meta, .todo-meta span, .meeting-ref { display:flex; align-items:center; gap:5px; }
+.todo-head, .todo-meta, .todo-meta > span, .meeting-ref { display:flex; align-items:center; gap:5px; }
 .todo-head { justify-content:space-between; gap:.65rem; font-size:1rem; }
 .todo-head > div { min-width:0; }
 .todo-meta { flex-wrap:wrap; gap:.35rem 1rem; margin-top:.35rem; }
