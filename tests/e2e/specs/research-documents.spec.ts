@@ -5,8 +5,15 @@ import { expect, test } from "@playwright/test"
 
 async function expectVisualToolbarLayout(page: Page) {
   const inputs = page.locator(".aimd-input-tools")
+  const toggle = page.getByTestId("research-document-editor").locator(".aimd-editor-toolbar-toggle")
   for (const width of [820, 390, 1440]) {
     await page.setViewportSize({ width, height: 989 })
+    if (width === 390) {
+      await expect(toggle).toHaveAttribute("aria-expanded", "false")
+      await expect(inputs).toBeHidden()
+      await toggle.click()
+    }
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
     await expect(inputs).toHaveCSS("display", "flex")
     const buttons = inputs.getByRole("button", { name: /^Insert .+ input$/i })
     await expect(buttons).toHaveCount(6)
