@@ -108,6 +108,8 @@ test("mixed account pins stay in their own sidebar sections and reorder without 
   })
   const items = [a, b, c].map(p => ({ ...p, visited_at: new Date().toISOString(), target: null }))
   await page.route("**/api/workspace/recent-projects", route => route.fulfill({ json: { items } }))
+  // Drafts from earlier tests can contribute extra projects to the same group.
+  await page.route("**/api/workspace/draft-destinations", route => route.fulfill({ json: { items: [] } }))
   await page.goto("/projects/my")
   const sidebar = page.getByTestId("workspace-sidebar")
   const projects = sidebar.getByTestId("sidebar-frequent")
