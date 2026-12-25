@@ -230,13 +230,13 @@ async function locate(target: CitationTarget) {
   if (ms != null && source.value.audio)
     await run(() => play(ms))
 }
-defineExpose({ locate })
+defineExpose({ locate, busy, editing })
 </script>
 
 <template>
   <section class="source-panel meeting-surface" :aria-label="tr('sources')">
     <p v-if="problem" role="alert">
-      {{ problem }} <button v-if="!editing" @click="run(refresh)">
+      {{ problem }} <button v-if="!editing" type="button" @click="run(refresh)">
         {{ t("common.retry") }}
       </button>
     </p>

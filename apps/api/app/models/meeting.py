@@ -5,6 +5,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -80,6 +81,8 @@ class MeetingParticipant(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     organization: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     attendance: Mapped[str] = mapped_column(String(16), nullable=False)
+    # Checked by the server, never supplied by a meeting editor or MCP client.
+    attendance_only: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     position: Mapped[int] = mapped_column(nullable=False, default=0)
 
 

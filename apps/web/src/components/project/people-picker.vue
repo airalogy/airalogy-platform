@@ -1,129 +1,138 @@
 <script setup lang="ts">
 import type { ProjectPerson } from "@/service/api/project-people"
-import { meetingMembers } from "@/service/api/meetings"
-import { associateProjectPerson, createProjectPerson, listProjectPeople } from "@/service/api/project-people"
-import { useDialog } from "naive-ui"
+import type { MemberChoice } from "./people"
+import { listProjectPeople } from "@/service/api/project-people"
 import { useI18n } from "vue-i18n"
+import { contactLabel, memberLabel, usePersonUpdates } from "./people"
+import ProjectPersonDialog from "./project-person-dialog.vue"
 
-const props = defineProps<{ projectId: string, members: { id: string, name: string, username?: string }[], modelValue: string | string[] | null, multiple?: boolean, disabled?: boolean }>()
+const props = defineProps<{
+  projectId: string
+  members: MemberChoice[]
+  modelValue: string | string[] | null
+  multiple?: boolean
+  preferAccount?: boolean
+  disabled?: boolean
+  label?: string
+  exclude?: (string | null)[]
+}>()
 const emit = defineEmits<{ "update:modelValue": [value: string | string[] | null] }>()
 const { t } = useI18n()
-const dialog = useDialog()
 const people = ref<ProjectPerson[]>([])
-const accounts = ref<{ id: string, name: string, username: string }[]>([])
 const canManage = ref(false)
 const canWrite = ref(false)
-const show = ref(false)
-const busy = ref(false)
-const error = ref("")
-const name = ref("")
-const organization = ref("")
-let requestId = crypto.randomUUID()
+const failed = ref(false)
+const loading = ref(false)
+const search = ref("")
+const editor = ref<InstanceType<typeof ProjectPersonDialog>>()
+const selected = computed(() => new Set(Array.isArray(props.modelValue) ? props.modelValue : [props.modelValue]))
+const contact = computed(() => !props.multiple && people.value.find(p => selected.value.has(`person:${p.id}`)))
 const options = computed(() => {
-  const selected = new Set(Array.isArray(props.modelValue) ? props.modelValue : [props.modelValue])
-  const accounts = new Set(props.members.map(m => m.id))
-  const peopleOptions = people.value
-    .filter(p => !p.user_id || !accounts.has(p.user_id) || selected.has(`person:${p.id}`))
-    .map(p => ({
-      value: `person:${p.id}`,
-      label: `${p.display_name || p.name}${p.organization ? ` · ${p.organization}` : ""}${p.user_id ? ` · ${t("page.projectPeople.linked")}` : ""}`,
-    }))
-  const selectedLinkedAccounts = new Set(people.value.filter(p => selected.has(`person:${p.id}`)).map(p => p.user_id))
-  const accountOptions = props.members
-    .filter(m => !selectedLinkedAccounts.has(m.id) || selected.has(`user:${m.id}`))
-    .map(m => ({ value: `user:${m.id}`, label: `${m.name} (@${m.username || m.name})` }))
-  return [...peopleOptions, ...accountOptions]
+  const linked = new Map(people.value.filter(p => p.user_id).map(p => [p.user_id, p]))
+  const available = new Set(props.members.map(m => m.id))
+  const excluded = new Set(props.exclude)
+  const members = props.members.map((m) => {
+    const person = linked.get(m.id)
+    const accountKey = `user:${m.id}`
+    const personKey = person ? `person:${person.id}` : ""
+    return {
+      value: personKey && !props.preferAccount && !selected.value.has(accountKey) ? personKey : accountKey,
+      label: memberLabel(m, person),
+      disabled: excluded.has(accountKey) || excluded.has(personKey),
+    }
+  })
+  const others = people.value.filter(p => !p.user_id || (!available.has(p.user_id) && selected.value.has(`person:${p.id}`)))
+    .map(p => ({ value: `person:${p.id}`, label: contactLabel(p, people.value), disabled: excluded.has(`person:${p.id}`) }))
+  return [
+    { type: "group" as const, key: "members", label: t("page.projectPeople.members"), children: members },
+    { type: "group" as const, key: "contacts", label: t("page.projectPeople.others"), children: others },
+  ].filter(g => g.children.length)
 })
-async function load() {
-  error.value = ""
+function optionFor(key: string) {
+  const member = key.startsWith("person:") && people.value.find(p => p.id === key.slice(7))?.user_id
+  return options.value.flatMap(g => g.children).find(option => option.value === key || (member && option.value === `user:${member}`))
+}
+function canChoose(key: string) {
+  const option = optionFor(key)
+  return Boolean(option && !option.disabled)
+}
+function choose(value: string) {
+  const choice = optionFor(value)
+  if (!choice || choice.disabled)
+    return
+  const key = choice.value
+  const current = Array.isArray(props.modelValue) ? props.modelValue : []
+  emit("update:modelValue", props.multiple ? [...new Set([...current, key])] : key)
+}
+usePersonUpdates(() => props.projectId, people)
+watch(() => props.projectId, async (id, _, cleanup) => {
+  let active = true
+  cleanup(() => {
+    active = false
+  })
+  canManage.value = canWrite.value = failed.value = false
+  search.value = ""
+  people.value = []
+  if (!id)
+    return
+  loading.value = true
   try {
-    const result = await listProjectPeople(props.projectId)
-    people.value = result.people
+    const result = await listProjectPeople(id)
+    if (!active)
+      return
+    people.value = [...result.people]
     canManage.value = result.can_manage_accounts
     canWrite.value = result.can_write
-    if (result.can_manage_accounts)
-      accounts.value = (await meetingMembers(props.projectId)).members
   }
-  catch { error.value = t("page.projectPeople.failed") }
-}
-async function add() {
-  if (!name.value.trim() || busy.value)
-    return
-  busy.value = true
-  error.value = ""
-  try {
-    const person = await createProjectPerson(props.projectId, requestId, name.value.trim(), organization.value.trim())
-    await load()
-    publish(person)
-    const value = `person:${person.id}`
-    emit("update:modelValue", props.multiple ? [...(Array.isArray(props.modelValue) ? props.modelValue : []), value] : value)
-    requestId = crypto.randomUUID()
-    name.value = ""
-    organization.value = ""
-    show.value = false
+  catch {
+    if (active)
+      failed.value = true
   }
-  catch { error.value = t("page.projectPeople.failed") }
-  finally { busy.value = false }
-}
-function associate(person: ProjectPerson, userId: string | null) {
-  if (person.user_id === userId)
-    return
-  const account = accounts.value.find(m => m.id === userId)
-  dialog.warning({
-    title: t("page.projectPeople.associate"),
-    content: t(userId ? "page.projectPeople.confirm" : "page.projectPeople.disconnectConfirm", { name: person.name, account: account ? `${account.name} (@${account.username})` : t("page.projectPeople.unlinked"), count: person.assigned_count || 0 }),
-    positiveText: t("common.confirm"),
-    negativeText: t("common.cancel"),
-    onPositiveClick: async () => {
-      busy.value = true
-      try {
-        const saved = await associateProjectPerson(person, userId)
-        await load()
-        publish(people.value.find(p => p.id === saved.id && p.user_id === saved.user_id) || saved)
-      }
-      catch {
-        error.value = t("page.projectPeople.failed")
-        return false
-      }
-      finally { busy.value = false }
-    },
-  })
-}
-function publish(person: ProjectPerson) {
-  window.dispatchEvent(new CustomEvent("airalogy:project-person-saved", { detail: person }))
-}
-function receive(event: Event) {
-  const person = (event as CustomEvent<ProjectPerson>).detail
-  if (person.project_id !== props.projectId)
-    return
-  const index = people.value.findIndex(p => p.id === person.id)
-  if (index < 0)
-    people.value.push(person)
-  else people.value[index] = { ...people.value[index], ...person }
-}
-onMounted(() => window.addEventListener("airalogy:project-person-saved", receive))
-onBeforeUnmount(() => window.removeEventListener("airalogy:project-person-saved", receive))
-watch(() => props.projectId, load, { immediate: true })
+  finally {
+    if (active)
+      loading.value = false
+  }
+}, { immediate: true })
 </script>
 
 <template>
-  <div class="min-w-0">
-    <n-select :value="modelValue" :multiple="multiple" :disabled="disabled" :options="options" filterable clearable @update:value="emit('update:modelValue', $event)" />
-    <n-button v-if="canWrite && !disabled" text size="tiny" class="mt-1" @click="show = true; load()">{{ t("page.projectPeople.manage") }}</n-button>
-    <p v-if="error" class="text-sm text-red-600" role="alert">{{ error }}</p>
-    <n-modal v-model:show="show" preset="card" :title="t('page.projectPeople.manage')" class="max-w-xl">
-      <p class="text-sm text-gray-500">{{ t("page.projectPeople.hint") }}</p>
-      <form class="space-y-3" @submit.prevent="add">
-        <n-input v-model:value="name" :disabled="busy" :maxlength="255" :placeholder="t('page.projectPeople.name')" data-testid="project-person-name" />
-        <n-input v-model:value="organization" :disabled="busy" :maxlength="255" :placeholder="t('page.projectPeople.organization')" />
-        <n-button attr-type="submit" type="primary" :loading="busy" :disabled="!name.trim()" data-testid="project-person-add">{{ t("page.projectPeople.add") }}</n-button>
-      </form>
-      <p v-if="error" class="text-sm text-red-600" role="alert">{{ error }}</p>
-      <div v-for="person in people" :key="person.id" class="mt-3 border-t pt-3">
-        <p class="mb-1">{{ person.name }} <span class="text-gray-500">{{ person.organization }}</span></p>
-        <n-select v-if="canManage" data-testid="project-person-account" :value="person.user_id" :disabled="busy" :placeholder="t('page.projectPeople.unlinked')" :options="accounts.map(m => ({ value: m.id, label: `${m.name} (@${m.username || m.name})`, disabled: people.some(p => p.id !== person.id && p.user_id === m.id) }))" filterable clearable @update:value="associate(person, $event)" />
-        <p v-else class="text-xs text-gray-500">{{ t(person.user_id ? 'page.projectPeople.linked' : 'page.projectPeople.adminHint') }}</p>
-      </div>
-    </n-modal>
+  <div class="people-field">
+    <div v-if="label || (contact && !contact.user_id)" class="heading">
+      <span v-if="label">{{ label }}</span>
+      <template v-if="contact && !contact.user_id">
+        <n-button v-if="canManage && !disabled" text size="tiny" class="link" @click="editor?.open(contact)">
+          {{ t("page.projectPeople.link") }}
+        </n-button>
+        <small v-else>{{ t("page.projectPeople.unlinked") }}</small>
+      </template>
+    </div>
+    <n-select
+      :aria-label="label" :value="modelValue" :multiple="multiple" :disabled="disabled"
+      :options="options" :loading="loading" filterable clearable :placeholder="t('page.projectPeople.search')"
+      @search="search = $event" @update:show="open => { if (open) search = '' }" @update:value="emit('update:modelValue', $event)"
+    >
+      <template v-if="canWrite && !disabled" #action>
+        <button type="button" class="create" data-testid="person-create" @mousedown.prevent @click="editor?.open(undefined, search)">
+          <icon-tabler-user-plus aria-hidden="true" />
+          <span>{{ search.trim() ? t("page.projectPeople.createNamed", { name: search.trim() }) : t("page.projectPeople.create") }}</span>
+        </button>
+      </template>
+    </n-select>
+    <p v-if="failed" role="alert">
+      {{ t("page.projectPeople.failed") }}
+    </p>
+    <project-person-dialog v-if="canWrite && !disabled" ref="editor" picker :can-choose="canChoose" :project-id="projectId" :people="people" :members="members" :can-manage="canManage" @select="choose" />
   </div>
 </template>
+
+<style scoped>
+.people-field { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:6px; }
+.heading { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; }
+.link, .heading small { margin-inline-start:auto; color:#346399; }
+.link:hover { color:#155ec6; }
+.create { width:100%; min-height:34px; color:#195ba9; display:flex; align-items:center; gap:8px; text-align:start; border-radius:6px; padding:4px; }
+.create svg { flex:none; }
+.create span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.create:hover, .create:focus-visible { background:#edf4ff; }
+p[role="alert"] { color:#b42318; font-size:.85rem; }
+</style>

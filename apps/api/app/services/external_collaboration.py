@@ -29,9 +29,12 @@ class MeetingSearch(Browse):
     date_to: date | None = None
     time_zone: str = Field(default="UTC", max_length=64)
     participant_id: UUID | None = None
+    person_id: UUID | None = None
 
 
 class WorkSearch(Browse):
+    person_id: UUID | None = None
+    assignee_id: UUID | None = None
     mine: bool = False
     active_only: bool = False
 
@@ -192,7 +195,7 @@ COLLABORATION_TOOLS = {
         True,
     ),
     "list_project_people": (
-        "List reusable project people and account links; names alone grant no access.",
+        "List project people and eligible members. Reuse person IDs, or use user IDs for members without a person yet. Never infer identity from a name or grant access.",
         Empty,
         True,
     ),
@@ -232,7 +235,10 @@ COLLABORATION_TOOLS = {
         False,
     ),
     "update_meeting": (
-        "Update minutes with expected_revision. Read first; audience/access changes must use the platform.",
+        "Read get_meeting first. Update the same id with expected_revision and full content. "
+        "Only when the organizer confirms it took place, set status=held and occurred_at to the actual start. "
+        "Keep scheduled_at, booking, participants and existing minutes unless explicitly changed. "
+        "Omit agenda to preserve it. Never infer attendance. Audience/access changes must use the platform.",
         MeetingEdit,
         False,
     ),
@@ -325,7 +331,18 @@ async def tool_call(db, access, name, args):
         )
         return {**result, "saved": True, "url": base + "/work"}
     if name == "list_project_people":
-        return await list_people(db, access.user, project.id)
+        result = await list_people(db, access.user, project.id)
+        members = await meetings.meeting_members(access.user, db, project.id)
+        linked = {p["user_id"]: p["id"] for p in result["people"] if p["user_id"]}
+        result["members"] = [
+            {"user_id": m["id"], "person_id": linked.get(m["id"]),
+             "display_name": m["display_name"], "username": m["username"],
+             "can_assign": m["can_write"]}
+            for m in members["members"]
+        ]
+        # Account administration is never delegated to an agent.
+        result["can_manage_accounts"] = False
+        return result
     if name == "search_meeting_transcripts":
         return await transcript_matches(db, access, args, base)
     if name == "list_meetings":
@@ -335,6 +352,7 @@ async def tool_call(db, access, name, args):
             project.id,
             q=args.q,
             participant_id=args.participant_id,
+            person_id=args.person_id,
             status=args.status,
             date_from=args.date_from,
             date_to=args.date_to,
@@ -362,7 +380,8 @@ async def tool_call(db, access, name, args):
             project_id=project.id,
             state=None,
             mine=args.mine,
-            person_id=None,
+            person_id=args.person_id,
+            assignee_id=args.assignee_id,
             active_only=args.active_only,
             q=args.q,
             page=args.page,

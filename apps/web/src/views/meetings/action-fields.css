@@ -1,0 +1,25 @@
+.action-date {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 3rem;
+  padding: 0 12px;
+  border: 1px solid var(--n-border-color, #d9e1ec);
+  border-radius: 8px;
+  background: white;
+  color: var(--aira-text-primary);
+  font-size: 1rem;
+  font-weight: 400;
+}
+.action-date:enabled:hover {
+  border-color: #4787e7;
+}
+.action-date:focus-visible {
+  border-color: #216bd6;
+  outline: 2px solid #dceaff;
+  outline-offset: 1px;
+}
+.action-date:disabled {
+  background: #f3f5f8;
+  color: #718098;
+}

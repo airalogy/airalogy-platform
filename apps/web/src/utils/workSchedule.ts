@@ -1,4 +1,4 @@
-import type { WorkState } from "@/service/api/project-work"
+import type { WorkContent, WorkState } from "@/service/api/project-work"
 
 export interface ScheduleRow {
   created_at?: string
@@ -8,6 +8,7 @@ export interface ScheduleRow {
   revision: number
   title: string
   state: WorkState
+  kind?: WorkContent["kind"]
   planned_start: string | null
   planned_end: string | null
   dependency_ids: string[]
@@ -29,6 +30,48 @@ export function localDay(date: Date) {
 export function shiftDay(day: string, offset: number) {
   return new Date(Date.parse(`${day}T00:00:00Z`) + offset * 86400000).toISOString().slice(0, 10)
 }
+export type DragSide = "left" | "right" | "move"
+
+export type ScheduleDates = Pick<ScheduleChange, "start" | "end">
+
+// A one-day span is only the Frappe positioning anchor for an open-ended item.
+// The editor, preview and PATCH payload always retain the original nullable dates.
+export function timelineSpan(start: string | null, end: string | null) {
+  if (start && end)
+    return { start, end, shape: "range" } as const
+  if (end)
+    return { start: end, end, shape: "due" } as const
+  if (start)
+    return { start, end: start, shape: "start" } as const
+  return null
+}
+
+export function isOverdue(state: WorkState, end: string | null, today: string) {
+  return !!end && end < today && state !== "done" && state !== "cancelled"
+}
+
+/** Move only known dates. Pull the open grip outwards to explicitly set a missing date. */
+export function dragSchedule(start: string | null, end: string | null, side: DragSide, delta: number): ScheduleDates {
+  if (!start && end) {
+    if (side === "left")
+      return { start: delta < 0 ? shiftDay(end, delta) : null, end }
+    return { start, end: shiftDay(end, delta) }
+  }
+  if (start && !end) {
+    if (side === "right")
+      return { start, end: delta > 0 ? shiftDay(start, delta) : null }
+    return { start: shiftDay(start, delta), end }
+  }
+  if (!start || !end)
+    return { start, end }
+  // Dates are inclusive. Dragging past the opposite grip leaves a one-day item.
+  const span = (Date.parse(end) - Date.parse(start)) / 86400000
+  return {
+    start: side === "right" ? start : shiftDay(start, side === "left" ? Math.min(span, delta) : delta),
+    end: side === "left" ? end : shiftDay(end, side === "right" ? Math.max(-span, delta) : delta),
+  }
+}
+
 /** Only reschedule reachable successors whose existing dates actually conflict. */
 export function scheduleImpact(rows: ScheduleRow[], edit: ScheduleChange): ScheduleChange[] {
   if (edit.start && edit.end && edit.end < edit.start)

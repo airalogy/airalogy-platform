@@ -365,7 +365,23 @@ def test_project_meeting_continuity(monkeypatch):
                     ],
                 )
                 assert (await http.get(file_url, headers=other)).content == b"private"
-                await revise(4, visibility="selected")
+                # Adding an unexpected attendee must not grant the recording
+                # or the materials intended for the original invitees.
+                walk_in = {"user_id": str(seed.recorder.id), "attendance": "attended"}
+                guest_headers = {"Auth-Token": create_access_token(seed.recorder)}
+                attendees = [
+                    {"user_id": str(seed.analyst.id), "attendance": "attended"},
+                    walk_in,
+                ]
+                for revision in (4, 5):
+                    await revise(revision, participants=attendees, body=f"Notes {revision}")
+                    guest = await read(url, guest_headers)
+                    assert guest["participants"][1]["attendance"] == "attended"
+                    assert not guest["can_read_sources"]
+                    assert (await http.get(file_url, headers=guest_headers)).status_code == 404
+                    assert (await read(url, other))["can_read_sources"]
+                    assert (await http.get(file_url, headers=other)).content == b"private"
+                await revise(6, visibility="selected")
                 assert not (await read(library, other))["items"]
                 assert (await http.get(file_url, headers=other)).status_code == 404
 

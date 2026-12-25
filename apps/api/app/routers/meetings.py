@@ -52,7 +52,7 @@ from app.services.meetings import (
 from app.services.model_usage import create_usage_context
 from app.services.project_answer_evidence import verify_sources
 from app.services.project_answers import answer_project
-from app.services.project_people import organization_accounts, organization_names
+from app.services.project_people import account_people, organization_accounts, organization_names, show_current_owners
 from app.services.project_work import project_context, visible_snapshot, work_snapshot
 from app.services.work_dependencies import add_work_dependencies
 from app.services.project_work_contracts import EvidenceLink, WorkContent, WorkCreate
@@ -130,7 +130,7 @@ async def context(db, user, identity, permission="read", lock=False):
     return entry, meeting, project
 
 
-async def people(db, meeting_id):
+async def roster_rows(db, meeting_id):
     participants = (
         await db.scalars(
             select(MeetingParticipant)
@@ -145,11 +145,17 @@ async def people(db, meeting_id):
             .order_by(MeetingAccess.user_id)
         )
     ).all()
+    return participants, grants
+
+
+async def people(db, meeting_id):
+    participants, grants = await roster_rows(db, meeting_id)
     return (
         [
             {
                 "user_id": p.user_id,
-                "person_id": str(p.person_id) if p.person_id else None,
+                # Keep the original account-shaped API for explicit attendees.
+                "person_id": str(p.person_id) if p.person_id and not p.user_id else None,
                 "name": p.name,
                 "organization": p.organization,
                 "attendance": p.attendance,
@@ -160,10 +166,12 @@ async def people(db, meeting_id):
     )
 
 
-async def set_people(db, user, project, entry, data):
-    previous_people, previous_access = await people(db, entry.id)
-    names = {p["user_id"]: p["name"] for p in previous_people if p["user_id"]}
-    grants = {g["user_id"]: g["role"] for g in previous_access}
+async def set_people(db, user, project, entry, data, *, creating=False):
+    await project_context(db, user, project.id, write=True, lock=True)
+    previous_people, previous_access = await roster_rows(db, entry.id)
+    previous_users = {p.user_id: p for p in previous_people if p.user_id}
+    previous_persons = {p.person_id: p for p in previous_people if p.person_id}
+    grants = {g.user_id: g.role for g in previous_access}
     person_ids = [p.person_id for p in data.participants if p.person_id]
     linked_people = {}
     if person_ids:
@@ -182,7 +190,7 @@ async def set_people(db, user, project, entry, data):
     }:
         member = await db.get(User, identity)
         if not member or (
-            identity not in names
+            identity not in previous_users
             and identity not in grants
             and not await has_research_capability(
                 db, user=member, project=project, capability="log.read"
@@ -193,6 +201,10 @@ async def set_people(db, user, project, entry, data):
                 "Account participants and access recipients must have current project access",
             )
         members[identity] = member
+    direct = {p.user_id: members[p.user_id] for p in data.participants if p.user_id}
+    if any(p.user_id in direct for p in linked_people.values()):
+        raise HTTPException(422, "A person cannot attend twice through an account link")
+    registered = await account_people(db, user, project, direct)
     for grant in data.access:
         if grants.get(grant.user_id) == grant.role:
             continue
@@ -219,25 +231,33 @@ async def set_people(db, user, project, entry, data):
             person = linked_people.get(participant.person_id)
             if person is None:
                 raise HTTPException(422, "Person must belong to this project")
-            previous = next(
-                (p for p in previous_people if p.get("person_id") == str(person.id)),
-                None,
-            )
+            previous = previous_persons.get(person.id)
             value["name"] = (
-                previous["name"]
+                previous.name
                 if previous
                 else display_names.get(person.user_id, person.name)
             )
             value["organization"] = (
-                previous["organization"] if previous else person.organization
+                previous.organization if previous else person.organization
             )
         if participant.user_id:
+            # The explicit account is also the historical attendance principal.
+            value["person_id"] = registered[participant.user_id].id
             value["name"] = (
-                names.get(participant.user_id)
-                or display_names.get(participant.user_id)
+                previous_users[participant.user_id].name
+                if participant.user_id in previous_users
+                else display_names.get(participant.user_id)
                 or members[participant.user_id].name
                 or members[participant.user_id].username
             )
+        # Replacing the roster must not turn a walk-in into an invitee on a
+        # later save, even when a project contact is linked to an account.
+        prior = previous_users.get(participant.user_id) or previous_persons.get(value["person_id"])
+        value["attendance_only"] = (
+            prior.attendance_only
+            if prior
+            else not creating and participant.attendance != "invited"
+        )
         db.add(MeetingParticipant(id=uuid4(), meeting_id=entry.id, **value))
     for grant in data.access:
         db.add(MeetingAccess(meeting_id=entry.id, **grant.model_dump()))
@@ -305,6 +325,9 @@ async def payload(db, user, entry, meeting, project, detail=True):
         and (own or meeting.visibility == "project" or role in {"commenter", "editor"}),
         "can_create_work": writer,
     }
+    # List rows need only the organizer's own reminder time, never the join URL.
+    if not detail and own and writer and meeting.status == "planned" and meeting.booking:
+        result["confirmation_due_at"] = meeting.booking["ends_at"]
     if detail:
         doc = await db.get(ResearchDocument, entry.id)
         result.update(await meeting_plans.neighbors(db, user, project, meeting))
@@ -336,12 +359,14 @@ async def payload(db, user, entry, meeting, project, detail=True):
                 "relation": link.relation,
                 "source_revision": link.source_revision,
                 "item": await visible_snapshot(
-                    db, user, project, work_snapshot(task, work)
+                    db, user, project, work_snapshot(task, work), current_owner=False
                 ),
             }
             for link, task, work in rows
         ]
-        await add_work_dependencies(db, [link["item"] for link in result["work"]])
+        items = [link["item"] for link in result["work"]]
+        await show_current_owners(db, items)
+        await add_work_dependencies(db, items)
         result["deliveries"] = await meeting_plans.deliveries(db, user, project, result["work"])
     return result
 
@@ -418,10 +443,8 @@ async def list_meetings(
                 select(MeetingParticipant.meeting_id).where(
                     or_(
                         MeetingParticipant.user_id == participant_id,
-                        MeetingParticipant.person_id.in_(
-                            select(ProjectPerson.id).where(
-                                ProjectPerson.user_id == participant_id
-                            )
+                        MeetingParticipant.user_id.is_(None) & MeetingParticipant.person_id.in_(
+                            select(ProjectPerson.id).where(ProjectPerson.user_id == participant_id)
                         ),
                     )
                 )
@@ -913,7 +936,7 @@ async def create_meeting_impl(
     db_session.add(meeting)
     await db_session.flush()
     meeting.booking = await reserve(db_session, data.id, project.lab_id, current_user, data.booking, data.scheduled_at, data.status, project=True)
-    await set_people(db_session, current_user, project, entry, data)
+    await set_people(db_session, current_user, project, entry, data, creating=True)
     await db_session.flush()
     await meeting_plans.save_agenda(db_session, current_user, project, entry, data.agenda)
     await revision(db_session, current_user, entry, meeting, "Meeting created")

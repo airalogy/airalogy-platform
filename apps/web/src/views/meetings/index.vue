@@ -5,6 +5,7 @@ import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork } from "@/service/api/project-work"
 import AimdWriting from "@/components/common/aimd-writing.vue"
 import AiraActionButton from "@/components/common/aira-action-button.vue"
+import { personOptions, usePersonUpdates } from "@/components/project/people"
 import PeoplePicker from "@/components/project/people-picker.vue"
 import { useConfirmDocumentChange } from "@/composables/useConfirmDocumentChange"
 import { roomErrorKey } from "@/service/api/meeting-rooms"
@@ -28,6 +29,7 @@ import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { downloadAimd, importAimdBody } from "@/utils/aimdBody"
 import { documentTimeZone, localDocumentDate } from "@/utils/documentBrowse"
 import SnapshotBody from "@/views/research-documents/snapshot-body.vue"
+import { useNow } from "@vueuse/core"
 import ArrowLeftIcon from "~icons/tabler/arrow-left"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import CalendarPlusIcon from "~icons/tabler/calendar-plus"
@@ -43,11 +45,15 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router"
 import { useProjectInfoStore } from "../project-protocols/hooks/useProjectInfoStore"
 import ActionBatch from "./action-batch.vue"
 import { meetingHandoffKey, meetingNameKey, organizeMinutesKey, transcriptEditorKey } from "./aira-handoff"
-import { bookingError, defaultBooking, nextStart } from "./booking/booking"
+import { bookingError, defaultBooking, localInput, nextStart } from "./booking/booking"
 import BookingFields from "./booking/booking-fields.vue"
+import { recordingPhase } from "./booking/recording"
+import RecordingPrompt from "./booking/recording-prompt.vue"
+import RecordingSources from "./booking/recording-sources.vue"
 import { agendaText, followUp, setAgendaText } from "./continuity"
 import FollowUps from "./follow-ups.vue"
 import MeetingAgendaPanel from "./meeting-agenda.vue"
+import MeetingAttendance from "./meeting-attendance.vue"
 import { captureWriting, clickedCitation } from "./meeting-citations"
 import MeetingDiscussion from "./meeting-discussion.vue"
 import MeetingMaterials from "./meeting-materials.vue"
@@ -88,7 +94,8 @@ const error = ref("")
 const notice = ref("")
 const canCreate = ref(false)
 const members = ref<MeetingMember[]>([])
-const participantOptions = computed(() => [...members.value.filter(m => !projectPeople.value.some(p => p.user_id === m.id)).map(m => ({ value: `user:${m.id}`, label: m.name || m.username })), ...projectPeople.value.map(p => ({ value: p.user_id ? `user:${p.user_id}` : `person:${p.id}`, label: `${p.display_name || p.name}${p.organization ? ` · ${p.organization}` : ""}` }))])
+usePersonUpdates(() => projectId.value, projectPeople)
+const participantOptions = computed(() => personOptions(projectPeople.value, members.value))
 const filterSummary = computed(() => [
   participantOptions.value.find(option => option.value === participantFilter.value)?.label,
   dateFrom.value && `${t("page.meetings.from")} ${dateFrom.value}`,
@@ -120,6 +127,7 @@ async function recordingLink(event: MouseEvent) {
   await sourcePlayback.value?.locate(target)
 }
 const form = ref<MeetingContent>()
+const selectedPeople = computed(() => form.value?.participants.map(p => p.person_id ? `person:${p.person_id}` : p.user_id ? `user:${p.user_id}` : null))
 const saved = ref("")
 const creationId = ref("")
 const grantAttendees = ref(true)
@@ -184,14 +192,40 @@ async function readOldAgenda(revision: number) {
 const workOptions = ref<ProjectWork[]>([])
 const workState = ref<"idle" | "loading" | "ready" | "error">("idle")
 const workId = ref<string | null>(null)
-const editing = ref(false)
+const clock = useNow({ interval: 15000 })
+const attendance = useTemplateRef<InstanceType<typeof MeetingAttendance>>("attendance")
+const recordSources = useTemplateRef("recordSources")
+const actualStart = ref("")
+const localZone = documentTimeZone()
+const phase = computed(() => {
+  const m = selected.value
+  return m?.can_manage ? recordingPhase(m.status, m.scheduled_at, m.booking?.ends_at, clock.value.getTime()) : null
+})
+function awaiting(item: Meeting) {
+  return item.can_manage && recordingPhase(item.status, item.scheduled_at, item.confirmation_due_at, clock.value.getTime()) === "backfill"
+}
+type EditSection = "new" | "info" | "agenda" | "minutes" | "record"
+const editSection = ref<EditSection>()
+const editing = computed(() => !!editSection.value)
+const editingInfo = computed(() => editSection.value === "new" || editSection.value === "info")
+const recording = computed(() => editSection.value === "record")
+const checkingAttendance = computed(() => recording.value || form.value?.status === "held")
+const invalidStart = computed(() => recording.value && !(Date.parse(actualStart.value) <= clock.value.getTime()))
+const cancelling = ref(false)
+const sectionLabel = computed(() => {
+  if (recording.value && phase.value)
+    return tr(phase.value)
+  return tr(editSection.value === "info" ? "editInfo" : editSection.value === "agenda" ? "editAgenda" : "editMinutes")
+})
+const editedStart = computed(() => recording.value && actualStart.value !== localInput(selected.value?.scheduled_at))
+const pendingMaterials = computed(() => !!pending.value.length || linksChanged.value)
 const transcriptEditor = inject(transcriptEditorKey, null)
 watchEffect((cleanup) => {
   if (!transcriptEditor)
     return
   const meeting = selected.value
   const target = form.value
-  if (!meeting?.can_manage || !meeting.can_edit || !meeting.can_read_sources || !target || editing.value)
+  if (!meeting?.can_manage || !meeting.can_edit || !meeting.can_read_sources || !target || editing.value || pendingMaterials.value)
     return
   const editor = {
     id: meeting.id,
@@ -200,7 +234,7 @@ watchEffect((cleanup) => {
         return false
       target.body = draft.body
       suggestedTasks.value = draft.actions
-      editing.value = true
+      editSection.value = "minutes"
       return true
     },
   }
@@ -242,9 +276,10 @@ const showHistory = ref(false)
 let sequence = 0
 const editable = computed(() => !selected.value || selected.value.can_edit)
 const minutesInput = ref<InstanceType<typeof AimdWriting>>()
-const minutesRequested = ref(false)
+const agendaInput = ref<InstanceType<typeof MeetingAgendaPanel>>()
 function flushVisual() {
   minutesInput.value?.flush()
+  agendaInput.value?.flush()
 }
 async function importMinutes(event: Event) {
   const input = event.target as HTMLInputElement
@@ -300,7 +335,8 @@ function takeTopic(source?: string) {
     error.value = tr("cannotAdd")
     return
   }
-  editing.value = true
+  if (selected.value)
+    editSection.value = draft.title ? "agenda" : "info"
   tab.value = "agenda"
   if (draft.title) {
     const agenda = form.value.agenda
@@ -342,7 +378,7 @@ function organizeMinutes(trigger: HTMLElement) {
   }, trigger)
 }
 const dirty = computed(
-  () => pending.value.length > 0 || (!!form.value && JSON.stringify(form.value) !== saved.value),
+  () => !!attendance.value?.pendingGuest || editedStart.value || pending.value.length > 0 || (!!form.value && JSON.stringify(form.value) !== saved.value),
 )
 const manageable = computed(() => !selected.value || selected.value.can_manage)
 const memberOptions = computed(() =>
@@ -384,7 +420,6 @@ function message(e: unknown) {
 }
 function accept(m: Meeting) {
   selected.value = m
-  minutesRequested.value = false
   pendingBooking = undefined
   form.value = meetingContent(m)
   saved.value = JSON.stringify(form.value)
@@ -483,7 +518,8 @@ async function loadSelected() {
   workId.value = null
   workOptions.value = []
   workState.value = "idle"
-  editing.value = false
+  editSection.value = undefined
+  cancelling.value = false
   actionDirty.value = false
   privateDirty.value = false
   draftActions.value = []
@@ -494,7 +530,7 @@ async function loadSelected() {
     return
   if (id === "new" || id === "book") {
     const bookingStart = id === "book" ? nextStart() : null
-    editing.value = true
+    editSection.value = "new"
     grantAttendees.value = true
     creationId.value = crypto.randomUUID()
     form.value = {
@@ -573,6 +609,12 @@ async function loadSelected() {
       ? "materials"
       : m.status === "planned" ? "agenda" : !m.body.trim() && m.has_sources && m.can_read_sources ? "sources" : "minutes"
     takeTopic(m.previous_meeting?.id)
+    if (route.query.tab === "record") {
+      // Consume the shortcut once. Reloading after a cancellation opens the reader.
+      await router.replace({ name: "project-meetings", params: route.params, query: { ...route.query, tab: undefined } })
+      if (ticket === loadTicket && !editing.value && phase.value === "backfill")
+        beginRecording()
+    }
   }
   catch (e) {
     if (ticket === loadTicket)
@@ -617,24 +659,81 @@ async function sendFiles() {
     busy.value = false
   }
 }
+function startEditing(section: "info" | "minutes" | "agenda") {
+  if (busy.value || editing.value || !editable.value)
+    return
+  if (pendingMaterials.value) {
+    tab.value = "materials"
+    window.$message?.info(tr("finishMaterials"))
+    return
+  }
+  notice.value = ""
+  cancelling.value = false
+  editSection.value = section
+}
+function beginRecording() {
+  if (sourcePlayback.value?.busy || sourcePlayback.value?.editing || !phase.value || !selected.value?.can_manage || !form.value || discussionIds.value.length)
+    return
+  if (pendingMaterials.value) {
+    tab.value = "materials"
+    window.$message?.info(tr("finishMaterials"))
+    return
+  }
+  notice.value = ""
+  actualStart.value = localInput(selected.value.scheduled_at)
+  editSection.value = "record"
+}
+function cancelBooking() {
+  startEditing("info")
+  if (editSection.value === "info" && form.value) {
+    cancelling.value = true
+    form.value.status = "cancelled"
+  }
+}
 function startWriting() {
-  editing.value = true
-  minutesRequested.value = tab.value === "minutes"
-  void nextTick(() => document.querySelector(tab.value === "minutes" ? '[data-testid="meeting-minutes"]' : '[data-testid="meeting-agenda"]')?.scrollIntoView({ block: "center" }))
+  startEditing(tab.value === "agenda" ? "agenda" : "minutes")
+}
+async function draftFromSource(body: string, tasks: string[]) {
+  flushVisual()
+  const target = form.value
+  if (!target || busy.value)
+    return
+  const previous = target.body
+  if (previous.trim() && !await confirmChange(t("page.meetingSpace.replace")))
+    return
+  flushVisual()
+  if (form.value !== target || target.body !== previous || busy.value)
+    return
+  if (!recording.value)
+    startEditing("minutes")
+  if (editSection.value === "minutes" || recording.value) {
+    target.body = body
+    suggestedTasks.value = tasks
+  }
 }
 function resetLinks() {
   if (selected.value && form.value)
     form.value.agenda = meetingContent(selected.value).agenda
 }
-async function save() {
+async function save(keepPlanned = false) {
   flushVisual()
-  if (!form.value || !projectId.value || busy.value)
+  if (!form.value || !projectId.value || busy.value || attendance.value?.pendingGuest || recordSources.value?.busy || recordSources.value?.editing || invalidStart.value)
     return
   busy.value = true
   error.value = ""
   notice.value = ""
   try {
     let content = form.value
+    if (recording.value && !keepPlanned) {
+      if (!selected.value?.can_manage || selected.value.status !== "planned")
+        return
+      content = {
+        ...content,
+        status: "held",
+        time_precision: "datetime",
+        occurred_at: editedStart.value ? new Date(actualStart.value).toISOString() : selected.value.scheduled_at,
+      }
+    }
     if (!selected.value && grantAttendees.value && content.visibility === "selected") {
       const access = [...content.access]
       for (const person of content.participants) {
@@ -653,7 +752,7 @@ async function save() {
         selected.value?.revision,
       )
     const creating = !selected.value
-    const wroteMinutes = !!result.body.trim() && (minutesRequested.value || !selected.value?.body.trim())
+    const wroteMinutes = !!result.body.trim() && (editSection.value === "minutes" || !selected.value?.body.trim())
     accept(result)
     discussionIds.value = []
     if (creating) {
@@ -664,11 +763,11 @@ async function save() {
       await sendPending(result)
     if (pending.value.length)
       tab.value = "materials"
-    else if (result.status === "held" && wroteMinutes)
+    else if (recording.value || (result.status === "held" && wroteMinutes))
       tab.value = "minutes"
     else if (!creating && result.status === "planned" && !result.body.trim() && tab.value === "minutes")
       tab.value = "agenda"
-    editing.value = false
+    editSection.value = undefined
     notice.value = pending.value.length ? "" : t("page.meetings.saved")
     if (pending.value.length)
       window.$message?.warning(tr("inlineError"))
@@ -698,7 +797,7 @@ function addParticipant() {
       user_id: member.id,
       name: member.name || member.username,
       organization: "",
-      attendance: form.value.status === "held" ? "attended" : "invited",
+      attendance: (recording.value || form.value.status === "held") ? "attended" : "invited",
     })
   }
   participantToAdd.value = null
@@ -778,28 +877,29 @@ async function linkWork() {
     busy.value = false
   }
 }
-async function addProjectParticipant() {
-  if (!form.value || typeof projectPersonToAdd.value !== "string" || !projectId.value)
+function addProjectParticipant(value = projectPersonToAdd.value) {
+  if (!form.value || typeof value !== "string" || !projectId.value)
     return
-  const value = projectPersonToAdd.value
   if (value.startsWith("user:")) {
     participantToAdd.value = value.slice(5)
     addParticipant()
   }
   else {
-    const person = (await listProjectPeople(projectId.value)).people.find(p => p.id === value.slice(7))
+    const person = projectPeople.value.find(p => p.id === value.slice(7))
     if (person && !form.value.participants.some(p => p.person_id === person.id)) {
-      form.value.participants.push({ user_id: null, person_id: person.id, name: person.display_name || person.name, organization: person.organization, attendance: form.value.status === "held" ? "attended" : "invited" })
+      form.value.participants.push({ user_id: null, person_id: person.id, name: person.display_name || person.name, organization: person.organization, attendance: (recording.value || form.value.status === "held") ? "attended" : "invited" })
     }
   }
   projectPersonToAdd.value = null
 }
 async function cancelEditing() {
-  if (await guard()) {
-    pending.value = []
+  if (!busy.value && await guard(true)) {
+    if (editSection.value === "minutes" || recording.value)
+      suggestedTasks.value = []
+    error.value = ""
     if (selected.value)
       accept(selected.value)
-    editing.value = false
+    editSection.value = undefined
   }
 }
 async function loadHistory() {
@@ -813,18 +913,18 @@ async function loadHistory() {
     error.value = message(e)
   }
 }
-async function guard() {
+async function guard(sectionOnly = false) {
   flushVisual()
-  if (busy.value && pending.value.length)
+  if ((busy.value && (recording.value || pending.value.length)) || recordSources.value?.busy)
     return false
-  if (!dirty.value && !actionDirty.value && !privateDirty.value && !discussionIds.value.length && !discussion.value?.dirty)
+  if (!dirty.value && !recordSources.value?.editing && (sectionOnly || (!actionDirty.value && !privateDirty.value && !discussionIds.value.length && !discussion.value?.dirty)))
     return true
   return new Promise<boolean>((resolve) => {
     dialog.warning({
       title: t("page.meetings.unsaved"),
-      content: t("page.meetings.unsavedLeave"),
-      positiveText: t("page.researchDocuments.confirm"),
-      negativeText: t("common.cancel"),
+      content: sectionOnly ? tr("discardSection") : t("page.meetings.unsavedLeave"),
+      positiveText: sectionOnly ? tr("discardChanges") : t("page.researchDocuments.confirm"),
+      negativeText: sectionOnly ? tr("keepEditing") : t("common.cancel"),
       onPositiveClick: () => resolve(true),
       onNegativeClick: () => resolve(false),
       onClose: () => resolve(false),
@@ -837,11 +937,11 @@ async function reload() {
     await loadSelected()
 }
 
-onBeforeRouteLeave(guard)
+onBeforeRouteLeave(() => guard())
 onBeforeRouteUpdate((to, from) => (!!uploadTarget && to.query.meeting === uploadTarget) || (to.query.meeting === from.query.meeting && to.query.draft === from.query.draft && to.query.previous === from.query.previous) || guard())
 function beforeUnload(e: BeforeUnloadEvent) {
   flushVisual()
-  if (dirty.value || actionDirty.value || privateDirty.value || discussionIds.value.length || discussion.value?.dirty) {
+  if (dirty.value || recordSources.value?.editing || recordSources.value?.busy || actionDirty.value || privateDirty.value || discussionIds.value.length || discussion.value?.dirty) {
     e.preventDefault()
     e.returnValue = ""
   }
@@ -853,17 +953,29 @@ onBeforeUnmount(() => {
 })
 watch(
   projectId,
-  async () => {
-    if (!projectId.value)
+  async (id, _, cleanup) => {
+    let active = true
+    cleanup(() => {
+      active = false
+    })
+    members.value = []
+    projectPeople.value = []
+    projectPersonToAdd.value = null
+    if (!id)
       return
     try {
-      members.value = (await meetingMembers(projectId.value)).members
-      projectPeople.value = (await listProjectPeople(projectId.value)).people
+      const [accounts, directory] = await Promise.all([meetingMembers(id), listProjectPeople(id)])
+      if (!active)
+        return
+      members.value = accounts.members
+      projectPeople.value = directory.people
       await loadList()
-      await loadSelected()
+      if (active)
+        await loadSelected()
     }
     catch (e) {
-      error.value = message(e)
+      if (active)
+        error.value = message(e)
     }
   },
   { immediate: true },
@@ -873,9 +985,9 @@ watch(page, loadList)
 </script>
 
 <template>
-  <section class="min-w-0 space-y-5" :class="{ 'reading-page': selected && !editing }" data-testid="meetings-page">
+  <section class="min-w-0 space-y-5" :class="{ 'reading-page': !!selected }" data-testid="meetings-page">
     <header class="flex flex-wrap items-center justify-between gap-3" :class="{ 'meeting-list-heading': !form }">
-      <h1 v-if="!selected || editing" class="aira-type-page-title">
+      <h1 v-if="!selected" class="aira-type-page-title">
         {{ !selected && form?.booking ? t("page.booking.schedule") : t("page.meetings.title") }}
       </h1>
       <router-link
@@ -924,7 +1036,7 @@ watch(page, loadList)
         </template>
         {{ t("page.meetings.back") }}
       </n-button>
-      <router-link v-if="selected?.previous_meeting && !editing" class="chain-link" :to="{ name: 'project-meetings', params: route.params, query: { meeting: selected.previous_meeting.id } }">
+      <router-link v-if="selected?.previous_meeting" class="chain-link" :to="{ name: 'project-meetings', params: route.params, query: { meeting: selected.previous_meeting.id } }">
         <icon-tabler-arrow-back-up />{{ tr('previous') }} · {{ selected.previous_meeting.title }}
       </router-link>
     </header>
@@ -978,7 +1090,7 @@ watch(page, loadList)
       </div>
       <n-spin :show="loading">
         <ul v-if="items.length" class="m-0 list-none p-0">
-          <project-meeting-row v-for="item in items" :key="item.id" :meeting="item" />
+          <project-meeting-row v-for="item in items" :key="item.id" :meeting="item" :awaiting="awaiting(item)" />
         </ul>
         <div v-else-if="!loading && !error && projectId" class="meeting-empty" role="status">
           <calendar-icon aria-hidden="true" />
@@ -994,252 +1106,280 @@ watch(page, loadList)
       <n-pagination v-if="total > 20" v-model:page="page" class="meeting-pages" :item-count="total" :page-size="20" :page-slot="5" />
     </div>
     <template v-else>
-      <div
-        v-if="editing"
-        class="meeting-save-bar flex flex-wrap items-center justify-between gap-3 border rounded-lg bg-white p-3"
-      >
-        <span data-testid="meeting-save-state">{{
-          busy
-            ? t("page.meetings.saving")
-            : dirty || discussionIds.length
-              ? t("page.meetings.unsaved")
-              : selected
-                ? t("page.meetings.saved")
-                : t("page.meetings.newDraft")
-        }}</span>
-        <n-button
-          v-if="editable && editing"
-          type="primary"
-          :loading="busy"
-          :disabled="busy || !form.title.trim() || form.body.length > 200000 || invalidAgenda || (!selected?.booking && form.booking?.mode === 'feishu' && !feishuReady) || !!(form.booking && bookingError(form.booking, form.scheduled_at)) || (form.status === 'held' && !form.occurred_at) || (!dirty && !!selected)"
-          data-testid="meeting-save"
-          @click="save"
-        >
-          {{ !selected && form.booking ? t("page.booking.confirm") : t("common.save") }}
-        </n-button>
-      </div>
-      <n-button v-if="selected && editing" text @click="cancelEditing">
-        {{ t("common.cancel") }}
-      </n-button>
-      <div class="meeting-layout space-y-5" :class="{ 'with-rail': !editing && route.query.actions !== 'dependencies' }">
-        <template v-if="selected && !editing">
-          <project-meeting-reader
-            :key="selected.id" v-model:tab="tab" :meeting="selected" :count="materialCount" :disabled="busy || !!discussionIds.length" @write="startWriting"
-            @download="exportMinutes(selected)" @history="loadHistory" @citation="recordingLink"
+      <div class="meeting-layout space-y-5" :class="{ 'with-rail': !!selected }">
+        <div class="meeting-main min-w-0 space-y-5">
+          <template v-if="selected && editSection !== 'info'">
+            <project-meeting-reader
+              :key="selected.id" :recording="recording" v-model:tab="tab" :editing="editing" :meeting="selected" :awaiting="phase === 'backfill'" :count="materialCount" :disabled="busy || !!discussionIds.length" @write="startWriting"
+              @download="exportMinutes(selected)" @history="loadHistory" @citation="recordingLink"
+            >
+              <template #record>
+                <recording-prompt v-if="phase" :phase="phase" :disabled="busy || !!discussionIds.length || sourcePlayback?.busy || sourcePlayback?.editing" @record="beginRecording" @reschedule="startEditing('info')" @cancel-booking="cancelBooking" />
+              </template>
+              <template #edit>
+                <n-button v-if="editable && !editing" size="small" :disabled="busy || !!discussionIds.length" data-testid="meeting-edit" @click="startEditing('info')">
+                  <template #icon>
+                    <edit-icon />
+                  </template>{{ tr("editInfo") }}
+                </n-button>
+              </template>
+              <template #agenda>
+                <meeting-agenda-panel v-if="form.agenda" v-model="form.agenda" :project-id="selected.project_id">
+                  <template #empty>
+                    <div class="flex flex-wrap items-center gap-3 text-gray-500">
+                      {{ tr("noAgenda") }}
+                      <n-button v-if="editable" text type="primary" :disabled="busy || !!discussionIds.length" @click="startWriting">{{ tr("writeAgenda") }}</n-button>
+                    </div>
+                  </template>
+                  <template v-if="materialCount || editable" #assets>
+                    <button type="button" class="material-shortcut" @click="tab = 'materials'">
+                      <icon-tabler-paperclip />{{ materialCount ? tr('openFiles') : tr('addAsset') }}<span v-if="materialCount">{{ materialCount }}</span><icon-tabler-chevron-right />
+                    </button>
+                  </template>
+                </meeting-agenda-panel>
+              </template>
+              <template #materials>
+                <meeting-materials v-if="form.agenda" v-model="form.agenda" v-model:pending="pending" :project-id="selected.project_id" :meeting="selected" :members="assetMembers" :busy="busy" :failed="uploadFailed" :changed="linksChanged" @unlink="removeAsset" @upload="sendFiles" @save-links="save" @reset-links="resetLinks" />
+              </template>
+              <template #sources>
+                <keep-alive>
+                  <source-panel
+                    v-if="selected.can_read_sources && tab === 'sources'" :id="selected.id" ref="sourcePlayback" :key="selected.id" :manage="selected.can_manage"
+                    @draft="draftFromSource"
+                  />
+                </keep-alive>
+              </template>
+            </project-meeting-reader>
+          </template>
+          <div
+            v-if="editing"
+            class="meeting-save-bar flex flex-wrap items-center justify-between gap-3 border rounded-lg bg-white p-3"
           >
-            <template #edit>
-              <n-button v-if="editable" size="small" :disabled="busy || !!discussionIds.length" data-testid="meeting-edit" @click="editing = true">
-                <template #icon>
-                  <edit-icon />
-                </template>{{ t("common.edit") }}
+            <div class="save-state">
+              <strong v-if="selected">{{ sectionLabel }}</strong>
+              <span v-if="attendance?.pendingGuest" role="status">{{ tr("finishGuest") }}</span>
+              <span v-else-if="!selected || busy || dirty" role="status" data-testid="meeting-save-state">{{
+                busy
+                  ? t("page.meetings.saving")
+                  : dirty || discussionIds.length
+                    ? t("page.meetings.unsaved")
+                    : selected
+                      ? t("page.meetings.saved")
+                      : t("page.meetings.newDraft")
+              }}</span>
+            </div>
+            <div class="save-buttons">
+              <n-button v-if="selected" :disabled="busy || recordSources?.busy" data-testid="meeting-cancel" @click="cancelEditing">
+                {{ t("common.cancel") }}
               </n-button>
-            </template>
-            <template #agenda>
-              <meeting-agenda-panel v-if="form.agenda" v-model="form.agenda" :project-id="selected.project_id">
-                <template #empty>
-                  <div class="flex flex-wrap items-center gap-3 text-gray-500">
-                    {{ tr("noAgenda") }}
-                    <n-button v-if="editable" text type="primary" :disabled="busy || !!discussionIds.length" @click="startWriting">{{ tr("writeAgenda") }}</n-button>
+              <n-button v-if="recording && phase === 'recordNow' && !editedStart && form.body !== selected?.body" :disabled="busy || attendance?.pendingGuest || recordSources?.busy || recordSources?.editing" @click="save(true)">
+                {{ tr("saveNotes") }}
+              </n-button>
+              <n-button
+                v-if="editable && editing"
+                type="primary"
+                :loading="busy"
+                :disabled="busy || attendance?.pendingGuest || invalidStart || recordSources?.busy || recordSources?.editing || !form.title.trim() || form.body.length > 200000 || invalidAgenda || (editingInfo && !selected?.booking && form.booking?.mode === 'feishu' && !feishuReady) || !!(editingInfo && form.booking && bookingError(form.booking, form.scheduled_at)) || (form.status === 'held' && !form.occurred_at) || (!dirty && !!selected && !recording)"
+                data-testid="meeting-save"
+                @click="save()"
+              >
+                {{ recording ? tr("saveHeld") : cancelling && form.status === 'cancelled' ? tr("saveCancelled") : !selected && form.booking ? t("page.booking.confirm") : t("common.save") }}
+              </n-button>
+            </div>
+          </div>
+          <template v-if="editingInfo">
+            <label class="block">{{ t("page.meetings.subject")
+            }}<n-input v-model:value="form.title" :readonly="!editable" data-testid="meeting-title" /></label>
+            <div class="grid gap-4 sm:grid-cols-3">
+              <label v-if="selected || (!form.booking && !previous)">{{ t("page.meetings.status")
+              }}<n-select
+                v-model:value="form.status"
+                :options="statusOptions"
+                :disabled="!editable"
+                data-testid="meeting-status"
+              /></label>
+              <label v-if="form.status === 'held'">{{ t("page.meetings.actualTime")
+              }}<input
+                :value="dateValue(form.occurred_at, form.time_precision)"
+                :type="form.time_precision === 'date' ? 'date' : 'datetime-local'"
+                :disabled="!editable"
+                class="meeting-date"
+                data-testid="meeting-date"
+                @change="setTime('occurred_at', ($event.target as HTMLInputElement).value)"
+              ></label>
+              <label v-else-if="!form.booking">{{ t("page.meetings.scheduledTime")
+              }}<input
+                :value="dateValue(form.scheduled_at, 'datetime')"
+                type="datetime-local"
+                :disabled="!editable"
+                class="meeting-date"
+                @change="setTime('scheduled_at', ($event.target as HTMLInputElement).value)"
+              ></label>
+              <n-checkbox
+                v-if="form.status === 'held'"
+                :checked="form.time_precision === 'datetime'"
+                :disabled="!editable"
+                @update:checked="form.time_precision = $event ? 'datetime' : 'date'"
+              >
+                {{ t("page.meetings.exactTime") }}
+              </n-checkbox>
+            </div>
+            <n-button v-if="form.status === 'planned' && !selected?.booking && manageable && (previous || selected)" text type="primary" data-testid="toggle-booking" @click="toggleBooking">
+              {{ tr(form.booking ? 'postponeTime' : 'setTime') }}
+            </n-button>
+            <booking-fields v-if="form.booking" :meeting="selected?.id || creationId" :lab="projectInfo?.lab_id" :fixed-provider="selected?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.scheduled_at" :disabled="!!selected && !selected.can_manage" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.scheduled_at = $event || null" />
+            <div v-if="previous && !selected" class="continuity-note">
+              <strong>{{ tr('previous') }} · {{ previous.title }}</strong>
+              <p>{{ tr(form.booking ? 'check' : 'checkDraft') }}</p>
+            </div>
+          </template>
+          <template v-if="editSection === 'new' || editSection === 'agenda'">
+            <meeting-agenda-panel v-if="form.agenda && projectId" ref="agendaInput" v-model="form.agenda" editing :project-id="projectId" :previous="previous">
+              <meeting-materials v-if="!selected" v-model="form.agenda" v-model:pending="pending" editing :project-id="projectId" :meeting="selected" :members="assetMembers" :previous="previous" :busy="busy" :failed="uploadFailed" :changed="linksChanged" />
+            </meeting-agenda-panel>
+            <section v-if="!selected && previous?.work?.length && features.enabled('work')" class="carry">
+              <strong>{{ tr('carry') }}</strong>
+              <n-checkbox-group v-model:value="discussionIds" class="grid gap-2" data-testid="carry-work" :max="50">
+                <n-checkbox v-for="{ item } in previous.work" :key="item.id" :value="item.id">
+                  <span class="mr-2 text-gray-500">{{ t(`page.projectWork.states.${item.state}`) }}</span> #{{ item.work_number }} {{ item.title }}
+                </n-checkbox>
+              </n-checkbox-group>
+            </section>
+            <previous-meeting-work
+              v-if="features.enabled('work') && !previous && !form.booking && draftMeeting && projectId" :key="creationId" v-model="discussionIds"
+              :project-id="projectId" :meeting-id="creationId" :people="projectPeople" :members="members" :disabled="busy"
+            />
+          </template>
+          <section v-if="recording" class="record-time" data-testid="meeting-record-time">
+            <label>{{ tr("actualStart") }}<small v-if="selected?.time_zone !== localZone">{{ localZone }}</small>
+              <input v-model="actualStart" type="datetime-local" class="meeting-date" :disabled="busy" :max="localInput(clock.toISOString())" required>
+            </label>
+            <span v-if="invalidStart" role="alert">{{ tr("futureTime") }}</span>
+            <span v-else>{{ tr("notesOptional") }}</span>
+          </section>
+          <template v-if="editingInfo || recording">
+            <details :open="!selected || (recording && selected.participants.length <= 5)" class="border rounded-lg p-4" :class="{ 'record-roster': recording }" data-testid="meeting-people">
+              <summary class="cursor-pointer font-medium">
+                <template v-if="recording">
+                  <icon-tabler-users />{{ tr("confirmAttendance") }} <span>{{ t("page.meetings.attendance.attended") }} {{ form.participants.filter(p => p.attendance === 'attended').length }} / {{ form.participants.length }}</span>
+                </template>
+                <template v-else>
+                  {{ t("page.meetings.peopleAndAccess") }} · {{ form.participants.length }} · {{ t(`page.meetings.visibility.${form.visibility}`) }}
+                </template>
+              </summary>
+              <div :class="{ 'mt-4 space-y-4': !recording }">
+                <template v-if="!selected || !checkingAttendance || !manageable">
+                  <p class="text-sm text-gray-500">
+                    {{ t("page.meetings.participantHint") }}
+                  </p>
+                  <div v-if="manageable && projectId" class="flex flex-wrap gap-2">
+                    <people-picker v-model="projectPersonToAdd" prefer-account :exclude="selectedPeople" :project-id="projectId" :members="members" class="min-w-60 flex-1" />
+                    <n-button :disabled="!projectPersonToAdd" @click="addProjectParticipant()">
+                      {{ t("page.meetings.addParticipant") }}
+                    </n-button>
+                  </div>
+                  <div v-if="manageable" class="flex flex-wrap gap-2">
+                    <n-input
+                      v-model:value="externalName"
+                      class="max-w-xs"
+                      :placeholder="t('page.meetings.externalName')"
+                    /><n-input
+                      v-model:value="externalOrganization"
+                      class="max-w-xs"
+                      :placeholder="t('page.meetings.organization')"
+                    /><n-button @click="addExternal">
+                      {{ t("page.meetings.addExternal") }}
+                    </n-button>
                   </div>
                 </template>
-                <template v-if="materialCount || editable" #assets>
-                  <button type="button" class="material-shortcut" @click="tab = 'materials'">
-                    <icon-tabler-paperclip />{{ materialCount ? tr('openFiles') : tr('addAsset') }}<span v-if="materialCount">{{ materialCount }}</span><icon-tabler-chevron-right />
-                  </button>
-                </template>
-              </meeting-agenda-panel>
-            </template>
-            <template #materials>
-              <meeting-materials v-if="form.agenda" v-model="form.agenda" v-model:pending="pending" :project-id="selected.project_id" :meeting="selected" :members="assetMembers" :busy="busy" :failed="uploadFailed" :changed="linksChanged" @unlink="removeAsset" @upload="sendFiles" @save-links="save" @reset-links="resetLinks" />
-            </template>
-            <template #sources>
-              <keep-alive>
-                <source-panel
-                  v-if="selected.can_read_sources && tab === 'sources'" :id="selected.id" ref="sourcePlayback" :key="selected.id" :manage="selected.can_manage"
-                  @draft="(body, tasks) => { if (form) { form.body = body; suggestedTasks = tasks; editing = true } }"
+                <meeting-attendance
+                  v-if="projectId && manageable && checkingAttendance && (selected || form.participants.length)"
+                  ref="attendance" :allow-add="!!selected"
+                  v-model="form.participants" :project-id="projectId" :members="members"
+                  :exclude="selectedPeople || []" :disabled="busy"
+                  @add="addProjectParticipant"
                 />
-              </keep-alive>
-            </template>
-          </project-meeting-reader>
-        </template>
-        <template v-if="editing">
-          <label class="block">{{ t("page.meetings.subject")
-          }}<n-input v-model:value="form.title" :readonly="!editable" data-testid="meeting-title" /></label>
-          <div class="grid gap-4 sm:grid-cols-3">
-            <label v-if="selected || (!form.booking && !previous)">{{ t("page.meetings.status")
-            }}<n-select
-              v-model:value="form.status"
-              :options="statusOptions"
-              :disabled="!editable"
-              data-testid="meeting-status"
-            /></label>
-            <label v-if="form.status === 'held'">{{ t("page.meetings.actualTime")
-            }}<input
-              :value="dateValue(form.occurred_at, form.time_precision)"
-              :type="form.time_precision === 'date' ? 'date' : 'datetime-local'"
-              :disabled="!editable"
-              class="meeting-date"
-              data-testid="meeting-date"
-              @change="setTime('occurred_at', ($event.target as HTMLInputElement).value)"
-            ></label>
-            <label v-else-if="!form.booking">{{ t("page.meetings.scheduledTime")
-            }}<input
-              :value="dateValue(form.scheduled_at, 'datetime')"
-              type="datetime-local"
-              :disabled="!editable"
-              class="meeting-date"
-              @change="setTime('scheduled_at', ($event.target as HTMLInputElement).value)"
-            ></label>
-            <n-checkbox
-              v-if="form.status === 'held'"
-              :checked="form.time_precision === 'datetime'"
-              :disabled="!editable"
-              @update:checked="form.time_precision = $event ? 'datetime' : 'date'"
-            >
-              {{ t("page.meetings.exactTime") }}
-            </n-checkbox>
-          </div>
-          <n-button v-if="form.status === 'planned' && !selected?.booking && manageable && (previous || selected)" text type="primary" data-testid="toggle-booking" @click="toggleBooking">
-            {{ tr(form.booking ? 'postponeTime' : 'setTime') }}
-          </n-button>
-          <booking-fields v-if="form.booking" :meeting="selected?.id || creationId" :lab="projectInfo?.lab_id" :fixed-provider="selected?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.scheduled_at" :disabled="!!selected && !selected.can_manage" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.scheduled_at = $event || null" />
-          <div v-if="previous && !selected" class="continuity-note">
-            <strong>{{ tr('previous') }} · {{ previous.title }}</strong>
-            <p>{{ tr(form.booking ? 'check' : 'checkDraft') }}</p>
-          </div>
-          <meeting-agenda-panel v-if="form.agenda && projectId" v-model="form.agenda" editing :project-id="projectId" :previous="previous">
-            <meeting-materials v-model="form.agenda" v-model:pending="pending" editing :project-id="projectId" :meeting="selected" :members="assetMembers" :previous="previous" :busy="busy" :failed="uploadFailed" :changed="linksChanged" />
-          </meeting-agenda-panel>
-          <section v-if="!selected && previous?.work?.length && features.enabled('work')" class="carry">
-            <strong>{{ tr('carry') }}</strong>
-            <n-checkbox-group v-model:value="discussionIds" class="grid gap-2" data-testid="carry-work" :max="50">
-              <n-checkbox v-for="{ item } in previous.work" :key="item.id" :value="item.id">
-                <span class="mr-2 text-gray-500">{{ t(`page.projectWork.states.${item.state}`) }}</span> #{{ item.work_number }} {{ item.title }}
-              </n-checkbox>
-            </n-checkbox-group>
-          </section>
-          <previous-meeting-work
-            v-if="features.enabled('work') && !previous && !form.booking && draftMeeting && projectId" :key="creationId" v-model="discussionIds"
-            :project-id="projectId" :meeting-id="creationId" :people="projectPeople" :members="members" :disabled="busy"
-          />
-          <details :open="!selected" class="border rounded-lg p-4" data-testid="meeting-people">
-            <summary class="cursor-pointer font-medium">
-              {{ t("page.meetings.peopleAndAccess") }} · {{ form.participants.length }} ·
-              {{ t(`page.meetings.visibility.${form.visibility}`) }}
-            </summary>
-            <div class="mt-4 space-y-4">
-              <p class="text-sm text-gray-500">
-                {{ t("page.meetings.participantHint") }}
-              </p>
-              <div v-if="manageable && projectId" class="flex flex-wrap gap-2">
-                <people-picker v-model="projectPersonToAdd" :project-id="projectId" :members="members" class="min-w-60 flex-1" />
-                <n-button :disabled="!projectPersonToAdd" @click="addProjectParticipant">
-                  {{ t("page.meetings.addParticipant") }}
-                </n-button>
-              </div>
-              <div v-if="manageable" class="flex flex-wrap gap-2">
-                <n-input
-                  v-model:value="externalName"
-                  class="max-w-xs"
-                  :placeholder="t('page.meetings.externalName')"
-                /><n-input
-                  v-model:value="externalOrganization"
-                  class="max-w-xs"
-                  :placeholder="t('page.meetings.organization')"
-                /><n-button @click="addExternal">
-                  {{ t("page.meetings.addExternal") }}
-                </n-button>
-              </div>
-              <div
-                v-for="(person, index) in form.participants"
-                :key="index"
-                class="flex flex-wrap items-center gap-3"
-              >
-                <span>{{ person.name }} {{ person.organization }}</span><n-select
-                  v-model:value="person.attendance"
-                  :options="attendanceOptions"
-                  :disabled="!manageable"
-                  class="!w-32"
-                /><n-button v-if="manageable" quaternary @click="form.participants.splice(index, 1)">
-                  {{ t("common.delete") }}
-                </n-button>
-              </div>
-              <label class="block max-w-sm">{{ t("page.meetings.audience")
-              }}<n-select
-                v-model:value="form.visibility"
-                :options="accessOptions"
-                :disabled="!manageable"
-                data-testid="meeting-visibility"
-              /></label>
-              <p class="text-sm text-gray-500">
-                {{ t("page.meetings.audienceHint") }}
-              </p>
-              <n-checkbox v-if="!selected && form.visibility === 'selected'" v-model:checked="grantAttendees">
-                {{ t("page.meetingSpace.inviteAttendees") }}
-              </n-checkbox>
-              <template v-if="manageable">
-                <div class="flex flex-wrap gap-2">
-                  <n-select
-                    v-model:value="grantToAdd"
-                    :options="memberOptions"
-                    filterable
-                    clearable
-                    class="max-w-sm"
-                    :placeholder="t('page.meetings.choosePerson')"
-                    data-testid="meeting-access-select"
-                  /><n-button @click="addGrant">
-                    {{ t("page.meetings.grant") }}
-                  </n-button>
-                </div>
-                <div
-                  v-for="(grant, index) in form.access"
-                  :key="grant.user_id"
-                  class="flex flex-wrap items-center gap-3"
-                >
-                  <span>{{
-                    members.find(m => m.id === grant.user_id)?.name || t("page.meetings.formerMember")
-                  }}</span><n-select v-model:value="grant.role" :options="members.find(m => m.id === grant.user_id)?.can_write ? roleOptions : roleOptions.filter(r => r.value === 'viewer')" class="!w-36" /><n-button
-                    quaternary
-                    @click="form.access.splice(index, 1)"
+                <template v-else>
+                  <div
+                    v-for="(person, index) in form.participants"
+                    :key="index"
+                    class="flex flex-wrap items-center gap-3"
                   >
-                    {{ t("common.delete") }}
-                  </n-button>
-                </div>
-              </template>
-            </div>
-          </details>
-          <n-button v-if="selected && form.status === 'planned' && !form.body && !minutesRequested" text type="primary" @click="minutesRequested = true">
-            <template #icon><icon-tabler-plus /></template>{{ t('page.meetings.minutes') }}
-          </n-button>
-          <section v-else-if="selected || (!form.booking && !previous)" class="min-w-0 border rounded-lg p-3" data-testid="meeting-minutes">
-            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h2 class="m-0 text-lg">
-                {{ t("page.meetings.minutes") }}
-              </h2>
-              <aira-action-button v-if="editable && organize?.available.value" :disabled="busy" :aria-expanded="organize.visible.value" data-testid="meeting-organize" @click="organizeMinutes($event.currentTarget)">
-                {{ t("page.airaActions.organize") }}
-              </aira-action-button>
-            </div>
-            <aimd-writing purpose="minutes" ref="minutesInput" v-model="form.body" :label="t('page.meetings.minutes')" :disabled="!editable" :min-height="320" />
-            <minutes-document-tools v-if="editable" class="mt-2">
-              <label>{{ t("page.meetingSpace.importDoc") }} <input type="file" accept=".md,.aimd" @change="importMinutes"></label>
-              <speech-citation-picker v-if="selected?.can_read_sources" :id="selected.id" :capture="() => captureWriting(minutesInput)" />
-            </minutes-document-tools>
-          </section>
-        </template>
-        <action-batch v-if="draftMeeting && !previous && !form.booking" ref="actionBatch" :key="creationId" :meeting="draftMeeting" :members="members" :disabled="busy" draft :initial-titles="initialActionTitles" @rows="draftActions = $event" @dirty="actionDirty = $event" />
-        <div v-if="selected && editing" class="flex flex-wrap items-center gap-3 text-sm text-gray-500">
-          <span>{{ t("page.meetings.created") }}
-            {{ new Date(selected.created_at).toLocaleString() }}</span><span>{{ t("page.meetings.updated") }}
-              {{ new Date(selected.updated_at).toLocaleString() }}</span>
-          <n-button size="small" @click="loadHistory">
-            {{ t("page.meetings.history") }}
-          </n-button>
-          <router-link
-            :to="{ name: 'research-document-detail', params: { documentId: selected.id } }"
-          >
-            {{ t("page.meetings.document") }}
-          </router-link>
+                    <span>{{ person.name }} {{ person.organization }}</span><n-select
+                      v-model:value="person.attendance"
+                      :options="attendanceOptions"
+                      :disabled="!manageable"
+                      class="!w-32"
+                    /><n-button v-if="manageable" quaternary @click="form.participants.splice(index, 1)">
+                      {{ t("common.delete") }}
+                    </n-button>
+                  </div>
+                </template>
+                <label v-if="!recording" class="block max-w-sm">{{ t("page.meetings.audience")
+                }}<n-select
+                  v-model:value="form.visibility"
+                  :options="accessOptions"
+                  :disabled="!manageable"
+                  data-testid="meeting-visibility"
+                /></label>
+                <p v-if="!recording" class="text-sm text-gray-500">
+                  {{ t("page.meetings.audienceHint") }}
+                </p>
+                <n-checkbox v-if="!selected && form.visibility === 'selected'" v-model:checked="grantAttendees">
+                  {{ t("page.meetingSpace.inviteAttendees") }}
+                </n-checkbox>
+                <template v-if="manageable && !recording">
+                  <div class="flex flex-wrap gap-2">
+                    <n-select
+                      v-model:value="grantToAdd"
+                      :options="memberOptions"
+                      filterable
+                      clearable
+                      class="max-w-sm"
+                      :placeholder="t('page.meetings.choosePerson')"
+                      data-testid="meeting-access-select"
+                    /><n-button @click="addGrant">
+                      {{ t("page.meetings.grant") }}
+                    </n-button>
+                  </div>
+                  <div
+                    v-for="(grant, index) in form.access"
+                    :key="grant.user_id"
+                    class="flex flex-wrap items-center gap-3"
+                  >
+                    <span>{{
+                      members.find(m => m.id === grant.user_id)?.name || t("page.meetings.formerMember")
+                    }}</span><n-select v-model:value="grant.role" :options="members.find(m => m.id === grant.user_id)?.can_write ? roleOptions : roleOptions.filter(r => r.value === 'viewer')" class="!w-36" /><n-button
+                      quaternary
+                      @click="form.access.splice(index, 1)"
+                    >
+                      {{ t("common.delete") }}
+                    </n-button>
+                  </div>
+                </template>
+              </div>
+            </details>
+          </template>
+          <recording-sources v-if="recording && selected?.can_read_sources" :id="selected.id" ref="recordSources" @draft="draftFromSource" />
+          <p v-if="recordSources?.editing" role="status" class="aira-type-meta">{{ tr("finishSource") }}</p>
+          <template v-if="recording || editSection === 'minutes' || (editSection === 'new' && !form.booking && !previous)">
+            <section class="min-w-0 border rounded-lg p-3" data-testid="meeting-minutes">
+              <div v-if="recording || !selected || organize?.available.value" class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h2 v-if="recording || !selected" class="m-0 text-lg">
+                  {{ t("page.meetings.minutes") }}
+                </h2>
+                <aira-action-button v-if="editable && organize?.available.value" :disabled="busy" :aria-expanded="organize.visible.value" data-testid="meeting-organize" @click="organizeMinutes($event.currentTarget)">
+                  {{ t("page.airaActions.organize") }}
+                </aira-action-button>
+              </div>
+              <aimd-writing purpose="minutes" ref="minutesInput" v-model="form.body" :label="t('page.meetings.minutes')" :disabled="!editable" :min-height="320" />
+              <minutes-document-tools v-if="editable" class="mt-2">
+                <label>{{ t("page.meetingSpace.importDoc") }} <input type="file" accept=".md,.aimd" @change="importMinutes"></label>
+                <speech-citation-picker v-if="selected?.can_read_sources" :id="selected.id" :capture="() => captureWriting(minutesInput)" />
+              </minutes-document-tools>
+            </section>
+          </template>
+          <action-batch v-if="draftMeeting && !previous && !form.booking" ref="actionBatch" :key="creationId" :meeting="draftMeeting" :members="members" :disabled="busy" draft :initial-titles="initialActionTitles" @rows="draftActions = $event" @dirty="actionDirty = $event" />
         </div>
         <div v-if="selected" class="meeting-side min-w-0 space-y-5">
           <follow-ups
@@ -1248,16 +1388,17 @@ watch(page, loadList)
             :suggestions="suggestedTasks" :lab="selected.lab_id" :projects="[selected.project_id]" :revision="selected.revision"
             :manage="selected.can_manage && selected.can_read_sources" :meeting="selected" :members="members" :people="projectPeople"
             :editing="editing" :disabled="busy || dirty"
+            :batch-dirty="actionDirty" :batch-saving="actionBatch?.busy" @discard-batch="actionBatch?.reset()"
             @saved="updateLinkedWork" @link="loadWorkOptions" @open-batch="actionBatch?.start()" @private-dirty="privateDirty = $event"
           >
-            <template #project>
+            <template #project="{ cancel }">
               <p v-if="dirty" class="text-amber-700">
                 {{ t("page.meetings.saveFirst") }}
               </p>
               <action-batch
                 v-if="features.enabled('work') && selected.can_comment && selected.can_create_work"
                 :key="selected.id" ref="actionBatch" :show-heading="false" :meeting="selected"
-                :members="members" :disabled="busy || dirty" @dirty="actionDirty = $event"
+                :members="members" :disabled="busy || dirty" @dirty="actionDirty = $event" @cancel="cancel"
                 @saved="selected = $event; linkedItems?.close(); notice = t('page.meetings.actionSaved')"
               />
             </template>
@@ -1327,6 +1468,7 @@ watch(page, loadList)
       v-model:show="showHistory"
       preset="card"
       :title="t('page.meetings.history')"
+      :aria-label="t('page.meetings.history')"
       class="max-w-3xl"
     >
       <article v-for="revision in history" :key="revision.revision" class="border-b py-4">
@@ -1337,7 +1479,8 @@ watch(page, loadList)
           <p v-else>{{ tr('empty') }}</p>
         </template>
         <p v-if="agendaError" role="alert">{{ agendaError }}</p>
-        <snapshot-body :snapshot="revision.snapshot" />
+        <snapshot-body v-if="revision.snapshot.body?.trim()" :snapshot="revision.snapshot" />
+        <p v-else class="aira-type-meta">{{ t("page.meetings.emptyMinutes") }}</p>
       </article>
     </n-modal>
   </section>
@@ -1420,10 +1563,30 @@ watch(page, loadList)
   border-radius: 4px;
   padding: 4px 8px;
 }
+.record-time { display:flex; flex-wrap:wrap; align-items:end; gap:.5rem 1rem; }
+.record-time label { display:grid; gap:.35rem; min-width:0; }
+.record-time span { color:var(--aira-text-secondary); font-size:13px; padding-bottom:6px; }
+.record-time [role=alert] { color:#af392a; }
+.record-roster { padding:.8rem 1rem; border-color:#dce3ec; border-radius:.65rem; }
+.record-roster summary svg { display:inline; margin:0 .45rem 0 .25rem; vertical-align:-.15em; color:#496889; }
+.record-roster summary span { display:inline-block; white-space:nowrap; margin-left:.35rem; font-size:13px; color:var(--aira-text-secondary); font-weight:400; }
+.meeting-main { align-self:start; }
+.save-state,.save-buttons { display:flex; gap:8px; align-items:center; }
+.save-state { flex:1 1 auto; flex-wrap:wrap; gap:4px 12px; font-size:15px; }
+.save-state span { color:var(--aira-text-secondary); font-size:13px; }
+.save-buttons { margin-left:auto; min-width:0; max-width:100%; flex-wrap:wrap; justify-content:flex-end; }
 .meeting-save-bar {
   position: sticky;
   top: 0;
   z-index: 5;
+  background:var(--n-color, white);
+  box-shadow:0 2px 6px rgb(20 44 80 / 5%);
+}
+@media (max-width:600px) {
+  .meeting-save-bar { padding:8px; gap:8px; }
+  .save-state { flex:1 1 104px; }
+  .save-state strong { font-size:14px; }
+  .save-buttons :deep(.n-button) { padding-inline:10px; min-height:40px; }
 }
 label {
   font-size: 14px;

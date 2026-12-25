@@ -6,7 +6,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Form, HTTPException, Query, Response, UploadFile
-from sqlalchemy import or_, select, cast
+from sqlalchemy import cast, func, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
 
 from app.config import config
@@ -39,10 +39,9 @@ def readable(user_id):
         .outerjoin(ProjectPerson, ProjectPerson.id == MeetingParticipant.person_id)
         .where(
             MeetingParticipant.meeting_id == MeetingAsset.meeting_id,
+            MeetingParticipant.attendance_only.is_(False),
             MeetingParticipant.attendance.in_(("invited", "attended")),
-            or_(
-                MeetingParticipant.user_id == user_id, ProjectPerson.user_id == user_id
-            ),
+            func.coalesce(MeetingParticipant.user_id, ProjectPerson.user_id) == user_id,
         )
         .exists()
     )

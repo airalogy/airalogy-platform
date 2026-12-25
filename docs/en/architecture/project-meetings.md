@@ -55,3 +55,9 @@ Migration `0124_meeting_assets` adds logical meeting files backed by the existin
 Require current project and meeting access on listing, download and search. Apply the same audience predicate before pagination and counts. A material can be visible to current invited or attending accounts, all meeting readers or named accounts. The meeting author and uploader retain access within the current meeting audience. Unlinking hides the attachment on the meeting without deleting or widening access to the original. Archived meetings are excluded. Original file names and bytes are excluded from agenda suggestions, meeting exports and public minutes.
 
 Upload after meeting creation, using the saved revision to guard audience changes and a stable request UUID per file for retries. Preserve failed items in the current browser tab. Downloads verify integrity and use attachment disposition. Existing resource references continue to use their own live permissions and version checks.
+
+## Attendance and restricted materials
+
+Migration `0125_meeting_attendance` adds a non-null `attendance_only` flag to meeting participants. It defaults to false for existing rows, preserving the previous access rules. Recording a walk-in can count toward attendance without granting access through the participant list to restricted files, recordings or transcripts. Check meeting visibility and any separate access grants on every read.
+
+Downgrade refuses to remove this flag when any participants depend on the restriction. Keep the pre-upgrade database and paired object backup available. Protect subsequent writes before any rollback.

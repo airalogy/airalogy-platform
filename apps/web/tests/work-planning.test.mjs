@@ -14,7 +14,38 @@ async function load(source) {
   }).outputText
   return import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`)
 }
-const { scheduleImpact } = await load(source("workSchedule"))
+const { dragSchedule, isOverdue, scheduleImpact, timelineSpan } = await load(source("workSchedule"))
+test("partial schedules keep unknown dates until a grip explicitly extends the interval", () => {
+  const start = "2026-12-29"
+  const end = "2026-12-31"
+  assert.equal(timelineSpan(null, null), null)
+  assert.deepEqual(timelineSpan(start, null), { shape: "start", start, end: start })
+  assert.deepEqual(timelineSpan(null, end), { shape: "due", start: end, end })
+  assert.equal(timelineSpan(end, end).shape, "range")
+  assert.deepEqual(dragSchedule(null, end, "move", 1), { start: null, end: "2027-01-01" })
+  assert.deepEqual(dragSchedule(null, end, "left", -2), { start, end })
+  assert.deepEqual(dragSchedule(null, end, "left", 2), { start: null, end })
+  assert.deepEqual(dragSchedule(start, null, "move", 2), { start: end, end: null })
+  assert.deepEqual(dragSchedule(start, null, "right", 2), { start, end })
+  assert.deepEqual(dragSchedule(start, null, "right", -2), { start, end: null })
+  assert.equal(isOverdue("pending", start, end), true)
+  assert.equal(isOverdue("pending", end, end), false)
+  assert.equal(isOverdue("in_progress", null, end), false)
+  for (const state of ["done", "cancelled"])
+    assert.equal(isOverdue(state, start, end), false)
+})
+
+test("Gantt drag preserves the fixed endpoint and never inverts inclusive dates", () => {
+  const start = "2026-12-30"
+  const end = "2027-01-02"
+  assert.deepEqual(dragSchedule(start, end, "left", 1), { start: "2026-12-31", end })
+  assert.deepEqual(dragSchedule(start, end, "right", -1), { start, end: "2027-01-01" })
+  assert.deepEqual(dragSchedule(start, end, "left", 7), { start: end, end })
+  assert.deepEqual(dragSchedule(start, end, "right", -7), { start, end: start })
+  assert.deepEqual(dragSchedule(start, end, "move", 3), { start: "2027-01-02", end: "2027-01-05" })
+  assert.deepEqual(dragSchedule(start, start, "right", 1), { start, end: "2026-12-31" })
+})
+
 const dependencySource = name => readFileSync(new URL(`../src/views/project-work/dependency-${name}.ts`, import.meta.url), "utf8")
 const { branch, indexDependencies, orderedItems, reachable, waitingFor } = await load(dependencySource("graph"))
 const { dependencyLayout } = await load(dependencySource("layout").replace("@dagrejs/dagre", import.meta.resolve("@dagrejs/dagre")))

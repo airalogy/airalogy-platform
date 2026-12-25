@@ -40,6 +40,7 @@ async def schedule(project_id: UUID, current_user: CurrentUser, db_session: DBSe
                 "id": t.id,
                 "title": t.title,
                 "work_number": t.work_number,
+                "kind": w.kind,
                 "revision": t.revision,
                 "state": PUBLIC_STATES[t.status],
                 "created_at": t.created_at,

@@ -14,10 +14,15 @@ import {
 import { useInstanceStore } from "@/store/modules/instance"
 import { aimdBody, downloadAimd, importAimdBody } from "@/utils/aimdBody"
 import { createResearchDocumentId } from "@/utils/research-document-id"
+import { useNow } from "@vueuse/core"
+import { useTemplateRef } from "vue"
 import { useI18n } from "vue-i18n"
 import { type Booking, bookingError, defaultBooking, localInput, nextStart } from "./booking/booking"
 import BookingCard from "./booking/booking-card.vue"
 import BookingFields from "./booking/booking-fields.vue"
+import { recordingPhase } from "./booking/recording"
+import RecordingPrompt from "./booking/recording-prompt.vue"
+import RecordingSources from "./booking/recording-sources.vue"
 import FollowUps from "./follow-ups.vue"
 import { captureWriting, clickedCitation } from "./meeting-citations"
 import MeetingReadingNav from "./meeting-reading-nav.vue"
@@ -50,6 +55,23 @@ const options = ref<Options>({ people: [], projects: [] })
 const tab = ref<"minutes" | "sources">("minutes")
 const editing = ref(props.id === "new")
 const sharing = ref(false)
+const now = useNow({ interval: 15000 })
+const phase = computed(() => {
+  const value = room.value
+  return props.id !== "new" && value?.can_manage ? recordingPhase(value.booking_status, value.occurred_at, value.booking?.ends_at, now.value.getTime()) : null
+})
+const recording = ref(false)
+const recordSources = useTemplateRef("recordSources")
+function beginEdit(action: "record" | "cancel" | "info") {
+  if (!room.value?.can_manage || editing.value || (action === "record" && !phase.value))
+    return
+  recording.value = action === "record"
+  tab.value = "minutes"
+  sharing.value = false
+  if (action === "cancel")
+    form.booking_status = "cancelled"
+  editing.value = true
+}
 const recipients = ref<string[]>([])
 const error = ref("")
 const busy = ref(false)
@@ -112,6 +134,11 @@ onMounted(() =>
     }
     else {
       accept(await workspaceGet<Room>(spaceUrl(identity)))
+      if (route.query.tab === "record") {
+        await router.replace({ name: "my-work", query: { ...route.query, tab: undefined } })
+        if (phase.value === "backfill")
+          beginEdit("record")
+      }
     }
     loading.value = false
   }),
@@ -143,12 +170,20 @@ function resetScope() {
   form.participants = []
   form.project_ids = []
 }
-function cancelEditing() {
+async function cancelEditing() {
+  minutesInput.value?.flush()
+  if (busy.value || recordSources.value?.busy || (recording.value && !await mayLeave()))
+    return
+  if (recording.value)
+    suggestedTasks.value = []
+  recording.value = false
   if (room.value)
     accept(room.value)
   editing.value = false
 }
-function save() {
+function save(keepPlanned = false) {
+  if (recordSources.value?.busy || recordSources.value?.editing)
+    return
   minutesInput.value?.flush()
   return run(async () => {
     const { date, ...fields } = form
@@ -156,11 +191,13 @@ function save() {
       await workspaceSave<Room>(spaceUrl(identity), "PUT", {
         ...fields,
         id: identity,
-        occurred_at: new Date(date).toISOString(),
+        occurred_at: recording.value ? room.value!.occurred_at : new Date(date).toISOString(),
+        booking_status: recording.value && !keepPlanned ? "held" : fields.booking_status,
         expected_revision: room.value?.revision || 0,
       }, form.booking?.mode === "feishu" ? 90_000 : undefined),
     )
     editing.value = false
+    recording.value = false
     if (props.id === "new")
       await router.replace({ name: "my-work", query: { room: identity } })
   })
@@ -219,7 +256,13 @@ async function playback(event: MouseEvent) {
   await sources.value?.locate(target)
 }
 async function receiveDraft(body: string, tasks: string[]) {
-  if (form.body && !(await confirmChange(tr("replace"))))
+  minutesInput.value?.flush()
+  const prior = form.body
+  const editingRecord = recording.value
+  if (prior && !(await confirmChange(tr("replace"))))
+    return
+  minutesInput.value?.flush()
+  if (prior !== form.body || recording.value !== editingRecord)
     return
   form.body = body
   suggestedTasks.value = tasks
@@ -227,7 +270,10 @@ async function receiveDraft(body: string, tasks: string[]) {
   editing.value = true
 }
 function mayLeave() {
-  return !editing.value || JSON.stringify(form) === saved.value || confirmChange(tr("discard"))
+  minutesInput.value?.flush()
+  if (recordSources.value?.busy || (recording.value && busy.value))
+    return false
+  return !editing.value || (!recordSources.value?.editing && JSON.stringify(form) === saved.value) || confirmChange(tr("discard"))
 }
 onBeforeRouteLeave(mayLeave)
 onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave())
@@ -244,7 +290,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
     <template v-if="!loading">
       <header class="space-y-2">
         <h1 class="meeting-title">
-          {{ editing ? (!room && form.booking ? t("page.booking.schedule") : tr(room ? "editRoom" : "newRoom")) : room?.title }}
+          {{ editing && !recording ? (!room && form.booking ? t("page.booking.schedule") : tr(room ? "editRoom" : "newRoom")) : room?.title }}
         </h1>
         <dl v-if="room && !editing" class="meeting-meta">
           <template v-if="room.occurred_at">
@@ -270,14 +316,23 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           </template>
         </dl>
       </header>
-      <booking-card v-if="!editing && room?.booking" :id="room.id" :manage="room.can_manage" :booking="room.booking" :start="room.occurred_at" :status="room.booking_status" />
+      <booking-card v-if="!editing && room?.booking" :id="room.id" :manage="room.can_manage" :booking="room.booking" :start="room.occurred_at" :status="room.booking_status" :awaiting="phase === 'backfill'" />
+      <recording-prompt v-if="!editing && phase" :phase="phase" :disabled="busy || sources?.busy || sources?.editing" @record="beginEdit('record')" @reschedule="beginEdit('info')" @cancel-booking="beginEdit('cancel')" />
       <meeting-reading-nav
         v-if="room?.can_read_sources && !editing"
         :sources="tab === 'sources'"
         @update:sources="tab = $event ? 'sources' : 'minutes'"
       />
       <template v-if="tab === 'minutes'">
-        <form v-if="editing" class="meeting-surface grid gap-3" @submit.prevent="save">
+        <template v-if="recording && room">
+          <div class="record-summary">
+            <strong>{{ t("page.meetings.actualTime") }} · {{ new Date(form.date).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) }}</strong>
+            <span>{{ t("page.meetingPlan.roomRecordTime") }}</span>
+          </div>
+          <recording-sources :id="room.id" ref="recordSources" @draft="receiveDraft" />
+          <p v-if="recordSources?.editing" role="status">{{ t("page.meetingPlan.finishSource") }}</p>
+        </template>
+        <form v-if="editing" class="meeting-surface grid gap-3" @submit.prevent="save()">
           <p v-if="!room && !orgs.length" role="alert">
             {{ t("page.booking.noOrganization") }}
           </p>
@@ -288,14 +343,14 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
               required
               @change="resetScope"
             ><option disabled value="">{{ t("page.booking.chooseOrganization") }}</option><option v-for="o in orgs" :key="o.id" :value="o.id">{{ o.name }}</option></select></label>
-          <label>{{ tr("subject")
+          <label v-if="!recording">{{ tr("subject")
           }}<n-input
             v-model:value="form.title"
             :input-props="{ 'aria-label': tr('subject') }"
             maxlength="512"
           /></label>
-          <booking-fields v-if="form.booking" :meeting="identity" :lab="form.lab_id" :fixed-provider="room?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.date" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.date = localInput($event)" />
-          <label v-if="form.booking && room">{{ t("page.meetings.status") }}<select v-model="form.booking_status"><option v-for="s in ['planned', 'held', 'cancelled']" :key="s" :value="s">{{ t(`page.meetings.${s}`) }}</option></select></label>
+          <booking-fields v-if="form.booking && !recording" :meeting="identity" :lab="form.lab_id" :fixed-provider="room?.booking?.mode === 'feishu'" :booking="form.booking" :start="form.date" @ready="feishuReady = $event" @change="form.booking = $event" @start="form.date = localInput($event)" />
+          <label v-if="form.booking && room && !recording">{{ t("page.meetings.status") }}<select v-model="form.booking_status"><option v-for="s in ['planned', 'held', 'cancelled']" :key="s" :value="s">{{ t(`page.meetings.${s}`) }}</option></select></label>
           <label v-if="!form.booking">{{ tr("date") }} <input v-model="form.date" type="datetime-local" required></label>
           <label>{{ tr("attendees")
           }}<n-select
@@ -306,7 +361,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
             value-field="id"
             label-field="name"
           /></label>
-          <label>{{ tr("projects")
+          <label v-if="!recording">{{ tr("projects")
           }}<n-select
             v-model:value="form.project_ids"
             multiple
@@ -317,24 +372,27 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
           /></label>
           <p>{{ tr("privateHint") }}</p>
           <div v-if="room || !form.booking" class="space-y-2">
-            <div>{{ tr("minutes") }}</div>
+            <div>{{ tr("minutes") }} <small v-if="recording">{{ t("page.meetingPlan.notesOptional") }}</small></div>
             <aimd-writing purpose="minutes" ref="minutesInput" v-model="form.body" :label="tr('minutes')" :min-height="250" data-testid="organization-minutes-body" />
           </div>
           <minutes-document-tools v-if="room || !form.booking">
             <label>{{ tr("importDoc") }} <input type="file" accept=".md,.aimd" @change="importFile"></label>
             <speech-citation-picker v-if="room?.can_read_sources" :id="identity" :capture="() => captureWriting(minutesInput)" />
           </minutes-document-tools>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
+            <n-button v-if="recording && phase === 'recordNow' && form.body !== room?.body" :disabled="busy || recordSources?.busy || recordSources?.editing" @click="save(true)">
+              {{ t("page.meetingPlan.saveNotes") }}
+            </n-button>
             <n-button
               type="primary"
               attr-type="submit"
               :loading="busy"
-              :disabled="!form.title.trim() || form.body.length > 200000 || !form.lab_id || (!room?.booking && form.booking?.mode === 'feishu' && !feishuReady) || !!(form.booking && bookingError(form.booking, form.date))"
+              :disabled="recordSources?.busy || recordSources?.editing || !form.title.trim() || form.body.length > 200000 || !form.lab_id || (!room?.booking && form.booking?.mode === 'feishu' && !feishuReady) || !!(form.booking && bookingError(form.booking, form.date))"
             >
-              {{ !room && form.booking ? t("page.booking.confirm") : t("common.save") }}
+              {{ recording ? t("page.meetingPlan.saveHeld") : !room && form.booking ? t("page.booking.confirm") : t("common.save") }}
             </n-button><n-button
               v-if="room"
-              @click="cancelEditing"
+              :disabled="busy || recordSources?.busy" @click="cancelEditing"
             >
               {{ t("common.cancel") }}
             </n-button>
@@ -347,7 +405,7 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
                 {{ tr("minutes") }}
               </h2>
               <div class="meeting-tools">
-                <n-button v-if="room.can_manage" size="small" @click="editing = true">
+                <n-button v-if="room.can_manage" size="small" @click="beginEdit('info')">
                   {{
                     t("common.edit")
                   }}
@@ -411,6 +469,8 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
 </template>
 
 <style scoped>
+.record-summary { display: grid; gap: .3rem; font-size: .875rem; }
+.record-summary span { color: var(--aira-text-secondary); }
 .room {
   overflow-wrap: anywhere;
 }
@@ -420,6 +480,14 @@ onBeforeRouteUpdate((to, from) => to.query.room === from.query.room || mayLeave(
   border-radius: 0.3rem;
   padding: 0.3rem;
   max-width: 100%;
+}
+.meeting-title {
+  margin: 0;
+  color: #192b41;
+  font-size: clamp(1.4rem, 2.3vw, 1.85rem);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 .meeting-meta {
   display: grid;

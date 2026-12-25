@@ -4,7 +4,7 @@ import CalendarIcon from "~icons/tabler/calendar-event"
 import { useI18n } from "vue-i18n"
 import FeishuStatus from "./feishu-status.vue"
 
-defineProps<{ booking: Booking, compact?: boolean, start?: string | null, status?: string | null, id?: string, manage?: boolean }>()
+defineProps<{ booking: Booking, compact?: boolean, awaiting?: boolean, start?: string | null, status?: string | null, id?: string, manage?: boolean }>()
 const { t, locale } = useI18n()
 function when(s: string, start?: string | null) {
   const d = new Date(s)
@@ -17,7 +17,7 @@ function when(s: string, start?: string | null) {
   <section class="booking-card" :class="{ compact }" data-testid="booking-card">
     <calendar-icon v-if="!compact" class="booking-icon" aria-hidden="true" />
     <div class="booking-summary">
-      <template v-if="!compact"><strong>{{ t('page.booking.details') }}</strong> · {{ t(`page.meetings.${status || 'planned'}`) }}</template>
+      <template v-if="!compact"><strong>{{ t('page.booking.details') }}</strong> · {{ awaiting ? t("page.meetingPlan.awaiting") : t(`page.meetings.${status || 'planned'}`) }}</template>
       <p v-if="start && !compact">
         <time :datetime="start">{{ when(start) }}</time> – <time :datetime="booking.ends_at">{{ when(booking.ends_at, start) }}</time>
       </p>

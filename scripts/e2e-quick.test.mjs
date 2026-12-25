@@ -42,6 +42,7 @@ test("navigation, meetings and work select relevant suites and stop at the first
   assert.ok(nav.runs[0].files.includes(file("project-navigation")))
   const plan = quickPlan(["apps/web/src/views/project-work/work-editor.vue", "apps/web/src/views/meetings/follow-ups.vue"])
   assert.ok(plan.runs[0].files.includes(file("meeting-speakers")))
+  assert.ok(plan.runs[0].files.includes(file("work-gantt")))
   assert.ok(plan.runs[1].files.includes(file("meeting-action-plan")))
   assert.ok(plan.runs[1].files.includes(file("meeting-continuity")))
   let calls = 0

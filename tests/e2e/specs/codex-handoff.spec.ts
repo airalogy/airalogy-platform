@@ -96,7 +96,7 @@ for (const [locale, width] of [["zh-CN", 1440], ["en-US", 390]] as const) {
           expect(moved.state).toBe("done")
           expect(moved.acceptance).toBe(content.acceptance)
           await page.reload()
-          await page.getByTestId("work-activity-tab").click()
+          await page.getByTestId("work-follow-tab").click()
           await expect(page.getByTestId("work-editor")).toContainText("Discussed layout. Review together next week.")
           await expect(page.getByTestId("work-editor")).toContainText("Both views verified by the owner.")
           await page.screenshot({ path: info.outputPath(`feedback-${locale}.png`), animations: "disabled" })

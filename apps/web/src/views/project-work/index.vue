@@ -2,6 +2,7 @@
 import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork, WorkState } from "@/service/api/project-work"
 import PersonAvatar from "@/components/common/person-avatar.vue"
+import { personOptions, usePersonUpdates } from "@/components/project/people"
 import { templateError } from "@/service/api/document-templates"
 import { listProjectPeople } from "@/service/api/project-people"
 import { listProjectWork, projectWorkMembers, workSorts, workStates } from "@/service/api/project-work"
@@ -53,19 +54,11 @@ const dates = computed(() => dateFilter(sort.value, range.value, start.value, en
 const expanded = ref(false)
 const temporaryOwner = ref(false)
 const filtersOpen = ref(false)
-const ownerOptions = computed(() => {
-  const linked = new Set(people.value.map(p => p.user_id))
-  return [
-    ...people.value.map(p => ({
-      value: p.user_id ? `user:${p.user_id}` : `person:${p.id}`,
-      label: [p.display_name || p.name, p.organization].filter(Boolean).join(" · "),
-    })),
-    ...members.value.filter(m => !linked.has(m.id)).map(m => ({ value: `user:${m.id}`, label: m.name })),
-  ]
-})
+usePersonUpdates(() => projectInfo.value?.id, people)
+const ownerOptions = computed(() => personOptions(people.value, members.value))
 const hasFilters = computed(() => Boolean(appliedQuery.value || mine.value || personFilter.value || stateFilter.value !== "all" || range.value !== "allTime" || sort.value !== "updated_desc"))
 function remember() {
-  if (!storageKey.value || !dates.value)
+  if (!storageKey.value || !dates.value || (temporaryOwner.value && (route.query.scope === "assigned" || route.query.focusPerson)))
     return
   try {
     localStorage.setItem(storageKey.value, JSON.stringify({
@@ -145,7 +138,7 @@ function avatar(item: ProjectWork) {
   return members.value.find(m => m.id === uid)?.avatar_url
 }
 function owner(item: ProjectWork) {
-  return item.assignee_name || people.value.find(p => p.id === item.assignee_person_id)?.display_name
+  return people.value.find(p => p.id === item.assignee_person_id)?.display_name || item.assignee_name
     || item.people_snapshot?.find(p => p.id === item.assignee_person_id)?.name
     || members.value.find(m => m.id === item.assignee_user_id)?.name
     || (item.assignee_user_id ? t("page.projectWork.formerMember") : t("page.projectWork.unassigned"))
@@ -260,8 +253,8 @@ function updateOwner() {
   if (personFilter.value)
     mine.value = false
   temporaryOwner.value = false
-  if (route.query.who)
-    void router.replace({ name: "project-work", params: route.params, query: { ...route.query, who: undefined } })
+  if (route.query.who || route.query.focusPerson)
+    void router.replace({ name: "project-work", params: route.params, query: { ...route.query, who: undefined, scope: undefined, focusPerson: undefined } })
   search()
 }
 function clearFilters() {
@@ -312,17 +305,18 @@ watch(
     tracking.value = ""
     q.value = appliedQuery.value = ""
     const saved = storedPreferences(storageKey.value)
-    stateFilter.value = saved.state
+    const fromDirectory = (route.query.scope === "assigned" && typeof route.query.who === "string") || typeof route.query.focusPerson === "string"
+    stateFilter.value = fromDirectory ? "all" : saved.state
     preferredView.value = saved.view
     sort.value = saved.sort
-    range.value = saved.range
+    range.value = fromDirectory ? "allTime" : saved.range
     start.value = saved.start
     end.value = saved.end
     filtersOpen.value = false
     expanded.value = false
-    temporaryOwner.value = typeof route.query.who === "string"
-    personFilter.value = typeof route.query.who === "string" ? route.query.who : saved.person
-    mine.value = !personFilter.value && saved.mine
+    temporaryOwner.value = fromDirectory || typeof route.query.who === "string"
+    personFilter.value = typeof route.query.who === "string" ? route.query.who : fromDirectory ? null : saved.person
+    mine.value = !fromDirectory && !personFilter.value && saved.mine
     total.value = 0
     canWrite.value = false
     showNew.value = false

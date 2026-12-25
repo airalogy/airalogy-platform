@@ -11,6 +11,7 @@ from sqlalchemy import Boolean, Date, DateTime, Integer, case, cast, func, liter
 from app.database import DBSession
 from app.models.group import GroupProject
 from app.models.lab import Lab, LabUser
+from app.services.project_people import organization_display_name
 from app.models.meeting import Meeting, MeetingWorkLink
 from app.models.meeting_workspace import (
     MeetingFollowUp,
@@ -182,6 +183,13 @@ async def meeting_rows(
             return literal(None, type_=DateTime(timezone=True))
         return cast(model.booking["ends_at"].as_string(), DateTime(timezone=True))
 
+    def confirmation_due(model, owner, status):
+        # Expose a reminder only to the organizer. Actual management permission
+        # is rechecked on opening and saving the original reservation.
+        return case(
+            ((owner == user.id) & (status == "planned"), model.booking["ends_at"].as_string()),
+        ).label("confirmation_due_at")
+
     query = (
         select(
             entry.id,
@@ -192,6 +200,7 @@ async def meeting_rows(
             day.label("day"),
             event_at.label("at"),
             booking_end(Meeting).label("ends_at"),
+            confirmation_due(Meeting, entry.created_by_user_id, Meeting.status),
             (open_work + followup_count(entry.id)).label("open_count"),
         )
         .join(Meeting, Meeting.document_id == entry.id)
@@ -204,7 +213,7 @@ async def meeting_rows(
     )
     if scope == "mine":
         query = query.where(
-            or_(entry.created_by_user_id == user.id, attending_account(entry.id, user.id))
+            or_(entry.created_by_user_id == user.id, attending_account(entry.id, user.id, include_walk_ins=True))
         )
     org = MeetingSpace
     is_attendee = participant(org.id, user.id) | (org.owner_id == user.id)
@@ -221,6 +230,7 @@ async def meeting_rows(
             cast(func.timezone(zone, at), Date).label("day"),
             at.label("at"),
             case((is_attendee, booking_end(org))).label("ends_at"),
+            confirmation_due(org, org.owner_id, org.booking_status),
             case((is_attendee, followup_count(org.id)), else_=0).label("open_count"),
             Lab.name.label("org_name"),
         )
@@ -304,7 +314,7 @@ async def todo_rows(
     if calendar_window:
         coordination_scope = (*visible, task.status.not_in(("cancelled", "failed", "archived")))
     assignee = func.coalesce(
-        ProjectPerson.name, func.nullif(User.name, ""), User.username
+        organization_display_name(), ProjectPerson.name
     )
     coordination = (
         select(
@@ -322,7 +332,8 @@ async def todo_rows(
         )
         .join(work, work.task_id == task.id)
         .outerjoin(ProjectPerson, ProjectPerson.id == work.assignee_person_id)
-        .outerjoin(User, User.id == work.assignee_user_id)
+        .outerjoin(User, User.id == func.coalesce(ProjectPerson.user_id, work.assignee_user_id))
+        .outerjoin(LabUser, (LabUser.user_id == User.id) & (LabUser.lab_id == task.lab_id))
         .where(
             *coordination_scope,
             task.project_id.in_(select(Project.id).where(enabled_for(Project.lab_id, "work"))),

@@ -19,6 +19,8 @@ const text = computed({
   get: () => agendaText(agenda.value, tr("minutes")),
   set: value => setAgendaText(agenda.value, value),
 })
+const writer = ref<InstanceType<typeof AimdWriting>>()
+defineExpose({ flush: () => writer.value?.flush() })
 const focus = ref("")
 const visible = computed(() => agenda.value.materials.filter(m => m.available !== false))
 async function generate() {
@@ -51,7 +53,7 @@ function apply() {
       <small>{{ tr('optional') }}</small>
       <n-button v-if="!text.trim()" class="ml-auto" type="primary" text size="small" @click="text = tr('templateBody')">{{ tr('template') }}</n-button>
     </div>
-    <aimd-writing purpose="agenda" v-model="text" :placeholder="tr('agendaHint')" :label="tr('agenda')" data-testid="agenda-body" />
+    <aimd-writing ref="writer" purpose="agenda" v-model="text" :placeholder="tr('agendaHint')" :label="tr('agenda')" data-testid="agenda-body" />
     <p v-if="text.length > 200000" role="alert">{{ tr('agendaFull') }}</p>
     <div v-if="previous?.can_prepare" class="assist">
       <n-input v-model:value="focus" :placeholder="tr('focus')" :maxlength="1000" class="min-w-0 flex-1" :aria-label="tr('focus')" />

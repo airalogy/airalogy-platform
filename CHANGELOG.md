@@ -14,6 +14,35 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Cancel new issues and meeting action items from the form. Empty forms close immediately, and discarding entered details requires confirmation.
+
+- Confirm project meeting attendance with checkboxes, add walk-ins without granting access to restricted materials, and keep absent and unconfirmed people separate in the meeting record.
+
+- Organizers can record a meeting from its booking, list or work calendar. Elapsed bookings await confirmation, keep their agenda and linked work, and allow minutes to be added later.
+
+- Fixed oversized meeting links in issue details when navigating from a meeting.
+
+- Edit meeting details, the agenda or the minutes separately. Save and Cancel stay together as you scroll. Cancelling only asks for confirmation if that section has unsaved changes.
+
+- Switch between linked items and dependencies in place while reading meeting minutes. Expand the graph and return with the same issue and chain selected.
+
+- The project Gantt chart now shows due-only and start-only issues with dependency arrows, distinguishes milestones and overdue work, and keeps names and dates visible when scrolling. Moving a marker preserves the missing date until you add it.
+
+- Gantt charts now use the selected time scale on first load, show live dates and resize grips, keep proposed changes visible until confirmation and avoid clipping the last row on systems with scrollbars.
+
+- Meetings and issues now share project people. Add assignees and collaborators before registration, distinguish matching names, review assignments in Team and link accounts later. MCP can filter meetings and work by project person.
+
+- Moved the active project tab underline closer to its label while keeping each tab at least 44 pixels tall.
+- The sidebar now groups pinned projects under Frequent projects and other pins under Quick access. Both sections support search, ordering within the section and touch menus while keeping existing pins in order.
+
+- Work items now have a single Follow up tab for comments, progress, status changes and history. More groups rescheduling, decisions, test results and authorized acceptance. Project issues, meetings and My Work share the same composer and timeline.
+
+- Work items now show the source meeting and follow-up meetings under the title. Open a meeting to see its revision history. Other attachments and records appear in the Links tab.
+
+- Meeting and project work items now show “Due date” for the deadline. Meeting forms stack fields in narrow spaces and let you keep a timing note after clearing the date.
+
+- Meeting tabs mark the active section with a blue underline. Project meeting replies and their editor stay with the original discussion, with links back to individual replies.
+
 - Project and meeting tasks use a single, keyboard-accessible schedule selector that highlights only the active plan and wraps on small screens.
 
 - Single-organization workspaces show project names without the redundant organization prefix. The project literature and knowledge pages can switch projects directly. Shared and private destinations remain distinct.

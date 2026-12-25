@@ -1,19 +1,17 @@
 <script setup lang="ts">
 import type { ProjectPerson } from "@/service/api/project-people"
-import type { ProjectWork, WorkContent, WorkEvent } from "@/service/api/project-work"
+import type { ProjectWork, WorkContent } from "@/service/api/project-work"
 import AimdWriting from "@/components/common/aimd-writing.vue"
-import DocumentMarkdown from "@/components/common/document-markdown.vue"
+import { assigneeKey, collaboratorKeys, setAssignee, setCollaborators } from "@/components/project/people"
 import PeoplePicker from "@/components/project/people-picker.vue"
 import { workspaceShortcutsKey } from "@/composables/useWorkspaceShortcuts"
 import { templateError } from "@/service/api/document-templates"
 import { PinnedResourceType } from "@/service/api/pinned-items"
 import {
-  addWorkActivity,
   blankWork,
   getProjectWork,
   listProjectWork,
   moveProjectWork,
-  projectWorkHistory,
   projectWorkMembers,
   projectWorkSources,
   saveProjectWork,
@@ -25,17 +23,17 @@ import {
 import { createResearchDocument } from "@/service/api/research-documents"
 import { useAuthStore } from "@/store/modules/auth"
 import { useOrganizationModules } from "@/store/modules/organizationModules"
-import { workActivityKey } from "@/utils/workActivity"
 import CodexHandoff from "@/views/external-access/components/codex-handoff.vue"
-import WorkReferences from "@/views/project-work/work-references.vue"
 import { useDialog } from "naive-ui"
 import { useI18n } from "vue-i18n"
 import ActionPanel from "./action-panel.vue"
 import { useCompletionUndo } from "./completion"
 import EvidenceLinks from "./evidence-links.vue"
 import PlanPicker from "./plan-picker.vue"
-import WorkReply from "./work-reply.vue"
+import { useDiscardNewWork } from "./useDiscardNewWork"
+import WorkMeetings from "./work-meetings.vue"
 import WorkSnapshot from "./work-snapshot.vue"
+import { groupWorkSources } from "./work-sources"
 
 const props = defineProps<{
   itemId?: string
@@ -69,6 +67,10 @@ const dialog = useDialog()
 const comparison = ref<ProjectWork>()
 const form = ref<WorkContent>(blankWork())
 const currentItem = ref<ProjectWork>()
+const sources = computed(() => groupWorkSources(
+  features.enabled("meetings") ? currentItem.value?.meetings ?? [] : [],
+  currentItem.value?.evidence ?? [],
+))
 const editing = ref(!props.itemId)
 const offerUndo = useCompletionUndo()
 const composer = ref<InstanceType<typeof ActionPanel>>()
@@ -76,28 +78,30 @@ const composer = ref<InstanceType<typeof ActionPanel>>()
 const id = ref(props.itemId || crypto.randomUUID())
 const revision = ref(0)
 const canWrite = ref(false)
-const canApprove = ref(false)
 const busy = ref(false)
 const loading = ref(true)
 const error = ref("")
 const notice = ref("")
-type Panel = "details" | "activity" | "follow" | "links"
+type Panel = "details" | "follow" | "links"
 const panel = ref<Panel>(props.followOnOpen ? "follow" : "details")
 const editorElement = ref<HTMLElement>()
-async function switchPanel(next: Panel) {
-  if (busy.value || next === panel.value || (composer.value && !await composer.value.leave()))
+// Mount history on demand. Keep the same composer and draft when switching tabs.
+const openedFollow = ref(!!props.followOnOpen)
+async function switchPanel(next: Panel, focus = false) {
+  if (busy.value || composer.value?.writing || next === panel.value)
     return
+  composer.value?.flush()
+  if (next === "follow")
+    openedFollow.value = true
   panel.value = next
   await nextTick()
   editorElement.value?.scrollIntoView({ block: "start" })
+  if (focus)
+    composer.value?.focus()
 }
 const reason = ref("")
 const members = ref<{ id: string, name: string, username: string, avatar_url?: string | null }[]>([])
-const events = ref<WorkEvent[]>([])
 const descriptionEditor = ref<InstanceType<typeof AimdWriting>>()
-const replyEditor = ref<InstanceType<typeof AimdWriting>>()
-const eventPage = ref(1)
-const eventTotal = ref(0)
 const recovered = ref<string>()
 const savedContent = ref("")
 const dirty = computed(
@@ -106,38 +110,20 @@ const dirty = computed(
 const draftKey = computed(
   () => `project-work-draft:${auth.userInfo.id}:${props.projectId}:${props.itemId || route.query.from || route.query.copy || route.query.protocol || "new"}`,
 )
-const activity = reactive({
-  kind: "comment",
-  body: "",
-  rationale: "",
-  scope: "",
-  outcome: null as string | null,
-  occurred: "",
-  supersedes: null as string | null,
-  replyTo: null as string | null,
-  evidence: [] as WorkContent["evidence"],
-})
-const activityDirty = computed(() => Boolean(
-  activity.body.trim() || activity.rationale.trim() || activity.scope.trim()
-  || activity.outcome || activity.occurred || activity.supersedes || activity.evidence.length,
-))
-const pendingActivityKey = computed(() => `${draftKey.value}:activity`)
-const unsaved = computed(() => dirty.value || activityDirty.value)
+const unsaved = computed(() => dirty.value || !!composer.value?.unsaved)
 const assignee = computed({
-  get: () => form.value.assignee_person_id ? `person:${form.value.assignee_person_id}` : form.value.assignee_user_id ? `user:${form.value.assignee_user_id}` : null,
-  set: (value: string | string[] | null) => {
-    const selected = typeof value === "string" ? value : ""
-    form.value.assignee_person_id = selected.startsWith("person:") ? selected.slice(7) : null
-    form.value.assignee_user_id = selected.startsWith("user:") ? selected.slice(5) : null
-  },
+  get: () => assigneeKey(form.value),
+  set: (value: string | string[] | null) => setAssignee(form.value, value),
 })
 const collaborators = computed({
-  get: () => [...form.value.collaborator_ids.map(id => `user:${id}`), ...form.value.collaborator_person_ids.map(id => `person:${id}`)],
-  set: (value: string | string[] | null) => {
-    const selected = Array.isArray(value) ? value : []
-    form.value.collaborator_ids = selected.filter(v => v.startsWith("user:")).map(v => v.slice(5))
-    form.value.collaborator_person_ids = selected.filter(v => v.startsWith("person:")).map(v => v.slice(7))
-  },
+  get: () => collaboratorKeys(form.value),
+  set: (value: string | string[] | null) => setCollaborators(form.value, value),
+})
+const canClaim = computed(() => {
+  const uid = auth.userInfo.id
+  return !assignee.value && canWrite.value && members.value.some(m => m.id === uid)
+    && !form.value.collaborator_ids.includes(uid)
+    && !props.people?.some(person => person.user_id === uid && form.value.collaborator_person_ids.includes(person.id))
 })
 
 const dependencyMatches = ref<ProjectWork[]>([])
@@ -183,17 +169,7 @@ const nextOptions = computed(() => [...new Map([...(currentItem.value?.next_work
 function options<T extends readonly string[]>(values: T, key: string) {
   return values.map(value => ({ value, label: t(`${key}.${value}`) }))
 }
-const outcomes = computed(() =>
-  activity.kind === "decision"
-    ? ["proposed", ...(canApprove.value ? ["adopted"] : [])]
-    : activity.kind === "test"
-      ? ["passed", "failed", "inconclusive"]
-      : activity.kind === "acceptance"
-        ? ["accepted", "rejected"]
-        : [],
-)
 let saveRequest: { signature: string, id: string } | undefined
-let activityRequest: { signature: string, id: string } | undefined
 let documentId: string | undefined
 const showDocument = ref(false)
 const documentTitle = ref("")
@@ -209,22 +185,18 @@ function cancelEdit() {
   storeDraft()
 }
 
-async function followed(item: ProjectWork | { id: string }) {
+function followed(item: ProjectWork | { id: string }) {
   if (!("project_id" in item) || item.id !== id.value)
     return
   currentItem.value = item
-  revision.value = item.revision
-  form.value = workContent(item)
-  savedContent.value = JSON.stringify(form.value)
   canWrite.value = !!item.can_write
-  canApprove.value = !!item.can_approve
-  notifySaved(item.id)
-  try {
-    await history(true)
+  if (!editing.value) {
+    revision.value = item.revision
+    form.value = workContent(item)
+    savedContent.value = JSON.stringify(form.value)
   }
-  catch {
-    error.value = t("page.projectWork.failed")
-  }
+  notice.value = ""
+  emit("saved", item.id)
 }
 
 function storeDraft() {
@@ -245,9 +217,6 @@ function storeDraft() {
     else if (!recovered.value) {
       localStorage.removeItem(draftKey.value)
     }
-    if (activityDirty.value)
-      localStorage.setItem(pendingActivityKey.value, JSON.stringify(activity))
-    else localStorage.removeItem(pendingActivityKey.value)
   }
   catch {
     /* Storage can be unavailable; keep the in-memory form and navigation guard. */
@@ -269,25 +238,6 @@ function restoreDraft() {
     error.value = t("page.projectWork.failed")
   }
 }
-async function history(reset = false) {
-  if (!revision.value)
-    return
-  if (reset)
-    eventPage.value = 1
-  const result = await projectWorkHistory(id.value, eventPage.value)
-  events.value = reset ? result.events : [...events.value, ...result.events]
-  eventTotal.value = result.total
-}
-async function moreHistory() {
-  eventPage.value++
-  try {
-    await history()
-  }
-  catch {
-    eventPage.value--
-    error.value = t("page.projectWork.failed")
-  }
-}
 async function load() {
   loading.value = true
   error.value = ""
@@ -301,8 +251,6 @@ async function load() {
       form.value = workContent(item)
       revision.value = item.revision
       canWrite.value = Boolean(item.can_write)
-      canApprove.value = Boolean(item.can_approve)
-      await history(true)
     }
     else {
       if (typeof route.query.from === "string" || typeof route.query.copy === "string") {
@@ -326,9 +274,6 @@ async function load() {
     if (canWrite.value) {
       try {
         recovered.value = localStorage.getItem(draftKey.value) || undefined
-        const cached = localStorage.getItem(pendingActivityKey.value)
-        if (cached)
-          Object.assign(activity, JSON.parse(cached))
       }
       catch {
         /* Optional local recovery. */
@@ -404,7 +349,8 @@ async function save() {
           return
         }
         try {
-          await followed(await getProjectWork(id.value))
+          followed(await getProjectWork(id.value))
+          window.dispatchEvent(new Event("workspace-work-changed"))
         }
         catch {
           error.value = t("page.projectWork.failed")
@@ -422,78 +368,8 @@ async function save() {
     form.value = workContent(current)
     savedContent.value = JSON.stringify(form.value)
     canWrite.value = Boolean(current.can_write)
-    canApprove.value = Boolean(current.can_approve)
-    try {
-      await history(true)
-    }
-    finally {
-      // Expose the reader and its close action together once the save has settled.
-      editing.value = false
-      notice.value = t("page.projectWork.saved", { name: props.projectName })
-      notifySaved(id.value)
-    }
-  }
-  catch (err) {
-    error.value = templateError(err, t("page.projectWork.failed"))
-  }
-  finally {
-    busy.value = false
-  }
-}
-const replyPreview = computed(() => {
-  const parent = events.value.find(event => event.id === activity.replyTo)
-  return parent && { actor: parent.actor, body: parent.payload.body || "" }
-})
-async function replyTo(event: WorkEvent) {
-  activity.replyTo = event.id
-  await nextTick()
-  replyEditor.value?.$el.scrollIntoView({ block: "center" })
-  replyEditor.value?.focus()
-}
-
-async function postActivity() {
-  replyEditor.value?.flush()
-  if (busy.value || dirty.value || !canWrite.value || !revision.value || !activity.body.trim() || activity.body.length > 20000)
-    return
-  if (activity.evidence.some(item => item.available === false)) {
-    error.value = t("page.projectWork.unavailableSave")
-    return
-  }
-  const signature = JSON.stringify([activity, revision.value])
-  if (activityRequest?.signature !== signature)
-    activityRequest = { signature, id: crypto.randomUUID() }
-  busy.value = true
-  error.value = ""
-  try {
-    const result = await addWorkActivity(id.value, {
-      request_id: activityRequest.id,
-      expected_revision: revision.value,
-      kind: activity.kind,
-      body: activity.body,
-      rationale: activity.rationale,
-      scope: activity.scope,
-      outcome: activity.outcome,
-      occurred_at: activity.occurred ? new Date(activity.occurred).toISOString() : null,
-      supersedes: activity.supersedes,
-      reply_to: activity.replyTo,
-      evidence: activity.evidence,
-    })
-    revision.value = result.revision
-    if (currentItem.value)
-      currentItem.value.revision = result.revision
-    Object.assign(activity, {
-      body: "",
-      rationale: "",
-      scope: "",
-      outcome: null,
-      occurred: "",
-      supersedes: null,
-      replyTo: null,
-      evidence: [],
-    })
-    storeDraft()
-    await history(true)
-    notice.value = t("page.projectWork.activitySaved")
+    editing.value = false
+    notice.value = t("page.projectWork.saved", { name: props.projectName })
     notifySaved(id.value)
   }
   catch (err) {
@@ -523,9 +399,9 @@ function confirmLeave(): Promise<boolean> {
   return new Promise((resolve) => {
     dialog.warning({
       title: t("page.projectWork.unsaved"),
-      content: t("page.projectWork.leave"),
-      positiveText: t("common.confirm"),
-      negativeText: t("common.cancel"),
+      content: t(composer.value?.unsaved ? "page.actions.leaveFollow" : "page.projectWork.leave"),
+      positiveText: t(props.itemId ? "common.confirm" : "page.projectWork.keepDraft"),
+      negativeText: t(props.itemId ? "common.cancel" : "page.meetingPlan.keepEditing"),
       onPositiveClick: () => resolve(true),
       onNegativeClick: () => resolve(false),
       onClose: () => resolve(false),
@@ -536,7 +412,9 @@ function confirmLeave(): Promise<boolean> {
 }
 let leavePrompt: Promise<boolean> | undefined
 function canLeave() {
-  if (busy.value)
+  descriptionEditor.value?.flush()
+  composer.value?.flush()
+  if (busy.value || composer.value?.writing)
     return false
   storeDraft()
   if (!unsaved.value)
@@ -546,14 +424,40 @@ function canLeave() {
   })
   return leavePrompt
 }
+const confirmDiscard = useDiscardNewWork()
+async function cancelNew() {
+  if (busy.value || props.itemId)
+    return
+  descriptionEditor.value?.flush()
+  if (dirty.value) {
+    const key = draftKey.value
+    if (!await confirmDiscard() || busy.value || key !== draftKey.value)
+      return
+    // An earlier draft can still be waiting for recovery. Do not discard it
+    // or a draft that another tab wrote while the confirmation was open.
+    try {
+      if (JSON.parse(localStorage.getItem(key) || "null")?.id === id.value) {
+        if (recovered.value)
+          localStorage.setItem(key, recovered.value)
+        else
+          localStorage.removeItem(key)
+      }
+    }
+    catch {
+      // Local storage is optional.
+    }
+  }
+  emit("close")
+}
 async function requestClose() {
   // Existing issues close by removing ?item. Let that navigation prompt once.
   // A new issue can be open without a route change, so guard it here.
-  if (!busy.value && (props.itemId || await canLeave()))
+  if (!busy.value && !composer.value?.writing && (props.itemId || await canLeave()))
     emit("close")
 }
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (unsaved.value || composer.value?.unsaved) {
+  composer.value?.flush()
+  if (unsaved.value) {
     storeDraft()
     event.preventDefault()
     event.returnValue = ""
@@ -561,16 +465,7 @@ function beforeUnload(event: BeforeUnloadEvent) {
 }
 onBeforeRouteLeave(canLeave)
 onBeforeRouteUpdate((to, from) => !props.itemId || to.query.item === from.query.item || canLeave())
-watch([form, reason, activity], storeDraft, { deep: true })
-watch(
-  () => activity.kind,
-  () => {
-    activity.outcome = null
-    activity.supersedes = null
-    activity.replyTo = null
-  },
-  { flush: "sync" },
-)
+watch([form, reason], storeDraft, { deep: true })
 onMounted(() => {
   void load()
   window.addEventListener("beforeunload", beforeUnload)
@@ -643,21 +538,33 @@ async function createPlan() {
             <n-button quaternary :aria-pressed="panel === 'details'" data-testid="work-details-tab" @click="switchPanel('details')">
               {{ t("page.projectWork.detailsTab") }}
             </n-button>
-            <n-button quaternary :disabled="editing" :aria-pressed="panel === 'follow'" data-testid="work-follow-tab" @click="switchPanel('follow')">
+            <n-button quaternary :aria-pressed="panel === 'follow'" data-testid="work-follow-tab" @click="switchPanel('follow')">
               {{ t("page.actions.follow") }}
-            </n-button>
-            <n-button quaternary :aria-pressed="panel === 'activity'" data-testid="work-activity-tab" @click="switchPanel('activity')">
-              {{ t("page.projectWork.activityTab") }}
+              <span v-if="composer?.unsaved && panel !== 'follow'" class="draft-dot" :title="t('page.projectWork.unsaved')" />
             </n-button>
             <n-button quaternary :aria-pressed="panel === 'links'" data-testid="work-links-tab" @click="switchPanel('links')">
               {{ t("page.projectWork.related") }}
             </n-button>
           </div>
-          <action-panel v-if="revision && panel === 'follow'" :id="id" ref="composer" embedded @saved="followed" />
-          <section v-if="currentItem && panel === 'links'" class="space-y-4">
-            <strong>{{ t("page.projectWork.evidence") }}</strong>
-            <evidence-links v-if="currentItem.evidence.length" :model-value="currentItem.evidence" :project-id="projectId" />
-            <p v-else class="text-gray-500">{{ t("page.projectWork.noRelated") }}</p>
+          <div v-if="currentItem && openedFollow" v-show="panel === 'follow'">
+            <action-panel
+              :id="id"
+              ref="composer"
+              :initial="currentItem"
+              :members="members"
+              :items="items"
+              :editing="editing"
+              embedded
+              @details="switchPanel('details')"
+              @saved="followed"
+            />
+          </div>
+          <section v-if="currentItem && panel === 'links'" class="space-y-4" data-testid="work-related">
+            <section v-if="sources.related.length" class="space-y-2">
+              <strong>{{ t("page.projectWork.evidence") }}</strong>
+              <evidence-links :model-value="sources.related" :project-id="projectId" />
+            </section>
+            <p v-else-if="!currentItem.recordings?.length" class="text-gray-500">{{ t("page.projectWork.noRelated") }}</p>
             <section v-if="currentItem.recordings?.length">
               <strong>{{ t("page.workPlanning.records") }}</strong>
               <div v-for="(rec, index) in currentItem.recordings" :key="rec.id || index">
@@ -665,7 +572,7 @@ async function createPlan() {
               </div>
             </section>
           </section>
-          <n-alert v-if="recovered" type="warning">
+          <n-alert v-if="recovered && panel === 'details'" type="warning">
             {{ t("page.projectWork.localDraft") }}
             <n-button size="small" @click="restoreDraft">
               {{
@@ -681,16 +588,14 @@ async function createPlan() {
               }}
             </n-button>
           </n-alert>
-          <p v-if="notice" role="status" class="text-green-700">
+          <p v-if="notice && panel === 'details'" role="status" class="text-green-700">
             {{ notice }}
           </p>
-          <div v-if="features.enabled('meetings') && currentItem?.meetings?.length && (panel === 'details' || panel === 'links')" class="grid gap-1">
-            <router-link v-for="meeting in currentItem.meetings" :key="meeting.id" :to="meeting.href || { name: 'project-meetings', params: { ...$route.params }, query: { meeting: meeting.id } }" class="text-primary hover:underline">
-              {{ t(meeting.relation === 'created' ? 'page.myWork.created' : 'page.myWork.discussed') }} · {{ meeting.title }}
-            </router-link>
-          </div>
+          <work-meetings v-if="!loading && editing && panel === 'details'" :meetings="sources.meetings" />
           <section v-if="!loading && !editing && currentItem" v-show="panel === 'details'" class="space-y-4" data-testid="work-reader">
-            <work-snapshot :item="currentItem" :members="members" :people="people" :items="items" :project-id="projectId" />
+            <work-snapshot :item="currentItem" :members="members" :people="people" :items="items" :project-id="projectId" hide-evidence>
+              <work-meetings :meetings="sources.meetings" />
+            </work-snapshot>
             <div class="space-y-3">
               <div v-if="revision && !dirty" class="work-links flex flex-wrap items-center gap-2">
                 <n-button v-if="shortcuts && itemId" size="small" :disabled="shortcuts.busy.value" :aria-pressed="!!workPin" data-testid="pin-work" @click="toggleWorkPin">
@@ -711,13 +616,6 @@ async function createPlan() {
               <router-link v-if="currentItem?.planned_protocol?.protocol_uid && canWrite && !dirty" class="text-primary" :to="{ name: 'add-protocol-record', params: { labUid: route.params.labUid, projectUid: route.params.projectUid, protocolUid: currentItem.planned_protocol.protocol_uid }, query: { projectWork: currentItem.id } }">
                 {{ t('page.workPlanning.record') }} →
               </router-link>
-              <section v-if="currentItem?.recordings?.length">
-                <strong>{{ t('page.workPlanning.records') }}</strong><div v-for="(rec, index) in currentItem.recordings" :key="rec.id || index">
-                  <router-link v-if="rec.href" :to="rec.href" class="text-primary">
-                    {{ rec.label }}
-                  </router-link><span v-else>—</span>
-                </div>
-              </section>
             </div>
           </section>
           <form v-if="editing && canWrite" v-show="panel === 'details'" class="space-y-4" @submit.prevent="save">
@@ -751,10 +649,11 @@ async function createPlan() {
               /></label>
               <h3 class="issue-section"><icon-tabler-users aria-hidden="true" />{{ t("page.projectWork.peopleSchedule") }}</h3>
               <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label>{{ t("page.projectWork.assignee")
-                }}<people-picker v-model="assignee" :project-id="projectId" :members="members" :disabled="!canWrite || busy" data-testid="work-assignee" /><n-button v-if="!assignee && canWrite" text type="primary" @click="assignee = `user:${auth.userInfo.id}`; if (revision && !reason) reason = t('page.workPlanning.claim')">{{ t('page.workPlanning.claim') }}</n-button></label>
-                <label>{{ t("page.projectWork.collaborators")
-                }}<people-picker v-model="collaborators" :project-id="projectId" :members="members" multiple :disabled="!canWrite || busy" /></label>
+                <div>
+                  <people-picker v-model="assignee" :exclude="collaborators" :label="t('page.projectWork.assignee')" :project-id="projectId" :members="members" :disabled="!canWrite || busy" data-testid="work-assignee" />
+                  <n-button v-if="canClaim" :disabled="busy" text type="primary" @click="assignee = `user:${auth.userInfo.id}`; if (revision && !reason) reason = t('page.workPlanning.claim')">{{ t('page.workPlanning.claim') }}</n-button>
+                </div>
+                <people-picker v-model="collaborators" :exclude="[assignee]" :label="t('page.projectWork.collaborators')" :project-id="projectId" :members="members" multiple :disabled="!canWrite || busy" />
                 <label>{{ t("page.projectWork.start")
                 }}<input v-model="form.planned_start" type="date" class="work-date"></label>
                 <label>{{ t("page.projectWork.end")
@@ -831,7 +730,11 @@ async function createPlan() {
                     :options="
                       options(['low', 'normal', 'high', 'urgent'], 'page.projectWork.priorities')
                     "
-                  /></label>              <label class="block">{{ t("page.projectWork.deadlineNote") }}<n-input v-model:value="form.deadline_note" :maxlength="1000" /></label>              <label v-if="form.state !== 'done'" class="block">{{ t("page.projectWork.acceptance")
+                  /></label>
+                  <label class="block">{{ t("page.projectWork.deadlineNote") }}
+                    <n-input v-model:value="form.deadline_note" :maxlength="1000" :placeholder="t('page.projectWork.deadlineExample')" />
+                  </label>
+                  <label v-if="form.state !== 'done'" class="block">{{ t("page.projectWork.acceptance")
                   }}<n-input
                     v-model:value="form.acceptance"
                     :disabled="!canWrite || busy"
@@ -853,160 +756,32 @@ async function createPlan() {
               }}
             </p>
           </form>
-          <section v-if="revision" v-show="panel === 'activity'" class="space-y-3" data-testid="work-activity-panel">
-            <form v-if="canWrite" class="space-y-3" @submit.prevent="postActivity">
-              <n-select
-                v-model:value="activity.kind"
-                :disabled="!canWrite || busy"
-                data-testid="work-activity-kind"
-                :options="
-                  options(
-                    [
-                      'comment',
-                      'progress',
-                      'decision',
-                      'test',
-                      ...(canApprove ? ['acceptance'] : []),
-                    ],
-                    'page.projectWork.events',
-                  )
-                "
-              />
-              <work-reply v-if="activity.replyTo" editing :disabled="busy" :preview="replyPreview" @cancel="activity.replyTo = null" />
-              <aimd-writing purpose="followup" compact ref="replyEditor" v-model="activity.body" :disabled="!canWrite || busy" :maxlength="20000"
-                            :label="t('page.projectWork.activityBody')" :placeholder="t('page.projectWork.activityBody')" data-testid="work-activity-body" />
-              <label class="block">{{ t("page.projectWork.occurredAt")
-              }}<input v-model="activity.occurred" type="datetime-local" class="work-date"></label>
-              <template v-if="outcomes.length">
-                <n-select
-                  v-model:value="activity.outcome"
-                  :disabled="!canWrite || busy"
-                  data-testid="work-activity-outcome"
-                  :options="options(outcomes, 'page.projectWork.outcomes')"
-                  :placeholder="t('page.projectWork.result')"
-                />
-                <n-input
-                  v-model:value="activity.rationale"
-                  :disabled="!canWrite || busy"
-                  type="textarea"
-                  :placeholder="t('page.projectWork.rationale')"
-                />
-                <n-input
-                  v-if="activity.kind === 'decision'"
-                  v-model:value="activity.scope"
-                  :disabled="!canWrite || busy"
-                  :placeholder="t('page.projectWork.decisionScope')"
-                />
-                <n-select
-                  v-if="activity.kind === 'decision'"
-                  v-model:value="activity.supersedes"
-                  :disabled="!canWrite || busy"
-                  clearable
-                  :placeholder="t('page.projectWork.supersedes')"
-                  :options="
-                    events
-                      .filter(e => e.kind === 'decision')
-                      .map(e => ({ value: e.id, label: e.payload.body || e.id }))
-                  "
-                />
-              </template>
-              <evidence-links v-model="activity.evidence" :project-id="projectId" editable />
-              <n-alert v-if="dirty" type="warning">
-                {{ t("page.projectWork.saveFirst") }}
-                <n-button size="small" @click="panel = 'details'">
-                  {{ t("page.projectWork.backToDetails") }}
-                </n-button>
-              </n-alert>
-            </form>
-            <p v-if="!events.some(event => !['created', 'updated'].includes(event.kind))" class="text-sm text-gray-500">
-              {{ t("page.projectWork.activityEmpty") }}
-            </p>
-            <ol class="m-0 mt-5 list-none p-0 space-y-4">
-              <li
-                v-for="event in events"
-                :key="event.id"
-                class="border-l-2 border-gray-200 pl-3"
-                data-testid="work-event"
-              >
-                <div class="flex flex-wrap gap-x-2 text-sm">
-                  <strong>{{ t(workActivityKey(event.kind, event.payload.state_changed ? event.payload.snapshot?.state : undefined, event.payload.previous_state)) }}</strong><span>{{ event.actor }}</span><time>{{ new Date(event.created_at).toLocaleString() }}</time>
-                  <n-button v-if="canWrite && activity.kind === 'comment' && ['comment', 'progress'].includes(event.kind)"
-                            text type="primary" size="small" :disabled="busy" data-testid="reply-work-note" @click="replyTo(event)">
-                    {{ t("page.projectWork.reply") }}
-                  </n-button>
-                </div>
-                <work-reply v-if="event.payload.reply_to" :preview="event.payload.reply_preview" />
-                <p v-if="event.payload.outcome" class="font-semibold">
-                  {{
-                    t(`page.projectWork.outcomes.${event.payload.outcome}`)
-                  }}
-                </p>
-                <document-markdown v-if="event.payload.body" :body="event.payload.body" format="aimd" />
-                <work-references v-if="event.payload.body" :body="event.payload.body" />
-                <p v-if="event.payload.occurred_at" class="text-sm text-gray-500">
-                  {{ t("page.projectWork.occurredAt") }}:
-                  {{ new Date(event.payload.occurred_at).toLocaleString() }}
-                </p>
-                <p v-if="event.payload.rationale" class="whitespace-pre-wrap">
-                  {{
-                    event.payload.rationale
-                  }}
-                </p>
-                <p v-if="event.payload.scope">
-                  {{ t("page.projectWork.decisionScope") }}: {{ event.payload.scope }}
-                </p>
-                <p v-if="event.payload.supersedes" class="text-sm">
-                  {{ t("page.projectWork.replacesDecision") }} {{ events.find(previous => previous.id === event.payload.supersedes)?.payload.body || t('page.projectWork.earlierDecision') }}
-                </p>
-                <evidence-links
-                  v-if="event.payload.evidence"
-                  :model-value="event.payload.evidence"
-                  :project-id="projectId"
-                />
-                <details v-if="event.payload.snapshot">
-                  <summary>
-                    {{
-                      t("page.projectWork.version", { revision: event.payload.snapshot.revision })
-                    }}
-                    <document-markdown v-if="event.payload.reason" :body="event.payload.reason" format="aimd" />
-                  </summary><work-snapshot :item="event.payload.snapshot" :members="members" :items="items" :project-id="projectId" />
-                </details>
-              </li>
-            </ol>
-            <n-button
-              v-if="events.length < eventTotal"
-              class="mt-3"
-              @click="moreHistory"
-            >
-              {{ t("page.projectWork.more") }}
-            </n-button>
-          </section>
         </div>
       </n-spin>
-      <template v-if="canWrite && !loading && (panel === 'details' || panel === 'activity')" #footer>
-        <div class="w-full flex flex-wrap items-center justify-between gap-3" data-testid="work-editor-footer">
+      <template v-if="canWrite && !loading && panel === 'details'" #footer>
+        <div class="w-full flex flex-wrap items-center justify-between gap-3" :class="{ 'new-issue-footer': !revision }" data-testid="work-editor-footer">
           <span class="text-sm text-gray-500">{{
-            !revision ? t("page.projectWork.notCreated") : unsaved ? t("page.projectWork.unsaved") : t("page.projectWork.version", { revision })
+            !revision ? t("page.projectWork.notCreated") : dirty ? t("page.projectWork.unsaved") : t("page.projectWork.version", { revision })
           }}</span>
-          <div v-if="panel === 'details' && !editing" class="flex flex-wrap gap-2">
+          <div v-if="!editing" class="flex flex-wrap gap-2">
             <n-button :disabled="busy" data-testid="work-edit" @click="editing = true; notice = ''">
               {{ t("common.edit") }}
             </n-button>
-            <n-button type="primary" :disabled="busy" data-testid="work-follow" @click="switchPanel('follow')">
+            <n-button type="primary" :disabled="busy" data-testid="work-follow" @click="switchPanel('follow', true)">
               {{ t("page.actions.follow") }}
             </n-button>
           </div>
-          <div v-else-if="panel === 'details'" class="flex gap-2">
+          <div v-else class="flex shrink-0 gap-2">
             <n-button v-if="revision" :disabled="busy" data-testid="work-cancel-edit" @click="cancelEdit">
+              {{ t("common.cancel") }}
+            </n-button>
+            <n-button v-else :disabled="busy" data-testid="work-cancel-new" @click="cancelNew">
               {{ t("common.cancel") }}
             </n-button>
             <n-button type="primary" :loading="busy" data-testid="work-save" @click="save">
               {{ t(revision ? "common.save" : "page.projectWork.newSave") }}
             </n-button>
           </div>
-          <n-button v-else type="primary" :disabled="dirty || !activity.body.trim() || activity.body.length > 20000" :loading="busy" data-testid="work-activity-save" @click="postActivity">
-            {{ t("page.projectWork.post") }}
-          </n-button>
         </div>
       </template>
     </n-drawer-content>
@@ -1050,6 +825,7 @@ async function createPlan() {
 .issue-location svg, .issue-section svg { flex: none; width: 17px; height: 17px; }
 .issue-section { border-top: 1px solid #e6ebf2; padding-top: 18px; color: #233654; font-size: 1rem; font-weight: 600; }
 .issue-section svg { color: #246fc5; }
+.draft-dot { width:6px; height:6px; margin-left:5px; background:#1767d7; border-radius:50%; }
 .issue-panels { display: flex; flex-wrap: wrap; border-bottom: 1px solid #e0e6ef; gap: 8px; }
 .issue-panels :deep(.n-button) { padding: 0 10px 8px; min-height: 38px; white-space: normal; line-height: 1.25; }
 .issue-panels [aria-pressed="true"] { color: #1262ca; box-shadow: inset 0 -2px #1677ff; border-radius: 0; font-weight: 600; }
@@ -1067,6 +843,10 @@ async function createPlan() {
   }
 }
 @media (max-width: 480px) {
+  .new-issue-footer { row-gap: 6px; }
+  .new-issue-footer > span { font-size: .8125rem; }
+  .new-issue-footer > div { width:100%; }
+  .new-issue-footer .n-button { flex:1; min-height:44px; }
   .issue-panels { gap: 2px; }
   .issue-panels :deep(.n-button) { flex: 1 1 auto; height: auto; min-height: 44px; padding: 6px; }
   .issue-panels :deep(.n-button__content) { white-space: normal; text-align: center; }

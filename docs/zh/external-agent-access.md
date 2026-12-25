@@ -247,11 +247,15 @@ pnpm agent:codex:test
 
 可用工具包括 `list_projects`（仅返回此连接授权的项目）、`list_project_people`、 `create_project_person`、会议的查询/读取/创建/更新，以及事项的查询/读取/创建/更新。 `create_meeting_with_actions` 原子保存纪要和行动项；`save_meeting_actions` 批量创建或关联已有事项。写入返回实际保存对象、版本和可打开的链接。
 
+调用 `list_project_people` 时先核对 `people` 中的人员及 `members` 中可用的项目账号。已登记的人员复用 `person_id`、`assignee_person_id` 或 `collaborator_person_ids`。成员尚无人员记录时可以传入账号 ID，保存时系统会建立项目人员。只有 `can_assign=true` 的成员可直接分配。可用 `person_id` 筛选会议和事项，或用 `assignee_id` 按账号查事项。不得仅凭姓名合并或关联人员。
+
 ### 会议讨论、事项回复和下次会议
 
 - 用 `list_meeting_comments` 和 `meeting_id` 按时间从早到晚读取讨论，每页 50 条。个人笔记不进入列表、计数或回复目标。用 `add_meeting_comment` 提交 `meeting_id`、稳定的评论 `id` 和 `body`。回复时设置 `kind=comment`，将同一场会议的评论或复盘 ID 传给 `reply_to`。仅已召开的会议支持 `kind=review`。评论与复盘对会议读者可见，不改变纪要正文。
 - 用 `list_project_work_activity` 查找原评论或进展的事件 ID。调用 `add_project_work_note` 时传入事项 `id`、`expected_revision`、`request_id`、`kind=comment`、`reply_to` 和 `body`。重试返回同一 `event_id`。回复不会改变事项状态。
 - 安排下次会议时，在 `create_meeting` 或 `create_meeting_with_actions` 的顶层传入已召开会议的 `previous_id`，并设 `content.status=planned`。需有管理上次会议的权限。核对下次会议的时间、人员和可见范围，勿自动复制私密内容。同一场会议只能有一个未取消的下次会议。批量创建时用 `existing_work_ids` 关联原事项，关联失败会撤销整批创建。用 `get_meeting` 核对 `previous_meeting` 和 `next_meeting`。
+
+- 已有项目预约时，先用 `get_meeting` 核对会议 ID、版本、预约时间和权限。在同一 ID 上用 `upload_meeting_material` 上传逐字稿（需直传授权），或按下文流程预览后保存。上传后重新读取。只有组织者明确确认已召开时，才用 `update_meeting` 传入当前 `expected_revision` 和完整 `content`，填写 `status=held`、实际 `occurred_at`、相应的时间精度和纪要正文。保留预约时间、人员与访问范围，省略 `agenda` 可保留原议程。不得根据预约推断出席情况。若版本已变，重新核对后再提交。
 
 用 `dependency_ids` 指定本项目的已有事项或同一批次中其他待办的 UUID，提交顺序不限。为每行预先分配稳定的 UUID，重试时保留原始顺序、内容和请求 ID。循环依赖或无效的前置事项会使整批保存失败。只在分工已明确时建立依赖。
 

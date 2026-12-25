@@ -19,7 +19,7 @@ from app.routers.depends import CurrentUser
 from app.services.knowledge import canonical_digest
 from app.services.meetings import work_meetings
 from app.services.organization_overview import organization_project_overview
-from app.services.project_people import organization_accounts, organization_names
+from app.services.project_people import assign_people, organization_accounts, organization_names, show_current_owners
 from app.services.work_dependencies import add_work_dependencies
 from app.services.project_work import (
     evidence_view,
@@ -225,23 +225,6 @@ async def protocol_snapshot(
 
 
 async def validate_content(db, user, project, data, task_id):
-    for identity in set(
-        data.collaborator_ids
-        + ([data.assignee_user_id] if data.assignee_user_id else [])
-    ):
-        member = await db.get(User, identity)
-        if member is None or not await has_research_capability(
-            db, user=member, project=project, capability="log.write"
-        ):
-            raise HTTPException(
-                422,
-                "Assignees and collaborators must have current Project write access",
-            )
-    from app.services.project_people import require_person
-
-    for identity in [data.assignee_person_id, *data.collaborator_person_ids]:
-        if identity:
-            await require_person(db, project.id, identity)
     if data.next_work_id:
         target = await db.get(ResearchTask, data.next_work_id)
         if (not target or target.archived_at or target.project_id != project.id
@@ -330,8 +313,6 @@ def apply_content(task, detail, data):
     for key in (
         "kind",
         "priority",
-        "assignee_user_id",
-        "assignee_person_id",
         "deadline_note",
         "planned_start",
         "planned_end",
@@ -345,8 +326,6 @@ def apply_content(task, detail, data):
         detail.next_work_id = data.next_work_id
     if "planned_protocol" in data.model_fields_set:
         detail.planned_protocol = data.planned_protocol.model_dump(mode="json") if data.planned_protocol else None
-    detail.collaborator_ids = [str(x) for x in data.collaborator_ids]
-    detail.collaborator_person_ids = [str(x) for x in data.collaborator_person_ids]
     detail.dependency_ids = [str(x) for x in data.dependency_ids]
     detail.evidence = [x.model_dump(mode="json") for x in data.evidence]
 
@@ -439,7 +418,17 @@ async def list_work(
     from app.models.project_person import ProjectPerson
 
     if person_id:
-        conditions.append(ProjectWork.assignee_person_id == person_id)
+        # A linked person's work includes older assignments to that account
+        # in this project only. Keep other projects' account links independent.
+        linked = select(ProjectPerson.id).where(
+            ProjectPerson.id == person_id,
+            ProjectPerson.project_id == ResearchTask.project_id,
+            ProjectPerson.user_id == ProjectWork.assignee_user_id,
+        ).correlate(ResearchTask, ProjectWork).exists()
+        conditions.append(or_(
+            ProjectWork.assignee_person_id == person_id,
+            ProjectWork.assignee_person_id.is_(None) & linked,
+        ))
     if assignee_id:
         conditions.append(
             or_(
@@ -532,10 +521,11 @@ async def list_work(
         context = contexts[task.project_id]
         lab = await db_session.get(Lab, context.lab_id)
         data = await visible_snapshot(
-            db_session, current_user, context, work_snapshot(task, detail)
+            db_session, current_user, context, work_snapshot(task, detail), current_owner=False
         )
         data.update(project_name=context.name, project_uid=context.uid, lab_uid=lab.uid)
         result.append(data)
+    await show_current_owners(db_session, result)
     await add_work_dependencies(db_session, result)
     return {
         "items": result,
@@ -580,11 +570,6 @@ async def get_work(task_id: UUID, current_user: CurrentUser, db_session: DBSessi
     if detail.assignee_user_id:
         names = await organization_names(db_session, project.lab_id, [detail.assignee_user_id])
         result["assignee_name"] = names.get(detail.assignee_user_id)
-    elif detail.assignee_person_id:
-        result["assignee_name"] = next((
-            person["name"] for person in detail.people_snapshot
-            if person["id"] == str(detail.assignee_person_id)
-        ), None)
     if detail.next_work_id:
         target = await db_session.get(ResearchTask, detail.next_work_id)
         if target and target.project_id == project.id and not target.archived_at:
@@ -756,7 +741,7 @@ async def activity(
         payload.pop("request_digest", None)
         if "snapshot" in payload:
             payload["snapshot"] = await visible_snapshot(
-                db_session, current_user, project, payload["snapshot"]
+                db_session, current_user, project, payload["snapshot"], current_owner=False
             )
         if "evidence" in payload:
             payload["evidence"] = await safe_evidence(
@@ -897,14 +882,7 @@ async def create_work_impl(
     )
     detail = ProjectWork(task_id=data.id, create_digest=digest)
     apply_content(task, detail, data)
-    from app.services.project_people import require_person
-
-    detail.people_snapshot = [
-        {"id": str(p.id), "name": p.name, "organization": p.organization}
-        for identity in [data.assignee_person_id, *data.collaborator_person_ids]
-        if identity
-        for p in [await require_person(db_session, project.id, identity)]
-    ]
+    await assign_people(db_session, current_user, project, detail, data)
     db_session.add(task)
     await db_session.flush()
     db_session.add(detail)
@@ -953,14 +931,7 @@ async def update_work_impl(
     previous_state = PUBLIC_STATES[task.status]
     state_changed = previous_state != data.state
     apply_content(task, detail, data)
-    from app.services.project_people import require_person
-
-    detail.people_snapshot = [
-        {"id": str(p.id), "name": p.name, "organization": p.organization}
-        for identity in [data.assignee_person_id, *data.collaborator_person_ids]
-        if identity
-        for p in [await require_person(db_session, project.id, identity)]
-    ]
+    await assign_people(db_session, current_user, project, detail, data)
     return await finish_update(
         db_session, current_user, project, task, detail, data, digest, state_changed, previous_state=previous_state
     )

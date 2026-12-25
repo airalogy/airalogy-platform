@@ -9,7 +9,9 @@ import httpx
 import pytest
 from app.config import config
 from app.database import get_db_session
+from app.models.meeting import MeetingParticipant
 from app.models.project import ProjectUser
+from app.models.project_work import ProjectWork
 from app.models.project_person import ProjectPerson
 from app.models.research import ResearchTask
 from app.routers import external_access, meetings, project_people, project_work
@@ -45,6 +47,145 @@ async def client(sessions):
 def collaboration_mode(monkeypatch):
     monkeypatch.setattr(config, "LAB_STRUCTURE_MODE", "flat")
     monkeypatch.setattr(config, "AI_ENABLED", False)
+
+
+def test_account_and_named_assignments_share_one_person_and_keep_history():
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            other = await seed_analysis(sessions)
+            owner = browser(seed.owner)
+            project = str(seed.project.id)
+            uid = str(seed.analyst.id)
+            async with client(sessions) as http:
+                directory = f"/project-people?project_id={project}"
+                assert (await http.get(directory, headers=owner)).json()["people"] == []
+                data = {
+                    "id": str(uuid4()), "project_id": project, "title": "Assignment",
+                    "assignee_user_id": uid, "collaborator_ids": [str(seed.owner.id)],
+                }
+                created = await http.post("/project-work", headers=owner, json=data)
+                assert created.status_code == 200, created.text
+                item = created.json()
+                person = item["assignee_person_id"]
+                collaborator, = item["collaborator_person_ids"]
+                assert person and item["assignee_user_id"] == uid
+                assert person != collaborator
+                assert not item["collaborator_ids"]
+                again = await http.post("/project-work", headers=owner, json=data)
+                assert again.json()["assignee_person_id"] == person
+                second = {**data, "id": str(uuid4()), "assignee_person_id": person}
+                response = await http.post("/project-work", headers=owner, json=second)
+                assert response.status_code == 200, response.text
+                for invalid in [
+                    {"assignee_user_id": str(seed.owner.id)},
+                    {"collaborator_person_ids": [person]},
+                    {"collaborator_person_ids": [collaborator]},
+                ]:
+                    assert (await http.post(
+                        "/project-work", headers=owner,
+                        json={**second, **invalid, "id": str(uuid4())},
+                    )).status_code == 422
+                assert (await http.post(
+                    "/project-work", headers=browser(other.owner),
+                    json={**second, "project_id": str(other.project.id), "id": str(uuid4()),
+                          "assignee_user_id": None, "collaborator_ids": []},
+                )).status_code == 422
+                contacts = (await http.get(directory, headers=owner)).json()["people"]
+                assert len(contacts) == 2
+                record = next(p for p in contacts if p["user_id"] == uid)
+                assert record["id"] == person and record["work_count"] == 2
+                reviewer = next(p for p in contacts if p["id"] == collaborator)
+                assert reviewer["collaboration_count"] == 2 and reviewer["work_count"] == 0
+                meeting = {
+                    "id": str(uuid4()), "title": "Planning", "project_id": project,
+                    "status": "planned", "participants": [{"user_id": uid}],
+                }
+                saved = await http.post("/meetings", headers=owner, json=meeting)
+                assert saved.status_code == 200, saved.text
+                duplicate = {**meeting, "id": str(uuid4()),
+                             "participants": [{"user_id": uid}, {"person_id": person}]}
+                assert (await http.post("/meetings", headers=owner, json=duplicate)).status_code == 422
+                async with sessions() as db:
+                    row = await db.get(ProjectWork, UUID(item["id"]))
+                    assert row.assignee_user_id is None and str(row.assignee_person_id) == person
+                    assert row.collaborator_person_ids == [collaborator]
+                    attendee = await db.scalar(select(MeetingParticipant).where(
+                        MeetingParticipant.meeting_id == UUID(meeting["id"])))
+                    assert str(attendee.person_id) == person
+                # Detach without rewriting work or meeting history.
+                change = {"name": "Renamed contact", "user_id": None, "expected_revision": 1}
+                path = f"/project-people/{person}"
+                assert (await http.put(path, headers=browser(seed.analyst), json=change)).status_code == 403
+                assert (await http.put(path, headers=owner, json=change)).status_code == 200
+                assert (await http.put(path, headers=owner, json={**change, "name": "Stale"})).status_code == 409
+                mine = await http.get("/project-work", headers=browser(seed.analyst),
+                                      params={"project_id": project, "mine": True})
+                assert mine.json()["total"] == 0
+                current = (await http.get("/project-work/" + item["id"], headers=owner)).json()
+                assert current["assignee_person_id"] == person and current["assignee_user_id"] is None
+                assert current["assignee_name"] == change["name"]
+                assert current["people_snapshot"] == item["people_snapshot"]
+                history = (await http.get("/meetings/" + meeting["id"], headers=owner)).json()
+                assert history["participants"] == saved.json()["participants"]
+                assert (await http.put(path, headers=owner, json={
+                    **change, "expected_revision": 2, "user_id": uid,
+                })).status_code == 200
+                mine = await http.get("/project-work", headers=browser(seed.analyst),
+                                      params={"project_id": project, "mine": True})
+                assert mine.json()["total"] == 2
+
+    asyncio.run(run())
+
+
+def test_legacy_account_assignments_upgrade_on_edit_and_reuse_existing_contacts():
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            owner = browser(seed.owner)
+            project = str(seed.project.id)
+            uid = str(seed.analyst.id)
+            directory = f"/project-people?project_id={project}"
+            async with client(sessions) as http:
+                data = {"project_id": project, "title": "Legacy work",
+                        "assignee_user_id": uid, "collaborator_ids": [str(seed.owner.id)]}
+                current = await http.post("/project-work", headers=owner, json={**data, "id": str(uuid4())})
+                assert current.status_code == 200, current.text
+                item = current.json()
+                identity = uuid4()
+                legacy = await http.post("/project-work", headers=owner, json={**data, "id": str(identity)})
+                assert legacy.status_code == 200, legacy.text
+                async with sessions() as db:
+                    row = await db.get(ProjectWork, identity)
+                    row.assignee_user_id = seed.analyst.id
+                    row.assignee_person_id = None
+                    row.collaborator_person_ids = []
+                    row.collaborator_ids = [str(seed.owner.id)]
+                    row.people_snapshot = []
+                    await db.commit()
+                path = f"/project-work/{identity}"
+                old = (await http.get(path, headers=owner)).json()
+                assert old["assignee_user_id"] == uid and old["assignee_person_id"] is None
+                contacts = (await http.get(directory, headers=owner)).json()["people"]
+                person = next(p for p in contacts if p["user_id"] == uid)
+                assert person["assigned_count"] == 1 and person["work_count"] == 2
+                by_person = await http.get("/project-work", headers=owner,
+                                           params={"project_id": project, "person_id": person["id"]})
+                assert by_person.json()["total"] == 2
+                assert next(p for p in contacts if p["user_id"] != uid)["collaboration_count"] == 2
+                edit = {"title": "Updated title", "assignee_user_id": uid,
+                        "collaborator_ids": old["collaborator_ids"], "request_id": str(uuid4()),
+                        "expected_revision": old["revision"], "change_reason": "Renamed"}
+                updated = await http.put(path, headers=owner, json=edit)
+                assert updated.status_code == 200, updated.text
+                assert updated.json()["assignee_person_id"] == item["assignee_person_id"]
+                assert updated.json()["collaborator_person_ids"] == item["collaborator_person_ids"]
+                assert not updated.json()["collaborator_ids"]
+                contacts = (await http.get(directory, headers=owner)).json()["people"]
+                assert len(contacts) == 2
+                assert next(p for p in contacts if p["user_id"] == uid)["assigned_count"] == 2
+
+    asyncio.run(run())
 
 
 def test_name_then_admin_account_link_populates_my_tasks_without_granting_access():
@@ -519,6 +660,13 @@ def test_independent_mcp_client_saves_and_reads_meeting_actions():
                 assert set(linked) == {task_id, sibling, source, independent}
                 assert not linked[independent]["dependency_ids"]
                 assert read_back.structuredContent["body"] == request["content"]["body"]
+                roster = await session.call_tool("list_project_people", {})
+                assert not roster.isError and not roster.structuredContent["can_manage_accounts"]
+                member = next(m for m in roster.structuredContent["members"]
+                              if m["user_id"] == str(seed.owner.id))
+                assert member["can_assign"] and member["person_id"] == linked[task_id]["assignee_person_id"]
+                owned = await session.call_tool("list_project_work", {"person_id": member["person_id"]})
+                assert not owned.isError and [i["id"] for i in owned.structuredContent["items"]] == [task_id]
                 assert linked[task_id]["assignee_user_id"] == str(seed.owner.id)
                 assert linked[task_id]["collaborator_person_ids"] == [collaborator]
                 assert linked[task_id]["collaborator_ids"] == []

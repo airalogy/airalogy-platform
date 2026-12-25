@@ -74,3 +74,42 @@ def test_meeting_migration_preserves_existing_content_and_refuses_populated_down
             await engine.dispose()
 
     asyncio.run(exercise())
+
+
+def test_attendance_migration_protects_walk_ins_on_downgrade():
+    async def exercise():
+        engine = create_async_engine(os.environ["RESOURCE_TEST_DATABASE_URL"])
+        migration = import_module("migrations.versions.0125_meeting_attendance")
+
+        def migrate(connection, direction):
+            with Operations.context(MigrationContext.configure(connection)):
+                getattr(migration, direction)()
+
+        try:
+            async with engine.connect() as conn:
+                async with conn.begin():
+                    # Local to this connection, shadows any existing public table.
+                    await conn.execute(text(
+                        "CREATE TEMP TABLE meeting_participants (attendance text) ON COMMIT DROP"
+                    ))
+                    await conn.execute(text(
+                        "INSERT INTO meeting_participants VALUES ('invited'), ('attended')"
+                    ))
+                    await conn.run_sync(migrate, "upgrade")
+                    assert await conn.scalar(text(
+                        "SELECT count(*) FROM meeting_participants WHERE attendance_only = false"
+                    )) == 2
+                    await conn.run_sync(migrate, "downgrade")
+                    await conn.run_sync(migrate, "upgrade")
+                    await conn.execute(text(
+                        "INSERT INTO meeting_participants VALUES ('attended', true)"
+                    ))
+                    with pytest.raises(RuntimeError, match="walk-in"):
+                        await conn.run_sync(migrate, "downgrade")
+                    assert await conn.scalar(text(
+                        "SELECT count(*) FROM meeting_participants WHERE attendance_only"
+                    )) == 1
+        finally:
+            await engine.dispose()
+
+    asyncio.run(exercise())

@@ -26,13 +26,17 @@ def meeting_day(time_zone):
     return cast(func.timezone(zone, ResearchLogEntry.occurred_at), Date)
 
 
-def attending_account(identity, user_id):
-    return select(MeetingParticipant.id).outerjoin(
+def attending_account(identity, user_id, *, include_walk_ins=False):
+    """Only personal calendar membership includes attendance-only accounts."""
+    participants = select(MeetingParticipant.id).outerjoin(
         ProjectPerson, ProjectPerson.id == MeetingParticipant.person_id
     ).where(
         MeetingParticipant.meeting_id == identity, MeetingParticipant.attendance != "absent",
-        or_(MeetingParticipant.user_id == user_id, ProjectPerson.user_id == user_id),
-    ).exists()
+        func.coalesce(MeetingParticipant.user_id, ProjectPerson.user_id) == user_id,
+    )
+    if not include_walk_ins:
+        participants = participants.where(MeetingParticipant.attendance_only.is_(False))
+    return participants.exists()
 
 
 class Participant(BaseModel):

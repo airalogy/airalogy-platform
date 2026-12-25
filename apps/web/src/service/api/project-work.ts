@@ -139,9 +139,13 @@ export function blankWork(): WorkContent {
   }
 }
 export function workContent(item: WorkContent): WorkContent {
-  return Object.fromEntries(
+  const content = Object.fromEntries(
     Object.keys(blankWork()).map(key => [key, item[key as keyof WorkContent] ?? blankWork()[key as keyof WorkContent]]),
   ) as unknown as WorkContent
+  // A linked account is projected for older readers. Keep one writable owner.
+  if (content.assignee_person_id)
+    content.assignee_user_id = null
+  return content
 }
 export function evidencePayload(items: WorkEvidence[]) {
   return items

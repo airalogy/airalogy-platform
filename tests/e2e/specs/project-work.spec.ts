@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "@playwright/test"
+import { localDate } from "./meetings-test-date"
 
 const messages = JSON.parse(readFileSync(new URL("../../../packages/shared/src/locales/langs/en-us.json", import.meta.url), "utf8"))
 const labels = messages.page.projectWork
@@ -24,7 +25,7 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   const source = await page.request.get("/api/projects/by_uid", { headers, params: { lab_uid: "dev_lab", project_uid: "quickstart" } })
   expect(source.ok()).toBeTruthy()
   const uid = `work_${Date.now()}`
-  const project = await page.request.post("/api/projects", { headers, data: { lab_id: (await source.json()).lab_id, uid, name: "Synthetic work journey", type: 1 } })
+  const project = await page.request.post("/api/projects", { headers, data: { lab_id: (await source.json()).lab_id, uid, name: `Synthetic work journey ${uid}`, type: 1 } })
   expect(project.ok(), await project.text()).toBeTruthy()
   await page.goto(`/labs/dev_lab/projects/${uid}/work`)
   await page.getByTestId("work-new").click()
@@ -46,8 +47,13 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   await editor.getByTestId("work-acceptance").locator("textarea").fill("Link the measured comparison and review the design")
   await editor.getByTestId("work-assignee").locator(".n-select").click()
   await page.locator(".n-base-select-option").filter({ hasText: "dev_owner" }).click()
-  await editor.locator("input[type=date]").nth(0).fill("2026-11-12")
-  await editor.locator("input[type=date]").nth(1).fill("2026-11-20")
+  // Home shows only five items. Use the due-today view so earlier overdue
+  // fixtures cannot push this work item out of the home preview.
+  const due = new Date()
+  const start = new Date(due)
+  start.setDate(start.getDate() - 8)
+  await editor.locator("input[type=date]").nth(0).fill(localDate(start))
+  await editor.locator("input[type=date]").nth(1).fill(localDate(due))
   const createdResponse = page.waitForResponse(r => r.url().endsWith("/api/project-work") && r.request().method() === "POST")
   await editor.getByTestId("work-save").click()
   const created = await createdResponse
@@ -78,19 +84,21 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
   const updated = await updateResponse
   expect(updated.ok(), await updated.text()).toBeTruthy()
   const updatedItem = await updated.json()
-  await editor.getByRole("button", { name: /Synthetic optical design/ }).first().click()
+  await expect(editor.getByTestId("work-reader")).not.toContainText("Synthetic optical design")
+  await editor.getByTestId("work-links-tab").click()
+  await editor.getByTestId("work-related").getByRole("button", { name: /Synthetic optical design/ }).click()
   await expect(page.getByRole("dialog", { name: labels.exactSnapshot })).toContainText(title)
   await page.keyboard.press("Escape")
-  await editor.getByTestId("work-activity-tab").click()
-  await editor.getByTestId("work-activity-body").locator(".ProseMirror[contenteditable=true]").fill("Discussed the synthetic optical holder; measurements still pending.")
-  await editor.getByTestId("work-activity-save").click()
+  await expect(editor.locator(".issue-panels button")).toHaveCount(3)
+  await editor.getByTestId("work-follow-tab").click()
+  await editor.getByTestId("action-note").locator(".ProseMirror[contenteditable=true]").fill("Discussed the synthetic optical holder; measurements still pending.")
+  await editor.getByTestId("save-action").click()
   await expect(editor.getByTestId("work-event").first()).toContainText("measurements still pending")
   await editor.getByTestId("reply-work-note").first().click()
   await expect(editor.getByTestId("reply-target")).toContainText("measurements still pending")
-  await editor.getByTestId("work-activity-body").locator(".ProseMirror[contenteditable=true]").fill("I will check the measurements.")
-  await editor.getByTestId("work-activity-save").click()
+  await editor.getByTestId("action-note").locator(".ProseMirror[contenteditable=true]").fill("I will check the measurements.")
+  await editor.getByTestId("save-action").click()
   await expect(editor.getByTestId("work-event").first().getByTestId("reply-preview")).toContainText("measurements still pending")
-  await editor.getByTestId("work-follow-tab").click()
   const follow = editor.getByTestId("action-panel")
   await expect(follow.getByTestId("reply-preview")).toContainText("measurements still pending")
   await follow.getByTestId("reply-work-note").first().click()
@@ -148,9 +156,28 @@ test("researcher coordinates a prototype without a Protocol or AI and retains co
     }
   }
   await page.goto("/home")
-  const summary = page.getByTestId("workbench-attention")
-  await expect(summary).toContainText(`${title} unfinished`)
-  await summary.getByRole("link", { name: new RegExp(title) }).click()
+  await page.getByTestId("home-attention-panel").getByRole("button", { name: messages.page.home.desk.today, exact: true }).click()
+  const panel = page.getByTestId("home-attention-panel")
+  await expect(panel.locator("[aria-busy]")).toHaveAttribute("aria-busy", "false")
+  const summary = panel.getByTestId("workbench-attention")
+  await expect(summary).toBeVisible()
+  const assignment = `${title} unfinished`
+  const preview = summary.getByRole("link", { name: new RegExp(title) })
+  if (await preview.count()) {
+    await expect(preview).toContainText(assignment)
+    await preview.click()
+  }
+  else {
+    // Reused local fixtures can fill all five slots even with the Today filter.
+    await expect(summary.getByRole("link")).toHaveCount(5)
+    await panel.getByRole("link", { name: new RegExp(messages.page.home.desk.more) }).click()
+    await expect(page).toHaveURL(/focus=today/)
+    const projects = page.locator(".todo-filters .n-select").nth(1)
+    await projects.click()
+    await projects.locator("input").fill(uid)
+    await page.locator(".n-base-select-option").filter({ hasText: uid }).click()
+    await page.locator("article.todo").getByRole("link", { name: assignment, exact: true }).click()
+  }
   await expect(editor).toBeVisible()
   await expect(editor.getByTestId("work-reader")).toContainText(`${title} unfinished`)
   expect(updatedItem.evidence).toHaveLength(1)
@@ -196,7 +223,11 @@ test("Chinese read-only member can inspect R&D work without write controls", asy
   await expect(editor.getByTestId("work-title")).toHaveCount(0)
   await expect(editor).toContainText("Synthetic prototype")
   await expect(editor.getByTestId("work-save")).toHaveCount(0)
-  await expect(editor.getByTestId("work-activity-save")).toHaveCount(0)
+  await editor.getByTestId("work-follow-tab").click()
+  await expect(editor.getByTestId("work-event").first()).toBeVisible()
+  await expect(editor.getByTestId("save-action")).toHaveCount(0)
+  await expect(editor.getByTestId("action-note")).toHaveCount(0)
+  await editor.getByTestId("work-details-tab").click()
   await expect(page.locator(".n-drawer .n-spin-body")).toBeHidden()
   const reader = editor.getByTestId("work-reader")
   await expect(reader.getByText("时间要求", { exact: true })).toBeVisible()

@@ -14,7 +14,7 @@ const areas = [
   [/^apps\/web\/src\/views\/home\/(?:index|components\/(?:continue-work|project-workspaces|pinned-items|pinned-manage-modal))\.vue$/, ["home-projects", "my-work", "workspace-shortcuts"]],
   [/^apps\/web\/src\/views\/home\/components\/(?:work-calendar|personal-event-editor)\.vue$/, ["work-calendar", "my-work", "home-projects"]],
   [/^apps\/web\/src\/views\/research-documents\/(?:index|document-list|document-calendar|project-workspace)\.vue$/, ["document-list-layout", "document-browsing", "document-locations", "document-ux", "research-documents"]],
-  [/^apps\/web\/src\/views\/project-work\//, workSpecs],
+  [/^apps\/web\/src\/views\/project-work\//, [...workSpecs, "work-gantt"]],
   [/^apps\/web\/src\/views\/meetings\//, [...workSpecs, "meeting-booking", "meeting-room-timeline", "meeting-speakers"]],
   [/^apps\/web\/src\/views\/project\/navigation-(?:layout|editor)\.vue$/, ["project-navigation", "organization-routing", "home-projects"]],
   [/^apps\/web\/src\/views\/home\/my-work\.vue$/, [...workSpecs, "work-calendar"]],

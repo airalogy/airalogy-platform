@@ -138,8 +138,8 @@ class WorkContent(WorkPlan):
             raise ValueError("Explain the blocker and what is needed next")
         if self.state == "done" and not self.acceptance.strip():
             raise ValueError("Record the acceptance conditions before completing work")
-        if self.assignee_person_id and self.assignee_user_id:
-            raise ValueError("Choose one responsible person or account")
+        # Reads include the linked account for older clients. When echoed,
+        # assign_people validates the pair against this project's current link.
         for key in ("collaborator_ids", "collaborator_person_ids", "dependency_ids"):
             if len(set(getattr(self, key))) != len(getattr(self, key)):
                 raise ValueError(f"Duplicate {key}")

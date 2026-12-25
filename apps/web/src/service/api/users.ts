@@ -25,6 +25,7 @@ export async function fetchUserProjects(
   userId: string | number,
   payload: {
     name?: string
+    nameContains?: string
     uid?: string
     labUid?: string
     sortedBy?: string
@@ -51,6 +52,7 @@ export async function fetchUserProjects(
       page,
       page_size: pageSize,
       name: name || undefined,
+      name_contains: payload.nameContains || undefined,
       uid: uid || undefined,
       lab_uid: labUid || undefined,
       sorted_by: sortedBy || undefined,

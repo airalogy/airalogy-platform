@@ -1,5 +1,5 @@
 <template>
-  <n-button :aria-label="$t('page.instance.inviteMember')" :title="$t('page.instance.inviteMember')" @click="showModal">
+  <n-button v-if="!hideTrigger" :aria-label="$t('page.instance.inviteMember')" :title="$t('page.instance.inviteMember')" @click="showModal">
     <template #icon>
       <icon-local-user-plus />
     </template>
@@ -20,6 +20,7 @@
         <template v-if="!inviteUrl">
           <p class="mb-5 mt-0 text-sm text-gray-500">
             {{ $t("page.instance.privateInviteHint") }}
+            <span v-if="hideTrigger" class="block mt-2">{{ $t("page.projectPeople.inviteHint") }}</span>
           </p>
           <n-form ref="formRef" :model="model" :rules="rules" label-placement="top">
             <n-form-item :label="$t('common.labAliasLabel')" path="displayName">
@@ -122,6 +123,7 @@ const { t: $t } = useOrganizationTranslation()
 
 interface Props {
   currentRole: LabRole
+  hideTrigger?: boolean
 }
 
 const instanceStore = useInstanceStore()
@@ -220,6 +222,15 @@ function resetInvitation() {
   inviteUrl.value = ""
   expiresAt.value = ""
 }
+
+function openForPerson(name: string) {
+  if (loading.value || isShown.value)
+    return
+  resetInvitation()
+  model.displayName = name
+  showModal()
+}
+defineExpose({ openForPerson })
 
 async function inviteNext() {
   resetInvitation()

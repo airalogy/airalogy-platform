@@ -3,9 +3,10 @@ import type { Calendar } from "@event-calendar/vue"
 import { loadCalendar, loadWorkProjects, type PersonalEvent } from "@/service/api/my-work"
 import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { localDocumentDate } from "@/utils/documentBrowse"
+import { needsConfirmation } from "@/views/meetings/booking/recording"
 import { monday } from "@/views/project-work/action-plan"
 import { DayGrid, EventCalendar, Interaction, TimeGrid } from "@event-calendar/vue"
-import { useMediaQuery } from "@vueuse/core"
+import { useMediaQuery, useNow } from "@vueuse/core"
 import LeftIcon from "~icons/tabler/chevron-left"
 import RightIcon from "~icons/tabler/chevron-right"
 import PlusIcon from "~icons/tabler/plus"
@@ -18,6 +19,7 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const features = useOrganizationModules()
+const now = useNow({ interval: 30000 })
 const compact = useMediaQuery("(max-width: 379px)")
 const small = useMediaQuery("(max-width: 850px)")
 const plugins = [TimeGrid, DayGrid, Interaction]
@@ -33,6 +35,7 @@ interface Entry {
   start: string
   end?: string
   allDay: boolean
+  confirmation_due_at?: string | null
   completed?: boolean
   due?: string
   href?: string
@@ -124,6 +127,7 @@ watch([first, last, projectKey, retry, () => features.catalog?.revision], async 
             source: m.project,
             kind: "meeting",
             href: m.href,
+            confirmation_due_at: m.status === "planned" ? m.confirmation_due_at : null,
             start,
             allDay,
             end: !allDay && m.ends_at && Date.parse(m.ends_at) > Date.parse(start) ? m.ends_at : undefined,
@@ -178,11 +182,17 @@ const visible = computed(() => items.value.filter(row => !hidden.value.includes(
 function toggle(kind: Kind) {
   hidden.value = hidden.value.includes(kind) ? hidden.value.filter(k => k !== kind) : [...hidden.value, kind]
 }
+function backfill(row: Entry) {
+  return !!row.confirmation_due_at && needsConfirmation({ status: "planned", at: row.start, confirmation_due_at: row.confirmation_due_at }, now.value.getTime())
+}
+function eventTitle(row: Entry) {
+  return backfill(row) ? `${t("page.meetingPlan.backfill")} · ${row.title}` : row.title
+}
 function open(row?: Entry) {
   if (row?.personal)
     editor.value = { date: row.start, event: row.personal }
   else if (row?.href)
-    void router.push(row.href)
+    void router.push(backfill(row) ? `${row.href}&tab=record` : row.href)
 }
 function saved(date?: string) {
   editor.value = undefined
@@ -230,7 +240,7 @@ const options = computed<Calendar.Options>(() => ({
     start: row.start,
     end: row.end ?? (row.allDay ? dayjs(row.start).add(1, "day").format(pattern) : dayjs(row.start).add(30, "minute").toDate()),
     allDay: row.allDay,
-    title: row.title,
+    title: eventTitle(row),
     classNames: [row.completed ? "is-completed" : "", !row.allDay && (!row.end || dayjs(row.end).diff(row.start, "minute") < 55) ? "short-event" : ""].filter(Boolean),
     backgroundColor: colors[row.kind],
     textColor: "#fff",
@@ -248,7 +258,7 @@ const options = computed<Calendar.Options>(() => ({
       return
     el.tabIndex = 0
     el.setAttribute("role", "button")
-    el.title = [row.title, row.source, timing(row)].filter(Boolean).join(" · ")
+    el.title = [eventTitle(row), row.source, timing(row)].filter(Boolean).join(" · ")
     el.setAttribute("aria-label", el.title)
     el.onkeydown = (e) => {
       if (e.key === "Enter" || e.key === " ") {
@@ -333,7 +343,7 @@ const groups = computed(() => days.value.filter(d => d.rows.length && (mode.valu
           <strong>{{ formatDate(group.key, { month: 'short', day: 'numeric', weekday: 'short' }) }}</strong>
           <button v-for="row in group.rows" :key="row.id" type="button" @click="open(row)">
             <i :style="{ backgroundColor: colors[row.kind] }" />
-            <span>{{ row.title }}<small>{{ [t(`workCalendar.${row.kind}`), row.source].filter(Boolean).join(' · ') }}</small></span>
+            <span>{{ eventTitle(row) }}<small>{{ [t(`workCalendar.${row.kind}`), row.source].filter(Boolean).join(' · ') }}</small></span>
             <time>{{ timing(row, group.key) }}</time>
           </button>
         </div>

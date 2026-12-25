@@ -16,6 +16,7 @@ import BranchIcon from "~icons/tabler/git-branch"
 import RowsIcon from "~icons/tabler/list"
 import ListIcon from "~icons/tabler/list-check"
 import LockIcon from "~icons/tabler/lock"
+import ExpandIcon from "~icons/tabler/maximize"
 import MessageIcon from "~icons/tabler/message-circle"
 import { defineAsyncComponent } from "vue"
 import { useI18n } from "vue-i18n"
@@ -42,12 +43,22 @@ const graph = computed({
   },
 })
 const actions = ref<HTMLElement>()
-watch(graph, () => {
-  // Switching the wide layout moves the controls between the rail and the full page.
-  actions.value?.scrollIntoView({ block: "start", behavior: "instant" })
-}, { flush: "post" })
+const loadingHeight = ref("")
+const graphSpace = ref<HTMLElement>()
+const dialogBody = ref<HTMLElement>()
+const expanded = ref(false)
+const reservedHeight = ref("")
+function expandGraph() {
+  // Keep the reading position while the same interactive graph moves into the dialog.
+  reservedHeight.value = `${graphSpace.value?.offsetHeight ?? 0}px`
+  expanded.value = true
+}
+// Only a direct link to a graph should locate the action panel on page load.
 let locateGraph = graph.value
 function graphMounted() {
+  requestAnimationFrame(() => {
+    loadingHeight.value = ""
+  })
   if (!locateGraph)
     return
   locateGraph = false
@@ -64,7 +75,7 @@ const rows = computed(() => {
     const person = props.people?.find(p => p.id === item.assignee_person_id)
     const account = item.assignee_user_id || person?.user_id
     const member = props.members?.find(m => m.id === account)
-    const name = item.assignee_name || person?.display_name || person?.name || item.people_snapshot?.find(p => p.id === item.assignee_person_id)?.name
+    const name = person?.display_name || person?.name || item.assignee_name || item.people_snapshot?.find(p => p.id === item.assignee_person_id)?.name
       || member?.name || member?.username || t(account ? "page.projectWork.formerMember" : "page.projectWork.unassigned")
     const collaborators = [
       ...(item.collaborator_ids || []).map((id) => {
@@ -98,7 +109,7 @@ const rows = computed(() => {
       plan_week: task.plan_week,
       long_term: task.long_term,
       assignee_user_id: task.assignee_id,
-      assignee_person_id: null,
+      assignee_person_id: task.assignee_person_id || null,
       deadline_note: "",
       next_step: "",
       blocker: "",
@@ -110,7 +121,7 @@ const rows = computed(() => {
       collaborators: "",
       name: task.assignee_name || member?.name || t("page.projectWork.unassigned"),
       avatar: member?.avatar_url,
-      key: task.assignee_id || "none",
+      key: task.assignee_id || task.assignee_person_id || "none",
       group: item.state === "on_hold" ? "on_hold" : closed(item.state) ? "closed" : period(item),
     }
   })
@@ -133,6 +144,11 @@ const groups = computed(() => ["earlier", "this", "next", "later", "long", "unsc
   .filter(key => filter.value === "all" || (filter.value === "closed") === (key === "closed"))
   .map(key => ({ key, entries: selected.value.filter(r => r.group === key) }))
   .filter(group => group.entries.length))
+// Reserve space while the lazy layout loads. Otherwise a short meeting can
+// clamp the page scroll offset for one frame when the list unmounts.
+watch(graph, (show) => {
+  loadingHeight.value = show && actions.value && groups.value.length ? `${actions.value.offsetHeight}px` : ""
+})
 const graphItems = computed(() => {
   const linked = new Map<string, DependencyItem>()
   for (const { item, task, name, collaborators } of rows.value) {
@@ -158,10 +174,12 @@ const graphItems = computed(() => {
   return [...linked.values()]
 })
 function follow(id: string) {
+  expanded.value = false
   const task = rows.value.find(row => row.item.id === id)?.task
   active.value = { id, restricted: !!task && task.audience !== "project" }
 }
 function openItem(id: string) {
+  expanded.value = false
   const task = rows.value.find(row => row.item.id === id)?.task
   void router.push(task
     ? task.href || { name: "my-work", query: { task: id } }
@@ -177,7 +195,7 @@ function saved(item: ProjectWork | Task) {
 </script>
 
 <template>
-  <div ref="actions" class="actions">
+  <div ref="actions" class="actions" :style="{ minHeight: loadingHeight }">
     <header>
       <h2 class="aira-type-section-title">
         <list-icon />{{ t("page.meetings.actions") }} <span class="count">{{ rows.length }}</span>
@@ -215,10 +233,26 @@ function saved(item: ProjectWork | Task) {
       <p v-if="!groups.length" class="aira-type-meta">
         {{ tr("nothing") }}
       </p>
-      <dependency-graph
-        v-else-if="graph" meeting :items="graphItems" :matches="groups.flatMap(group => group.entries.map(entry => entry.item.id))"
-        @open="openItem" @follow="follow" @vue:mounted="graphMounted"
-      />
+      <div v-else-if="graph" ref="graphSpace" :style="{ minHeight: expanded ? reservedHeight : undefined }">
+        <n-modal
+          v-model:show="expanded" preset="card" class="meeting-graph-dialog"
+          :title="t('page.projectWork.graphView')" :aria-label="t('page.projectWork.graphView')"
+          :style="{ width: 'min(1120px, calc(100vw - 24px))' }"
+          :content-style="{ maxHeight: 'calc(92dvh - 72px)', overflow: 'auto', padding: 'clamp(12px, 2vw, 24px)' }"
+        >
+          <div ref="dialogBody" />
+        </n-modal>
+        <teleport :to="dialogBody || 'body'" :disabled="!expanded || !dialogBody">
+          <dependency-graph
+            meeting :items="graphItems" :matches="groups.flatMap(group => group.entries.map(entry => entry.item.id))"
+            @open="openItem" @follow="follow" @vue:mounted="graphMounted"
+          >
+            <n-button v-if="!expanded" text type="primary" size="small" data-testid="expand-dependencies" aria-haspopup="dialog" @click="expandGraph">
+              <template #icon><expand-icon /></template>{{ t("page.projectWork.expandGraph") }}
+            </n-button>
+          </dependency-graph>
+        </teleport>
+      </div>
       <section v-for="group in graph ? [] : groups" :key="group.key" :data-testid="`group-${group.key}`">
         <button v-if="group.key === 'closed' && filter === 'all'" type="button" class="closed-toggle" :aria-expanded="showClosed" :aria-label="t(showClosed ? 'page.meetings.hideClosed' : 'page.meetings.expandClosed')" @click="showClosed = !showClosed">
           {{ showClosed ? '▾' : '▸' }} {{ tr(group.key) }} · {{ group.entries.length }}

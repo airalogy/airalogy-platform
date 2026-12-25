@@ -204,7 +204,7 @@ declare namespace I18n {
       open: string
       collapse: string
       pinned: string
-      resume: string
+      quick: string
       pin: string
       unpin: string
       resourceLibrary: string
@@ -219,6 +219,10 @@ declare namespace I18n {
       error: string
       limit: string
       add: string
+      addProject: string
+      searchProject: string
+      projectRetry: string
+      loadMore: string
       search: string
       noMatches: string
       tip: string
@@ -521,6 +525,7 @@ declare namespace I18n {
       title: string
     }
     common: {
+      loading: string
       aimdName: string
       aimdHelp: string
       aimdHint: string
@@ -6635,7 +6640,16 @@ declare namespace I18n {
         invalid: string
         noDates: string
         schedule: string
+        duration: string
+        startsOn: string
+        dueOn: string
+        startOnly: string
+        instructions: string
+        pointHelp: string
+        startHelp: string
         planHelp: string
+        planSaved: string
+        pendingPlan: string
         open: string
         before: string
         after: string
@@ -6717,6 +6731,9 @@ declare namespace I18n {
         nothing: string
         allPlans: string
         planChange: string
+        moreActions: string
+        leaveFollow: string
+        deliver: string
         discard: string
       }
       projectWork: {
@@ -6783,6 +6800,7 @@ declare namespace I18n {
         graphUpstream: string
         graphIsolated: string
         graphLocate: string
+        expandGraph: string
         graphBranch: string
         graphReset: string
         graphWaiting: string
@@ -6815,13 +6833,12 @@ declare namespace I18n {
         sourceUnavailable: string
         noSources: string
         exactSnapshot: string
+        linkedMeeting: string
         failed: string
         required: string
         unavailableSave: string
         changeReason: string
         saved: string
-        activitySaved: string
-        activity: string
         activityBody: string
         occurredAt: string
         result: string
@@ -6940,19 +6957,23 @@ declare namespace I18n {
         noActive: string
         summaryCount: string
         detailsTab: string
-        activityTab: string
         quickStartHint: string
         newSave: string
         notCreated: string
+        discardNewTitle: string
+        discardNewHint: string
+        discardNew: string
+        keepDraft: string
         titleRequired: string
         blockerRequired: string
         acceptanceRequired: string
         reasonRequired: string
         backToDetails: string
-        activityEmpty: string
         moreItems: string
         timing: string
         deadlineNote: string
+        deadlineExample: string
+        weekHint: string
         findPerson: string
       }
       meetingPlan: {
@@ -6993,6 +7014,47 @@ declare namespace I18n {
         openFiles: string
         noAgenda: string
         agendaHint: string
+        awaiting: string
+        backfill: string
+        recordNow: string
+        confirmHint: string
+        recordHint: string
+        reschedule: string
+        cancelBooking: string
+        saveCancelled: string
+        saveHeld: string
+        saveNotes: string
+        actualStart: string
+        futureTime: string
+        confirmAttendance: string
+        markInvited: string
+        markRemaining: string
+        markAbsent: string
+        checkHint: string
+        addWalkIn: string
+        findPerson: string
+        oneMeeting: string
+        cancelAdd: string
+        finishGuest: string
+        attendedCount: string
+        attendanceAccess: string
+        personMenu: string
+        removeFromRoster: string
+        removedPerson: string
+        undoRemove: string
+        awaitingAttendance: string
+        noAttendees: string
+        notesOptional: string
+        uploadNote: string
+        finishSource: string
+        roomRecordTime: string
+        editInfo: string
+        editAgenda: string
+        editMinutes: string
+        finishMaterials: string
+        discardSection: string
+        discardChanges: string
+        keepEditing: string
         writeAgenda: string
         writeMinutes: string
         optional: string
@@ -7051,6 +7113,9 @@ declare namespace I18n {
         savePrivate: string
         postReview: string
         reply: string
+        replyTo: string
+        postReply: string
+        moreDiscussion: string
         earlier: string
         action: string
         toAgenda: string
@@ -7063,7 +7128,6 @@ declare namespace I18n {
         history: string
         empty: string
         failed: string
-        deliver: string
         pin: string
         unpin: string
         pinned: string
@@ -7074,6 +7138,7 @@ declare namespace I18n {
         noAvailableWork: string
         downloadMinutes: string
         noMinutes: string
+        emptyMinutes: string
         documentInfo: string
         noLinkedWork: string
         linkExisting: string
@@ -7179,6 +7244,7 @@ declare namespace I18n {
         recordSaved: string
         addItem: string
         newItem: string
+        discardNewItems: string
         expandClosed: string
         hideClosed: string
       }
@@ -7597,6 +7663,31 @@ declare namespace I18n {
         confirm: string
         failed: string
         disconnectConfirm: string
+        directory: string
+        invite: string
+        inviteHint: string
+        edit: string
+        create: string
+        createNamed: string
+        saved: string
+        organizationLabel: string
+        search: string
+        filter: string
+        link: string
+        account: string
+        linkHint: string
+        matches: string
+        distinct: string
+        reuse: string
+        occupied: string
+        members: string
+        others: string
+        work: string
+        collaboration: string
+        none: string
+        noLinked: string
+        noUnlinked: string
+        noMatch: string
       }
       booking: {
         roomPlaceholder: string

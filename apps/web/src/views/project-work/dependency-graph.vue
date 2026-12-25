@@ -107,7 +107,9 @@ function toggleFocus() {
         {{ linked.length ? tr("graphSummary", { count: linked.length }) : tr("graphNoLinks") }}
         <span v-if="linked.length && standalone.length">· {{ tr("graphIsolated") }} {{ standalone.length }}</span>
       </div>
+      <slot />
       <n-select
+        v-if="!meeting || width > 520 || options.length > 6"
         :value="current?.id ?? null" class="locator" size="small" filterable clearable
         :options="options" :placeholder="tr('graphLocate')" :aria-label="tr('graphLocate')"
         @update:value="choose($event, true)"

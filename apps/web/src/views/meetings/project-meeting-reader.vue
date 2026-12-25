@@ -15,8 +15,9 @@ import PaperclipIcon from "~icons/tabler/paperclip"
 import UsersIcon from "~icons/tabler/users"
 import { useI18n } from "vue-i18n"
 import BookingCard from "./booking/booking-card.vue"
+import "./meeting-reading.css"
 
-const props = defineProps<{ meeting: Meeting, count: number, disabled: boolean }>()
+const props = defineProps<{ meeting: Meeting, count: number, disabled: boolean, editing?: boolean, awaiting?: boolean, recording?: boolean }>()
 defineEmits<{ write: [], download: [], history: [], citation: [event: MouseEvent] }>()
 const tab = defineModel<MeetingTab>("tab", { required: true })
 const features = useOrganizationModules()
@@ -40,19 +41,38 @@ const when = computed(() => {
   if (m.time_precision === "datetime" || (!m.occurred_at && m.scheduled_at))
     format.timeStyle = "short"
   const start = new Date(value)
-  if (m.status === "planned" && m.booking)
-    return new Intl.DateTimeFormat(locale.value, format).formatRange(start, new Date(m.booking.ends_at))
+  if (m.status === "planned" && m.booking) {
+    const interval = new Intl.DateTimeFormat(locale.value, format).formatRange(start, new Date(m.booking.ends_at))
+    return m.time_zone !== Intl.DateTimeFormat().resolvedOptions().timeZone ? `${interval} · ${m.time_zone}` : interval
+  }
   return new Intl.DateTimeFormat(locale.value, format).format(start)
+})
+const editLabel = computed(() => {
+  if (!props.meeting.can_edit)
+    return ""
+  if (tab.value === "minutes" && props.meeting.body.trim())
+    return tr("editMinutes")
+  const agenda = props.meeting.agenda
+  return tab.value === "agenda" && (agenda?.body?.trim() || agenda?.goal || agenda?.topics.length) ? tr("editAgenda") : ""
 })
 const expanded = ref(false)
 const attendees = computed(() => {
   const groups = new Map<string, string[]>()
   for (const person of props.meeting.participants) {
-    const names = groups.get(person.attendance) ?? []
+    const status = props.meeting.status === "held" && person.attendance === "invited" ? "unknown" : person.attendance
+    const names = groups.get(status) ?? []
     names.push(person.organization ? `${person.name} (${person.organization})` : person.name)
-    groups.set(person.attendance, names)
+    groups.set(status, names)
   }
-  return groups
+  if (props.meeting.status !== "held")
+    return groups
+  const sorted = new Map<string, string[]>()
+  for (const status of ["attended", "absent", "unknown"]) {
+    const names = groups.get(status)
+    if (names)
+      sorted.set(status, names)
+  }
+  return sorted
 })
 // Keep the original heading and its anchor in the rendered document. Only
 // collapse a plain opening title that repeats the title in the page header.
@@ -72,38 +92,39 @@ const repeatsTitle = computed(() => {
     <header class="reader-head">
       <div class="heading-row">
         <h1>{{ meeting.title }}</h1>
-        <div class="heading-actions">
+        <div v-if="!recording" class="heading-actions">
           <codex-handoff kind="meeting" :project-id="meeting.project_id" :source-id="meeting.id" :title="meeting.title" />
           <slot name="edit" />
         </div>
       </div>
       <div class="metadata">
-        <n-tag size="small" round :bordered="false" :type="meeting.status === 'held' ? 'success' : meeting.status === 'planned' ? 'info' : 'default'">
-          {{ t(`page.meetings.${meeting.status}`) }}
+        <n-tag size="small" round :bordered="false" :type="meeting.status === 'held' ? 'success' : awaiting ? 'warning' : meeting.status === 'planned' ? 'info' : 'default'">
+          {{ awaiting ? tr("awaiting") : t(`page.meetings.${meeting.status}`) }}
         </n-tag>
         <span><calendar-icon /><time :datetime="meeting.occurred_at || meeting.scheduled_at || undefined">{{ when }}</time></span>
         <span><lock-icon v-if="meeting.visibility === 'selected'" /><users-icon v-else />{{ t(`page.meetings.visibility.${meeting.visibility}`) }}</span>
         <booking-card v-if="meeting.booking" :id="meeting.id" :manage="meeting.can_manage" :booking="meeting.booking" :start="meeting.scheduled_at" :status="meeting.status" compact />
-        <button v-if="meeting.participants.length > 5" class="people-toggle" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
-          <users-icon />{{ t("page.meetingPlan.roster", { count: meeting.participants.length }) }}<icon-tabler-chevron-down :class="{ 'rotate-180': expanded }" />
+        <button v-if="!recording && meeting.participants.length > 5" class="people-toggle" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
+          <users-icon />{{ meeting.status === 'held' ? t("page.meetingPlan.attendedCount", { count: attendees.get('attended')?.length || 0, total: meeting.participants.length }) : t("page.meetingPlan.roster", { count: meeting.participants.length }) }}<icon-tabler-chevron-down :class="{ 'rotate-180': expanded }" />
         </button>
       </div>
-      <dl v-if="attendees.size && (meeting.participants.length <= 5 || expanded)" class="attendees">
-        <div v-for="[status, names] in attendees" :key="status">
+      <dl v-if="!recording && attendees.size && (meeting.participants.length <= 5 || expanded)" class="attendees">
+        <div v-for="[status, names] in attendees" :key="status" :class="{ present: status === 'attended' }">
           <dt>{{ t(`page.meetings.attendance.${status}`) }}</dt>
           <dd>{{ names.join(locale.startsWith('zh') ? '、' : ', ') }}</dd>
         </div>
       </dl>
-      <nav class="jumps">
+      <nav v-if="!recording" class="jumps">
         <a v-if="features.enabled('work') || meeting.can_read_sources" href="#meeting-actions">
           <icon-tabler-list-check />{{ t("page.meetings.linkedWorkShort") }}
         </a>
         <a href="#meeting-discussion"><icon-tabler-message-circle />{{ tr("discussion") }}</a>
       </nav>
+      <slot v-if="!editing" name="record" />
     </header>
-    <section class="reader-paper">
-      <header class="paper-tools">
-        <div class="views" role="group" :aria-label="t('page.meetings.title')">
+    <section v-if="!editing" class="reader-paper">
+      <header class="paper-tools" :lang="locale">
+        <div class="meeting-view-nav views" role="group" :aria-label="t('page.meetings.title')">
           <template v-for="item in tabs" :key="item.id">
             <button v-if="item.show" type="button" :aria-pressed="tab === item.id" :aria-label="item.title" :data-testid="`meeting-tab-${item.id}`" @click="tab = item.id">
               <component :is="item.icon" aria-hidden="true" />
@@ -112,9 +133,15 @@ const repeatsTitle = computed(() => {
             </button>
           </template>
         </div>
-        <n-button v-if="tab === 'minutes' && meeting.body.trim()" class="download-minutes" text size="small" :aria-label="t('page.meetings.downloadMinutes')" :title="t('page.meetings.downloadMinutes')" @click="$emit('download')">
-          <template #icon><download-icon /></template><span class="download-label">{{ t("page.meetings.downloadMinutes") }}</span>
-        </n-button>
+        <div v-if="editLabel || (tab === 'minutes' && meeting.body.trim())" class="paper-actions">
+          <n-button v-if="editLabel" size="small" text type="primary" :disabled="disabled" :data-testid="`meeting-edit-${tab}`" :aria-label="editLabel" :title="editLabel" @click="$emit('write')">
+            <template #icon><icon-tabler-edit /></template>
+            <span class="edit-label">{{ editLabel }}</span>
+          </n-button>
+          <n-button v-if="tab === 'minutes' && meeting.body.trim()" class="download-minutes" text size="small" :aria-label="t('page.meetings.downloadMinutes')" :title="t('page.meetings.downloadMinutes')" @click="$emit('download')">
+            <template #icon><download-icon /></template><span class="download-label">{{ t("page.meetings.downloadMinutes") }}</span>
+          </n-button>
+        </div>
       </header>
       <div v-if="tab === 'agenda'" class="minutes agenda-page">
         <slot name="agenda" />
@@ -157,8 +184,8 @@ const repeatsTitle = computed(() => {
 <style scoped>
 .reader { display: grid; gap: 1.25rem; min-width: 0; overflow-wrap: anywhere; }
 .reader-head { display: grid; gap: .65rem; }
-.heading-row, .paper-tools, .paper-footer, .views, .metadata, .attendees { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
-.heading-row, .paper-tools { justify-content: space-between; }
+.heading-row, .paper-footer, .metadata, .attendees { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+.heading-row { justify-content: space-between; }
 .heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .heading-row h1 { flex: 1 1 8rem; min-width: 0; margin: 0; font-size: clamp(1.45rem, 2.7vw, 1.95rem); line-height: 1.3; font-weight: 650; color: var(--aira-text-primary); }
 .metadata, .attendees, .paper-footer { color: var(--aira-text-secondary); font-size: .85rem; }
@@ -171,14 +198,18 @@ const repeatsTitle = computed(() => {
 .reader svg { flex: none; width: 1rem; height: 1rem; }
 .attendees, .attendees dd { margin: 0; }
 .attendees dt { flex: none; color: var(--aira-text-muted); }
-.reader-paper { min-width: 0; border: 1px solid var(--n-border-color, #dce3ec); border-radius: .75rem; }
-.paper-tools, .paper-footer { padding: .65rem clamp(.8rem, 2vw, 1.5rem); }
-.paper-tools { border-bottom: 1px solid var(--n-border-color, #dce3ec); }
-.views { gap: .25rem; }
-.views button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.25rem; padding: .25rem .6rem; border-radius: .4rem; color: var(--aira-text-secondary); font-weight: 550; }
-.views button[aria-pressed=true] { background: #eaf2ff; color: #1558a7; }
-.views button:hover { background: #f0f4f9; }
-.views button:focus-visible, summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.attendees div { min-width:0; }
+.attendees dd { min-width:0; overflow-wrap:anywhere; }
+.attendees .present dd { color:var(--aira-text-primary); font-weight:500; }
+.reader-paper { container-type: inline-size; min-width: 0; border: 1px solid var(--n-border-color, #dce3ec); border-radius: .75rem; }
+.paper-footer { padding: .65rem clamp(.8rem, 2vw, 1.5rem); }
+.paper-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-inline: clamp(.75rem, 3cqi, 1.5rem); border-bottom: 1px solid var(--n-border-color, #dce3ec); }
+.paper-actions { display:flex; align-items:center; flex:none; gap:14px; }
+.paper-actions :deep(.n-button) { min-height:36px; }
+.views { gap: 0 clamp(12px, 3cqi, 26px); border: 0; }
+.views button { justify-content: center; min-height: 48px; margin-bottom: -1px; }
+.views button[aria-pressed=true] .count { color: inherit; background: #e6f0ff; }
+summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .minutes, .source-content { padding: clamp(1rem, 2.8vw, 2rem); min-width: 0; }
 .minutes :deep(.aimd-renderer) { max-width: 78ch; margin-inline: auto; overflow-wrap: anywhere; }
 .minutes :deep(.aimd-renderer > :first-child) { margin-top: 0; }
@@ -191,45 +222,45 @@ const repeatsTitle = computed(() => {
 .document-info[open] { flex-basis: 100%; }
 .document-info div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1rem; padding: .4rem 0; }
 .document-info a { color: #2163af; }
-.reader-paper { container-type:inline-size; }
 .reader-head .metadata > * { max-width:100%; }
 .metadata time { overflow-wrap:anywhere; }
 @container meeting-page (min-width:1100px) {
   .reader-head { padding-top:2px; }
 }
-.paper-tools { padding-block:0; gap:0; }
-.views { gap:clamp(4px,1.2vw,20px); }
-.views button { position:relative; padding:.85rem .2rem; border-radius:0; color:#51627b; min-height:48px; }
-
-.views button[aria-pressed=true]::after { content:""; position:absolute; inset:auto 0 -1px; height:3px; background:#2574de; border-radius:4px; }
 .count { display:inline-grid; place-items:center; min-width:1.3rem; padding:0 4px; border-radius:6px; background:#edf2f9; font-size:12px; line-height:1.3rem; }
 .short { display:none; }
 .agenda-page { padding:clamp(1rem, 2vw, 1.5rem); }
 .agenda-page :deep(.aimd-renderer) { margin:0; max-width:84ch; }
 .agenda-page :deep(.reading) { border-top:1px solid #e8eef5; padding-top:12px; }
-@container (max-width:750px) {
+@container (max-width:900px) {
+  .views:lang(en) .full { display:none; }
+  .views:lang(en) .short { display:inline; }
+}
+@container (max-width:850px) {
   .download-label { display:none; }
-  .views { gap:.45rem; }
   .download-minutes { min-width:2.25rem; min-height:2.75rem; }
 }
-@container (max-width:690px) {
+@container (max-width:730px) {
   .full { display:none; }
   .short { display:inline; }
 }
 @container (max-width:515px) {
-  .views { flex:1; gap:3px; }
-  .views button { flex:auto; font-size:13px; gap:4px; padding:.6rem .15rem; }
+  .paper-tools { gap:4px; padding-inline:6px; }
+  .paper-actions { gap:0; }
+  .paper-actions :deep(.n-button) { min-width:36px; min-height:44px; }
+  .edit-label { display:none; }
+  .views { flex:1; gap:0; justify-content:space-around; }
+  .views button { min-width:44px; min-height:44px; font-size:13px; gap:4px; padding:.6rem .15rem; }
   .views button svg { display:none; }
 }
 @container (max-width:335px) {
-  .views { gap:0; }
-  .views button { font-size:12px; }
+  .paper-actions :deep(.n-button) { min-width:30px; }
+  .views button { font-size:12px; padding-inline:0; }
   .download-minutes { min-width:1.8rem; }
   .count { font-size:11px; padding:0 2px; min-width:1rem; }
 }
 @media (max-width:600px) {
   .heading-actions :deep(.n-button) { min-height:38px; }
-  .paper-tools { padding-inline:6px; }
   .heading-row { gap:.5rem; }
 }
 </style>

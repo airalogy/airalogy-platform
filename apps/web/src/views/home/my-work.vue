@@ -5,11 +5,13 @@ import { useAuthStore } from "@/store/modules/auth"
 import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { localDocumentDate } from "@/utils/documentBrowse"
 import AssignedTask from "@/views/meetings/assigned-task.vue"
+import { needsConfirmation } from "@/views/meetings/booking/recording"
 import OrganizationRoom from "@/views/meetings/organization-room.vue"
 import ActionPanel from "@/views/project-work/action-panel.vue"
 import ActionStatus from "@/views/project-work/action-status.vue"
 import { onDetachedUndo } from "@/views/project-work/completion"
 import DependencyStatus from "@/views/project-work/dependency-status.vue"
+import { useNow } from "@vueuse/core"
 import CalendarIcon from "~icons/tabler/calendar-event"
 import ClearIcon from "~icons/tabler/circle-check"
 import MessageIcon from "~icons/tabler/message-circle"
@@ -20,6 +22,7 @@ import WorkReports from "./components/work-reports.vue"
 
 const features = useOrganizationModules()
 const { t, locale } = useI18n()
+const now = useNow({ interval: 30000 })
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -203,7 +206,12 @@ function kindLabel(kind: string) {
                 </router-link>
                 <div class="aira-type-meta mt-1 flex flex-wrap items-center gap-x-2">
                   <time v-if="entry.at && entry.time_precision === 'datetime'" :datetime="entry.at">{{ new Date(entry.at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) }}</time>
-                  <span>{{ entry.project }}</span><span>{{ t(`page.meetings.${entry.status}`) }}</span>
+                  <span>{{ entry.project }}</span>
+                  <template v-if="needsConfirmation(entry, now.getTime())">
+                    <span class="text-amber-800">{{ t("page.meetingPlan.awaiting") }}</span>
+                    <router-link class="text-primary hover:underline" :to="`${entry.href}&tab=record`">{{ t("page.meetingPlan.backfill") }}</router-link>
+                  </template>
+                  <span v-else>{{ t(`page.meetings.${entry.status}`) }}</span>
                   <router-link v-if="entry.open_count" class="text-primary" :to="`${entry.href}#meeting-actions`">
                     {{ t("page.myWork.open", { count: entry.open_count }) }}
                   </router-link>

@@ -6,6 +6,7 @@ export interface MeetingLink { href?: string, id: string, title: string, relatio
 interface WorkEntry { id: string, title: string, project: string, href: string }
 export interface AgendaEntry extends WorkEntry {
   ends_at?: string | null
+  confirmation_due_at?: string | null
   at: string | null
   day: string | null
   time_precision: "date" | "datetime"

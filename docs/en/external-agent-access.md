@@ -247,11 +247,15 @@ The Meetings and work preset grants `collaboration:read` and `collaboration:writ
 
 Tools cover authorized-project discovery (`list_projects` returns only the connection's project), project people, meeting and work search/read/create/update. `create_project_person` records a name without an account; `create_meeting_with_actions` atomically saves minutes and actions, while `save_meeting_actions` creates or links batches to a saved meeting revision. Successful writes return saved objects, revisions and browser URLs.
 
+Check `people` and eligible project `members` in `list_project_people` first. Reuse a known `person_id`, `assignee_person_id` or `collaborator_person_ids`. For a member without a person yet, supply the account ID and the service creates a person on save. Only assign accounts with `can_assign=true`. Filter meetings and issues by `person_id` or look up issues by `assignee_id`. Never merge people or link accounts based on a name.
+
 ### Meeting discussions, work replies and follow-ups
 
 - Call `list_meeting_comments` with `meeting_id` for discussion in chronological order, 50 entries per page. Private notes are excluded from results, counts and reply targets. Post with `add_meeting_comment`, a stable comment `id`, `meeting_id` and `body`. To reply, set `kind=comment` and pass a comment or retrospective ID from the same meeting as `reply_to`. Only held meetings accept a retrospective (`kind=review`). Meeting readers see the discussion. The minutes stay unchanged.
 - Find the comment or progress event ID using `list_project_work_activity`. Call `add_project_work_note` with the work item `id`, `expected_revision`, `request_id`, `kind=comment`, `reply_to` and `body`. A retry returns the same `event_id`. Replies leave the work state unchanged.
 - Supply a top-level `previous_id` and `content.status=planned` to `create_meeting` or `create_meeting_with_actions`. The caller must manage the previous, held meeting. Check the schedule, participants and visibility separately. Never copy private content automatically. Only one non-cancelled successor is allowed. Pass `existing_work_ids` in the batch to link the original work. Invalid links roll back the batch. Verify `previous_meeting` and `next_meeting` with `get_meeting`.
+
+- For an existing project booking, use `get_meeting` to check the ID, revision, schedule and permissions. Upload the transcript to that ID using `upload_meeting_material` with a direct grant or follow the preview flow below. Read it again after upload. Only after the organizer confirms it took place, use `update_meeting` with the current `expected_revision` and full `content`. Supply `status=held`, the actual `occurred_at`, time precision and minutes. Preserve the reservation, participants and audience. Omit `agenda` to retain the original. Never infer attendance. Review any revision conflict before retrying.
 
 Set `dependency_ids` to UUIDs of existing work in this project or other actions in the same batch in any order. Allocate stable IDs first and retry with the same content, row order and request ID. Invalid references and cycles reject the entire batch. Add only agreed dependencies.
 

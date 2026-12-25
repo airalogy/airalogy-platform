@@ -91,6 +91,77 @@ test("project meeting list links the whole row, preserves booking and clears a c
   await expect(page.getByTestId("meeting-reading").getByRole("heading", { name: rows[0].title, exact: true })).toBeVisible()
 })
 
+test("cancel new meeting items handles empty, batch and private drafts without submitting", async ({ page }, testInfo) => {
+  const { path, projectId, headers } = await createMeetingProject(page.request)
+  const id = crypto.randomUUID()
+  const result = await page.request.post("/api/meetings", { headers, data: {
+    id,
+    project_id: projectId,
+    title: "取消新建验收",
+    body: "测试",
+    body_format: "aimd",
+    status: "held",
+    occurred_at: "2026-12-02T02:00:00Z",
+    time_precision: "date",
+    time_zone: "Asia/Shanghai",
+    visibility: "project",
+    participants: [],
+    access: [],
+  } })
+  expect(result.ok(), await result.text()).toBeTruthy()
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  const writes: string[] = []
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().includes(`/${id}/actions`))
+      writes.push(req.url())
+  })
+  await page.goto(`${path}/meetings?meeting=${id}`)
+  const work = page.getByTestId("meeting-work")
+  const button = work.getByTestId("meeting-add-item")
+  const open = async () => {
+    await button.click()
+    await page.locator(".n-dropdown-option").filter({ hasText: "新建事项" }).click()
+  }
+  const batch = work.getByTestId("meeting-action-batch")
+  const cancel = batch.getByTestId("meeting-cancel-items")
+  const title = batch.getByTestId("meeting-action-title").locator("input")
+  const dialog = page.locator(".n-dialog")
+  await open()
+  await work.getByTestId("meeting-cancel-new").click()
+  await expect(button).toBeFocused()
+  await open()
+  for (const width of [1600, 1049, 390, 320]) {
+    await page.setViewportSize({ width, height: 880 })
+    await cancel.scrollIntoViewIfNeeded()
+    await expect(cancel).toBeVisible()
+    await expect.poll(() => work.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath(`cancel-items-${width}.png`) })
+  }
+  await cancel.click()
+  await expect(batch).toBeHidden()
+  await open()
+  await title.fill("未保存的事项")
+  await batch.getByTestId("meeting-add-action-row").click()
+  await title.last().fill("第二项")
+  await cancel.click()
+  await dialog.getByRole("button", { name: "继续编辑" }).click()
+  await expect(title.last()).toHaveValue("第二项")
+  await work.getByTestId("item-visibility").selectOption("personal")
+  const personal = work.getByTestId("meeting-private-title").locator("input")
+  await personal.fill("个人草稿")
+  await work.getByTestId("meeting-cancel-private").click()
+  await dialog.getByRole("button", { name: "放弃新建", exact: true }).click()
+  await expect(button).toBeVisible()
+  await open()
+  await expect(title).toHaveCount(1)
+  await expect(title).toHaveValue("")
+  await work.getByTestId("item-visibility").selectOption("personal")
+  await expect(personal).toHaveValue("")
+  await work.getByTestId("meeting-cancel-private").click()
+  await expect(button).toBeVisible()
+  expect(writes).toEqual([])
+})
+
 test("meeting follow-ups use the current project and persist a personal task", async ({ page }, testInfo) => {
   const { path, projectId, headers } = await createMeetingProject(page.request)
   const meetingId = crypto.randomUUID()
@@ -206,6 +277,12 @@ test("project meeting, participants, comments, shared action and activity day su
   const meeting = await response.json()
   const headers = { "Auth-Token": (await response.request().allHeaders())["auth-token"] }
   await expect(page).toHaveURL(new RegExp(`meeting=${meeting.id}`))
+  const roster = await page.request.get(`/api/project-people?project_id=${meeting.project_id}`, { headers })
+  expect(roster.ok()).toBeTruthy()
+  const { people } = await roster.json()
+  expect(people).toHaveLength(1)
+  expect(people[0].user_id).toBe(meeting.participants[0].user_id)
+  expect(people[0].user_id).toBeTruthy()
   await page.reload()
   await expect(page.getByTestId("meeting-reading")).toContainText(title)
   await expect(page.getByTestId("meeting-reading")).toContainText("Decision remains pending")
@@ -220,14 +297,16 @@ test("project meeting, participants, comments, shared action and activity day su
   )
   await page.getByTestId("meeting-add-item").click()
   await page.locator(".n-dropdown-option").filter({ hasText: "新建事项" }).click()
-  await page
-    .getByTestId("meeting-action-title")
-    .locator("input")
-    .fill("Synthetic prototype comparison")
+  const actionTitle = page.getByTestId("meeting-action-title").locator("input")
+  await expect(actionTitle).toBeEditable()
+  await actionTitle.fill("Synthetic prototype comparison")
+  await expect(actionTitle).toHaveValue("Synthetic prototype comparison")
+  const saveAction = page.getByTestId("meeting-create-action")
+  await expect(saveAction).toBeEnabled()
   const workSaved = page.waitForResponse(r =>
     r.url().endsWith(`/api/meetings/${meeting.id}/actions/batch`),
   )
-  await page.getByTestId("meeting-create-action").click()
+  await saveAction.click()
   const workResponse = await workSaved
   expect(workResponse.ok(), await workResponse.text()).toBeTruthy()
   const updated = await workResponse.json()
@@ -367,15 +446,23 @@ test("meeting and two detailed actions save together, and an administrator links
   await page.getByTestId("meeting-add-action-row").click()
   const first = page.getByTestId("meeting-action-row-0")
   await first.getByTestId("meeting-action-title").locator("input").fill(`${title} first`)
-  await first.getByRole("button", { name: "添加姓名 / 关联账号", exact: true }).click()
   const personName = `Synthetic colleague ${Date.now()}`
-  await page.getByTestId("project-person-name").locator("input").fill(personName)
+  await first.locator(".people-field .n-select").first().click()
+  await page.keyboard.type(personName)
+  await page.getByTestId("person-create").click()
+  await expect(page.getByTestId("project-person-name").locator("input")).toHaveValue(personName)
   await page.getByTestId("project-person-add").click()
   await expect(first).toContainText(personName)
   await first.getByText("协作人、目标与验收条件", { exact: true }).click()
   await first.locator("textarea").first().fill("Synthetic explicit goal")
   await page.getByTestId("meeting-add-action-row").click()
-  await page.getByTestId("meeting-action-row-1").getByTestId("meeting-action-title").locator("input").fill(`${title} second`)
+  const second = page.getByTestId("meeting-action-row-1")
+  await second.getByTestId("meeting-action-title").locator("input").fill(`${title} second`)
+  await second.getByText("协作人、目标与验收条件", { exact: true }).click()
+  await second.locator(".people-field .n-select").last().click()
+  await page.locator(".n-base-select-option").filter({ hasText: personName }).click()
+  await page.keyboard.press("Escape")
+  await expect(second).toContainText(personName)
   const saving = page.waitForResponse(r => r.url().endsWith("/api/meetings/with-actions") && r.request().method() === "POST")
   await page.getByTestId("meeting-save").click()
   const response = await saving
@@ -385,20 +472,21 @@ test("meeting and two detailed actions save together, and an administrator links
   const action = meeting.work.find((w: any) => w.item.title.endsWith("first")).item
   expect(action.goal).toBe("Synthetic explicit goal")
   expect(action.assignee_person_id).toBeTruthy()
+  const other = meeting.work.find((w: any) => w.item.title.endsWith("second")).item
+  expect(other.collaborator_person_ids).toEqual([action.assignee_person_id])
   expect(action.assignee_user_id).toBeNull()
   const canonical = new URL(page.url()).pathname.replace(/meetings$/, "")
   await expect(page.getByTestId("meeting-reading")).toContainText(title)
   await page.getByTestId("meeting-work").getByRole("link", { name: `${title} first`, exact: true }).click()
   const editor = page.getByTestId("work-editor")
   await editor.getByTestId("work-edit").click()
-  await editor.getByTestId("work-assignee").getByRole("button", { name: "添加姓名 / 关联账号", exact: true }).click()
-  const personRow = page.locator(".n-modal").filter({ hasText: "人员名单在项目内共享" }).locator("div.mt-3.border-t").filter({ hasText: personName })
-  await personRow.getByTestId("project-person-account").click()
+  await editor.getByTestId("work-assignee").getByRole("button", { name: "关联账号", exact: true }).click()
+  await page.getByTestId("project-person-account").click()
   await page.locator(".n-base-select-option").filter({ hasText: "dev_owner" }).click()
-  await expect(page.getByRole("dialog").last()).toContainText("1 项任务")
+  await page.getByTestId("project-person-add").click()
+  await expect(page.getByRole("dialog").last()).toContainText("负责 1 项、协作 1 项")
   await page.getByRole("button", { name: "确认", exact: true }).last().click()
-  await expect(personRow.getByTestId("project-person-account")).toContainText("dev_owner")
-  await page.locator(".n-modal").filter({ hasText: "人员名单在项目内共享" }).getByRole("button", { name: "close", exact: true }).click()
+  await expect(editor.getByTestId("work-assignee")).toContainText("dev_owner")
   await page.locator(".n-drawer-header__close").click()
   await page.getByText("只看我负责的", { exact: true }).click()
   await expect(page.getByTestId("project-work")).toContainText(`${title} first`)
@@ -437,10 +525,7 @@ test("meeting and two detailed actions save together, and an administrator links
 test("project Aira reviews a temporary meeting draft before saving minutes and actions together", async ({ page }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
   const root = await meetingProject(page.request)
-  await page.route("**/api/instance", async (route) => {
-    const response = await route.fetch()
-    await route.fulfill({ response, json: { ...await response.json(), ai_enabled: true } })
-  })
+  await mockAIEnabled(page, () => true)
   await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-conversation": {}, "project-question": {} } }))
   const title = "Synthetic Aira meeting"
   const draft = { title, body: "Synthetic decision to review fit.", occurred_on: null, actions: ["Check fit", "Review notes"] }
@@ -520,6 +605,57 @@ test("project Aira reviews a temporary meeting draft before saving minutes and a
   const meeting = await response.json()
   expect(meeting.work.map((link: { item: { title: string } }) => link.item.title).sort()).toEqual(draft.actions)
   await expect(page.getByTestId("meeting-reading")).toContainText(draft.body)
+})
+
+test("team directory disambiguates names and keeps assignments when linking or unlinking", async ({ page }) => {
+  const { path, headers, projectId } = await createMeetingProject(page.request)
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  const person = crypto.randomUUID()
+  const name = "测试同事"
+  const saved = await page.request.post("/api/project-people", {
+    headers,
+    data: { id: person, project_id: projectId, name, organization: "设计组" },
+  })
+  expect(saved.ok()).toBeTruthy()
+  const task = await page.request.post("/api/project-work", {
+    headers,
+    data: { id: crypto.randomUUID(), title: "核对设计稿", project_id: projectId, assignee_person_id: person },
+  })
+  expect(task.ok()).toBeTruthy()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${path}/members`)
+  const directory = page.getByTestId("team-participants")
+  await directory.getByTestId("team-add-person").click()
+  await page.getByTestId("project-person-name").locator("input").fill(` ${name} `)
+  await expect(page.getByTestId("person-matches")).toContainText("设计组")
+  const save = page.getByTestId("project-person-add")
+  await expect(save).toBeDisabled()
+  await page.getByTestId("person-distinct").click()
+  await page.getByTestId("project-person-org").locator("input").fill("产品组")
+  await save.click()
+  const rows = directory.getByTestId("directory-row")
+  await expect(rows).toHaveCount(2)
+  const assigned = rows.filter({ hasText: "设计组" })
+  await expect(assigned.getByRole("link")).toContainText("1")
+  await assigned.getByTestId("team-person-edit").click()
+  const account = page.getByTestId("project-person-account")
+  await account.click()
+  await page.locator(".n-base-select-option").filter({ hasText: "dev_owner" }).click()
+  await save.click()
+  const confirm = page.getByRole("button", { name: "确认", exact: true }).last()
+  await confirm.click()
+  await expect(rows).toHaveCount(1)
+  await expect(assigned).toContainText("Dev Owner")
+  await assigned.getByTestId("team-person-edit").click()
+  await account.hover()
+  await account.locator(".n-base-clear").click()
+  await save.click()
+  await confirm.click()
+  await expect(rows).toHaveCount(2)
+  await assigned.getByRole("link").click()
+  await expect(page.getByTestId("project-work")).toContainText("核对设计稿")
+  const reread = await page.request.get(`/api/project-work/${(await task.json()).id}`, { headers })
+  expect(await reread.json()).toMatchObject({ assignee_person_id: person, assignee_user_id: null, revision: 1 })
 })
 
 test("project team follows meetings and separates accounts from named participants", async ({ page }, testInfo) => {
@@ -727,13 +863,74 @@ test.describe("Project member directory", () => {
   })
 })
 
+test("meeting section edits keep unrelated fields closed and cancel only their own changes", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  const { path, projectId, headers } = await createMeetingProject(page.request)
+  const id = crypto.randomUUID()
+  const data = {
+    id,
+    project_id: projectId,
+    title: "Synthetic weekly review",
+    body: "Original minutes",
+    body_format: "aimd",
+    occurred_at: new Date().toISOString(),
+    visibility: "project",
+    agenda: { body: "Opening topic", goal: "", topics: [], materials: [] },
+  }
+  const meeting = await page.request.post("/api/meetings", { headers, data })
+  expect(meeting.ok(), await meeting.text()).toBeTruthy()
+  await page.goto(`${path}/meetings?meeting=${id}`)
+  const cancel = page.getByTestId("meeting-cancel")
+  const save = page.getByTestId("meeting-save")
+  await page.getByTestId("meeting-edit").click()
+  await expect(page.getByTestId("meeting-title")).toBeVisible()
+  await expect(page.getByTestId("meeting-people")).toBeVisible()
+  await expect(page.getByTestId("agenda-body")).toHaveCount(0)
+  await expect(page.getByTestId("meeting-minutes")).toHaveCount(0)
+  await cancel.click()
+  await page.getByTestId("meeting-edit-minutes").click()
+  const body = page.getByTestId("meeting-minutes").locator("[contenteditable=true]").first()
+  await expect(body).toHaveText(data.body)
+  await expect(page.getByTestId("meeting-work").locator(".composer")).toBeHidden()
+  await expect(page.getByTestId("meeting-title")).toHaveCount(0)
+  await expect(page.getByTestId("meeting-people")).toHaveCount(0)
+  await expect(page.getByTestId("agenda-body")).toHaveCount(0)
+  await expect(save).toBeDisabled()
+  await body.fill("Discarded draft")
+  await cancel.click()
+  await page.getByRole("button", { name: "继续编辑" }).click()
+  await expect(body).toHaveText("Discarded draft")
+  await cancel.click()
+  await page.getByRole("button", { name: "放弃修改" }).click()
+  await expect(page.getByTestId("meeting-reading").locator(".minutes")).toContainText(data.body)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByTestId("meeting-tab-agenda").click()
+  await page.getByTestId("meeting-edit-agenda").click()
+  await expect(page.getByTestId("meeting-minutes")).toHaveCount(0)
+  await expect(page.getByTestId("meeting-people")).toHaveCount(0)
+  await page.getByTestId("agenda-body").locator("[contenteditable=true]").first().fill("Review progress")
+  await expect(save).toBeEnabled()
+  expect((await cancel.boundingBox())!.y).toEqual((await save.boundingBox())!.y)
+  await save.click()
+  await expect(page.getByTestId("meeting-agenda")).toContainText("Review progress")
+  await expect(page.getByTestId("meeting-edit-agenda")).toBeVisible()
+  await page.getByTestId("meeting-tab-minutes").click()
+  await page.getByTestId("meeting-edit-minutes").click()
+  await body.fill("Reviewed minutes")
+  await save.click()
+  await expect(page.getByTestId("meeting-reading").locator(".minutes")).toContainText("Reviewed minutes")
+  const saved = await page.request.get(`/api/meetings/${id}`, { headers })
+  const result = await saved.json()
+  expect(result).toMatchObject({ title: data.title, visibility: data.visibility, occurred_at: expect.any(String) })
+  expect(Date.parse(result.occurred_at)).toBe(Date.parse(data.occurred_at))
+  expect(result.body.trimEnd()).toBe("Reviewed minutes")
+  expect(result.agenda.body.trimEnd()).toBe("Review progress")
+})
+
 test("organize minutes reviews current unsaved notes and stages the result in the same meeting", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
   const { path: root, projectId, headers } = await createMeetingProject(page.request)
-  await page.route("**/api/instance", async (route) => {
-    const response = await route.fetch()
-    await route.fulfill({ response, json: { ...await response.json(), ai_enabled: true } })
-  })
+  await mockAIEnabled(page, () => true)
   await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-conversation": {} } }))
   const title = "Synthetic project review"
   const notes = "Synthetic notes from the editor"
@@ -749,7 +946,8 @@ test("organize minutes reviews current unsaved notes and stages the result in th
     await route.fulfill({ json: { id: data.conversation_id, project_id: data.project_id, meeting_id: data.meeting_id, turns: [{ user: data.message, reply: "Review the draft" }], proposal: { title: "Alternative title", body: organized, occurred_on: null, actions: ["Review results"] } } })
   })
   await page.goto(`${root}/meetings?meeting=${meeting.id}`)
-  await page.getByTestId("meeting-edit").click()
+  await page.getByTestId("meeting-tab-minutes").click()
+  await page.getByTestId("meeting-edit-minutes").click()
   const editor = page.getByTestId("meeting-minutes").locator("[contenteditable=\"true\"]").first()
   await editor.fill(notes)
   await page.setViewportSize({ width: 390, height: 844 })
@@ -761,7 +959,9 @@ test("organize minutes reviews current unsaved notes and stages the result in th
   await expect(panel.getByTestId("aira-proposal")).toContainText(organized)
   await panel.getByRole("button", { name: "将草稿带回当前会议" }).click()
   await expect(editor).toContainText(organized)
-  await expect(page.getByTestId("meeting-title").locator("input")).toHaveValue(title)
+  await expect(page.getByTestId("meeting-title")).toHaveCount(0)
+  await expect(page.getByTestId("meeting-reading").locator("h1").first()).toHaveText(title)
+  await expect(page.getByTestId("meeting-action-title").locator("input")).toBeVisible()
   await expect(page.getByTestId("meeting-action-title").locator("input")).toHaveValue("Review results")
   expect(page.url()).toBe(original)
   const persisted = await page.request.get(`/api/meetings/${meeting.id}`, { headers })
@@ -829,8 +1029,8 @@ for (const mode of ["visual", "source", "md"] as const) {
       multipart: { file: { name: "statements.txt", mimeType: "text/plain", buffer: Buffer.from(lines.join("\n")) } },
     })
     expect(upload.ok(), await upload.text()).toBeTruthy()
-    await page.goto(`${path}/meetings?meeting=${id}`)
-    await page.getByTestId("meeting-edit").click()
+    await page.goto(`${path}/meetings?meeting=${id}`, { waitUntil: "domcontentloaded" })
+    await page.getByTestId("meeting-edit-minutes").click()
     const section = page.getByTestId("meeting-minutes")
     if (mode === "source")
       await section.locator(".aimd-editor-mode-btn").first().click()

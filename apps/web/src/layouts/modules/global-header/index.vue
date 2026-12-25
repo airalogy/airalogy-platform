@@ -138,7 +138,7 @@
                 <reuse-pin v-if="!mobile" />
               </sidebar-shortcuts>
               <reuse-pin v-else-if="current" />
-              <button v-else type="button" class="side-action mt-2" :aria-label="$t('sidebar.pinned')" @click="$emit('toggleRail')">
+              <button v-else type="button" class="side-action mt-2" :aria-label="$t('sidebar.quick')" @click="$emit('toggleRail')">
                 <pin-icon />
               </button>
             </template>

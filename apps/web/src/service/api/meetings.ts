@@ -56,6 +56,7 @@ export interface MeetingContent {
   access: MeetingAccess[]
 }
 export interface Meeting extends MeetingContent {
+  confirmation_due_at?: string
   assets?: MeetingAsset[]
   has_sources?: boolean
   previous_meeting?: RelatedMeeting

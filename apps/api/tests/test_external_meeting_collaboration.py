@@ -182,6 +182,8 @@ def test_meeting_collaboration(monkeypatch):
                         "title": "Next",
                         "status": "planned",
                         "agenda": {"body": "## Review files"},
+                        "scheduled_at": "2025-01-08T09:00:00Z",
+                        "booking": {"mode": "onsite", "ends_at": "2025-01-08T10:00:00Z"},
                     }
                     follow = {
                         "id": uid(),
@@ -220,6 +222,28 @@ def test_meeting_collaboration(monkeypatch):
                         },
                         reject=True,
                     )
+
+                    update = {
+                        "id": follow["id"],
+                        "expected_revision": attached["revision"],
+                        "content": {
+                            "title": planned["title"],
+                            "scheduled_at": planned["scheduled_at"],
+                            "status": "held",
+                            "occurred_at": "2025-01-08T09:05:00Z",
+                            "time_precision": "datetime",
+                            "body": "Reviewed the original files.",
+                        },
+                    }
+                    await call("update_meeting", update)
+                    await call("update_meeting", update, reject=True)
+                    recorded = await call("get_meeting", {"id": follow["id"]})
+                    assert recorded["status"] == "held"
+                    assert recorded["body"] == update["content"]["body"]
+                    assert recorded["booking"] == attached["booking"]
+                    assert recorded["previous_meeting"]["id"] == mid
+                    assert recorded["agenda"]["body"] == planned["agenda"]["body"]
+                    assert [v["item"]["id"] for v in recorded["work"]] == [task]
 
                     # Also exercise the scheduling route without an action batch.
                     simple = await call(

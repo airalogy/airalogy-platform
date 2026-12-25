@@ -346,11 +346,16 @@ def test_workspace_single_lab_history_stays_inside_configured_lab(monkeypatch):
                     )
 
             assert (await projects(UserProjectQueryParams()))["total_count"] == 0
+            partial = UserProjectQueryParams(name_contains="aNaLysis")
+            assert (await projects(partial))["total_count"] == 0
             assert (await projects(UserProjectQueryParams(lab_uid=scope.lab.uid)))[
                 "total_count"
             ] == 0
             monkeypatch.setattr(config, "SINGLE_LAB_UID", scope.lab.uid)
             assert (await projects(UserProjectQueryParams()))["total_count"] == 1
+            assert (await projects(partial))["total_count"] == 1
+            assert (await projects(UserProjectQueryParams(name="analysis")))["total_count"] == 0
+            assert (await projects(UserProjectQueryParams(name_contains="%")))["total_count"] == 0
 
             # Fixed-Lab navigation uses the effective-access list, so Lab managers
             # and delegated members do not lose projects when the Lab layer folds.

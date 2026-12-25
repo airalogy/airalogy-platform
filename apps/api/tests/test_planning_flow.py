@@ -130,7 +130,12 @@ def test_schedule_purchase_draft_and_versioned_record():
                             "POST",
                             "/project-work",
                             s.owner,
-                            json=draft(s.project, title=title, planned_protocol=plan),
+                            json=draft(
+                                s.project,
+                                title=title,
+                                kind="task" if title == "First" else "milestone",
+                                planned_protocol=plan,
+                            ),
                         )
                     )
                 a, b = [r["id"] for r in items]
@@ -256,5 +261,26 @@ def test_schedule_purchase_draft_and_versioned_record():
                 other = {**successor, "id": str(uuid4())}
                 await call("POST", "/project-work", s.owner, 409, json=other)
                 await call("GET", "/project-work/" + other["id"], s.owner, 404)
+
+                partial = [
+                    {**stale[0], "revision": parent["revision"], "start": None},
+                    {**stale[1], "end": None},
+                ]
+                await call(
+                    "PATCH",
+                    schedule,
+                    s.owner,
+                    json=dict(request_id=str(uuid4()), changes=partial),
+                )
+                saved = {
+                    r["id"]: r for r in (await call("GET", schedule, s.owner))["items"]
+                }
+                assert saved[a]["kind"] == "task"
+                assert saved[a]["planned_start"] is None
+                assert saved[a]["planned_end"] == "2026-12-03"
+                assert saved[b]["kind"] == "milestone"
+                assert saved[b]["planned_start"] == "2026-12-01"
+                assert saved[b]["planned_end"] is None
+                assert saved[b]["dependency_ids"] == [a]
 
     asyncio.run(run())

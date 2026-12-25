@@ -78,13 +78,13 @@ const options = computed(() => {
 </script>
 
 <template>
-  <div class="min-w-0" data-testid="action-dependencies">
+  <div class="min-w-0" :class="{ 'dependencies-open': expanded || ids.length }" data-testid="action-dependencies">
     <n-button v-if="!expanded && !ids.length" text size="small" type="primary" :disabled="disabled" @click="expanded = true">
       <template #icon><link-icon /></template>
       {{ t("page.projectWork.dependencies") }}
     </n-button>
     <template v-else>
-      <span class="mb-1 block text-sm">{{ t("page.projectWork.dependencies") }}</span>
+      <span class="mb-1.5 block text-sm">{{ t("page.projectWork.dependencies") }}</span>
       <n-select
         v-model:value="ids" :options="options" :loading="loading" :disabled="disabled"
         :aria-label="t('page.projectWork.dependencies')" :placeholder="t('page.projectWork.dependsPick')"

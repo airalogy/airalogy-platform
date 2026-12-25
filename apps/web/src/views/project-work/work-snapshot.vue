@@ -14,14 +14,16 @@ const props = defineProps<{
   members: { id: string, name: string, avatar_url?: string | null }[]
   items: ProjectWork[]
   projectId: string
+  hideEvidence?: boolean
 }>()
 const { t } = useI18n()
 function person(id: string | null) {
   return props.members.find(member => member.id === id)?.name
     || t(id ? "page.projectWork.formerMember" : "page.projectWork.unassigned")
 }
-function personName(id: string | null) {
+function personName(id: string | null, currentName?: string | null) {
   return props.people?.find(p => p.id === id)?.display_name
+    || currentName
     || props.item.people_snapshot?.find(p => p.id === id)?.name
 }
 const ownerAvatar = computed(() => {
@@ -30,7 +32,7 @@ const ownerAvatar = computed(() => {
 })
 const fields = computed(() => [
   ["priority", t(`page.projectWork.priorities.${props.item.priority}`)],
-  ["assignee", props.item.assignee_name || personName(props.item.assignee_person_id) || person(props.item.assignee_user_id)],
+  ["assignee", personName(props.item.assignee_person_id, props.item.assignee_name) || person(props.item.assignee_user_id)],
   ["collaborators", [...props.item.collaborator_ids.map(person), ...(props.item.collaborator_person_ids || []).map(id => personName(id) || "")].join(" · ")],
   ["planProtocol", props.item.planned_protocol?.label],
   ["goal", props.item.goal],
@@ -52,6 +54,7 @@ const fields = computed(() => [
       <span v-if="item.work_number" class="ml-auto select-all font-mono text-sm">{{ item.project_uid }}#{{ item.work_number }}</span>
     </div>
     <h2 class="my-3 text-xl font-semibold">{{ item.title }}</h2>
+    <slot />
     <dl class="m-0">
       <template v-for="[key, value] in fields" :key="key!">
         <div v-if="value" class="row">
@@ -65,7 +68,7 @@ const fields = computed(() => [
     </dl>
     <dependency-status detail :items="item.prerequisites" />
     <dependency-status detail reverse :items="item.dependents" />
-    <evidence-links v-if="item.evidence.length" class="mt-3" :model-value="item.evidence" :project-id="projectId" />
+    <evidence-links v-if="!hideEvidence && item.evidence.length" class="mt-3" :model-value="item.evidence" :project-id="projectId" />
   </section>
 </template>
 
