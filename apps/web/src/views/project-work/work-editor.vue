@@ -469,8 +469,16 @@ function beforeUnload(event: BeforeUnloadEvent) {
     event.returnValue = ""
   }
 }
-onBeforeRouteLeave(canLeave)
-onBeforeRouteUpdate((to, from) => !props.itemId || to.query.item === from.query.item || canLeave())
+// On the first navigation after reload the router can run the leave guard
+// even for a panel change. Only skip it within the same open issue.
+onBeforeRouteLeave((to, from) => {
+  if (props.itemId && to.name === "project-work" && to.path === from.path
+    && to.query.item === props.itemId && from.query.item === props.itemId) {
+    return true
+  }
+  return canLeave()
+})
+onBeforeRouteUpdate((to, from) => !props.itemId || (to.path === from.path && to.query.item === from.query.item) || canLeave())
 watch([form, reason], storeDraft, { deep: true })
 onMounted(() => {
   void load()
