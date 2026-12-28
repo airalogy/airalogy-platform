@@ -969,33 +969,35 @@ test("organize minutes reviews current unsaved notes and stages the result in th
   expect(await persisted.json()).toMatchObject({ id: meeting.id, body: initialBody, work: [] })
 })
 
-test("project Aira opens cited work from project questions on desktop and phone", async ({ page }, testInfo) => {
-  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
-  const { path, projectId, headers } = await createMeetingProject(page.request)
-  const itemId = crypto.randomUUID()
-  const item = await page.request.post("/api/project-work", { headers, data: { project_id: projectId, id: itemId, title: "Synthetic fixture check" } })
-  expect(item.ok(), await item.text()).toBeTruthy()
-  await mockAIEnabled(page, () => true)
-  await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-question": {} } }))
-  await page.route("**/api/meetings/aira/answer", async (route) => {
-    const input = route.request().postDataJSON()
-    expect(input.project_id).toBe(projectId)
-    expect(input.time_zone).toBeTruthy()
-    await route.fulfill({ json: {
-      id: input.conversation_id,
-      project_id: projectId,
-      meeting_id: null,
-      mode: "question",
-      proposal: null,
-      turns: [{ user: input.message, reply: "等待测试夹具 [1]", sources: [{ title: "Synthetic fixture check", href: `${path}/work?item=${itemId}` }] }],
-    } })
-  })
-  for (const width of [1440, 390]) {
+// Give each viewport its own page and timeout, including the cited work's cold load.
+for (const width of [1440, 390]) {
+  test(`project Aira opens cited work from project questions at ${width}px`, async ({ page }, testInfo) => {
+    await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+    const { path, projectId, headers } = await createMeetingProject(page.request)
+    const itemId = crypto.randomUUID()
+    const item = await page.request.post("/api/project-work", { headers, data: { project_id: projectId, id: itemId, title: "Synthetic fixture check" } })
+    expect(item.ok(), await item.text()).toBeTruthy()
+    await mockAIEnabled(page, () => true)
+    await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-question": {} } }))
+    await page.route("**/api/meetings/aira/answer", async (route) => {
+      const input = route.request().postDataJSON()
+      expect(input.project_id).toBe(projectId)
+      expect(input.time_zone).toBeTruthy()
+      await route.fulfill({ json: {
+        id: input.conversation_id,
+        project_id: projectId,
+        meeting_id: null,
+        mode: "question",
+        proposal: null,
+        turns: [{ user: input.message, reply: "等待测试夹具 [1]", sources: [{ title: "Synthetic fixture check", href: `${path}/work?item=${itemId}` }] }],
+      } })
+    })
     await page.setViewportSize({ width, height: 880 })
     await page.goto(`${path}/overview`)
     await page.getByTestId("header-aira").click()
     const panel = page.getByTestId("project-aira-panel")
     await expect(panel.getByRole("button", { name: "会议草稿" })).toHaveCount(0)
+    await expect(panel.getByRole("textbox")).toBeEditable({ timeout: 20000 })
     await panel.getByRole("textbox").fill("哪些工作还受阻？")
     await panel.getByRole("button", { name: "发送" }).click()
     await expect(panel.getByText("等待测试夹具 [1]")).toBeVisible()
@@ -1006,11 +1008,11 @@ test("project Aira opens cited work from project questions on desktop and phone"
     await source.click()
     const opened = await popup
     await expect(opened).toHaveURL(new RegExp(`/work\\?item=${itemId}$`))
-    await expect(opened.getByText("Synthetic fixture check", { exact: true }).first()).toBeVisible()
+    await expect(opened.getByTestId("work-reader")).toContainText("Synthetic fixture check", { timeout: 30000 })
     await opened.close()
     await page.screenshot({ animations: "disabled", path: testInfo.outputPath(`project-question-${width}.png`) })
-  }
-})
+  })
+}
 
 for (const mode of ["visual", "source", "md"] as const) {
   test(`project minutes cite an untimed statement at the cursor in ${mode} mode`, async ({ page }) => {

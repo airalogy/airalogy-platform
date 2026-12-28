@@ -35,6 +35,7 @@ from app.models.protocol_version import ProtocolVersion
 from app.models.research_document import (
     ResearchDocument,
     ResearchDocumentDerivation,
+    ResearchDocumentEditDraft,
     ResearchDocumentSubmission,
 )
 from app.models.research_log import (
@@ -53,6 +54,7 @@ from app.routers.research_materials import (
 )
 from app.services.browser_paths import project_browser_path
 from app.services.document_browse import date_bounds
+from app.services.document_edit_drafts import LIFETIME
 from app.services.knowledge import (
     assert_research_file_upload_quota,
     authorize_research_file,
@@ -79,6 +81,12 @@ from app.services.research_documents import (
 router = APIRouter(prefix="/research-documents", tags=["research-documents"])
 
 
+def _project_document_url(lab, project, document_id: UUID) -> str | None:
+    if not lab or not project:
+        return None
+    return f"{project_browser_path(lab.uid, project.uid)}/documents?read={document_id}&standalone=1"
+
+
 class DocumentCreate(DocumentContent):
     id: UUID = Field(default_factory=uuid4)
     scope_type: ResearchLogScope
@@ -95,6 +103,18 @@ class DocumentUpdate(DocumentContent):
     expected_revision: int = Field(ge=1)
     preview_digest: str | None = Field(default=None, min_length=64, max_length=64)
     change_summary: str = Field(default="Edited", min_length=1, max_length=4000)
+
+
+class EditingDraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_revision: int = Field(ge=1)
+    token: UUID | None = None
+    content: DocumentContent
+
+
+class DocumentSave(DocumentUpdate):
+    # Absent for existing API clients. Explicit null means no working copy existed.
+    edit_token: UUID | None = None
 
 
 class RevisionRequest(BaseModel):
@@ -234,6 +254,7 @@ async def _payload(db, user, entry, doc):
     )
     return {
         "scope_name": scope_name,
+        "project_document_url": None if meeting else _project_document_url(lab, project, entry.id),
         "meeting_id": str(entry.id) if meeting else None,
         "meeting_url": f"{project_browser_path(lab.uid, project.uid)}/meetings?meeting={entry.id}"
         if meeting and lab and project
@@ -475,6 +496,9 @@ async def list_documents(
                 "title": entry.title,
                 "kind": entry.kind,
                 "state": doc.state,
+                "project_document_url": None if meeting_path else _project_document_url(
+                    location.lab, location.project, entry.id
+                ),
                 "meeting_status": meeting_statuses.get(entry.id),
                 "meeting_url": f"{meeting_path}?meeting={entry.id}"
                 if entry.id in meeting_statuses
@@ -953,10 +977,84 @@ async def preview_document(
     return await asyncio.to_thread(_update_preview, entry, doc, params)
 
 
+async def _editing_draft(db, user, document_id):
+    draft = await db.get(
+        ResearchDocumentEditDraft, (document_id, user.id), populate_existing=True, with_for_update=True
+    )
+    if draft and draft.updated_at + LIFETIME <= datetime.now(UTC):
+        await db.delete(draft)
+        await db.flush()
+        return None
+    return draft
+
+
+def _require_edit_token(draft, token):
+    if (draft.token if draft else None) != token:
+        raise HTTPException(409, "Working copy changed. Reload before continuing.")
+
+
+@router.get("/{document_id}/editing-draft")
+async def get_editing_draft(document_id: UUID, current_user: CurrentUser, db_session: DBSession):
+    entry, _ = await _context(db_session, current_user, document_id, write=True)
+    draft = await _editing_draft(db_session, current_user, document_id)
+    if not draft:
+        return {"draft": None}
+    files = []
+    for file_id in draft.content["file_ids"]:
+        try:
+            files.extend(await _files(db_session, current_user, entry, [file_id]))
+        except HTTPException:
+            files.append({"id": file_id, "unavailable": True})
+    return {"draft": {
+        "files": files,
+        "expires_at": draft.updated_at + LIFETIME,
+        "base_revision": draft.base_revision,
+        "token": str(draft.token),
+        "content": draft.content,
+    }}
+
+
+@router.put("/{document_id}/editing-draft")
+async def save_editing_draft(
+    document_id: UUID, params: EditingDraftRequest, current_user: CurrentUser, db_session: DBSession,
+):
+    # The same document lock serializes saves, discards and publication across tabs.
+    entry, _ = await _context(db_session, current_user, document_id, write=True)
+    _assert_revision(entry, params.base_revision)
+    draft = await _editing_draft(db_session, current_user, document_id)
+    _require_edit_token(draft, params.token)
+    if draft and draft.base_revision != params.base_revision:
+        raise HTTPException(409, "Review the earlier working copy first.")
+    await _files(db_session, current_user, entry, params.content.file_ids)
+    if not draft:
+        draft = ResearchDocumentEditDraft(
+            document_id=document_id, user_id=current_user.id, base_revision=params.base_revision,
+        )
+        db_session.add(draft)
+    token = uuid4()
+    draft.token = token
+    draft.content = params.content.model_dump(mode="json")
+    draft.updated_at = datetime.now(UTC)
+    await db_session.commit()
+    return {"token": str(token), "expires_at": draft.updated_at + LIFETIME}
+
+
+@router.delete("/{document_id}/editing-draft")
+async def discard_editing_draft(
+    document_id: UUID, token: UUID, current_user: CurrentUser, db_session: DBSession,
+):
+    await _context(db_session, current_user, document_id, write=True)
+    draft = await _editing_draft(db_session, current_user, document_id)
+    _require_edit_token(draft, token)
+    await db_session.delete(draft)
+    await db_session.commit()
+    return {"discarded": True}
+
+
 @router.put("/{document_id}")
 async def update_document(
     document_id: UUID,
-    params: DocumentUpdate,
+    params: DocumentSave,
     current_user: CurrentUser,
     db_session: DBSession,
 ):
@@ -983,6 +1081,13 @@ async def update_document_in_transaction(document_id, params, current_user, db_s
     ):
         raise HTTPException(409, {"code": "definition_review_required", **preview})
     await _files(db_session, current_user, entry, params.file_ids)
+    if isinstance(params, DocumentSave) and "edit_token" in params.model_fields_set:
+        draft = await _editing_draft(db_session, current_user, document_id)
+        _require_edit_token(draft, params.edit_token)
+        if draft:
+            if draft.base_revision != params.expected_revision:
+                raise HTTPException(409, "Working copy is based on an earlier revision.")
+            await db_session.delete(draft)
     entry.title, entry.body, entry.kind = proposed.title, proposed.body, proposed.kind
     if params.occurred_at:
         entry.occurred_at = params.occurred_at
@@ -1087,6 +1192,28 @@ async def submit_document(
 ):
     entry, doc = await _context(db_session, current_user, document_id, write=True)
     _assert_revision(entry, params.expected_revision)
+    digest, snapshot = await _submission_snapshot(db_session, current_user, entry, doc)
+    if params.preview_digest != digest:
+        return {
+            "preview_digest": digest,
+            "snapshot": snapshot,
+            "requires_confirmation": True,
+        }
+    result = await _store_submission(db_session, current_user, entry, doc, digest, snapshot)
+    await db_session.commit()
+    return result
+
+
+async def submit_new_project_document(db_session, current_user, entry, doc):
+    """Called only inside an explicitly delegated create, never for a supplied document ID."""
+    if (entry.scope_type != "project" or entry.created_by_user_id != current_user.id
+            or entry.revision != 1 or doc.id != entry.id or doc.state != "draft"):
+        raise HTTPException(409, "Expected a new project document")
+    digest, snapshot = await _submission_snapshot(db_session, current_user, entry, doc)
+    return await _store_submission(db_session, current_user, entry, doc, digest, snapshot)
+
+
+async def _submission_snapshot(db_session, current_user, entry, doc):
     validation = await asyncio.to_thread(validate_document, "" if doc.format_version == "md.v1" else entry.body, doc.record_data)
     if not validation["valid"]:
         raise HTTPException(422, validation)
@@ -1108,21 +1235,19 @@ async def submit_document(
             "snapshot": snapshot,
         }
     )
-    if params.preview_digest != digest:
-        return {
-            "preview_digest": digest,
-            "snapshot": snapshot,
-            "requires_confirmation": True,
-        }
+    return digest, snapshot
+
+
+async def _store_submission(db_session, current_user, entry, doc, digest, snapshot):
     result = await db_session.scalar(
         select(ResearchDocumentSubmission).where(
-            ResearchDocumentSubmission.document_id == document_id,
+            ResearchDocumentSubmission.document_id == entry.id,
             ResearchDocumentSubmission.source_revision == entry.revision,
         )
     )
     if result is None:
         result = ResearchDocumentSubmission(
-            document_id=document_id,
+            document_id=entry.id,
             source_revision=entry.revision,
             snapshot=snapshot,
             digest=digest,
@@ -1130,7 +1255,7 @@ async def submit_document(
         )
         db_session.add(result)
     doc.state = "submitted"
-    await db_session.commit()
+    await db_session.flush()
     return {
         "submission_id": str(result.id),
         "source_revision": result.source_revision,

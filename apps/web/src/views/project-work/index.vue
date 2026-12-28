@@ -272,7 +272,7 @@ function open(id: string, follow = false) {
   void router.push({
     name: "project-work",
     params: route.params,
-    query: { ...route.query, item: id },
+    query: { ...route.query, item: id, panel: follow ? "follow" : undefined },
   })
 }
 function close() {
@@ -281,7 +281,7 @@ function close() {
   void router.replace({
     name: "project-work",
     params: route.params,
-    query: { ...route.query, item: undefined, create: undefined, from: undefined, copy: undefined, protocol: undefined, version: undefined },
+    query: { ...route.query, item: undefined, panel: undefined, create: undefined, from: undefined, copy: undefined, protocol: undefined, version: undefined },
   })
 }
 function saved(id: string) {
@@ -290,7 +290,7 @@ function saved(id: string) {
     void router.replace({
       name: "project-work",
       params: route.params,
-      query: { ...route.query, item: id, create: undefined, from: undefined, copy: undefined, protocol: undefined, version: undefined },
+      query: { ...route.query, item: id, panel: undefined, create: undefined, from: undefined, copy: undefined, protocol: undefined, version: undefined },
     })
   }
   void load()

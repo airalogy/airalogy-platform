@@ -3,6 +3,7 @@ import GlobalLayout from "@/layouts/global-layout/index.vue"
 
 export const researchDocumentsRoute: CustomRoute = {
   path: "/research-documents",
+  redirect: { name: "research-documents" },
   component: GlobalLayout,
   meta: { title: "Research documents", hideInMenu: true, requiresAuth: true },
   children: [

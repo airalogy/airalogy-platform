@@ -34,6 +34,8 @@ gantt
 
 The chart uses dates and dependencies written in the document. Project work item changes do not update it automatically. Each saved version draws its own chart from the source in that version. The `todayMarker off` line hides the moving current date marker.
 
+Visual editing displays the diagram by default. Select **Edit diagram** above a diagram to edit its Mermaid source with a live preview.
+
 On narrow screens, select **Actual size** to scroll across the chart. Download an SVG or PNG for readers without Mermaid support. An exported `.aimd` file keeps the editable code block.
 
 ## Record one experiment
@@ -86,11 +88,17 @@ Open **Documents** in the sidebar to see **All visible**. Each result shows wher
 
 **New document** saves one copy. In **All visible**, the destination defaults to your personal space. In an all-project or multi-project view, select one writable project first. When viewing a single location, new documents use that location. Check the destination and audience in the dialog before creating a document.
 
-Personal documents are private. Project documents are visible to authorized Project members and the Lab Owner/Managers; Lab documents are visible to Lab members. Working drafts follow the same audience. Only the author can revise a document, and public Project visibility does not publish documents.
+Personal documents are private. Project documents are visible to authorized Project members and the Lab Owner/Managers; Lab documents are visible to Lab members. The initial title and content are visible to this audience. Edits stay private until you choose Done editing. A public Project does not make these documents public.
+
+For Project and Lab documents and submitted personal documents, the first change starts one private working copy per author and document. Attachments use existing file references. Reopen the editor after leaving or refreshing to resume. The copy expires 30 days after the last change. Viewing it does not extend the deadline.
+
+Use **Exit editing** to return without changes. Confirm **Cancel editing** to discard the copy immediately and leave the shared document and history untouched. **Done editing** saves one revision and clears the copy. Submitted snapshots stay unchanged. Unsubmitted personal documents continue to autosave directly without this expiry.
 
 Set **Record date** to when the experiment, meeting or research happened, including historical work. Editing prose changes **Updated**, not the record date. Date filters and day headings use your device's timezone, including daylight-saving boundaries. **Recently updated** helps resume work; **By record date** groups notes chronologically. **Browse calendar** shows matching document counts for the selected month and current search/type. Choosing a day applies a date filter; **Clear dates** returns to the wider list.
 
-Select a document to read its prose, saved fields and attachments. Desktop screens show the list beside the reading pane; narrow screens show one document at a time. **Previous document / Next document** continue across list pages using the same scope, search and date filters. **Edit document** opens the existing editor with its normal autosave and unsaved-change protection. Returning preserves the browsing context; if an edit moves the document outside the current filter, the list explains that instead of silently changing the filter. Browsing does not write or submit data. The Log timeline references the same document and occurrence time.
+In the document center, select the project name or **Open in project documents** to open that document in its project. Issue updates keep the revision linked at the time. Choose **Open latest in project documents** in the preview to see subsequent changes. Use your browser’s Back button to return to the issue or filtered list.
+
+Select a document to read its prose, saved fields and attachments. The document fills the reading area and scrolls with the page. **Done editing** saves your changes and returns to the document. **Back to list** restores the browsing context. **Previous document / Next document** continue across list pages using the same scope, search and date filters. **Edit document** opens the existing editor with its normal autosave and unsaved-change protection. Returning preserves the browsing context; if an edit moves the document outside the current filter, the list explains that instead of silently changing the filter. Browsing does not write or submit data. The Log timeline references the same document and occurrence time.
 
 ## Focused writing and optional actions
 

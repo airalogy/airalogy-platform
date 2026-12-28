@@ -83,10 +83,13 @@ const loading = ref(true)
 const error = ref("")
 const notice = ref("")
 type Panel = "details" | "follow" | "links"
-const panel = ref<Panel>(props.followOnOpen ? "follow" : "details")
+const initialPanel = route.name === "project-work" && props.itemId && route.query.item === props.itemId
+  ? route.query.panel
+  : undefined
+const panel = ref<Panel>(initialPanel === "links" ? "links" : initialPanel === "follow" || props.followOnOpen ? "follow" : "details")
 const editorElement = ref<HTMLElement>()
 // Mount history on demand. Keep the same composer and draft when switching tabs.
-const openedFollow = ref(!!props.followOnOpen)
+const openedFollow = ref(panel.value === "follow")
 async function switchPanel(next: Panel, focus = false) {
   if (busy.value || composer.value?.writing || next === panel.value)
     return
@@ -94,6 +97,9 @@ async function switchPanel(next: Panel, focus = false) {
   if (next === "follow")
     openedFollow.value = true
   panel.value = next
+  if (route.name === "project-work" && props.itemId && route.query.item === props.itemId) {
+    void router.replace({ name: "project-work", params: route.params, query: { ...route.query, panel: next === "details" ? undefined : next } })
+  }
   await nextTick()
   editorElement.value?.scrollIntoView({ block: "start" })
   if (focus)
@@ -463,8 +469,16 @@ function beforeUnload(event: BeforeUnloadEvent) {
     event.returnValue = ""
   }
 }
-onBeforeRouteLeave(canLeave)
-onBeforeRouteUpdate((to, from) => !props.itemId || to.query.item === from.query.item || canLeave())
+// On the first navigation after reload the router can run the leave guard
+// even for a panel change. Only skip it within the same open issue.
+onBeforeRouteLeave((to, from) => {
+  if (props.itemId && to.name === "project-work" && to.path === from.path
+    && to.query.item === props.itemId && from.query.item === props.itemId) {
+    return true
+  }
+  return canLeave()
+})
+onBeforeRouteUpdate((to, from) => !props.itemId || (to.path === from.path && to.query.item === from.query.item) || canLeave())
 watch([form, reason], storeDraft, { deep: true })
 onMounted(() => {
   void load()

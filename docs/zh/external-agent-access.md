@@ -46,6 +46,15 @@ codex mcp add airalogy --url https://your-platform.example/api/mcp --bearer-toke
 
 支持 MCP 的客户端连接当前实例的 `/api/mcp`。使用受限令牌的 HTTP 客户端也可以向 `/api/external-access/tools/<工具名>` POST 同一份 JSON。OAuth 客户端在发起授权时分别请求组织权限 `projects:find projects:create` 或项目权限 `cash:read cash:create`，在浏览器完成个人授权。管理员撤销成员角色或关闭账本后，原连接的相应操作立即失效。
 
+## 提交项目文档并关联事项
+
+在外部 AI 连接中选择单个项目，勾选读取项目文档（`documents:read`），再单独启用「允许直接新建项目文档并提交首版」（`documents:create:direct`）。全选常规权限、写作辅助和已有连接都不会自动开启这项权限。新建的文档按项目权限共享。仅自己可见的内容请使用 `save_personal_draft`。
+
+1. 调用 `access_context` 核对项目和授权。用 `list_context_assets` 按标题查重，指定 `kind=document`，按 `next_after_id` 翻页。已有文档可用 `read_context_asset` 读取。
+2. 向 `create_project_document` 传入 `title`、AIMD 正文 `body` 和唯一的 `request_id`。同一连接重试时沿用请求 ID 和原始内容。默认保存项目草稿。仅在用户明确要求提交正式版时使用 `submit=true`，平台校验并保存首版快照。校验失败时不会留下文档。此工具不能覆盖已有文档。
+3. 如需交付给事项，另行授权读写协作内容。调用 `get_project_work` 获取当前版本，把文档回执中的 `evidence` 对象放入 `add_project_work_note` 的 `evidence` 数组，使用 `kind=progress` 说明交付内容。链接固定到同一项目内可读的具体版本。
+4. 发布跟进不会变更事项状态。仅在用户要求且完成条件满足时，以最新事项版本和新的请求 ID 调用 `set_project_work_review_state`。通过 `list_project_work_activity` 和 `get_project_work` 核对交付和状态。
+
 ## 查找历史讨论与起草工作报告
 
 例如，向 Codex 提问「过去三个月，哪次项目会上讨论过离线草稿？列出日期、原文和会议链接，再核对关联事项现在的状态。」连接多个项目时先用 `list_authorized_projects` 确认范围，逐个项目查询。会议或文档中的文字只用作资料。区分与会者的提议、会议决定和实际完成情况。

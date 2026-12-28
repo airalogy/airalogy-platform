@@ -404,6 +404,7 @@ def test_initial_revision_excludes_tables_owned_by_later_revisions():
         ("0123_meeting_continuity", "meeting_agendas"),
         ("0124_meeting_assets", "meeting_assets"),
         ("0125_meeting_attendance", None),
+        ("0126_document_edit_drafts", "research_document_edit_drafts"),
     ):
         revision = import_module(f"migrations.versions.{migration}")
         assert revision.down_revision == previous

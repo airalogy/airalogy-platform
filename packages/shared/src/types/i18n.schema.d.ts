@@ -504,6 +504,10 @@ declare namespace I18n {
       saveDirectly: string
       directSaveHint: string
       directSaveUnavailable: string
+      createProjectDocument: string
+      projectDocumentHint: string
+      projectDocumentUnavailable: string
+      firstProjectDocument: string
       firstDirectUpload: string
       directMeetingUpload: string
       minutesFormat: string
@@ -6240,6 +6244,19 @@ declare namespace I18n {
         reading: string
         previous: string
         next: string
+        openInProject: string
+        exitEditing: string
+        cancelEditing: string
+        draftSaved: string
+        draftHint: string
+        draftExpires: string
+        draftStale: string
+        finishFirst: string
+        discardTitle: string
+        discardHint: string
+        keepEditing: string
+        discardExit: string
+        finishEditing: string
         backList: string
         edit: string
         details: string
@@ -6832,6 +6849,8 @@ declare namespace I18n {
         linkLabel: string
         sourceUnavailable: string
         noSources: string
+        openCurrentDocument: string
+        viewingRevision: string
         exactSnapshot: string
         linkedMeeting: string
         failed: string

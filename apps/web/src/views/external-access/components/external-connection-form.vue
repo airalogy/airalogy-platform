@@ -5,10 +5,11 @@ import { createExternalGrant } from "@/service/api/external-access"
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
 import { copyToClip } from "@airalogy/shared/utils"
+import DocumentCreationOption from "./document-creation-option.vue"
 import ExternalGuideLink from "./external-guide-link.vue"
 import GrantDuration from "./grant-duration.vue"
 import MeetingUploadMode from "./meeting-upload-mode.vue"
-import { canRegisterAndLink, contractReceiptScopes, coveredProjects, directMeetingScope, directProtocolScope, eligibleScope, externalScopes, isDirectScope, projectMeetingScopes, projectTarget, protocolAuthorScopes, scopeForTarget, scopeLabel } from "./project-coverage"
+import { canRegisterAndLink, contractReceiptScopes, coveredProjects, directDocumentScope, directMeetingScope, directProtocolScope, eligibleScope, externalScopes, isDirectScope, projectMeetingScopes, projectTarget, protocolAuthorScopes, scopeForTarget, scopeLabel } from "./project-coverage"
 import ProjectCoveragePicker from "./project-coverage-picker.vue"
 import ProtocolPublishMode from "./protocol-publish-mode.vue"
 
@@ -66,6 +67,8 @@ const scopeOptions = computed(() => externalScopes.filter(scope => !isDirectScop
   .map(scope => ({ label: scopeLabel(scope), value: scope })))
 const firstTask = computed(() => {
   const scopes = selectedScopes.value
+  if (scopes.includes(directDocumentScope))
+    return $t("externalAccess.firstProjectDocument")
   if (scopes.includes(directProtocolScope))
     return $t("externalResearch.directTask")
   if (scopes.includes(directMeetingScope))
@@ -118,6 +121,8 @@ watch(selectedScopes, (scopes) => {
   const required = new Set(scopes)
   if (!protocolAuthorScopes.every(s => scopes.includes(s)))
     required.delete(directProtocolScope)
+  if (!scopes.includes("documents:read"))
+    required.delete(directDocumentScope)
   if (!scopes.includes("meetings:upload"))
     required.delete(directMeetingScope)
   if (scopes.includes("collaboration:write") || scopes.includes("transcripts:search"))
@@ -258,6 +263,10 @@ onBeforeUnmount(dismiss)
       <p class="mb-3 text-sm color-text-secondary">
         {{ $t("externalOnboarding.scopeHint") }}
       </p>
+      <document-creation-option
+        v-if="selectedScopes.includes('documents:read')" v-model="selectedScopes"
+        :available="allowed(directDocumentScope)"
+      />
       <protocol-publish-mode v-if="protocolAuthorScopes.every(s => selectedScopes.includes(s))" :direct="selectedScopes.includes(directProtocolScope)" :available="allowed(directProtocolScope)" @change="setDirectProtocol" />
       <meeting-upload-mode v-if="selectedScopes.includes('meetings:upload')" :direct="selectedScopes.includes(directMeetingScope)" :available="allowed(directMeetingScope)" @change="setDirectUpload" />
       <p class="mb-3 break-words" data-testid="external-selected-scopes">

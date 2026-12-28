@@ -45,6 +45,22 @@ class ResearchDocument(Base):
     origin: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
 
 
+class ResearchDocumentEditDraft(Base):
+    """The editor's working copy. Never part of the shared log or its history."""
+
+    __tablename__ = "research_document_edit_drafts"
+    document_id: Mapped[UUID] = mapped_column(
+        ForeignKey("research_documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    base_revision: Mapped[int] = mapped_column(nullable=False)
+    token: Mapped[UUID] = mapped_column(nullable=False)
+    content: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+
 class ResearchDocumentSubmission(Base):
     __tablename__ = "research_document_submissions"
     __table_args__ = (

@@ -4,10 +4,11 @@ import type { ProjectTarget } from "@/views/external-access/components/project-c
 import { useRouterPush } from "@/composables/useRouterPush"
 import { consentExternalOAuth, getExternalDashboard, readExternalOAuthRequest } from "@/service/api/external-access"
 import { useAuthStore } from "@/store/modules/auth"
+import DocumentCreationOption from "@/views/external-access/components/document-creation-option.vue"
 import ExternalGuideLink from "@/views/external-access/components/external-guide-link.vue"
 import GrantDuration from "@/views/external-access/components/grant-duration.vue"
 import MeetingUploadMode from "@/views/external-access/components/meeting-upload-mode.vue"
-import { canRegisterAndLink, contractReceiptScopes, coveredProjects, directMeetingScope, directProtocolScope, eligibleScope, isDirectScope, projectMeetingScopes, projectTarget, protocolAuthorScopes, scopeForTarget, scopeLabel } from "@/views/external-access/components/project-coverage"
+import { canRegisterAndLink, contractReceiptScopes, coveredProjects, directDocumentScope, directMeetingScope, directProtocolScope, eligibleScope, isDirectScope, projectMeetingScopes, projectTarget, protocolAuthorScopes, scopeForTarget, scopeLabel } from "@/views/external-access/components/project-coverage"
 import ProjectCoveragePicker from "@/views/external-access/components/project-coverage-picker.vue"
 import ProtocolPublishMode from "@/views/external-access/components/protocol-publish-mode.vue"
 import { $t } from "@airalogy/shared/locales"
@@ -30,6 +31,8 @@ const approvedScopes = ref<string[]>([])
 const reviewed = ref(false)
 function eligible(scope: string) {
   if (scope === "transcripts:search" && !requestedScopes.value.includes("collaboration:read"))
+    return false
+  if (scope === directDocumentScope && (organizationMode.value || target.value.mode !== "single" || !requestedScopes.value.includes("documents:read")))
     return false
   if (scope === directProtocolScope && (organizationMode.value || target.value.mode !== "single" || !protocolAuthorScopes.every(s => requestedScopes.value.includes(s))))
     return false
@@ -85,6 +88,8 @@ function setScopes(scopes: string[]) {
     scopes = [...scopes, "collaboration:read"]
   if (!protocolAuthorScopes.every(s => scopes.includes(s)))
     scopes = scopes.filter(s => s !== directProtocolScope)
+  if (!scopes.includes("documents:read"))
+    scopes = scopes.filter(s => s !== directDocumentScope)
   if (!scopes.includes("meetings:upload"))
     scopes = scopes.filter(s => s !== directMeetingScope)
   approvedScopes.value = [...new Set([...baseline.value.filter(s => requestedScopes.value.includes(s) && eligible(s)), ...scopes])]
@@ -109,7 +114,7 @@ function applyPreset() {
 watch([requestedScopes, projectId, target, sourceId], () => {
   approvedScopes.value = sameTargetGrants.value.length && sourceId.value !== newGrant
     ? baseline.value.filter(s => requestedScopes.value.includes(s) && eligible(s))
-    : requestedScopes.value.filter(s => eligible(s) && (!["review:read", "writing:assist", "transcripts:search", "contracts:read", "contracts:create", "cash:link", "meetings:upload", directMeetingScope, directProtocolScope].includes(s) || (s === "meetings:upload" && requestedScopes.value.length === 1)))
+    : requestedScopes.value.filter(s => eligible(s) && (!["review:read", "writing:assist", "transcripts:search", "contracts:read", "contracts:create", "cash:link", "meetings:upload", directDocumentScope, directMeetingScope, directProtocolScope].includes(s) || (s === "meetings:upload" && requestedScopes.value.length === 1)))
   reviewed.value = false
 })
 watch(approvedScopes, () => {
@@ -246,6 +251,11 @@ onMounted(load)
             {{ scopeLabel(scope) }}
           </n-checkbox>
         </n-checkbox-group>
+        <document-creation-option
+          v-if="requestedScopes.includes(directDocumentScope) && approvedScopes.includes('documents:read')"
+          :model-value="approvedScopes" :available="eligible(directDocumentScope)"
+          :locked="baseline.includes(directDocumentScope)" @update:model-value="setScopes"
+        />
         <protocol-publish-mode v-if="requestedScopes.includes(directProtocolScope) && protocolAuthorScopes.every(s => approvedScopes.includes(s))" :direct="approvedScopes.includes(directProtocolScope)" :available="eligible(directProtocolScope)" :locked="baseline.includes(directProtocolScope)" @change="setDirectProtocol" />
         <meeting-upload-mode v-if="approvedScopes.includes('meetings:upload')" :direct="approvedScopes.includes(directMeetingScope)" :available="requestedScopes.includes(directMeetingScope) && eligible(directMeetingScope)" :locked="baseline.includes(directMeetingScope)" @change="setDirectUpload" />
         <p v-if="approvedScopes.includes('collaboration:write')" class="text-sm text-gray-600">

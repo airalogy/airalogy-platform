@@ -4,6 +4,7 @@ import type {
   DocumentPreview,
   DocumentRevision,
   DocumentValidation,
+  EditDraftReceipt,
   Material,
   ResearchDocument,
 } from "@/service/api/research-documents"
@@ -17,12 +18,15 @@ import { fetchResearchFile } from "@/service/api/knowledge"
 import {
   createResearchDocument,
   deriveResearchDocument,
+  discardEditDraft,
   downloadResearchDocument,
+  getEditDraft,
   getResearchDocument,
   previewResearchDocument,
   researchDocumentHistory,
   researchDocumentSubmissions,
   restoreResearchDocument,
+  saveEditDraft,
   saveResearchDocument,
   submitResearchDocument,
   validateResearchDocument,
@@ -71,6 +75,12 @@ const busy = ref(false)
 const error = ref("")
 const notice = ref("")
 const savedHash = ref("")
+const sharedHash = ref("")
+const editDraft = ref<EditDraftReceipt>()
+const staleDraft = ref(false)
+const cancelOpen = ref(false)
+const discarding = ref(false)
+const publishing = ref(false)
 const changePreview = ref<DocumentPreview>()
 const submitPreview = ref<DocumentPreview>()
 const restorePreview = ref<{ revision: number, preview: DocumentPreview }>()
@@ -114,17 +124,110 @@ const scope = computed(() =>
     : undefined,
 )
 const editable = computed(() => Boolean(doc.value?.can_edit))
+// Ordinary personal drafts are already private. Preserve their existing autosave workflow.
+function needsWorkingCopy(value: ResearchDocument) {
+  return value.can_edit && (value.scope_type !== "personal" || value.state === "submitted")
+}
+const privateEditing = computed(() => !!doc.value && needsWorkingCopy(doc.value))
+const workingChanges = computed(() => privateEditing.value && (dirty.value || !!editDraft.value))
+const draftExpiry = computed(() => {
+  if (!editDraft.value)
+    return ""
+  const expires = new Date(editDraft.value.expires_at)
+  return expires.getTime() - Date.now() < 7 * 86400000 ? expires.toLocaleDateString(locale.value) : ""
+})
 const fromReports = computed(() => features.enabled("reports") && route.query.from === "work-reports")
-const returnTarget = computed(() => {
-  if (fromReports.value)
-    return { name: "my-work" as const, query: { view: "reports" } }
+function documentTarget(read: boolean) {
   const filters = documentBrowseQuery(route.query)
+  delete filters.read
+  if (read && doc.value) {
+    filters.read = doc.value.id
+    if (route.query.browse !== "1")
+      filters.standalone = "1"
+  }
+  const { projectUid, labUid } = route.query
+  const validUid = (value: unknown): value is string => typeof value === "string" && /^[\w-]+$/.test(value)
+  if (route.query.browse === "1" && doc.value?.project_id && validUid(projectUid) && (instance.isSingleOrganization || validUid(labUid))) {
+    const params = instance.isSingleOrganization ? { projectUid } : { projectUid, labUid: String(labUid) }
+    return { name: "project-documents" as const, params, query: filters }
+  }
   if (!filters.range && doc.value?.project_id)
     filters.project_id = doc.value.project_id
   else if (!filters.range && doc.value?.lab_id)
     filters.lab_id = doc.value.lab_id
   return { name: "research-documents" as const, query: { tab: "documents", ...filters } }
+}
+const returnTarget = computed(() => {
+  if (fromReports.value)
+    return { name: "my-work" as const, query: { view: "reports" } }
+  return documentTarget(!editable.value && !!route.query.browse)
 })
+async function finishEditing(confirmImpact = false) {
+  if (!doc.value || saving.value || busy.value || staleDraft.value || cancelOpen.value || (changePreview.value && !confirmImpact))
+    return
+  flushVisualContent()
+  if (dirty.value && !(await save()))
+    return
+  flushVisualContent()
+  if (dirty.value)
+    return
+  if (editDraft.value) {
+    if (savedHash.value === sharedHash.value) {
+      await discardAndExit()
+      return
+    }
+    if (!await save(confirmImpact, true))
+      return
+    flushVisualContent()
+  }
+  if (!dirty.value)
+    await router.replace(documentTarget(true))
+}
+function requestCancel() {
+  if (saving.value || busy.value || !privateEditing.value)
+    return
+  flushVisualContent()
+  clearTimeout(timeout)
+  if (!workingChanges.value)
+    return router.replace(documentTarget(true))
+  cancelOpen.value = true
+}
+function continueEditing() {
+  if (discarding.value)
+    return
+  cancelOpen.value = false
+  scheduleSave()
+}
+async function discardAndExit() {
+  if (!doc.value || saving.value || busy.value || discarding.value)
+    return
+  clearTimeout(timeout)
+  discarding.value = true
+  try {
+    if (editDraft.value)
+      await discardEditDraft(doc.value.id, editDraft.value.token)
+    editDraft.value = undefined
+    cancelOpen.value = false
+    staleDraft.value = false
+    apply(doc.value)
+    await router.replace(documentTarget(true))
+  }
+  catch (err) {
+    cancelOpen.value = false
+    fail(err)
+  }
+  finally {
+    discarding.value = false
+  }
+}
+async function savedVersionReady() {
+  flushVisualContent()
+  if (workingChanges.value) {
+    error.value = t("page.documentBrowse.finishFirst")
+    return false
+  }
+  return save()
+}
 function changeDate(day: string) {
   if (!form.value || !editable.value)
     return
@@ -197,7 +300,7 @@ async function writingSnapshot() {
     return
   const id = doc.value.id
   if (await save() && !dirty.value && doc.value?.id === id)
-    return { body: doc.value.body, revision: doc.value.revision }
+    return { body: form.value!.body, revision: doc.value.revision }
 }
 
 function writeChange(change: AimdChange, undo: boolean, revision?: number) {
@@ -248,6 +351,7 @@ function apply(value: ResearchDocument) {
   doc.value = value
   form.value = contentOf(value)
   savedHash.value = fingerprint(form.value)
+  sharedHash.value = savedHash.value
   surfaceRevision.value++
   validation.value = undefined
   error.value = ""
@@ -272,6 +376,9 @@ async function load() {
   loading.value = true
   doc.value = undefined
   form.value = undefined
+  editDraft.value = undefined
+  staleDraft.value = false
+  cancelOpen.value = false
   error.value = ""
   changePreview.value = undefined
   submitPreview.value = undefined
@@ -280,8 +387,17 @@ async function load() {
   derive.value = undefined
   try {
     const value = await getResearchDocument(String(route.params.documentId))
-    if (ticket === generation)
-      apply(value)
+    const draft = needsWorkingCopy(value) ? (await getEditDraft(value.id)).draft : null
+    if (ticket !== generation)
+      return
+    apply(value)
+    if (draft) {
+      editDraft.value = { token: draft.token, expires_at: draft.expires_at }
+      staleDraft.value = draft.base_revision !== value.revision
+      form.value = draft.content
+      savedHash.value = fingerprint(form.value)
+      doc.value!.files = draft.files
+    }
   }
   catch (err) {
     if (ticket === generation)
@@ -294,7 +410,7 @@ async function load() {
 }
 function scheduleSave() {
   clearTimeout(timeout)
-  if (dirty.value && editable.value && !changePreview.value && !submitPreview.value)
+  if (!cancelOpen.value && !discarding.value && !staleDraft.value && dirty.value && editable.value && !changePreview.value && !submitPreview.value)
     timeout = setTimeout(() => void save(), 1400)
 }
 // Milkdown emits serialized content after a short debounce. Read its current
@@ -313,7 +429,7 @@ function onVisualReady({ milkdown }: { milkdown: VisualEditor }) {
   initialVisual = form.value ? { serialized: visualLastMarkdown, source: form.value.body } : undefined
 }
 function flushVisualContent() {
-  if (mode.value !== "wysiwyg" || !editable.value)
+  if (discarding.value || mode.value !== "wysiwyg" || !editable.value)
     return
   const editor = visualSurface.value?.getEditor?.()
   if (!editor)
@@ -329,14 +445,17 @@ function markVisualInput(event: Event) {
   if (editable.value && target.matches(".ProseMirror[contenteditable=true]"))
     visualPending.value = true
 }
-async function save(confirmImpact = false): Promise<boolean> {
+async function save(confirmImpact = false, publish = false): Promise<boolean> {
+  if (cancelOpen.value || discarding.value || staleDraft.value)
+    return false
   flushVisualContent()
   if (!doc.value || !form.value || !editable.value || saving.value)
     return false
-  if (!dirty.value)
+  if (!dirty.value && !publish)
     return true
   clearTimeout(timeout)
   saving.value = true
+  publishing.value = publish
   saveError.value = false
   error.value = ""
   const id = doc.value.id
@@ -344,6 +463,14 @@ async function save(confirmImpact = false): Promise<boolean> {
   const hash = fingerprint(content)
   const revision = doc.value.revision
   try {
+    if (privateEditing.value && !publish) {
+      const receipt = await saveEditDraft(id, revision, editDraft.value?.token, content)
+      if (doc.value?.id !== id)
+        return false
+      editDraft.value = receipt
+      savedHash.value = hash
+      return true
+    }
     const preview = await previewResearchDocument(id, { ...content, expected_revision: revision })
     if (
       preview.impact?.requires_confirmation
@@ -355,6 +482,7 @@ async function save(confirmImpact = false): Promise<boolean> {
     const result = await saveResearchDocument(id, {
       ...content,
       expected_revision: revision,
+      ...(publish ? { edit_token: editDraft.value!.token } : {}),
       change_summary: revisionNote || undefined,
       preview_digest: preview.preview_digest,
     })
@@ -364,23 +492,27 @@ async function save(confirmImpact = false): Promise<boolean> {
     revisionNote = ""
     doc.value = result
     savedHash.value = hash
+    sharedHash.value = hash
+    editDraft.value = undefined
     changePreview.value = undefined
     notice.value = ""
     return true
   }
   catch (err) {
-    saveError.value = true
+    saveError.value = !publish
+    changePreview.value = undefined
     fail(err)
     return false
   }
   finally {
     saving.value = false
+    publishing.value = false
     if (dirty.value && !error.value && !changePreview.value)
       scheduleSave()
   }
 }
 async function openSurvey() {
-  if (await save() && !dirty.value)
+  if (await savedVersionReady() && !dirty.value)
     surveyOpen.value = true
 }
 
@@ -408,7 +540,7 @@ function updateBody(content: string, visual = false) {
   }
 }
 function updateValues(value: AimdProtocolRecordData) {
-  if (!form.value || !editable.value)
+  if (!form.value || !editable.value || discarding.value)
     return
   // Keep removed fields' values until an explicit reviewed edit, rather than
   // letting a renderer refresh silently discard scientific data.
@@ -429,7 +561,7 @@ function switchMode(value: "source" | "wysiwyg") {
     surfaceRevision.value++
 }
 async function check() {
-  if (!doc.value || !(await save()))
+  if (!doc.value || !(await savedVersionReady()))
     return
   busy.value = true
   try {
@@ -443,7 +575,7 @@ async function check() {
   }
 }
 async function submit(confirm = false) {
-  if (!doc.value || !(await save()))
+  if (!doc.value || !(await savedVersionReady()))
     return
   busy.value = true
   try {
@@ -488,7 +620,7 @@ async function history() {
   }
 }
 async function restore(revision: number, confirm = false) {
-  if (!doc.value || !(await save()))
+  if (!doc.value || !(await savedVersionReady()))
     return
   busy.value = true
   try {
@@ -515,12 +647,12 @@ async function restore(revision: number, confirm = false) {
   }
 }
 async function saveAsTemplate() {
-  if (!doc.value || (editable.value && !(await save())))
+  if (!doc.value || (editable.value && !(await savedVersionReady())))
     return
   showTemplate.value = true
 }
 async function copy() {
-  if (!doc.value || !scope.value || !(await save()))
+  if (!doc.value || !scope.value || !(await savedVersionReady()))
     return
   busy.value = true
   try {
@@ -620,7 +752,7 @@ async function downloadAttachment(id: string) {
 async function download(derivationId?: string) {
   if (!doc.value)
     return
-  if (editable.value && !(await save()))
+  if (editable.value && !(await savedVersionReady()))
     return
   try {
     const blob = await downloadResearchDocument(doc.value.id, derivationId)
@@ -638,7 +770,7 @@ async function download(derivationId?: string) {
   }
 }
 async function deriveAsset(confirm = false) {
-  if (!doc.value || !derive.value || !(await save()))
+  if (!doc.value || !derive.value || !(await savedVersionReady()))
     return
   busy.value = true
   try {
@@ -668,6 +800,10 @@ function beforeUnload(event: BeforeUnloadEvent) {
   }
 }
 async function guard() {
+  if (discarding.value)
+    return !cancelOpen.value
+  if (cancelOpen.value || saving.value || publishing.value)
+    return false
   flushVisualContent()
   if (!dirty.value || (await save()))
     return true
@@ -713,7 +849,7 @@ onBeforeUnmount(() => {
     class="research-document-editor mx-auto max-w-7xl w-full !px-0 !py-4 sm:!p-6"
     data-testid="research-document-editor"
   >
-    <n-spin :show="loading">
+    <n-spin :show="loading || publishing || discarding">
       <n-alert v-if="error" type="error" class="mb-4" role="alert" data-testid="document-error">
         {{ error }}
       </n-alert>
@@ -728,11 +864,12 @@ onBeforeUnmount(() => {
         </n-alert>
         <header class="mb-5 space-y-3" data-testid="document-editor-header">
           <div class="document-actions flex flex-wrap items-center justify-between gap-3">
-            <n-button quaternary data-testid="document-back" @click="router.push(returnTarget)">
-              {{ t(fromReports ? 'workCenter.back' : 'page.documentBrowse.backList') }}
+            <n-button quaternary data-testid="document-back" :disabled="saving || busy" @click="router.push(returnTarget)">
+              <template #icon><icon-tabler-arrow-left /></template>
+              {{ t(fromReports ? 'workCenter.back' : !editable && route.query.browse ? 'page.documentBrowse.reading' : 'page.documentBrowse.backList') }}
             </n-button>
             <div class="flex flex-wrap items-center gap-2">
-              <span class="aira-type-meta" :class="{ 'text-red-600': saveError }" role="status" aria-live="polite" data-testid="document-save-state">{{ t(saveError ? 'page.documentUx.saveFailed' : saving ? 'page.researchDocuments.saving' : dirty ? 'page.researchDocuments.unsaved' : 'page.researchDocuments.saved') }}</span>
+              <span class="aira-type-meta" :class="{ 'text-red-600': saveError }" role="status" aria-live="polite" data-testid="document-save-state">{{ t(saveError ? 'page.documentUx.saveFailed' : saving ? 'page.researchDocuments.saving' : dirty ? 'page.researchDocuments.unsaved' : editDraft ? 'page.documentBrowse.draftSaved' : 'page.researchDocuments.saved') }}</span>
               <n-button v-if="saveError && editable" size="small" :loading="saving" data-testid="document-save-retry" @click="save()">
                 {{ t('common.retry') }}
               </n-button>
@@ -743,7 +880,7 @@ onBeforeUnmount(() => {
               <codex-writing
                 v-if="editable && !doc.meeting_id && doc.state === 'draft' && doc.scope_type !== 'lab'"
                 :document-id="doc.id" :revision="doc.revision" :label="doc.title"
-                :disabled="saving || busy || dirty || Boolean(saveError || changePreview || submitPreview)"
+                :disabled="saving || busy || workingChanges || dirty || Boolean(saveError || changePreview || submitPreview)"
               />
               <n-button v-if="editable && !doc.meeting_id && instance.aiEnabled" quaternary :disabled="busy || saving" data-testid="document-continue-survey" @click="openSurvey()">
                 {{ t('page.survey.continue') }}
@@ -784,15 +921,28 @@ onBeforeUnmount(() => {
                   </n-button>
                 </div>
               </n-popover>
+              <span v-if="editable" class="edit-actions">
+                <n-button v-if="workingChanges" size="small" data-testid="document-cancel" :disabled="saving || busy || discarding" @click="requestCancel">
+                  {{ t("page.documentBrowse.cancelEditing") }}
+                </n-button>
+                <n-button size="small" :type="privateEditing && !workingChanges ? 'default' : 'primary'" data-testid="document-finish" :disabled="saving || busy || staleDraft || discarding || !!changePreview" @click="finishEditing()">
+                  <template #icon><icon-tabler-arrow-left v-if="privateEditing && !workingChanges" /><icon-tabler-check v-else /></template>
+                  {{ t(privateEditing && !workingChanges ? 'page.documentBrowse.exitEditing' : 'page.documentBrowse.finishEditing') }}
+                </n-button>
+              </span>
             </div>
           </div>
           <n-input v-model:value="form.title" type="textarea" :autosize="{ minRows: 1, maxRows: 6 }" :maxlength="512" :readonly="!editable" size="large" :bordered="false" class="document-title" :input-props="{ 'aria-label': t('page.researchDocuments.titleLabel') }" data-testid="document-title" />
           <document-audience v-if="scope" compact :scope="scope" :name="doc.scope_name" />
+          <p v-if="privateEditing" class="draft-hint" :class="{ stale: staleDraft }" data-testid="document-draft-hint">
+            <icon-tabler-lock class="shrink-0" />
+            {{ staleDraft ? t('page.documentBrowse.draftStale') : draftExpiry ? t('page.documentBrowse.draftExpires', { date: draftExpiry }) : t('page.documentBrowse.draftHint') }}
+          </p>
           <div class="flex flex-wrap items-center gap-3 text-sm text-gray-600">
             <label class="flex items-center gap-2">{{ t('page.documentBrowse.recordedDate') }}
               <input type="date" :value="localDocumentDate(form.occurred_at || doc.created_at)" :disabled="!editable || saving" class="max-w-full min-h-9 border rounded px-2" data-testid="document-recorded-date" @change="changeDate(($event.target as HTMLInputElement).value)">
             </label>
-            <n-tag v-if="doc.state === 'submitted'" size="small" type="success">
+            <n-tag v-if="doc.state === 'submitted' && !workingChanges" size="small" type="success">
               {{ t('page.researchDocuments.submitted') }}
             </n-tag>
           </div>
@@ -968,6 +1118,15 @@ onBeforeUnmount(() => {
         </section>
       </template>
     </n-spin>
+    <n-modal :show="cancelOpen" preset="card" class="aira-dialog draft-confirm" :closable="!discarding" :mask-closable="!discarding" :title="t('page.documentBrowse.discardTitle')" @update:show="continueEditing">
+      <p>{{ t('page.documentBrowse.discardHint') }}</p>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2">
+          <n-button :disabled="discarding" data-testid="document-keep-editing" @click="continueEditing">{{ t('page.documentBrowse.keepEditing') }}</n-button>
+          <n-button type="error" :loading="discarding" data-testid="document-discard" @click="discardAndExit">{{ t('page.documentBrowse.discardExit') }}</n-button>
+        </div>
+      </template>
+    </n-modal>
     <template-editor-dialog v-if="showTemplate && scope && doc" :scope="scope" :source-document="doc" @close="showTemplate = false" @saved="showTemplate = false; notice = t('page.documentTemplates.saved'); templateDestination = $event" />
     <n-modal
       v-model:show="showValues"
@@ -1046,7 +1205,7 @@ onBeforeUnmount(() => {
         {{ t("page.researchDocuments.removedValues") }}:
         {{ changePreview.impact.removed_values.join(", ") }}
       </p>
-      <n-button type="primary" :loading="saving" @click="save(true)">
+      <n-button type="primary" :loading="saving" @click="privateEditing ? finishEditing(true) : save(true)">
         {{ t("page.researchDocuments.confirm") }}
       </n-button>
     </n-modal>
@@ -1192,6 +1351,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.edit-actions { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+.edit-actions :deep(.n-button) { min-height: 36px; }
+.draft-hint { display: flex; gap: 6px; align-items: center; color: #526887; font-size: 13px; }
+.draft-hint.stale { color: #994000; }
+.draft-confirm.aira-dialog { max-width: min(440px, 92vw); }
+
 .document-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1220,5 +1385,6 @@ onBeforeUnmount(() => {
   .document-actions { justify-content: flex-start; gap: 4px 6px; }
   .document-actions :deep(.n-button) { padding-inline: 8px; font-size: 13px; }
   .document-actions [data-testid="document-save-state"] { margin-right: auto; }
+  .edit-actions :deep(.n-button) { min-height: 40px; }
 }
 </style>

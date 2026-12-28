@@ -14,6 +14,14 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Switching panels within the same issue after a reload now preserves unsent progress without prompting to leave.
+
+- Keep edits to shared and submitted documents private until Done editing. Finishing or discarding removes the working copy immediately. Inactive copies expire after 30 days.
+
+- Read long documents in one column, return to the same document after editing, and open the latest project document from a linked revision. AIMD Editor 1.19.1 adds per-diagram editing and removes read-only drag handles.
+
+- With explicit single-project permission, MCP clients can create an AIMD document and optionally submit its first revision. Work notes can link an exact document version. Document reads no longer require Protocol access.
+
 - Cancel new issues and meeting action items from the form. Empty forms close immediately, and discarding entered details requires confirmation.
 
 - Confirm project meeting attendance with checkboxes, add walk-ins without granting access to restricted materials, and keep absent and unconfirmed people separate in the meeting record.

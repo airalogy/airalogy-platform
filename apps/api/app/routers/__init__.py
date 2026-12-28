@@ -25,6 +25,7 @@ from app.services.model_usage import (
     clear_platform_usage_tracking,
     configure_platform_usage_tracking,
 )
+from app.services.document_edit_drafts import run_draft_cleanup
 from app.services.resource_job_worker import run_persistent_job_worker
 
 from .access import router as access_router
@@ -162,6 +163,9 @@ log_path.parent.mkdir(parents=True, exist_ok=True)
 async def lifespan(_: FastAPI):
     configure_platform_usage_tracking()
     resource_job_stop = asyncio.Event()
+    draft_task = None if config.LOCAL_PREVIEW else asyncio.create_task(
+        run_draft_cleanup(resource_job_stop), name="document-draft-cleanup"
+    )
     resource_job_task = None if config.LOCAL_PREVIEW else asyncio.create_task(
         run_persistent_job_worker(resource_job_stop),
         name="resource-governance-jobs",
@@ -170,6 +174,8 @@ async def lifespan(_: FastAPI):
         yield
     finally:
         resource_job_stop.set()
+        if draft_task is not None:
+            await draft_task
         if resource_job_task is not None:
             await resource_job_task
         clear_platform_usage_tracking()

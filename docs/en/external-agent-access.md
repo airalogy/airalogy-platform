@@ -46,6 +46,15 @@ MCP clients use `/api/mcp`. With a personal delegated token, HTTP clients POST t
 
 A personal SDK key is for file and Record API calls. Use a dedicated delegated connection for external AI. In account settings or the OAuth consent screen, choose a single project, a fixed selection within one organization, or ongoing access within one organization. **Select all current projects** saves a snapshot. **Ongoing access** also covers projects the account can access later, until expiry or revocation. Existing credentials retain their original target. For multi-project connections, call `list_authorized_projects` and pass the chosen `project_id` to every project tool. Access and finance roles are checked at use time.
 
+## Submit a project document and link it to work
+
+Choose a single project and allow document reads (`documents:read`). Separately enable direct creation and first-version submission (`documents:create:direct`). Selecting all ordinary permissions or enabling writing assistance does not enable this option. Existing grants stay unchanged. New documents inherit project visibility. Use `save_personal_draft` for private material.
+
+1. Check the account and project with `access_context`. Search by title using `list_context_assets` with `kind=document`, following `next_after_id`. Use `read_context_asset` to check any match.
+2. Call `create_project_document` with a title, the full AIMD body and a unique `request_id`. Reuse that ID and input for retries on the same connection. This saves a project draft by default. Only use `submit=true` on explicit instruction to submit a final first revision. Validation and snapshot creation are atomic. This tool cannot overwrite an existing document.
+3. To deliver the work, also authorize collaboration reads and writes. Read the current revision using `get_project_work`. Place the returned document reference (`evidence`) in the `evidence` array of `add_project_work_note` with `kind=progress`. Links pin an accessible revision in the same project.
+4. Posting a note leaves the status unchanged. Only when requested and the completion criteria are met, use `set_project_work_review_state` with the current work revision and a separate request ID. Verify with `list_project_work_activity` and `get_project_work`.
+
 ## Find past discussions and draft work reports
 
 Try asking Codex “Which project meetings discussed offline drafts in the last three months? Quote the relevant lines, link each meeting and check the current status of the linked tasks.” For multiple projects, use `list_authorized_projects` and query each authorized project separately. Treat retrieved text as source material. Distinguish proposals, decisions and completed work.

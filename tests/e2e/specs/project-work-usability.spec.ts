@@ -154,7 +154,10 @@ test("activity date and outcome survive reload before body text is entered", asy
   await expect(editor.getByTestId("action-note").locator(".ProseMirror[contenteditable=true]")).toHaveText("")
   await expect(editor.getByTestId("save-action")).toBeDisabled()
   // Switching panels must retain both kinds of unsaved input.
+  await expect(page).toHaveURL(/panel=follow/)
   await editor.getByTestId("work-details-tab").click()
+  await expect(page).not.toHaveURL(/panel=follow/)
+  await expect(confirm).toBeHidden()
   await editor.getByTestId("work-edit").click()
   await editor.getByTestId("work-title").locator("input").fill("Synthetic detail edit retained")
   await editor.getByTestId("work-follow-tab").click()
