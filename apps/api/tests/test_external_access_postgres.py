@@ -155,7 +155,8 @@ async def grant(http, scope, *, user=None, scopes=None):
             "name": "Synthetic Agent",
             "scopes": scopes
             or sorted(
-                service.SCOPES - ORG_SCOPES - LEDGER_SCOPES - {service.DIRECT_NEW_PROTOCOL}
+                service.SCOPES - ORG_SCOPES - LEDGER_SCOPES
+                - {service.DIRECT_NEW_PROTOCOL, service.DIRECT_PROJECT_DOCUMENT}
             ),
             "expires_in_days": 1,
         },

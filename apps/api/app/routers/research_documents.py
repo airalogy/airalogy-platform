@@ -1087,6 +1087,28 @@ async def submit_document(
 ):
     entry, doc = await _context(db_session, current_user, document_id, write=True)
     _assert_revision(entry, params.expected_revision)
+    digest, snapshot = await _submission_snapshot(db_session, current_user, entry, doc)
+    if params.preview_digest != digest:
+        return {
+            "preview_digest": digest,
+            "snapshot": snapshot,
+            "requires_confirmation": True,
+        }
+    result = await _store_submission(db_session, current_user, entry, doc, digest, snapshot)
+    await db_session.commit()
+    return result
+
+
+async def submit_new_project_document(db_session, current_user, entry, doc):
+    """Called only inside an explicitly delegated create, never for a supplied document ID."""
+    if (entry.scope_type != "project" or entry.created_by_user_id != current_user.id
+            or entry.revision != 1 or doc.id != entry.id or doc.state != "draft"):
+        raise HTTPException(409, "Expected a new project document")
+    digest, snapshot = await _submission_snapshot(db_session, current_user, entry, doc)
+    return await _store_submission(db_session, current_user, entry, doc, digest, snapshot)
+
+
+async def _submission_snapshot(db_session, current_user, entry, doc):
     validation = await asyncio.to_thread(validate_document, "" if doc.format_version == "md.v1" else entry.body, doc.record_data)
     if not validation["valid"]:
         raise HTTPException(422, validation)
@@ -1108,21 +1130,19 @@ async def submit_document(
             "snapshot": snapshot,
         }
     )
-    if params.preview_digest != digest:
-        return {
-            "preview_digest": digest,
-            "snapshot": snapshot,
-            "requires_confirmation": True,
-        }
+    return digest, snapshot
+
+
+async def _store_submission(db_session, current_user, entry, doc, digest, snapshot):
     result = await db_session.scalar(
         select(ResearchDocumentSubmission).where(
-            ResearchDocumentSubmission.document_id == document_id,
+            ResearchDocumentSubmission.document_id == entry.id,
             ResearchDocumentSubmission.source_revision == entry.revision,
         )
     )
     if result is None:
         result = ResearchDocumentSubmission(
-            document_id=document_id,
+            document_id=entry.id,
             source_revision=entry.revision,
             snapshot=snapshot,
             digest=digest,
@@ -1130,7 +1150,7 @@ async def submit_document(
         )
         db_session.add(result)
     doc.state = "submitted"
-    await db_session.commit()
+    await db_session.flush()
     return {
         "submission_id": str(result.id),
         "source_revision": result.source_revision,

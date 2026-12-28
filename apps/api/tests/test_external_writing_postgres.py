@@ -193,3 +193,85 @@ def test_project_record_search_matches_only_visible_latest_values():
             assert (await call(http, token, "search_records", q="17")).json()["items"]
             assert not (await call(http, token, "search_records", number=33)).json()["items"]
     asyncio.run(scenario())
+
+
+def test_project_document_creation_and_pinned_work_delivery():
+    async def scenario():
+        async with database() as sessions, client(sessions) as http:
+            scope = await seed(sessions)
+            base = ["collaboration:read", "collaboration:write", "documents:read"]
+            create = "create_project_document"
+            args = {
+                "title": "Quarterly plan", "submit": True, "request_id": str(uuid4()),
+                "body": "# 计划\n\n```mermaid\ngantt\n    评审 :2027-03-31, 1d\n```\n",
+            }
+            old = (await grant(http, scope, scopes=[*base, "writing:assist"]))["token"]
+            assert create not in (await call(http, old, "access_context")).json()["writing_tools"]
+            assert (await call(http, old, create, **args)).status_code == 403
+            for target in (
+                {"project_id": str(scope.project.id), "scopes": ["documents:create:direct"]},
+                {"organization_id": str(scope.lab.id), "project_coverage": "accessible",
+                 "scopes": [*base, "documents:create:direct"]},
+            ):
+                response = await http.post(
+                    "/external-access/grants", headers=browser(scope.owner),
+                    json={"name": "Invalid", "expires_in_days": 1, **target},
+                )
+                assert response.status_code == 422
+            token = (await grant(http, scope, scopes=[*base, "documents:create:direct"]))["token"]
+            http.headers.update(delegated(token))
+            async with streamable_http_client("http://test/mcp", http_client=http) as (r, w, _):
+                async with ClientSession(r, w) as agent:
+                    await agent.initialize()
+                    names = {tool.name for tool in (await agent.list_tools()).tools}
+                    assert {create, "list_context_assets", "read_context_asset"} <= names
+                    assert "save_personal_draft" not in names
+                    assert "list_protocols" not in names
+                    invalid_body = {**args, "request_id": str(uuid4()), "body": "{{var|temperature: }}"}
+                    assert (await agent.call_tool(create, invalid_body)).isError
+                    receipt = (await agent.call_tool(create, args)).structuredContent
+                    assert receipt["scope_type"] == "project" and receipt["state"] == "submitted"
+                    assert receipt["source_revision"] == 1 and receipt["submission_id"]
+                    draft = (await agent.call_tool(create, {
+                        "request_id": str(uuid4()), "title": "Draft only", "body": "Test"
+                    })).structuredContent
+                    assert draft["state"] == "draft" and "submission_id" not in draft
+                    assert receipt["project_id"] == str(scope.project.id)
+                    assert (await agent.call_tool(create, args)).structuredContent == receipt
+                    assert (await agent.call_tool(create, {**args, "title": "Replace"})).isError
+                    assert (await agent.call_tool(create, {**args, "project_id": str(uuid4())})).isError
+                    found = (await agent.call_tool("list_context_assets", {
+                        "kind": "document", "q": args["title"],
+                    })).structuredContent
+                    assert [item["id"] for item in found["items"]] == [receipt["id"]]
+                    source = (await agent.call_tool("read_context_asset", {
+                        "kind": "document", "id": receipt["id"],
+                    })).structuredContent
+                    assert source["body"] == args["body"]
+                    assert receipt["evidence"] == {"kind": "document", "id": receipt["id"], "version": "1"}
+
+            task = str(uuid4())
+            created = await call(http, token, "create_project_work", id=task, title="Prepare plan", acceptance="Plan delivered")
+            assert created.status_code == 200, created.text
+            note = {
+                "id": task, "kind": "progress", "expected_revision": 1,
+                "request_id": str(uuid4()), "body": "Draft ready", "evidence": [receipt["evidence"]],
+            }
+            for change in ({"id": str(uuid4())}, {"version": "2"}, {"version": "latest"}):
+                invalid = {**note, "evidence": [{**receipt["evidence"], **change}]}
+                assert (await call(http, token, "add_project_work_note", **invalid)).status_code in (404, 422)
+            delivered = await call(http, token, "add_project_work_note", **note)
+            assert delivered.status_code == 200, delivered.text
+            assert (await call(http, token, "add_project_work_note", **note)).json()["replayed"]
+            assert (await call(http, token, "get_project_work", id=task)).json()["state"] == "pending"
+            history = (await call(http, token, "list_project_work_activity", id=task)).json()
+            link = history["events"][0]["payload"]["evidence"][0]
+            assert link["href"] == f"/research-documents/{receipt['id']}?revision=1"
+            close = {
+                "id": task, "expected_revision": delivered.json()["revision"], "state": "done",
+                "request_id": str(uuid4()), "change_reason": "Draft delivered",
+            }
+            assert (await call(http, token, "set_project_work_review_state", **close)).status_code == 200
+            assert (await call(http, token, "get_project_work", id=task)).json()["state"] == "done"
+
+    asyncio.run(scenario())

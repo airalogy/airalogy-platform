@@ -52,6 +52,17 @@ def test_meeting_task_upgrade_preserves_existing_scopes_and_tool_shapes():
         assert desc["securitySchemes"] == [{"type": "oauth2", "scopes": scopes}]
 
 
+def test_project_document_submission_requires_explicit_authorization():
+    desc = delegated_schema("create_project_document", False)
+    assert desc["securitySchemes"] == [
+        {"type": "oauth2", "scopes": ["documents:read", "documents:create:direct"]}
+    ]
+    fields = desc["inputSchema"]["properties"]
+    assert set(fields) == {"request_id", "title", "body", "submit"}
+    assert fields["submit"]["default"] is False
+    assert "evidence" in delegated_schema("add_project_work_note", False)["inputSchema"]["properties"]
+
+
 def test_meeting_extension_tool_boundaries():
     def fields(name):
         return delegated_schema(name, False)["inputSchema"]["properties"]

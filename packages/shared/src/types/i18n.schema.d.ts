@@ -504,6 +504,10 @@ declare namespace I18n {
       saveDirectly: string
       directSaveHint: string
       directSaveUnavailable: string
+      createProjectDocument: string
+      projectDocumentHint: string
+      projectDocumentUnavailable: string
+      firstProjectDocument: string
       firstDirectUpload: string
       directMeetingUpload: string
       minutesFormat: string

@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- With explicit single-project permission, MCP clients can create an AIMD document and optionally submit its first revision. Work notes can link an exact document version. Document reads no longer require Protocol access.
+
 - Cancel new issues and meeting action items from the form. Empty forms close immediately, and discarding entered details requires confirmation.
 
 - Confirm project meeting attendance with checkboxes, add walk-ins without granting access to restricted materials, and keep absent and unconfirmed people separate in the meeting record.

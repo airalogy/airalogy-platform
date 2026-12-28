@@ -129,12 +129,19 @@ class WorkHistory(Identity):
     page: int = Field(default=1, ge=1, le=100000)
 
 
+class DocumentReference(Strict):
+    kind: Literal["document"]
+    id: UUID
+    version: str = Field(pattern=r"^[1-9][0-9]{0,8}$")
+
+
 class WorkNote(Identity):
     request_id: UUID
     expected_revision: int = Field(ge=1)
     kind: Literal["comment", "progress"]
     body: str = Field(min_length=1, max_length=20000, pattern=r"\S")
     reply_to: UUID | None = None
+    evidence: list[DocumentReference] = Field(default_factory=list, max_length=50)
 
 
 class WorkReviewState(Identity):
@@ -269,7 +276,8 @@ COLLABORATION_TOOLS = {
         "Append a project-visible comment or progress note the user asked to share. "
         "Never copy a private chat. Use the current revision and a stable request ID. "
         "To reply, set kind=comment and reply_to to a comment or progress event id from list_project_work_activity. "
-        "Does not change assignment, status or acceptance.",
+        "With documents:read, attach evidence as a list of same-project document references "
+        "with exact version strings. Does not change assignment, status or acceptance.",
         WorkNote,
         False,
     ),
@@ -417,7 +425,9 @@ async def tool_call(db, access, name, args):
             history = await project_work.activity(identity, access.user, db, page=args.page)
             result = {"id": str(identity), **history}
         elif name == "add_project_work_note":
-            note = WorkActivity(**args.model_dump(exclude={"id"}))
+            if args.evidence:
+                scope(access, "documents:read")
+            note = WorkActivity(**args.model_dump(mode="json", exclude={"id"}))
             receipt = await project_work.add_activity_impl(identity, note, access.user, db)
             result = {
                 "id": str(identity),

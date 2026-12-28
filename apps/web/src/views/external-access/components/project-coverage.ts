@@ -3,13 +3,14 @@ import type { ExternalDashboard } from "@/service/api/external-access"
 import { canManageCash, canManageContracts } from "@/service/api/project-operations"
 import { $t } from "@airalogy/shared/locales"
 
+export const directDocumentScope = "documents:create:direct"
 export const directMeetingScope = "meetings:upload:direct"
 
 export const directProtocolScope = "protocols:create:direct"
 export const protocolAuthorScopes = ["protocols:read", "protocols:source", "protocols:candidate", "protocols:publish"]
 
 export function isDirectScope(scope: string) {
-  return scope === directMeetingScope || scope === directProtocolScope
+  return scope === directDocumentScope || scope === directMeetingScope || scope === directProtocolScope
 }
 
 export type Coverage = "single" | "selected" | "accessible"
@@ -39,7 +40,7 @@ export function eligibleScope(scope: string, projects: Project[], ongoing: boole
       return p.can_record !== false
     if (["collaboration:read", "review:read", "writing:assist", "transcripts:search"].includes(scope))
       return p.can_collaborate !== false
-    if (scope === "collaboration:write" || scope === "meetings:upload" || scope === directMeetingScope)
+    if (scope === "collaboration:write" || scope === "meetings:upload" || scope === directMeetingScope || scope === directDocumentScope)
       return p.can_collaborate !== false && p.can_write_collaboration !== false
     if (scope === "contracts:create")
       return canManageContracts(p.cash_role)
@@ -94,6 +95,7 @@ const scopeLabels = {
   "analysis:write": "externalResearch.writeAnalysis",
   "records:complex": "externalResearch.complex",
   "knowledge:read": "externalResearch.knowledge",
+  [directDocumentScope]: "externalAccess.createProjectDocument",
   "documents:read": "externalResearch.documents",
   "materials:read": "externalResearch.materials",
   "files:read": "externalResearch.files",
