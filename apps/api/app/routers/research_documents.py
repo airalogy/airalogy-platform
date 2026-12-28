@@ -35,6 +35,7 @@ from app.models.protocol_version import ProtocolVersion
 from app.models.research_document import (
     ResearchDocument,
     ResearchDocumentDerivation,
+    ResearchDocumentEditDraft,
     ResearchDocumentSubmission,
 )
 from app.models.research_log import (
@@ -53,6 +54,7 @@ from app.routers.research_materials import (
 )
 from app.services.browser_paths import project_browser_path
 from app.services.document_browse import date_bounds
+from app.services.document_edit_drafts import LIFETIME
 from app.services.knowledge import (
     assert_research_file_upload_quota,
     authorize_research_file,
@@ -85,7 +87,6 @@ def _project_document_url(lab, project, document_id: UUID) -> str | None:
     return f"{project_browser_path(lab.uid, project.uid)}/documents?read={document_id}&standalone=1"
 
 
-
 class DocumentCreate(DocumentContent):
     id: UUID = Field(default_factory=uuid4)
     scope_type: ResearchLogScope
@@ -102,6 +103,18 @@ class DocumentUpdate(DocumentContent):
     expected_revision: int = Field(ge=1)
     preview_digest: str | None = Field(default=None, min_length=64, max_length=64)
     change_summary: str = Field(default="Edited", min_length=1, max_length=4000)
+
+
+class EditingDraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_revision: int = Field(ge=1)
+    token: UUID | None = None
+    content: DocumentContent
+
+
+class DocumentSave(DocumentUpdate):
+    # Absent for existing API clients. Explicit null means no working copy existed.
+    edit_token: UUID | None = None
 
 
 class RevisionRequest(BaseModel):
@@ -964,10 +977,84 @@ async def preview_document(
     return await asyncio.to_thread(_update_preview, entry, doc, params)
 
 
+async def _editing_draft(db, user, document_id):
+    draft = await db.get(
+        ResearchDocumentEditDraft, (document_id, user.id), populate_existing=True, with_for_update=True
+    )
+    if draft and draft.updated_at + LIFETIME <= datetime.now(UTC):
+        await db.delete(draft)
+        await db.flush()
+        return None
+    return draft
+
+
+def _require_edit_token(draft, token):
+    if (draft.token if draft else None) != token:
+        raise HTTPException(409, "Working copy changed. Reload before continuing.")
+
+
+@router.get("/{document_id}/editing-draft")
+async def get_editing_draft(document_id: UUID, current_user: CurrentUser, db_session: DBSession):
+    entry, _ = await _context(db_session, current_user, document_id, write=True)
+    draft = await _editing_draft(db_session, current_user, document_id)
+    if not draft:
+        return {"draft": None}
+    files = []
+    for file_id in draft.content["file_ids"]:
+        try:
+            files.extend(await _files(db_session, current_user, entry, [file_id]))
+        except HTTPException:
+            files.append({"id": file_id, "unavailable": True})
+    return {"draft": {
+        "files": files,
+        "expires_at": draft.updated_at + LIFETIME,
+        "base_revision": draft.base_revision,
+        "token": str(draft.token),
+        "content": draft.content,
+    }}
+
+
+@router.put("/{document_id}/editing-draft")
+async def save_editing_draft(
+    document_id: UUID, params: EditingDraftRequest, current_user: CurrentUser, db_session: DBSession,
+):
+    # The same document lock serializes saves, discards and publication across tabs.
+    entry, _ = await _context(db_session, current_user, document_id, write=True)
+    _assert_revision(entry, params.base_revision)
+    draft = await _editing_draft(db_session, current_user, document_id)
+    _require_edit_token(draft, params.token)
+    if draft and draft.base_revision != params.base_revision:
+        raise HTTPException(409, "Review the earlier working copy first.")
+    await _files(db_session, current_user, entry, params.content.file_ids)
+    if not draft:
+        draft = ResearchDocumentEditDraft(
+            document_id=document_id, user_id=current_user.id, base_revision=params.base_revision,
+        )
+        db_session.add(draft)
+    token = uuid4()
+    draft.token = token
+    draft.content = params.content.model_dump(mode="json")
+    draft.updated_at = datetime.now(UTC)
+    await db_session.commit()
+    return {"token": str(token), "expires_at": draft.updated_at + LIFETIME}
+
+
+@router.delete("/{document_id}/editing-draft")
+async def discard_editing_draft(
+    document_id: UUID, token: UUID, current_user: CurrentUser, db_session: DBSession,
+):
+    await _context(db_session, current_user, document_id, write=True)
+    draft = await _editing_draft(db_session, current_user, document_id)
+    _require_edit_token(draft, token)
+    await db_session.delete(draft)
+    await db_session.commit()
+    return {"discarded": True}
+
+
 @router.put("/{document_id}")
 async def update_document(
     document_id: UUID,
-    params: DocumentUpdate,
+    params: DocumentSave,
     current_user: CurrentUser,
     db_session: DBSession,
 ):
@@ -994,6 +1081,13 @@ async def update_document_in_transaction(document_id, params, current_user, db_s
     ):
         raise HTTPException(409, {"code": "definition_review_required", **preview})
     await _files(db_session, current_user, entry, params.file_ids)
+    if isinstance(params, DocumentSave) and "edit_token" in params.model_fields_set:
+        draft = await _editing_draft(db_session, current_user, document_id)
+        _require_edit_token(draft, params.edit_token)
+        if draft:
+            if draft.base_revision != params.expected_revision:
+                raise HTTPException(409, "Working copy is based on an earlier revision.")
+            await db_session.delete(draft)
     entry.title, entry.body, entry.kind = proposed.title, proposed.body, proposed.kind
     if params.occurred_at:
         entry.occurred_at = params.occurred_at

@@ -626,3 +626,83 @@ def test_legacy_md_changes_only_on_save_and_restore_creates_an_aimd_revision():
                 assert old.snapshot == preview["snapshot"]
 
     asyncio.run(exercise())
+
+def test_private_edit_drafts_isolate_cancel_publish_and_expire():
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.research_document import ResearchDocumentEditDraft as Draft
+    from app.services.document_edit_drafts import expire_batch
+
+    async def exercise():
+        async with database() as sessions:
+            scope = await seed_analysis(sessions, public=True)
+            key, actor = uuid4(), scope.recorder
+
+            async def store(db, token=None, body="Private edit", base=1):
+                return await api.save_editing_draft(
+                    key,
+                    api.EditingDraftRequest(
+                        base_revision=base, token=token,
+                        content=api.DocumentContent(title="Plan", body=body),
+                    ),
+                    actor, db,
+                )
+
+            async with sessions() as db:
+                await api.create_document(
+                    api.DocumentCreate(id=key, scope_type="project", project_id=scope.project.id,
+                                       title="Plan", body="Shared"),
+                    actor, db,
+                )
+                assert await api.get_editing_draft(key, actor, db) == {"draft": None}
+                first = UUID((await store(db))["token"])
+                saved = await store(db, first, "Private replacement")
+                second = UUID(saved["token"])
+                assert first != second
+                assert saved["expires_at"] > datetime.now(UTC) + timedelta(days=29)
+                draft = (await api.get_editing_draft(key, actor, db))["draft"]
+                assert draft["content"]["body"] == "Private replacement"
+                assert (await db.scalar(select(func.count()).select_from(Draft).where(Draft.document_id == key))) == 1
+                visible = await api.get_document(key, scope.owner, db)
+                assert visible["body"] == "Shared" and visible["revision"] == 1
+                assert "Private replacement" not in str(visible)
+                with pytest.raises(HTTPException):
+                    await api.get_editing_draft(key, scope.owner, db)
+                with pytest.raises(HTTPException):
+                    await api.discard_editing_draft(key, second, scope.owner, db)
+                with pytest.raises(HTTPException) as stale:
+                    await store(db, first)
+                assert stale.value.status_code == 409
+                with pytest.raises(HTTPException):
+                    await api.discard_editing_draft(key, first, actor, db)
+                with pytest.raises(HTTPException):
+                    await api.update_document(
+                        key, api.DocumentSave(title="Wrong tab", expected_revision=1, edit_token=first), actor, db
+                    )
+                await api.discard_editing_draft(key, second, actor, db)
+                assert (await api.get_document(key, actor, db))["revision"] == 1
+                token = UUID((await store(db))["token"])
+                result = await api.update_document(
+                    key, api.DocumentSave(title="Plan", body="Ready", expected_revision=1, edit_token=token), actor, db
+                )
+                assert result["revision"] == 2 and result["body"] == "Ready"
+                assert (await api.get_editing_draft(key, actor, db))["draft"] is None
+                assert (await api.get_document(key, scope.owner, db))["body"] == "Ready"
+                with pytest.raises(HTTPException) as old:
+                    await store(db)
+                assert old.value.status_code == 409
+                await store(db, base=2)
+                row = await db.get(Draft, (key, actor.id))
+                row.updated_at = datetime.now(UTC) - timedelta(days=29)
+                await db.commit()
+                await expire_batch(db)
+                assert (await api.get_editing_draft(key, actor, db))["draft"]
+                row.updated_at = datetime.now(UTC) - timedelta(days=31)
+                await db.commit()
+                assert await expire_batch(db) >= 1
+                assert (await api.get_editing_draft(key, actor, db))["draft"] is None
+                assert (await api.get_document(key, actor, db))["revision"] == 2
+                history = await api.document_revisions(key, actor, db)
+                assert len(history["items"]) == 2 and "Private" not in str(history)
+
+    asyncio.run(exercise())
