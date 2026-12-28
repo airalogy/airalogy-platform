@@ -143,10 +143,35 @@ export function createResearchDocument(
 export function getResearchDocument(id: string) {
   return documentRequest<ResearchDocument>({ url: `/research-documents/${id}` })
 }
+export interface EditDraftReceipt { token: string, expires_at: string }
+
+export function getEditDraft(id: string) {
+  return documentRequest<{ draft: null | (EditDraftReceipt & {
+    content: DocumentContent
+    base_revision: number
+    files: Material[]
+  }) }>({ url: `/research-documents/${id}/editing-draft` })
+}
+export function saveEditDraft(id: string, base: number, token: string | undefined, content: DocumentContent) {
+  return documentRequest<EditDraftReceipt>({
+    url: `/research-documents/${id}/editing-draft`,
+    method: "PUT",
+    data: { base_revision: base, token, content },
+  })
+}
+export function discardEditDraft(id: string, token: string) {
+  return documentRequest<{ discarded: boolean }>({
+    url: `/research-documents/${id}/editing-draft`,
+    method: "DELETE",
+    params: { token },
+  })
+}
+
 export function saveResearchDocument(
   id: string,
   data: DocumentContent & {
     expected_revision: number
+    edit_token?: string | null
     preview_digest?: string
     change_summary?: string
   },

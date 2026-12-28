@@ -6245,6 +6245,17 @@ declare namespace I18n {
         previous: string
         next: string
         openInProject: string
+        exitEditing: string
+        cancelEditing: string
+        draftSaved: string
+        draftHint: string
+        draftExpires: string
+        draftStale: string
+        finishFirst: string
+        discardTitle: string
+        discardHint: string
+        keepEditing: string
+        discardExit: string
         finishEditing: string
         backList: string
         edit: string

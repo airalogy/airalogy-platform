@@ -88,7 +88,11 @@ Open **Documents** in the sidebar to see **All visible**. Each result shows wher
 
 **New document** saves one copy. In **All visible**, the destination defaults to your personal space. In an all-project or multi-project view, select one writable project first. When viewing a single location, new documents use that location. Check the destination and audience in the dialog before creating a document.
 
-Personal documents are private. Project documents are visible to authorized Project members and the Lab Owner/Managers; Lab documents are visible to Lab members. Working drafts follow the same audience. Only the author can revise a document, and public Project visibility does not publish documents.
+Personal documents are private. Project documents are visible to authorized Project members and the Lab Owner/Managers; Lab documents are visible to Lab members. The initial title and content are visible to this audience. Edits stay private until you choose Done editing. A public Project does not make these documents public.
+
+For Project and Lab documents and submitted personal documents, the first change starts one private working copy per author and document. Attachments use existing file references. Reopen the editor after leaving or refreshing to resume. The copy expires 30 days after the last change. Viewing it does not extend the deadline.
+
+Use **Exit editing** to return without changes. Confirm **Cancel editing** to discard the copy immediately and leave the shared document and history untouched. **Done editing** saves one revision and clears the copy. Submitted snapshots stay unchanged. Unsubmitted personal documents continue to autosave directly without this expiry.
 
 Set **Record date** to when the experiment, meeting or research happened, including historical work. Editing prose changes **Updated**, not the record date. Date filters and day headings use your device's timezone, including daylight-saving boundaries. **Recently updated** helps resume work; **By record date** groups notes chronologically. **Browse calendar** shows matching document counts for the selected month and current search/type. Choosing a day applies a date filter; **Clear dates** returns to the wider list.
 

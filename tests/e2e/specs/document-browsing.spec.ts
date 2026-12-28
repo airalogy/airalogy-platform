@@ -76,6 +76,7 @@ test("date browsing reads across pages, retains context, and uses one date share
 })
 
 test("new historical Project documents disclose their draft audience before creation", async ({ page }) => {
+  const audience = process.env.E2E_DEPLOYMENT_MODE === "single_organization" ? "Organization Owners/Managers" : "Lab Owners/Managers"
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
   await page.goto("/research-documents")
   await page.getByTestId("documents-location-project").click()
@@ -83,15 +84,15 @@ test("new historical Project documents disclose their draft audience before crea
   await page.locator(".n-base-select-option:visible").first().click()
   await page.keyboard.press("Escape")
   await expect(page).toHaveURL(/project_id=/)
-  await expect(page.getByTestId("document-audience")).toContainText("Lab Owners/Managers")
+  await expect(page.getByTestId("document-audience")).toContainText(audience)
   await page.getByTestId("new-research-document").click()
-  await expect(page.getByRole("dialog").getByTestId("document-audience")).toContainText("Working drafts share this audience")
+  await expect(page.getByRole("dialog").getByTestId("document-audience")).toContainText("Edits stay private until you choose Done editing")
   await page.getByTestId("new-document-options").locator("summary").click()
   await page.getByTestId("new-document-date").fill("2025-01-01")
   await page.getByTestId("new-document-title").locator("input").fill("Synthetic historical Project note")
   await page.getByTestId("create-document-confirm").click()
   await expect(page.getByTestId("document-recorded-date")).toHaveValue("2025-01-01")
-  await expect(page.getByTestId("document-audience")).toContainText("Lab Owners/Managers")
+  await expect(page.getByTestId("document-audience")).toContainText(audience)
   await page.reload()
   await expect(page.getByTestId("document-recorded-date")).toHaveValue("2025-01-01")
 })

@@ -14,7 +14,9 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
-- Read long documents in one column, return to the same document after editing, and open the latest project document from a linked revision. AIMD Editor 1.19.0 adds per-diagram editing and removes read-only drag handles.
+- Keep edits to shared and submitted documents private until Done editing. Finishing or discarding removes the working copy immediately. Inactive copies expire after 30 days.
+
+- Read long documents in one column, return to the same document after editing, and open the latest project document from a linked revision. AIMD Editor 1.19.1 adds per-diagram editing and removes read-only drag handles.
 
 - With explicit single-project permission, MCP clients can create an AIMD document and optionally submit its first revision. Work notes can link an exact document version. Document reads no longer require Protocol access.
 
