@@ -83,10 +83,13 @@ const loading = ref(true)
 const error = ref("")
 const notice = ref("")
 type Panel = "details" | "follow" | "links"
-const panel = ref<Panel>(props.followOnOpen ? "follow" : "details")
+const initialPanel = route.name === "project-work" && props.itemId && route.query.item === props.itemId
+  ? route.query.panel
+  : undefined
+const panel = ref<Panel>(initialPanel === "links" ? "links" : initialPanel === "follow" || props.followOnOpen ? "follow" : "details")
 const editorElement = ref<HTMLElement>()
 // Mount history on demand. Keep the same composer and draft when switching tabs.
-const openedFollow = ref(!!props.followOnOpen)
+const openedFollow = ref(panel.value === "follow")
 async function switchPanel(next: Panel, focus = false) {
   if (busy.value || composer.value?.writing || next === panel.value)
     return
@@ -94,6 +97,9 @@ async function switchPanel(next: Panel, focus = false) {
   if (next === "follow")
     openedFollow.value = true
   panel.value = next
+  if (route.name === "project-work" && props.itemId && route.query.item === props.itemId) {
+    void router.replace({ name: "project-work", params: route.params, query: { ...route.query, panel: next === "details" ? undefined : next } })
+  }
   await nextTick()
   editorElement.value?.scrollIntoView({ block: "start" })
   if (focus)

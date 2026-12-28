@@ -34,6 +34,8 @@ gantt
 
 The chart uses dates and dependencies written in the document. Project work item changes do not update it automatically. Each saved version draws its own chart from the source in that version. The `todayMarker off` line hides the moving current date marker.
 
+Visual editing displays the diagram by default. Select **Edit diagram** above a diagram to edit its Mermaid source with a live preview.
+
 On narrow screens, select **Actual size** to scroll across the chart. Download an SVG or PNG for readers without Mermaid support. An exported `.aimd` file keeps the editable code block.
 
 ## Record one experiment
@@ -90,7 +92,9 @@ Personal documents are private. Project documents are visible to authorized Proj
 
 Set **Record date** to when the experiment, meeting or research happened, including historical work. Editing prose changes **Updated**, not the record date. Date filters and day headings use your device's timezone, including daylight-saving boundaries. **Recently updated** helps resume work; **By record date** groups notes chronologically. **Browse calendar** shows matching document counts for the selected month and current search/type. Choosing a day applies a date filter; **Clear dates** returns to the wider list.
 
-Select a document to read its prose, saved fields and attachments. Desktop screens show the list beside the reading pane; narrow screens show one document at a time. **Previous document / Next document** continue across list pages using the same scope, search and date filters. **Edit document** opens the existing editor with its normal autosave and unsaved-change protection. Returning preserves the browsing context; if an edit moves the document outside the current filter, the list explains that instead of silently changing the filter. Browsing does not write or submit data. The Log timeline references the same document and occurrence time.
+In the document center, select the project name or **Open in project documents** to open that document in its project. Issue updates keep the revision linked at the time. Choose **Open latest in project documents** in the preview to see subsequent changes. Use your browser’s Back button to return to the issue or filtered list.
+
+Select a document to read its prose, saved fields and attachments. The document fills the reading area and scrolls with the page. **Done editing** saves your changes and returns to the document. **Back to list** restores the browsing context. **Previous document / Next document** continue across list pages using the same scope, search and date filters. **Edit document** opens the existing editor with its normal autosave and unsaved-change protection. Returning preserves the browsing context; if an edit moves the document outside the current filter, the list explains that instead of silently changing the filter. Browsing does not write or submit data. The Log timeline references the same document and occurrence time.
 
 ## Focused writing and optional actions
 

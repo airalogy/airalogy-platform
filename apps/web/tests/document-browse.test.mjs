@@ -7,7 +7,7 @@ import ts from "typescript"
 
 const source = readFileSync(new URL("../src/utils/documentBrowse.ts", import.meta.url), "utf8")
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
-const { localDocumentDate, documentDateInstant, documentBrowseQuery } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`)
+const { localDocumentDate, documentDateInstant, documentBrowseQuery, documentHeadingLength } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`)
 
 test("record dates follow the viewer's calendar and preserve the local time when changed", () => {
   const previous = process.env.TZ
@@ -71,4 +71,12 @@ test("recent templates retain bounded identifiers without cached content or dupl
   assert.deepEqual(recentTemplateIds("broken"), [])
   assert.deepEqual(recentTemplateIds("{\"title\":\"not an array\"}"), [])
   assert.equal(recentTemplateIds(JSON.stringify(Array.from({ length: 8 }, (_, i) => `10000000-0000-4000-8000-00000000000${i}`))).length, 4)
+})
+
+test("only a matching first heading is redundant in a document preview", () => {
+  assert.equal(documentHeadingLength("# Plan\r\nDetails", "Plan"), 8)
+  assert.equal(documentHeadingLength("# Plan", "Plan"), 6)
+  assert.equal(documentHeadingLength("# Plan A\n", "Plan"), 0)
+  assert.equal(documentHeadingLength("## Plan\n", "Plan"), 0)
+  assert.equal(documentHeadingLength("Intro\n# Plan", "Plan"), 0)
 })

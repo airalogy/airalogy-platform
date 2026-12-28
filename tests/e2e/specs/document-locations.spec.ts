@@ -25,6 +25,7 @@ test("document center filters multiple projects and requires a single destinatio
         id: s.name || "personal",
         scope_type: s.scope_type,
         scope_name: s.name,
+        project_document_url: "project_id" in s ? `/projects/${s.project_id}/documents?read=sample&standalone=1` : null,
         title: "Research notes",
         kind: "document",
         state: "draft",
@@ -39,6 +40,10 @@ test("document center filters multiple projects and requires a single destinatio
   await expect(ui("document-origin")).toHaveCount(5)
   await expect(ui("document-origin").first()).toContainText("Only you")
   await expect(ui("document-origin").nth(1)).toContainText("Sample team")
+  await expect(ui("document-origin").first()).not.toHaveAttribute("href")
+  await expect(ui("document-origin").nth(1)).not.toHaveAttribute("href")
+  await expect(ui("document-origin").nth(2)).toHaveAttribute("href", "/projects/Alpha/documents?read=sample&standalone=1")
+  await expect(ui("document-origin").nth(2)).not.toHaveAttribute("target", "_blank")
   await expect(ui("document-list-more")).toHaveCount(0)
   await expect(ui("document-import")).toHaveCount(0)
   await ui("documents-location-project").click()

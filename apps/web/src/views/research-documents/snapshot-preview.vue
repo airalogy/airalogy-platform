@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
+import { documentHeadingLength } from "@/utils/documentBrowse"
 import SnapshotBody from "./snapshot-body.vue"
 
 const props = defineProps<{ snapshot?: Record<string, unknown> }>()
@@ -23,8 +24,8 @@ function display(value: unknown) {
 </script>
 
 <template>
-  <section class="max-h-55vh overflow-y-auto rounded-lg bg-gray-50 p-4">
-    <h3 class="aira-type-card-title break-words">
+  <section class="snapshot-content max-h-55vh overflow-y-auto rounded-lg bg-gray-50 p-4">
+    <h3 v-if="!documentHeadingLength(String(content.body ?? ''), content.title)" class="aira-type-card-title break-words">
       {{ content.title }}
     </h3>
     <snapshot-body :snapshot="content" />
@@ -46,3 +47,11 @@ function display(value: unknown) {
     </dl>
   </section>
 </template>
+
+<style scoped>
+.snapshot-content :deep(h1) {
+  font-size: clamp(1.2rem, 3vw, 1.5rem);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+</style>

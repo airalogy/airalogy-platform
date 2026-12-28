@@ -35,3 +35,9 @@ export function documentBrowseQuery(query: Record<string, unknown>) {
   }
   return result
 }
+
+/** Elide a repeated title only in formatted views. Keep the original source intact. */
+export function documentHeadingLength(body: string, title: unknown) {
+  const first = /^# ([^\r\n]+)(?:\r?\n|$)/.exec(body)
+  return first && first[1]?.trimEnd() === title ? first[0].length : 0
+}

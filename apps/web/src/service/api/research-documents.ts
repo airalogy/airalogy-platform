@@ -37,6 +37,7 @@ export interface Material {
 export interface ResearchDocument extends DocumentContent, ResearchLogScopeParams {
   overview_pin?: boolean
   meeting_id?: string | null
+  project_document_url?: string | null
   meeting_url?: string | null
   id: string
   revision: number
@@ -56,6 +57,7 @@ export interface DocumentSummary {
   scope_name?: string
   lab_id?: string | null
   project_id?: string | null
+  project_document_url?: string | null
   meeting_url?: string | null
   meeting_status?: "held" | "planned" | "cancelled" | null
   id: string

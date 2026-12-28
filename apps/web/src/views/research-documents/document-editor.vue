@@ -115,16 +115,42 @@ const scope = computed(() =>
 )
 const editable = computed(() => Boolean(doc.value?.can_edit))
 const fromReports = computed(() => features.enabled("reports") && route.query.from === "work-reports")
-const returnTarget = computed(() => {
-  if (fromReports.value)
-    return { name: "my-work" as const, query: { view: "reports" } }
+function documentTarget(read: boolean) {
   const filters = documentBrowseQuery(route.query)
+  delete filters.read
+  if (read && doc.value) {
+    filters.read = doc.value.id
+    if (route.query.browse !== "1")
+      filters.standalone = "1"
+  }
+  const { projectUid, labUid } = route.query
+  const validUid = (value: unknown): value is string => typeof value === "string" && /^[\w-]+$/.test(value)
+  if (route.query.browse === "1" && doc.value?.project_id && validUid(projectUid) && (instance.isSingleOrganization || validUid(labUid))) {
+    const params = instance.isSingleOrganization ? { projectUid } : { projectUid, labUid: String(labUid) }
+    return { name: "project-documents" as const, params, query: filters }
+  }
   if (!filters.range && doc.value?.project_id)
     filters.project_id = doc.value.project_id
   else if (!filters.range && doc.value?.lab_id)
     filters.lab_id = doc.value.lab_id
   return { name: "research-documents" as const, query: { tab: "documents", ...filters } }
+}
+const returnTarget = computed(() => {
+  if (fromReports.value)
+    return { name: "my-work" as const, query: { view: "reports" } }
+  return documentTarget(!editable.value && !!route.query.browse)
 })
+async function finishEditing() {
+  if (!doc.value || saving.value || busy.value || changePreview.value)
+    return
+  flushVisualContent()
+  if (dirty.value && !(await save()))
+    return
+  // Preserve changes typed while the request was in flight.
+  flushVisualContent()
+  if (!dirty.value)
+    await router.replace(documentTarget(true))
+}
 function changeDate(day: string) {
   if (!form.value || !editable.value)
     return
@@ -728,8 +754,9 @@ onBeforeUnmount(() => {
         </n-alert>
         <header class="mb-5 space-y-3" data-testid="document-editor-header">
           <div class="document-actions flex flex-wrap items-center justify-between gap-3">
-            <n-button quaternary data-testid="document-back" @click="router.push(returnTarget)">
-              {{ t(fromReports ? 'workCenter.back' : 'page.documentBrowse.backList') }}
+            <n-button quaternary data-testid="document-back" :disabled="saving || busy" @click="router.push(returnTarget)">
+              <template #icon><icon-tabler-arrow-left /></template>
+              {{ t(fromReports ? 'workCenter.back' : !editable && route.query.browse ? 'page.documentBrowse.reading' : 'page.documentBrowse.backList') }}
             </n-button>
             <div class="flex flex-wrap items-center gap-2">
               <span class="aira-type-meta" :class="{ 'text-red-600': saveError }" role="status" aria-live="polite" data-testid="document-save-state">{{ t(saveError ? 'page.documentUx.saveFailed' : saving ? 'page.researchDocuments.saving' : dirty ? 'page.researchDocuments.unsaved' : 'page.researchDocuments.saved') }}</span>
@@ -784,6 +811,10 @@ onBeforeUnmount(() => {
                   </n-button>
                 </div>
               </n-popover>
+              <n-button v-if="editable" type="primary" size="small" data-testid="document-finish" :disabled="saving || busy || !!changePreview" @click="finishEditing">
+                <template #icon><icon-tabler-check /></template>
+                {{ t('page.documentBrowse.finishEditing') }}
+              </n-button>
             </div>
           </div>
           <n-input v-model:value="form.title" type="textarea" :autosize="{ minRows: 1, maxRows: 6 }" :maxlength="512" :readonly="!editable" size="large" :bordered="false" class="document-title" :input-props="{ 'aria-label': t('page.researchDocuments.titleLabel') }" data-testid="document-title" />
@@ -1192,6 +1223,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.document-actions [data-testid="document-finish"] { min-height: 36px; }
+
 .document-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1220,5 +1253,6 @@ onBeforeUnmount(() => {
   .document-actions { justify-content: flex-start; gap: 4px 6px; }
   .document-actions :deep(.n-button) { padding-inline: 8px; font-size: 13px; }
   .document-actions [data-testid="document-save-state"] { margin-right: auto; }
+  .document-actions [data-testid="document-finish"] { margin-left: auto; }
 }
 </style>

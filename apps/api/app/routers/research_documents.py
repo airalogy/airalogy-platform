@@ -79,6 +79,13 @@ from app.services.research_documents import (
 router = APIRouter(prefix="/research-documents", tags=["research-documents"])
 
 
+def _project_document_url(lab, project, document_id: UUID) -> str | None:
+    if not lab or not project:
+        return None
+    return f"{project_browser_path(lab.uid, project.uid)}/documents?read={document_id}&standalone=1"
+
+
+
 class DocumentCreate(DocumentContent):
     id: UUID = Field(default_factory=uuid4)
     scope_type: ResearchLogScope
@@ -234,6 +241,7 @@ async def _payload(db, user, entry, doc):
     )
     return {
         "scope_name": scope_name,
+        "project_document_url": None if meeting else _project_document_url(lab, project, entry.id),
         "meeting_id": str(entry.id) if meeting else None,
         "meeting_url": f"{project_browser_path(lab.uid, project.uid)}/meetings?meeting={entry.id}"
         if meeting and lab and project
@@ -475,6 +483,9 @@ async def list_documents(
                 "title": entry.title,
                 "kind": entry.kind,
                 "state": doc.state,
+                "project_document_url": None if meeting_path else _project_document_url(
+                    location.lab, location.project, entry.id
+                ),
                 "meeting_status": meeting_statuses.get(entry.id),
                 "meeting_url": f"{meeting_path}?meeting={entry.id}"
                 if entry.id in meeting_statuses

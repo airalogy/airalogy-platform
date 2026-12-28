@@ -505,6 +505,11 @@ def test_combined_document_locations_apply_access_before_paging_and_calendar():
                 result = await page(seed.recorder)
                 assert result["total_count"] == 3 and not result["can_write"]
                 assert result["items"][0]["scope_name"] == f"{seed.lab.name} / {seed.project.name}"
+                item = result["items"][0]
+                path = api.project_browser_path(seed.lab.uid, seed.project.uid)
+                assert item["project_document_url"] == f"{path}/documents?read={item['id']}&standalone=1"
+                assert (await page(seed.recorder, page=2))["items"][0]["project_document_url"] is None
+                assert (await page(seed.recorder, page=3))["items"][0]["project_document_url"] is None
                 assert (await page(seed.recorder, page=2))["items"][0]["scope_type"] == "lab"
                 assert (await page(seed.recorder, page=3))["items"][0]["title"] == "Scope demo 1"
                 assert (await page(seed.recorder, "projects"))["total_count"] == 1

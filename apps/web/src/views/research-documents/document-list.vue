@@ -56,6 +56,8 @@ const loading = ref(false)
 const moving = ref(false)
 const reading = computed(() => props.compact ? "" : queryText(route.query.read))
 const selectedIndex = computed(() => items.value.findIndex(item => item.id === reading.value))
+const standalone = computed(() => route.query.standalone === "1")
+const inReader = computed(() => !!reading.value && (selectedIndex.value >= 0 || standalone.value))
 const previous = computed(() => selectedIndex.value > 0 || page.value > 1)
 const next = computed(() => selectedIndex.value >= 0 && (selectedIndex.value < items.value.length - 1 || page.value * 20 < total.value))
 const error = ref("")
@@ -139,7 +141,7 @@ function params(targetPage = page.value) {
   return { q: queryText(route.query.q), kind: queryText(route.query.kind), page: targetPage, page_size: props.compact ? 5 : 20, order: queryText(route.query.order) === "recorded" ? "recorded" as const : "updated" as const, date_from: queryText(route.query.from) || undefined, date_to: queryText(route.query.to) || undefined, time_zone: documentTimeZone() }
 }
 function browseTo(id: string, targetPage = page.value) {
-  return { name: route.name === "project-documents" ? "project-documents" as const : "research-documents" as const, params: route.params, query: { ...route.query, page: String(targetPage), read: id || undefined } }
+  return { name: route.name === "project-documents" ? "project-documents" as const : "research-documents" as const, params: route.params, query: { ...route.query, page: String(targetPage), read: id || undefined, standalone: undefined } }
 }
 function resultTo(item: DocumentSummary, targetPage = page.value) {
   if (item.meeting_url)
@@ -227,15 +229,20 @@ watch([loading, canCreate], ([pending, allowed]) => {
     error.value = t("page.researchDocuments.cannotCreate")
 })
 onBeforeUnmount(() => sequence++)
-watch([reading, items], async () => {
+watch(reading, async (current, former) => {
+  if (current || !former)
+    return
   await nextTick()
-  listElement.value?.querySelector<HTMLElement>("[aria-current=\"true\"]")?.scrollIntoView({ block: "nearest" })
+  const index = items.value.findIndex(item => item.id === former)
+  const link = listElement.value?.querySelectorAll<HTMLElement>(".document-title-link")[index]
+  link?.focus({ preventScroll: true })
+  link?.scrollIntoView({ block: "nearest" })
 })
 </script>
 
 <template>
   <section class="min-w-0 space-y-4" data-testid="research-documents-list">
-    <header class="space-y-2">
+    <header v-show="!inReader" class="space-y-2">
       <div class="document-list-heading" :class="{ 'center-heading': inCenter }" data-testid="document-list-toolbar">
         <h2 class="aira-type-section-title m-0">
           {{ compact ? t("page.researchDocuments.recent") : t(hasQuery ? "page.documentUx.matchingCount" : "page.documentUx.documentCount", { count: total }) }}
@@ -278,7 +285,7 @@ watch([reading, items], async () => {
       </div>
       <document-audience v-if="!inCenter" compact :scope="scope" :name="scopeName" />
     </header>
-    <div v-if="showBrowseTools" class="document-list-tools" data-testid="document-list-tools">
+    <div v-if="!inReader && showBrowseTools" class="document-list-tools" data-testid="document-list-tools">
       <form class="document-list-search" role="search" @submit.prevent="search">
         <n-input v-model:value="q" clearable :theme-overrides="{ heightMedium: '40px', fontSizeMedium: '14px' }" :placeholder="t('page.documentUx.searchDocuments')" :input-props="{ 'aria-label': t('common.search') }" @clear="q = ''; search()" />
         <n-button attr-type="submit">
@@ -293,7 +300,7 @@ watch([reading, items], async () => {
         {{ t(hasFilters ? 'page.documentUx.filtersActive' : 'page.documentUx.filters') }}
       </n-button>
     </div>
-    <template v-if="!compact">
+    <template v-if="!compact && !inReader">
       <div v-if="hasFilters" class="flex flex-wrap items-center gap-2">
         <span class="aira-type-meta">{{ [kind ? kindLabel(kind) : '', from, to && to !== from ? `– ${to}` : ''].filter(Boolean).join(' · ') }}</span>
         <n-button text @click="kind = ''; from = ''; to = ''; search()">
@@ -327,7 +334,7 @@ watch([reading, items], async () => {
       </n-button>
     </n-alert>
     <n-spin :show="loading">
-      <div v-if="!loading && !error && !items.length" class="document-list-empty" data-testid="document-list-empty">
+      <div v-if="!inReader && !loading && !error && !items.length" class="document-list-empty" data-testid="document-list-empty">
         <n-icon :component="FileTextIcon" :size="32" class="document-list-empty-icon" aria-hidden="true" />
         <div class="min-w-0">
           <h3 class="aira-type-card-title m-0">
@@ -341,19 +348,30 @@ watch([reading, items], async () => {
           </n-button>
         </div>
       </div>
-      <div class="document-browser" :class="{ 'document-browser--reading': reading && selectedIndex >= 0 }">
-        <div ref="listElement" class="document-browser-list min-w-0 space-y-3">
+      <div class="document-browser">
+        <div v-if="!inReader" ref="listElement" class="document-browser-list min-w-0 space-y-3">
           <template v-for="(item, index) in items" :key="item.id">
             <h3 v-if="!compact && order === 'recorded' && (index === 0 || localDocumentDate(item.occurred_at) !== localDocumentDate(items[index - 1].occurred_at))" class="aira-type-section-title m-0 pt-2" data-testid="document-day-heading">
               {{ localDocumentDate(item.occurred_at) }}
             </h3>
-            <router-link :to="resultTo(item)" class="document-row" :class="{ 'document-row--active': reading === item.id }" :aria-current="reading === item.id ? 'true' : undefined" data-testid="research-document-link">
+            <article class="document-row">
               <div class="document-summary min-w-0 flex-1">
                 <h3 class="aira-type-card-title m-0 break-words">
-                  {{ item.title }}
+                  <router-link :to="resultTo(item)" class="document-title-link" data-testid="research-document-link">
+                    {{ item.title }}
+                  </router-link>
                 </h3>
                 <div class="document-meta aira-type-meta">
-                  <span v-if="range && item.scope_type" class="origin" :class="item.scope_type" :title="item.scope_name" data-testid="document-origin">
+                  <router-link
+                    v-if="inCenter && item.project_document_url" :to="item.project_document_url"
+                    class="origin project project-link" :title="t('page.documentBrowse.openInProject')"
+                    data-testid="document-origin"
+                  >
+                    <component :is="locationIcons.project" aria-hidden="true" />
+                    <span>{{ item.scope_name || t('page.documentBrowse.openInProject') }}</span>
+                    <icon-tabler-arrow-up-right aria-hidden="true" />
+                  </router-link>
+                  <span v-else-if="range && item.scope_type" class="origin" :class="item.scope_type" :title="item.scope_name" data-testid="document-origin">
                     <component :is="locationIcons[item.scope_type]" aria-hidden="true" />
                     <span v-if="item.scope_type === 'personal'">{{ t('documentLocations.private') }}</span>
                     <span v-else>{{ t(`page.documentTemplates.${item.scope_type}`) }} · {{ item.scope_name }}</span>
@@ -375,13 +393,13 @@ watch([reading, items], async () => {
               <n-tag v-else :type="item.state === 'submitted' ? 'success' : 'default'">
                 {{ t(`page.researchDocuments.${item.state}`) }}
               </n-tag>
-            </router-link>
+            </article>
           </template>
           <n-pagination v-if="!compact && total > 20" :page="page" :item-count="total" :page-size="20" :page-slot="5" @update:page="router.replace(browseTo('', $event))" />
         </div>
-        <document-reader v-if="reading && selectedIndex >= 0" :id="reading" :previous="previous" :next="next" :pending="moving" @previous="move(-1)" @next="move(1)" @close="router.replace(browseTo(''))" />
+        <document-reader v-else :id="reading" :previous="!standalone && previous" :next="!standalone && next" :pending="moving" @previous="move(-1)" @next="move(1)" @close="router.replace(browseTo(''))" />
       </div>
-      <n-alert v-if="reading && !loading && selectedIndex < 0 && !error" type="info" class="mt-3">
+      <n-alert v-if="reading && !inReader && !loading && selectedIndex < 0 && !error" type="info" class="mt-3">
         {{ t('page.documentBrowse.notInResults') }} <n-button @click="router.replace(browseTo(''))">
           {{ t('page.documentBrowse.backList') }}
         </n-button>
@@ -451,18 +469,12 @@ watch([reading, items], async () => {
   .document-list-empty { align-items: flex-start; gap: 12px; padding: 24px 16px; }
 }
 .document-browser { display: grid; gap: 16px; align-items: start; }
-.document-row--active { border-color: #1677ff !important; background: #eff6ff; }
-@media (min-width: 1024px) {
-  .document-browser--reading { grid-template-columns: minmax(240px, 0.4fr) minmax(0, 1fr); }
-  .document-browser--reading .document-row { flex-direction: column; }
-  .document-browser--reading .document-row > div { max-width:100%; }
-  .document-browser--reading .document-browser-list { max-height: calc(100dvh - 120px); overflow-y: auto; padding: 2px; }
-}
-@media (max-width: 1023px) {
-  .document-browser--reading .document-browser-list { display: none; }
-}
-
+.document-title-link { color: inherit; text-decoration: none; }
+.document-title-link::after { content: ""; position: absolute; inset: 0; }
+.project-link { position: relative; min-height: 28px; text-decoration: none; }
+.project-link:hover, .project-link:focus-visible { text-decoration: underline; }
 .document-row {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 1rem;
@@ -473,7 +485,7 @@ watch([reading, items], async () => {
   text-decoration: none;
 }
 .document-row:hover,
-.document-row:focus-visible {
+.document-row:focus-within {
   border-color: #1677ff;
   background: #f8fbff;
 }

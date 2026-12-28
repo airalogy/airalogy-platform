@@ -6244,6 +6244,8 @@ declare namespace I18n {
         reading: string
         previous: string
         next: string
+        openInProject: string
+        finishEditing: string
         backList: string
         edit: string
         details: string
@@ -6836,6 +6838,8 @@ declare namespace I18n {
         linkLabel: string
         sourceUnavailable: string
         noSources: string
+        openCurrentDocument: string
+        viewingRevision: string
         exactSnapshot: string
         linkedMeeting: string
         failed: string
