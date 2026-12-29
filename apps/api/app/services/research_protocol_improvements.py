@@ -8,11 +8,11 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from jose import JWTError, jwt
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.config import config
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.services.research_runtime import canonical_digest
 
 RECEIPT_AUDIENCE = "airalogy.protocol-improvement-draft"

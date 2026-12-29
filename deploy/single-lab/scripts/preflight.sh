@@ -11,7 +11,9 @@ elif [[ $# -gt 0 ]]; then
 fi
 
 require_command docker
+require_command python3
 require_env_file
+python3 -B "$SCRIPT_DIR/aira_config.py" "$ENV_FILE"
 
 required=(
   COMPOSE_PROJECT_NAME AIRALOGY_DOCKER_SUBNET PLATFORM_VERSION AIRALOGY_DEPLOYMENT_ID

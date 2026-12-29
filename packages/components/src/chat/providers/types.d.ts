@@ -664,7 +664,7 @@ type ModelProvider =
   | "azure"
   | "openai-aiohttp"
   | "msty"
-  | "airalogy-masterbrain"
+  | "airalogy-aira"
   | "watsonx"
 
 export type ModelName =

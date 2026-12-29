@@ -117,7 +117,7 @@ import { $t } from "@airalogy/shared/locales"
 import { computed, onMounted } from "vue"
 
 import { LAB_OWNER_AND_MANAGER } from "../../composables/useLabPermissions"
-import { meetingHandoffKey, meetingNameKey, organizeMinutesKey, transcriptEditorKey } from "../meetings/aira-handoff"
+import { meetingHandoffKey, meetingNameKey, organizeMinutesKey, reviewMeetingKey, transcriptEditorKey } from "../meetings/aira-handoff"
 import AiraPanel from "../meetings/aira-panel.vue"
 import { useProvideProjectInfoStore } from "../project-protocols/hooks/useProjectInfoStore"
 import AddProtocolModal from "../project-protocols/modules/add-protocol-modal.vue"
@@ -188,6 +188,7 @@ provide(meetingNameKey, meetingName)
 const assistantTrigger = ref<{ $el: HTMLElement }>()
 const pendingProposal = ref<MeetingHandoff | null>(null)
 provide(meetingHandoffKey, pendingProposal)
+provide(reviewMeetingKey, reviewProposal)
 const assistantScope = computed(() => JSON.stringify([authStore.userInfo.id, route.params.labUid, route.params.projectUid]))
 const requestedChat = ref("")
 const transcriptEditor = shallowRef<TranscriptEditor>()
@@ -267,7 +268,7 @@ async function reviewProposal(proposal: MeetingProposal) {
   const key = crypto.randomUUID()
   const previous = pendingProposal.value
   pendingProposal.value = { key, projectId: projectInfo.value.id, proposal }
-  const failed = await router.push({ name: "project-meetings", params: route.params, query: { meeting: "new", draft: key } })
+  const failed = await router.push({ name: "project-meetings", params: route.params, query: { meeting: proposal.kind === "agenda" ? "book" : "new", draft: key } })
   if (failed) {
     if (pendingProposal.value?.key === key)
       pendingProposal.value = previous

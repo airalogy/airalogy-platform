@@ -3,12 +3,14 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy import case, func, literal, or_, select, union_all
 
 from app.database import DBSession
 from app.models.chat import (
     Chat,
     ChatType,
+    TOOL_CHAT,
 )
 from app.models.lab import Lab
 from app.models.meeting import MeetingConversation
@@ -60,7 +62,7 @@ async def owned_cached_conversations(
     ids: Annotated[list[UUID], Body(max_length=100)],
 ):
     owned = await db_session.scalars(
-        select(Chat.id).where(Chat.user_id == current_user.id, Chat.id.in_(ids))
+        select(Chat.id).where(Chat.user_id == current_user.id, Chat.id.in_(ids), Chat.type != TOOL_CHAT)
     )
     return {"ids": owned.all()}
 
@@ -95,7 +97,7 @@ async def list_account_conversations(
         ):
             writers.append(project.id)
     category = case(
-        (meeting.turns[0]["mode"].as_string() == "question", "project"), else_="meeting"
+        ((meeting.turns[0]["mode"].as_string() == "question") & ~meeting.turns.cast(JSONB).contains([{"mode": "draft"}]), "project"), else_="meeting"
     )
     general_rows = select(
         Chat.id, Chat.updated_at, literal("general").label("kind")
@@ -195,7 +197,7 @@ async def get_chat(chat_id: UUID, db_session: DBSession, current_user: CurrentUs
     chat = await db_session.scalar(
         select(Chat).where(Chat.id == chat_id, Chat.user_id == current_user.id)
     )
-    if chat is None:
+    if chat is None or chat.type == TOOL_CHAT:
         raise HTTPException(status_code=404, detail="Conversation unavailable")
     detail = chat.as_dict()
     if chat.type == ChatType.QA:

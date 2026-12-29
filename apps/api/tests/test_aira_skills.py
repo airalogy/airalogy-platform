@@ -35,6 +35,7 @@ def test_every_skill_points_to_a_registered_authenticated_domain_operation():
     [
         ({"skill": "research-task-draft"}, "research-task-draft"),
         ({"skill": "activity-review"}, "activity-review"),
+        ({"skill": "protocol-draft"}, "protocol-draft"),
         ({"skill": "research-run"}, None),
         ({"skill": "instrument-control-draft"}, None),
         ({"skill": "unknown"}, None),
@@ -59,6 +60,7 @@ def test_model_can_only_select_a_chat_entry(monkeypatch, reply, expected):
             assert set(payload["candidates"]) == {
                 "activity-review",
                 "activity-heatmap",
+                "protocol-draft",
                 "research-task-draft",
             }
             assert payload["question"] == "Please help organize my research goal"

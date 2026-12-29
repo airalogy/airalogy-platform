@@ -100,12 +100,25 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = ""
     OPENAI_BASE_URL: str = ""
     ENABLE_GPT_MODEL: bool = False
-    # Masterbrain runs in-process through the installed `masterbrain` package by
-    # default. The old external service path is deprecated and should only be
-    # enabled as a compatibility escape hatch.
-    MASTERBRAIN_CALL_MODE: str = "package"
+    # Package mode is the default. External mode uses a separately hosted Aira endpoint.
+    AIRA_CALL_MODE: Literal["package", "external"] = "package"
+
+    @field_validator("AIRA_CALL_MODE", mode="before")
+    @classmethod
+    def normalize_call_mode(cls, value):
+        return value.strip().lower() if isinstance(value, str) else value
+
     CHAT_API_ENDPOINT: str = ""
     ORGANIZATION_AI_ALLOWED_BASE_URLS: str = ""
+    # Input budget by exact upstream model. Deployments can override or clear the map.
+    # Qwen uses the smaller thinking-mode input limit. See the provider links in
+    # docs/en/architecture/ai-boundary.md. Unknown model IDs have no inferred limit.
+    AIRA_MODEL_WINDOWS: dict[str, dict[str, int]] = {
+        "gpt-4.1": {"window": 1047576, "max_input": 1047576, "max_output": 32768, "reserve": 16384},
+        "qwen3.5-flash": {"window": 1000000, "max_input": 983616, "max_output": 65536, "reserve": 16384},
+        "qwen3.5-plus": {"window": 1000000, "max_input": 983616, "max_output": 65536, "reserve": 16384},
+        "qwen3.8-flash": {"window": 1000000, "max_input": 983616, "max_output": 131072, "reserve": 16384},
+    }
     CHAT_MODEL_FAST: str = "qwen3.5-flash"
     CHAT_MODEL_ACCURATE: str = "qwen3.5-plus"
     CHAT_MODEL_DEEP: str = "qwen-max"
@@ -287,7 +300,7 @@ class Settings(BaseSettings):
 
     @property
     def external_chat_configured(self) -> bool:
-        return self.MASTERBRAIN_CALL_MODE.strip().lower() == "external" and bool(
+        return self.AIRA_CALL_MODE == "external" and bool(
             self.CHAT_API_ENDPOINT.strip()
         )
 
@@ -422,12 +435,12 @@ class Settings(BaseSettings):
         ):
             raise ValueError(
                 "ENABLE_GPT_MODEL requires OPENAI_API_KEY or an external "
-                "Masterbrain endpoint"
+                "Aira endpoint"
             )
         if self.AI_ENABLED is True and not self.effective_ai_enabled:
             raise ValueError(
                 "AI_ENABLED requires DASHSCOPE_API_KEY, an enabled OpenAI model, "
-                "or an external Masterbrain endpoint"
+                "or an external Aira endpoint"
             )
         if self.SMS_LOGIN_ENABLED is True and not self.sms_provider_configured:
             raise ValueError(
@@ -566,7 +579,7 @@ def load_runtime_settings() -> Settings:
             AI_ENABLED=None if allow_org_ai else False,
             DASHSCOPE_API_KEY="", DASHSCOPE_BASE_URL="",
             OPENAI_API_KEY="", OPENAI_BASE_URL="", ENABLE_GPT_MODEL=False,
-            MASTERBRAIN_CALL_MODE="package", CHAT_API_ENDPOINT="",
+            AIRA_CALL_MODE="package", CHAT_API_ENDPOINT="",
             ORGANIZATION_AI_ALLOWED_BASE_URLS="",
             SMS_LOGIN_ENABLED=False,
             RESEARCH_EMAIL_NOTIFICATIONS_ENABLED=False,

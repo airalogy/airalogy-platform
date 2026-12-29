@@ -9,12 +9,12 @@ from Crypto.Cipher import AES
 from Crypto.Hash import SHA256
 from Crypto.Protocol.KDF import HKDF
 from fastapi import HTTPException
-from masterbrain.providers.registry import (
+from aira_engine.providers.registry import (
     DEFAULT_PROVIDER_BASE_URL,
     QwenFlashModel,
     detect_model_provider,
 )
-from masterbrain.providers.scoped import ProviderCredential, bind_credential
+from aira_engine.providers.scoped import ProviderCredential, bind_credential
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import select
 
@@ -232,7 +232,7 @@ async def test_key(row, data):
     if not key:
         raise HTTPException(422, "Supply a key for the selected provider")
     provider = detect_model_provider(data.model)
-    from masterbrain.fastapi.provider_health import probe_provider
+    from aira_engine.fastapi.provider_health import probe_provider
 
     health = await probe_provider(
         provider,

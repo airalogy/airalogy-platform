@@ -281,8 +281,14 @@ async function start() {
   quickDraft.value = requested === "week" || requested === "month"
   period.value = requested === "month" || requested === "custom" ? requested : "week"
   const range = periodBounds(period.value === "custom" ? "week" : period.value, localDocumentDate(new Date()))
-  from.value = range.from
-  to.value = range.to
+  const first = queryText(route.query.from)
+  const last = queryText(route.query.to)
+  const custom = route.query.period === "custom" && [first, last].every(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)))
+    && first <= last && Date.parse(last) - Date.parse(first) <= 365 * 86400000
+  if (custom)
+    period.value = "custom"
+  from.value = custom ? first : range.from
+  to.value = custom ? last : range.to
   const drafting = quickDraft.value || requested === "custom"
   const calendarRequest = props.fixedUnit || drafting ? undefined : handoff.take("activity-heatmap")
   const draft = props.fixedUnit || drafting ? "" : calendarRequest ?? handoff.take("activity-review") ?? ""
@@ -298,7 +304,7 @@ async function start() {
     }
     const member = queryText(route.query.member)
     if (props.fixedProject) {
-      await changeScope(props.fixedProject.lab_id, props.fixedProject.id, member ? [member] : undefined, route.query.team === "1")
+      await changeScope(props.fixedProject.lab_id, props.fixedProject.id, member ? member.split(",") : undefined, route.query.team === "1")
       return
     }
     const options = await reviewApi.organizations(requests.signal)
@@ -309,7 +315,7 @@ async function start() {
     const uid = queryText(route.query.org) || organizationUid.value
     const active = target ? options.find(o => o.id === target) : uid ? options.find(o => o.uid === uid) : (options.length === 1 ? options[0] : undefined)
     if (active) {
-      await changeScope(active.id, queryText(route.query.project) || null, member ? [member] : undefined, route.query.team === "1", queryText(route.query.projectUid))
+      await changeScope(active.id, queryText(route.query.project) || null, member ? member.split(",") : undefined, route.query.team === "1", queryText(route.query.projectUid))
     }
     else {
       loading.value = false

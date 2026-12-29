@@ -29,11 +29,12 @@ export interface Shortcut extends Reference {
   to: RouteLocationRaw
   time?: number
   project?: string
+  projectId?: string
   pin?: number
   local?: boolean
 }
 type Target = NonNullable<WorkspaceProject["target"]>
-interface DraftLink { draft: RecordDraft, target: Target, project: string }
+interface DraftLink { draft: RecordDraft, target: Target, project: string, projectId: string }
 
 export function shortcutKey(item: Reference) {
   return [item.kind, item.id, item.draft].join(":")
@@ -52,7 +53,7 @@ function recentLink(p: WorkspaceProject): Shortcut | undefined {
   if (!target?.title)
     return
   const { route: to, title } = target
-  const base = { title, to, time: Date.parse(p.visited_at || "") || 0, project: p.name }
+  const base = { title, to, time: Date.parse(p.visited_at || "") || 0, project: p.name, projectId: p.id }
   if (target.section === "work" && to.query?.item)
     return { ...base, kind: Kind.Work, id: to.query.item }
   if (to.params.documentId)
@@ -63,13 +64,14 @@ function recentLink(p: WorkspaceProject): Shortcut | undefined {
     return { ...base, kind: Kind.Protocol, id: target.protocol_id, to: { name: "protocol-detail", params: { labUid: p.lab_uid, projectUid: p.uid, protocolUid: to.params.protocolUid! } } }
 }
 
-function draftLink({ draft, target, project }: DraftLink): Shortcut {
+function draftLink({ draft, target, project, projectId }: DraftLink): Shortcut {
   return {
     kind: Kind.Draft,
     id: draft.protocolId,
     draft: draft.draftId,
     time: draft.timestamp,
     project,
+    projectId,
     title: target.title || target.route.params.protocolUid!,
     to: resumeRecording(target.route.params, draft),
     local: !draft.revision,
@@ -171,6 +173,8 @@ export function useWorkspaceShortcuts() {
   const drafts = shallowRef<Shortcut[]>([])
   const recentWork = shallowRef<Shortcut[]>([])
   const work = computed(() => recentWork.value.filter(available))
+  const participating = shallowRef<Shortcut[]>([])
+  const homeWork = computed(() => participating.value.filter(available))
   let workRead = 0
   async function loadWork() {
     const run = ++workRead
@@ -178,16 +182,18 @@ export function useWorkspaceShortcuts() {
       return
     workLoading.value = true
     try {
-      const { items } = await unfinishedWorkspaceItems()
+      const { items, home_items = [] } = await unfinishedWorkspaceItems(route.name === "home")
       if (run === workRead) {
         workError.value = false
         recentWork.value = items.flatMap(item => recentLink(item) || [])
+        participating.value = home_items.flatMap(item => recentLink(item) || [])
       }
     }
     catch {
       if (run === workRead) {
         workError.value = true
         recentWork.value = []
+        participating.value = []
       }
     }
     finally {
@@ -247,7 +253,7 @@ export function useWorkspaceShortcuts() {
         const target = p?.target
         if (!p || !target || !Number.isFinite(draft.timestamp) || (draft.scope?.version && !draft.scope.query?.projectWork && draft.scope.version !== target.protocol_version))
           return []
-        return [draftLink({ draft, target, project: p.name })]
+        return [draftLink({ draft, target, project: p.name, projectId: p.id })]
       })
     }
     catch {
@@ -324,6 +330,7 @@ export function useWorkspaceShortcuts() {
     draftError.value = false
     historyError.value = false
     recentWork.value = []
+    participating.value = []
     drafts.value = []
     pins.value = []
     failed.value = false
@@ -468,5 +475,5 @@ export function useWorkspaceShortcuts() {
     const order = pins.value.map(p => p.id === swap ? item.pin! : p.id === item.pin ? swap : p.id)
     return mutate(() => reorderPinnedItems(order))
   }
-  return { overview, todoCount, overviewError, loadOverview, draftsLoading, workLoading, projects, frequent, searchProjects, historyLoading, historyError, draftError, workError, drafts, work, owner, current, currentTitle, active, pinned, resume, choices, busy, failed, refresh, pin, unpin, move, hide }
+  return { overview, todoCount, overviewError, loadOverview, draftsLoading, workLoading, projects, frequent, searchProjects, historyLoading, historyError, draftError, workError, drafts, work, homeWork, owner, current, currentTitle, active, pinned, resume, choices, busy, failed, refresh, pin, unpin, move, hide }
 }

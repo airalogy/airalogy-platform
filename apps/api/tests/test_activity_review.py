@@ -10,7 +10,10 @@ from app.routers import activity_review as api
 from app.routers import meetings, project_work
 from app.services.activity_review import DetailRequest
 from app.services.project_work_contracts import STORED_STATES
-from fastapi import HTTPException
+from fastapi import HTTPException, Response
+from app.routers import aira_tool_history as history
+from app.routers.chats.index import get_chat
+from app.services.aira_tool_history import ToolThread
 
 from tests.test_record_analysis_postgres import add_record, database, seed_analysis
 
@@ -468,4 +471,94 @@ def test_scope_interpretation_and_model_routing_use_authorized_members(monkeypat
                 assert ambiguous.value.status_code == 422
 
     monkeypatch.setattr(config, "AI_ENABLED", True)
+    asyncio.run(run())
+
+
+def test_inline_history_reauthorizes_activity_and_never_exposes_raw_chat(monkeypatch):
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            await add_record(sessions, seed, 42, author=seed.analyst)
+            today = datetime.now(UTC).date()
+            async with sessions() as db:
+                analyst = await db.merge(seed.analyst)
+                owner = await db.merge(seed.owner)
+                thread = ToolThread(id=uuid4(), project=seed.project.id, parent="session")
+                window = dict(
+                    lab_id=seed.lab.id,
+                    project_id=thread.project,
+                    date_from=today - timedelta(days=1),
+                    date_to=today,
+                    time_zone="UTC",
+                    members=[analyst.id],
+                )
+                calendar = history.Heatmap(kind="activity-heatmap", question="Calendar", window=window)
+                await history.remember(thread, calendar, analyst, db)
+                other = ToolThread(id=uuid4(), project=uuid4())
+                with pytest.raises(HTTPException):
+                    await history.remember(other, calendar, analyst, db)
+
+                async def stub(*args):
+                    return {"findings": [{"text": "Private result", "sources": [0]}]}
+
+                monkeypatch.setattr(api, "model_json", stub)
+                await api.analyze(api.Question(**window, question="How did I do?", thread=thread), analyst, db)
+                await db.refresh(owner)
+                index = await history.recent(analyst, db, Response(), thread.project, "session")
+                assert index[0]["id"] == thread.id and "Private" not in str(index)
+                assert not await history.recent(analyst, db, Response(), thread.project, "unrelated")
+                with pytest.raises(HTTPException):
+                    await get_chat(thread.id, db, analyst)
+                with pytest.raises(HTTPException):
+                    await history.restore(thread.id, owner, db, Response(), thread.project)
+                saved = await history.restore(thread.id, analyst, db, Response(), thread.project)
+                assert len(saved["turns"]) == 2
+                assert "Private result" in str(saved) and "excerpt" not in str(saved)
+
+                async def revoked(*args):
+                    return [], []
+
+                monkeypatch.setattr(history, "report_sources", revoked)
+                blocked = await history.restore(thread.id, analyst, db, Response(), thread.project)
+                assert blocked["turns"] == [{"kind": "unavailable"}]
+
+    asyncio.run(run())
+
+
+def test_tool_draft_cancel_and_verified_task_link_leave_execution_in_draft():
+    from app.routers import research_tasks as tasks
+
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            async with sessions() as db:
+                owner = await db.merge(seed.owner)
+                thread = ToolThread(id=uuid4(), project=seed.project.id)
+                draft = history.Draft(
+                    kind="draft", project_id=thread.project, question="Compare A and B",
+                    goal="Compare the two numbers", title="Sample comparison",
+                    criteria="Produce a table", stops="Stop if B is missing",
+                )
+                await history.remember(thread, draft, owner, db)
+                restored = await history.restore(thread.id, owner, db, Response(), thread.project)
+                assert restored["turns"][0]["title"] == draft.title
+                await history.discard(thread.id, owner, db)
+                assert not await history.recent(owner, db, Response(), thread.project)
+                await history.remember(thread, draft, owner, db)
+                data = tasks.ResearchTaskDraft(
+                    project_id=thread.project, title=draft.title, goal=draft.goal,
+                    success_criteria=[draft.criteria], stop_conditions=[draft.stops],
+                )
+                preview = await tasks.preview_research_task(data, owner, db)
+                created = await tasks.create_research_task(
+                    tasks.ResearchTaskCreate(**data.model_dump(), preview_digest=preview["preview_digest"]),
+                    owner, db,
+                )
+                assert created["status"] == "draft"
+                assert all(run["status"] == "draft" for run in created["runs"])
+                link = history.CreatedTask(kind="research-task-draft", task_id=created["id"])
+                await history.remember(thread, link, owner, db)
+                checked = await history.restore(thread.id, owner, db, Response(), thread.project)
+                assert checked["turns"] == [dict(link.model_dump(mode="json"), title=draft.title)]
+
     asyncio.run(run())

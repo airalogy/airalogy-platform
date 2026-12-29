@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.libs.masterbrain import json_request
+from app.libs.aira_engine import json_request
 from app.models.protocol_version import ProtocolVersion
 from app.models.record import Record
 from app.routers.permission import check_user_permission
@@ -228,16 +228,16 @@ async def plan_recorder_turn(chat, version, target, message, usage, *, attachmen
         if exc.status_code == 404 and exc.detail == "Not Found":
             raise HTTPException(
                 503,
-                "Conversational Record filling requires Masterbrain 0.14.0 or later",
+                "Conversational Record filling requires Aira 0.14.0 or later",
             ) from exc
         raise
     # The 0.14 public module loads provider settings on import. In package
     # mode the transport installs the host configuration before this import.
-    from masterbrain.recorder import RecorderTurnResponse
+    from aira_engine.recorder import RecorderTurnResponse
 
     plan = RecorderTurnResponse.model_validate(result)
     if attachment_texts and plan.attachment_count != len(attachment_texts):
-        raise HTTPException(503, "This Masterbrain service does not support Recorder attachments")
+        raise HTTPException(503, "This Aira service does not support Recorder attachments")
     evidence = [message, *attachment_texts]
     focus = [key for key in plan.references if key in fields]
     operations = {}

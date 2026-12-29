@@ -1,6 +1,6 @@
 # External Agent access
 
-Connect Codex or another MCP client to the projects authorized by the current user. Platform remains responsible for access control, strict data validation and Record revision history. These deterministic operations do not require Aira, Masterbrain or an enabled model service.
+Connect Codex or another MCP client to the projects authorized by the current user. Platform remains responsible for access control, strict data validation and Record revision history. These deterministic operations do not require Aira, Aira or an enabled model service.
 
 This implements [Issue #11](https://github.com/airalogy/platform/issues/11) and the research workflows in [Issue #22](https://github.com/airalogy/platform/issues/22): scoped reads, imports/revisions, immutable analysis snapshots, private external results and reviewed Protocol publication. Organization project registration and project cash books have separate permissions. File downloads require separate authorization.
 

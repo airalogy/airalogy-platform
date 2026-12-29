@@ -19,6 +19,7 @@ from app.models.research_document import ResearchDocument
 from app.models.research_log import ResearchLogEntry, ResearchLogRevision
 from app.services.browser_paths import project_browser_path
 from app.services.document_browse import date_bounds
+from app.services.document_listing import project_location, updated_order, visible_documents
 from app.services.meetings import meeting_read_condition
 from app.services.project_people import organization_names, show_current_owners
 from app.services.project_work_contracts import PUBLIC_STATES
@@ -108,8 +109,12 @@ async def verify_sources(db, user, project, turns):
     if not refs:
         return
     unavailable = HTTPException(404, "Conversation unavailable")
+    from app.services.project_library import KINDS, verify_library
+    for kind, identity, version in refs:
+        if kind in (KINDS - {"record"}) | {"pdf", "external"}:
+            await verify_library(db, project, user, kind, identity, version)
     if any(
-        kind not in {"work", "entry", "record", "project"}
+        kind not in KINDS | {"work", "entry", "project", "pdf", "external"}
         or (kind == "project" and identity != str(project.id))
         for kind, identity, _ in refs
     ):
@@ -161,6 +166,7 @@ class ProjectEvidence:
         self.coverage = {"time_zone": time_zone, "limited": []}
         self.base = ""
         self.related_work = set()
+        self.additional_guards = set()
         self.anchor_guard = None
 
     def add(self, kind, identity, version, title, href, **facts):
@@ -175,6 +181,7 @@ class ProjectEvidence:
 
     def guards(self):
         refs = {item["guard"] for item in self.items}
+        refs.update(self.additional_guards)
         refs.update(("work", str(i), None) for i in self.related_work)
         if self.anchor_guard:
             refs.add(self.anchor_guard)
@@ -247,10 +254,31 @@ class ProjectEvidence:
             risks=[text[:400] for text in data.get("risks", entry.risks)[:5]],
         )
 
+    def documents(self):
+        return visible_documents([project_location([self.project.id])], self.user.id)
+
+    async def recent_documents(self):
+        # A listing needs only shared metadata, never bodies or personal edit drafts.
+        lab = await self.db.get(Lab, self.project.lab_id)
+        self.base = project_browser_path(lab.uid, self.project.uid)
+        entry = ResearchLogEntry
+        query = self.documents().with_only_columns(
+            entry.id, entry.title, entry.updated_at,
+        ).order_by(*updated_order())
+        for key, title, updated in await self.rows(query, "documents"):
+            self.add(
+                "entry", key, None, title, f"{self.base}/documents?read={key}&standalone=1",
+                type="document", revised=self.stamp(updated),
+            )
+
     async def collect(self, plan, meeting_id, *, numbers=None):
         lab = await self.db.get(Lab, self.project.lab_id)
         self.base = project_browser_path(lab.uid, self.project.uid)
         start, end = date_bounds(plan.date_from, plan.date_to, self.zone.key)
+        if plan.focus == "research" and not meeting_id and not plan.meeting_boundary and not plan.as_known_then and numbers is None:
+            if plan.include_records:
+                await self.records(plan.terms, start, end, False)
+            return
         if (
             plan.focus == "workload"
             and not plan.as_known_then
@@ -343,9 +371,15 @@ class ProjectEvidence:
                 self.anchor_guard = ("entry", str(anchor[0].id), None)
             else:
                 self.entry(*anchor)
+        documents = plan.focus == "documents"
+        if documents and not log_access:
+            self.coverage["document_access"] = False
+            return
         if log_access and plan.focus != "record":
-            query = entries
-            occurrence = ResearchLogEntry.occurred_at
+            query = self.documents() if documents else entries
+            occurrence = ResearchLogEntry.updated_at if documents else ResearchLogEntry.occurred_at
+            if documents:
+                self.coverage["scope"] = "project_documents_by_update"
             if historical:
                 revisions = (
                     select(ResearchLogRevision)
@@ -361,20 +395,21 @@ class ProjectEvidence:
                     revisions.c.snapshot["occurred_at"].as_string(),
                     DateTime(timezone=True),
                 )
-                query = (
-                    query.join(revisions, true())
-                    .where(
+                query = query.join(revisions, true())
+                if documents:
+                    occurrence = revisions.c.created_at
+                else:
+                    query = query.where(
                         or_(
                             Meeting.document_id.is_(None),
                             revisions.c.snapshot["meeting"]["status"].as_string()
                             == "held",
                         )
                     )
-                    .add_columns(
-                        revisions.c.snapshot,
-                        revisions.c.revision,
-                        revisions.c.created_at.label("saved_at"),
-                    )
+                query = query.add_columns(
+                    revisions.c.snapshot,
+                    revisions.c.revision,
+                    revisions.c.created_at.label("saved_at"),
                 )
                 query = match_terms(
                     query,
@@ -389,13 +424,16 @@ class ProjectEvidence:
             query = in_window(query, occurrence, start, end)
             if anchor:
                 query = query.where(ResearchLogEntry.id != anchor[0].id)
+            order = updated_order() if documents and not historical else (
+                occurrence.desc(), ResearchLogEntry.id.desc() if documents else ResearchLogEntry.id
+            )
             for row in await self.rows(
-                query.order_by(occurrence.desc(), ResearchLogEntry.id),
-                "logs",
+                query.order_by(*order), "documents" if documents else "logs",
             ):
+                source = (row[0], None, row[1]) if documents else row[:3]
                 if historical:
                     self.entry(
-                        *row[:3],
+                        *source,
                         snapshot={
                             **row.snapshot,
                             "revision": row.revision,
@@ -403,7 +441,15 @@ class ProjectEvidence:
                         },
                     )
                 else:
-                    self.entry(*row)
+                    self.entry(*source)
+                if documents and plan.terms:
+                    from app.services.project_library import excerpt
+                    facts = self.items[-1]["facts"]
+                    body = row.snapshot.get("body", "") if historical else row[0].body
+                    spans = excerpt(body, plan.terms, 1800)
+                    facts["body"] = "\n…\n".join(span["text"] for span in spans)
+        if documents:
+            return
         if plan.focus != "record":
             if log_access and plan.focus == "next" and not historical:
                 upcoming = (

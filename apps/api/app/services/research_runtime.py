@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import config
-from app.libs.masterbrain import aira_workflow_step
+from app.libs.aira_engine import aira_workflow_step
 from app.models.lab import Lab, LabRole, LabUser
 from app.models.project import Project
 from app.models.protocol import Protocol

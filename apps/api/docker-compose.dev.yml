@@ -1,7 +1,7 @@
 services:
   api-server:
-    command: sh -c "alembic upgrade head && python3 -m uvicorn app.main:app --host 0.0.0.0 --port 4000 --reload --reload-dir app --reload-dir migrations --reload-dir /home/deploy/masterbrain/src"
+    command: sh -c "alembic upgrade head && python3 -m uvicorn app.main:app --host 0.0.0.0 --port 4000 --reload --reload-dir app --reload-dir migrations --reload-dir /home/deploy/aira_engine/src"
     environment:
-      PYTHONPATH: /home/deploy/masterbrain/src
+      PYTHONPATH: /home/deploy/aira_engine/src
     volumes:
-      - ../../packages/masterbrain/src:/home/deploy/masterbrain/src:ro
+      - ../../packages/aira-engine/src:/home/deploy/aira_engine/src:ro

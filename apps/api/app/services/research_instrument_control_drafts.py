@@ -6,10 +6,10 @@ import json
 from typing import Any, Literal
 from uuid import UUID
 
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.services.research_instrument_control import validate_control_structure
 from app.services.research_instruments import validate_schema_payload
 

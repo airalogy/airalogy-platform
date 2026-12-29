@@ -5,13 +5,13 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pydantic import BaseModel
 from sqlalchemy import and_, select
 
 from app.config import config
 from app.database import DBSession
-from app.libs.masterbrain import hub_chat
+from app.libs.aira_engine import hub_chat
 from app.libs.text_splitter import optional_text_to_vectors
 from app.models.chat import (
     Chat,
@@ -146,7 +146,7 @@ async def send_hub_chat_message(
 
     if params.chat_id is not None:
         chat = await Chat.find(db_session, id=params.chat_id)
-        if chat.user_id != current_user.id:
+        if chat.user_id != current_user.id or chat.type != ChatType.HUB:
             raise HTTPException(status_code=400, detail="Permission denied")
     else:
         chat = Chat(

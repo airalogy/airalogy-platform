@@ -12,10 +12,10 @@ import json
 import math
 from typing import Annotated, Any, Literal
 
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.services.aira_memory import context_for_usage
 from app.services.analysis_engine import (
     ENGINE_VERSION,

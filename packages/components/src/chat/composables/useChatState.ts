@@ -17,11 +17,9 @@ const modelOptionDefs = [
   { labelKey: "chat.model.basic", value: ChatModel.BASIC, key: "basic", requiredLevel: 1 },
 ] as const
 
-const defaultEnabledModels = [ChatModel.BASIC, ChatModel.PLUS, ChatModel.PRO]
-
 export function useChatState(
   props: ToRefs<IProps>,
-  enabledModelsRef: MaybeRefOrGetter<ChatModel[]> = defaultEnabledModels,
+  enabledModelsRef: MaybeRefOrGetter<ChatModel[]> = [],
   modelNames: MaybeRefOrGetter<Partial<Record<ChatModel, string>>> = {},
   organizationModels: MaybeRefOrGetter<OrganizationChatModel[]> = [],
 ): ChatState {

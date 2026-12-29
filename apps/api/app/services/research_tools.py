@@ -8,7 +8,7 @@ from typing import Any, Never, cast
 from uuid import UUID
 
 from jsonschema import Draft202012Validator
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 

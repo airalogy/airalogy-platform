@@ -6,6 +6,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 lock_maintenance "$@"
 
 "$SCRIPT_DIR/preflight.sh"
+python3 -B "$SCRIPT_DIR/aira_config.py" "$ENV_FILE" --require-current
 if release_metadata_required; then
   pull_release_images
   verify_release_images

@@ -72,6 +72,8 @@ from .feishu_meetings import router as feishu_meetings_router
 from .meeting_workspace import router as meeting_workspace_router
 from .meeting_sources import router as meeting_sources_router
 from .activity_review import router as activity_review_router
+from .aira_drafts import router as aira_drafts_router
+from .aira_tool_history import router as aira_tool_history_router
 from .my_work import router as my_work_router
 from .personal_events import router as personal_events_router
 from .oauth import router as oauth_router
@@ -397,6 +399,8 @@ app.include_router(my_work_router)
 app.include_router(personal_events_router)
 app.include_router(aira_skills_router)
 app.include_router(activity_review_router)
+app.include_router(aira_tool_history_router)
+app.include_router(aira_drafts_router)
 app.include_router(groups_router)
 app.include_router(sharing_router)
 app.include_router(protocols_router)

@@ -35,7 +35,7 @@ export const reusableChecks = new Set([
   "gateway-lock",
   "compute-lock",
   "api-tests",
-  "masterbrain",
+  "aira",
   "ci-config",
   "release-metadata",
   "deployment-identity",

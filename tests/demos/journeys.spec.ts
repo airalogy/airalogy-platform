@@ -159,7 +159,7 @@ test("first visit: use the real Platform to save a Record and find other work", 
     await expect(projectCard()).toBeVisible()
     await step(0, async () => {
       if (process.env.DEMO_AI_OVERVIEW === "1")
-        await expect(page.getByRole("button", { name: "向 Aira 提问", exact: true })).toBeVisible()
+        await expect(page.getByRole("button", { name: "问问 Aira", exact: true })).toBeVisible()
     })
     await step(1, async () => {
       await click(projectCard().getByTestId("home-open-project"))

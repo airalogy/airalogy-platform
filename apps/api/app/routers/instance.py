@@ -91,6 +91,7 @@ async def get_instance_status(db_session: DBSession):
     lab = await get_single_lab(db_session)
     if lab:
         await bind_organization(db_session, lab.id)
+    models = list(enabled_chat_model_types())
     return InstanceStatus(
         single_organization=config.is_single_organization,
         organization=InstanceLabInfo(
@@ -116,10 +117,10 @@ async def get_instance_status(db_session: DBSession):
         documentation_profile=config.effective_documentation_profile,
         documentation_url=config.effective_documentation_url,
         support_url=config.SUPPORT_URL.strip(),
-        ai_enabled=config.effective_ai_enabled,
+        ai_enabled=bool(models),
         sms_login_enabled=config.effective_sms_login_enabled,
         sms_signup_required=config.effective_sms_signup_required,
-        enabled_chat_models=list(enabled_chat_model_types()),
+        enabled_chat_models=models,
         lab=(
             InstanceLabInfo(
                 id=lab.id,

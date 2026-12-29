@@ -3,19 +3,19 @@
     "discovery": {
       "group": "knowledge",
       "location": "document",
-      "title": { "zh": "整理调研笔记", "en": "Draft a research note" },
+      "title": { "zh": "整理为文档", "en": "Turn into document" },
       "inputs": { "zh": "对话与选定的资料", "en": "Conversation and selected sources" },
       "result": {
-        "zh": "可编辑的调研笔记，或带来源编号的文档补充段落",
-        "en": "An editable note or a source-numbered addition to a document"
+        "zh": "可继续修改的文档草稿，或带来源编号的文档补充段落",
+        "en": "An editable document draft or a source-numbered addition to a document"
       }
     },
-    "project_capability": "log.write",
+    "project_capability": "log.read",
     "scenes": ["workspace", "project", "document"],
     "mode": "draft",
-    "scope": "Personal or writable project documents and selected sources",
+    "scope": "Readable conversations and selected sources. Edits to existing documents require write access.",
     "path": "/aira/survey-notes/preview",
-    "description": "Organize a conversation into a research note or draft a source-numbered addition to an existing document."
+    "description": "Turn a conversation into a document or draft a source-numbered addition to an existing document."
   },
   "question-answer": {
     "discovery": {
@@ -78,17 +78,17 @@
     "discovery": {
       "group": "team",
       "location": "project",
-      "title": { "zh": "询问项目进展", "en": "Ask about a project" },
+      "title": { "zh": "查项目进展与研发资料", "en": "Explore project activity and research" },
       "inputs": {
-        "zh": "项目问题与可查看的记录",
-        "en": "A question and accessible project records"
+        "zh": "项目问题、实验数据及有权查阅的文献和研发资料",
+        "en": "Project questions, records, literature and accessible research sources"
       },
       "result": { "zh": "附来源的项目答复", "en": "An answer with project sources" }
     },
     "project_capability": "research.read",
     "scenes": ["project", "meeting"],
     "mode": "read",
-    "scope": "Visible project work, meetings and authorized Records",
+    "scope": "Authorized project activity, records, analyses, protocols, documents, literature and knowledge",
     "path": "/meetings/aira/answer",
     "description": "Answer project questions with sources the requester can open."
   },
@@ -126,7 +126,7 @@
     "mode": "draft",
     "scope": "Accessible project and selected meeting",
     "path": "/meetings/aira/draft",
-    "description": "Answer a project question or propose meeting text and actions for the editor to review."
+    "description": "Draft a meeting agenda or minutes and suggested actions for review."
   },
   "meeting-transcript-draft": {
     "discovery": {
@@ -174,9 +174,9 @@
       "result": { "zh": "经过校验的协议草稿", "en": "A validated Protocol draft" }
     },
     "chat_entry": true,
-    "chat_label": "editor.aiCreate.title",
+    "chat_label": "editor.aiCreate.draftLabel",
     "project_capability": "protocol.create",
-    "scenes": ["project", "editor"],
+    "scenes": ["project", "editor", "workspace"],
     "mode": "draft",
     "scope": "Signed-in author's editor workspace",
     "path": "/editor/protocol_generate_draft",

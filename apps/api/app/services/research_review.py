@@ -6,10 +6,10 @@ import json
 from typing import Any, Literal
 
 from fastapi.encoders import jsonable_encoder
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.models.research import ResearchTaskOutcome, ScientificOutcome
 from app.services.research_reproduction import (
     ReproductionAssessment,

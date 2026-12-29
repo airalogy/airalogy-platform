@@ -12,6 +12,7 @@ export interface MeetingHandoff {
   proposal: MeetingProposal
 }
 
+export const reviewMeetingKey: InjectionKey<(proposal: MeetingProposal) => Promise<void>> = Symbol("reviewMeeting")
 export const meetingHandoffKey: InjectionKey<Ref<MeetingHandoff | null>> = Symbol("meetingHandoff")
 export interface MinutesDraft {
   prompt: string

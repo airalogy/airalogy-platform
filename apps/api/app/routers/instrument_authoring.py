@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from app.config import config
 from app.database import DBSession
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.models.instrument_authoring import (
     InstrumentAuthoringSession,
     InstrumentAuthoringTurn,
@@ -131,7 +131,7 @@ async def _scope(db, user, request):
         "model_transport_digest": sha256(
             canonical(
                 {
-                    "mode": config.MASTERBRAIN_CALL_MODE,
+                    "mode": config.AIRA_CALL_MODE,
                     "external": config.CHAT_API_ENDPOINT,
                     "qwen_base": config.DASHSCOPE_BASE_URL,
                     "openai_base": config.OPENAI_BASE_URL,

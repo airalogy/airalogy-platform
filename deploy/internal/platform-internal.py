@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 INPUTS = {
-    "api": ["apps/api", "packages/masterbrain", ".dockerignore"],
+    "api": ["apps/api", "packages/aira-engine", ".dockerignore"],
     "web": [
         "apps/web",
         "apps/api/app/aira_skills.json",
@@ -235,8 +235,8 @@ def validate_archive(path):
             if not (
                 member.name.startswith("apps/api/")
                 or member.name.startswith("deploy/single-lab/")
-                or member.name.startswith("packages/masterbrain/")
-                or member.name in {"apps", "apps/api", "deploy", "deploy/single-lab", "packages", "packages/masterbrain", ".dockerignore"}
+                or member.name.startswith("packages/aira-engine/")
+                or member.name in {"apps", "apps/api", "deploy", "deploy/single-lab", "packages", "packages/aira-engine", ".dockerignore"}
             ):
                 raise ValueError("Unexpected source archive path")
 
@@ -340,7 +340,7 @@ def assemble(args, commit, version, migration_plan):
             "--output=" + str(archive),
             commit,
             "apps/api",
-            "packages/masterbrain",
+            "packages/aira-engine",
             ".dockerignore",
             "deploy/single-lab",
         ],

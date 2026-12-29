@@ -44,7 +44,7 @@ test("project creation menu opens the existing Aira drafting workflow", async ({
   await aiEntry.click()
 
   await expect(page).toHaveURL((url) => {
-    return url.pathname.startsWith("/orgs/dev_lab/projects/quickstart/")
+    return /^\/(?:orgs\/dev_lab\/)?projects\/quickstart\//.test(url.pathname)
       && url.pathname.includes("/editor/")
       && url.searchParams.get("show_ai_create") === "true"
   })
@@ -66,6 +66,7 @@ test("AI-disabled instances keep deterministic Protocol creation available", asy
   await page.goto(`/editor?package_id=e2e-no-ai-${Date.now()}`)
   await expect(page.getByTestId("ai-protocol-create")).toHaveCount(0)
   await expect(page.getByTestId("template-protocol-create")).toBeVisible()
+  await page.unrouteAll({ behavior: "wait" })
 })
 
 test("non-technical user can create and refine a Protocol with Aira", async ({ page }) => {
@@ -73,6 +74,7 @@ test("non-technical user can create and refine a Protocol with Aira", async ({ p
     window.localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null }))
   })
 
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
   await page.route("**/api/editor/protocol_generate_draft", async (route) => {
     const request = route.request()
     const body = request.postDataJSON() as { instruction: string }
@@ -95,6 +97,12 @@ test("non-technical user can create and refine a Protocol with Aira", async ({ p
     "创建细胞药物处理实验，记录样品编号和药物浓度，并包含准备细胞步骤。",
   )
   await page.getByTestId("ai-protocol-generate").click()
+
+  const canvas = page.getByTestId("aira-canvas")
+  await expect(canvas).toBeVisible()
+  await expect(canvas.getByTestId("canvas-title")).toHaveValue("细胞药物处理实验")
+  await expect(canvas.getByTestId("canvas-validation")).toContainText("静态检查通过")
+  await canvas.getByTestId("canvas-save").click()
 
   const aiEditPanel = page.getByTestId("editor-ai-edit-panel")
   await expect(aiEditPanel).toBeVisible()

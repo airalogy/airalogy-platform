@@ -49,19 +49,13 @@ PY
 }
 
 persist_upgrade_bundle() {
-  [[ "$bundle_overlay" == true ]] || return 0
-  # Write one file in the same directory, then replace it atomically.
-  python3 - "$ENV_FILE" "${release_keys[@]}" <<'PY'
-import os, sys, tempfile
-from pathlib import Path
-path = Path(sys.argv[1]).resolve()
-values = {key: os.environ[key] for key in sys.argv[2:]}
-lines = [s for s in path.read_text().splitlines() if s.split("=", 1)[0] not in values]
-lines.extend(f"{k}={v}" for k, v in values.items())
-with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
-    tmp.write("\n".join(lines) + "\n")
-    tmp.flush()
-    os.fsync(tmp.fileno())
-os.replace(tmp.name, path)
-PY
+  local -a args=()
+  if [[ -n "${staged_aira_env:-}" ]]; then
+    args+=(--commit "$staged_aira_env")
+  fi
+  if [[ "$bundle_overlay" == true ]]; then
+    args+=(--release-keys "${release_keys[@]}")
+  fi
+  [[ "${#args[@]}" -gt 0 ]] || return 0
+  python3 -B "$SCRIPT_DIR/aira_config.py" "$ENV_FILE" "${args[@]}"
 }

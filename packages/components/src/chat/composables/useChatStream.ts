@@ -14,6 +14,8 @@ export function useChatStream(state: ChatState, scrollToBottom: () => Promise<vo
   ) {
     const { data } = event
 
+    if (data.context_window)
+      chat.contextWindow = data.context_window
     if (typeof data.memory_disabled === "boolean")
       chat.memoryDisabled = data.memory_disabled
     if (data.memory)

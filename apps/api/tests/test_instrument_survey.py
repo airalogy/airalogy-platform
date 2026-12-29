@@ -151,7 +151,7 @@ def test_only_confirming_current_authorized_user_can_start_once(monkeypatch):
     monkeypatch.setattr(config, "AI_ENABLED", True)
     # Exercise authority with an explicit fake provider, not a developer's .env.
     monkeypatch.setattr(config, "DASHSCOPE_API_KEY", "synthetic-survey-test-key")
-    monkeypatch.setattr(config, "MASTERBRAIN_CALL_MODE", "package")
+    monkeypatch.setattr(config, "AIRA_CALL_MODE", "package")
     monkeypatch.setattr(config, "OPENAI_API_KEY", "")
     user = SimpleNamespace(id=uuid4())
     row = SimpleNamespace(

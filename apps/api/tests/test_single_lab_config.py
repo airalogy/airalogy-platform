@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -24,7 +26,7 @@ def settings(**overrides):
         "DASHSCOPE_API_KEY": "",
         "OPENAI_API_KEY": "",
         "ENABLE_GPT_MODEL": False,
-        "MASTERBRAIN_CALL_MODE": "package",
+        "AIRA_CALL_MODE": "package",
         "CHAT_API_ENDPOINT": "",
         "SMS_LOGIN_ENABLED": None,
         "SMS_SIGNUP_REQUIRED": None,
@@ -37,6 +39,31 @@ def settings(**overrides):
     }
     values.update(overrides)
     return Settings(**values)
+
+
+def test_aira_call_mode_is_explicit(monkeypatch):
+    values = settings().model_dump(exclude={"AIRA_CALL_MODE"})
+    monkeypatch.delenv("AIRA_CALL_MODE", raising=False)
+    monkeypatch.setenv("MASTERBRAIN_CALL_MODE", "external")
+    assert Settings(_env_file=None, **values).AIRA_CALL_MODE == "package"
+    monkeypatch.setenv("AIRA_CALL_MODE", " External ")
+    assert Settings(_env_file=None, **values).AIRA_CALL_MODE == "external"
+    with pytest.raises(ValidationError):
+        settings(AIRA_CALL_MODE="other")
+
+
+def test_migrated_deployment_uses_external_aira(tmp_path, monkeypatch):
+    values = settings().model_dump(exclude={"AIRA_CALL_MODE", "CHAT_API_ENDPOINT"})
+    for key in ("AIRA_CALL_MODE", "CHAT_API_ENDPOINT"):
+        monkeypatch.delenv(key, raising=False)
+    env = tmp_path / "installation.env"
+    env.write_text("MASTERBRAIN_CALL_MODE=external\nCHAT_API_ENDPOINT=https://example.invalid\n")
+    script = REPOSITORY_ROOT / "deploy/single-lab/scripts/aira_config.py"
+    subprocess.run([sys.executable, script, env, "--apply", tmp_path / "backup"], check=True)
+    migrated = Settings(_env_file=env, **values)
+    assert migrated.external_chat_configured
+    assert migrated.CHAT_API_ENDPOINT == "https://example.invalid"
+    assert migrated.effective_ai_enabled
 
 
 def test_single_lab_defaults_to_invite_only_signup():
@@ -123,13 +150,13 @@ def test_embeddings_require_the_existing_vector_provider_and_respect_kill_switch
         OPENAI_API_KEY="synthetic", ENABLE_GPT_MODEL=True
     ).effective_embeddings_enabled
     assert settings(
-        MASTERBRAIN_CALL_MODE="external",
-        CHAT_API_ENDPOINT="https://masterbrain.example.test",
+        AIRA_CALL_MODE="external",
+        CHAT_API_ENDPOINT="https://aira_engine.example.test",
     ).effective_embeddings_enabled
     assert not settings(
         AI_ENABLED=False,
-        MASTERBRAIN_CALL_MODE="external",
-        CHAT_API_ENDPOINT="https://masterbrain.example.test",
+        AIRA_CALL_MODE="external",
+        CHAT_API_ENDPOINT="https://aira_engine.example.test",
     ).effective_embeddings_enabled
 
 
@@ -343,7 +370,7 @@ def test_gpt_model_requires_an_openai_or_external_provider():
     ).ENABLE_GPT_MODEL is True
     assert settings(
         ENABLE_GPT_MODEL=True,
-        MASTERBRAIN_CALL_MODE="external",
+        AIRA_CALL_MODE="external",
         CHAT_API_ENDPOINT="https://chat.example.org",
     ).ENABLE_GPT_MODEL is True
 

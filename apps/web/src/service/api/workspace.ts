@@ -61,8 +61,11 @@ export async function recentProjectWorkspaces() {
   await pendingVisit
   return documentRequest<{ items: WorkspaceProject[] }>({ url: "/workspace/recent-projects" })
 }
-export function unfinishedWorkspaceItems() {
-  return documentRequest<{ items: WorkspaceProject[] }>({ url: "/workspace/unfinished-work" })
+export function unfinishedWorkspaceItems(includeHome: boolean) {
+  return documentRequest<{ items: WorkspaceProject[], home_items?: WorkspaceProject[] }>({
+    url: "/workspace/unfinished-work",
+    params: includeHome ? { include_home: true } : undefined,
+  })
 }
 export function resolveDraftDestinations(protocol_ids: string[]) {
   return documentRequest<{ items: WorkspaceProject[] }>({ url: "/workspace/draft-destinations", method: "POST", data: { protocol_ids } })

@@ -50,7 +50,7 @@ In a project, open **More** to pin a section or choose **Customize navigation** 
 
 ## Continue from Home
 
-**Continue working** brings back Record drafts, documents and issues. If you have only browsed a project, use **Return to last visit**. On your first visit you can start a personal document or choose an available project.
+**Continue working** shows up to three recent items. These include unfinished Record drafts, documents you are editing and open issues you recently worked on as an assignee or collaborator. The section disappears when there is nothing to resume. Use the project cards to return to pages you visited and your to-do list to find pending tasks.
 
 **My to-dos** combines project issues, research tasks, manual steps, approvals and meeting actions. Select a filter and use **View all** to keep that filter in the full list. Look above your recent work for a meeting about to start or a review due today or overdue. If Aira is enabled, review the suggested daily plan or meeting prompt before sending it.
 
@@ -71,7 +71,7 @@ Open **About Airalogy** at the bottom of the sidebar to see the version or visit
 
 ### Return to work from Home
 
-Ask Aira on Home opens a side panel. All chats in the panel opens the dedicated chat page in a new tab, keeping the Home draft in place. Conversation history lists general chats and private meeting drafts saved for your account on this deployment. Meeting conversations show their project and reopen in its Aira panel. Sign in to the same deployment and account on another device to continue. On phones, open Conversation history first. Older conversations with verified server ownership appear here. Legacy browser-only data without an identifiable owner is left unassigned.
+Select **Ask Aira** on Home to open the side panel. On wide screens, select it again to close the panel and keep your unsent draft. All chats in the panel opens the dedicated chat page in a new tab, keeping the Home draft in place. Conversation history lists general chats and private meeting drafts saved for your account on this deployment. Meeting conversations show their project and reopen in its Aira panel. Sign in to the same deployment and account on another device to continue. On phones, open Conversation history first. Older conversations with verified server ownership appear here. Legacy browser-only data without an identifiable owner is left unassigned.
 
 - Select a project name to open Overview. Use Protocols to find a method or fill in a Record. Open Issues to assign and track work. Use Research Automation to plan steps and review results. Both tabs follow Documents by default. If you have a saved layout, open More to find and pin a missing tab.
 - **Continue** opens the last document, Protocol page or Record report. The Protocols and Documents shortcuts retain the project context.

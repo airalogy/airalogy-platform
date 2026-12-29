@@ -50,5 +50,5 @@ jobs:
 
       - name: Test embedded AI components
         run: |
-          pnpm --filter @airalogy/masterbrain-client test
-          pnpm --filter @airalogy/masterbrain-vue test
+          pnpm --filter @airalogy/aira-client test
+          pnpm --filter @airalogy/aira-vue test

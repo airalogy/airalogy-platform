@@ -5,8 +5,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Text, cast, delete, func, or_, select
+from sqlalchemy.dialects.postgresql import JSONB, insert
 
 from app.config import config
 from app.database import DBSession
@@ -14,6 +14,7 @@ from app.models.knowledge import OwnerScope
 from app.models.lab import Lab
 from app.models.pinned_item import PinnedItem, PinnedResourceType
 from app.models.project import Project
+from app.models.project_person import ProjectPerson
 from app.models.project_visit import ProjectVisit, WorkspaceNavigationPin
 from app.models.project_work import ProjectWork
 from app.models.protocol import Protocol
@@ -400,26 +401,62 @@ async def recent_projects(current_user: CurrentUser, db_session: DBSession):
     return {"items": items}
 
 
-@router.get("/unfinished-work")
-async def unfinished_work(current_user: CurrentUser, db_session: DBSession):
-    """Resume actual work, even when a newer project visit replaced the last URL."""
+def _recent_work(user_id, *, participating=False):
     latest = func.max(ResearchEvent.created_at)
-    recent = await db_session.execute(
+    query = (
         select(ResearchTask.id, ResearchTask.project_id, latest.label("edited_at"))
         .join(ProjectWork, ProjectWork.task_id == ResearchTask.id)
         .join(ResearchEvent, ResearchEvent.task_id == ResearchTask.id)
         .where(
-            ResearchEvent.actor_user_id == current_user.id,
+            ResearchEvent.actor_user_id == user_id,
             ResearchEvent.kind.like("work.%"),
             ResearchTask.archived_at.is_(None),
             ResearchTask.status.not_in(["completed", "cancelled"]),
         )
-        .group_by(ResearchTask.id, ResearchTask.project_id)
+    )
+    if participating:
+        # Check the current project identity, never the event snapshot or name.
+        # Apply before LIMIT so bulk delegation cannot crowd out personal work.
+        query = query.outerjoin(
+            ProjectPerson,
+            (ProjectPerson.project_id == ResearchTask.project_id)
+            & (ProjectPerson.user_id == user_id),
+        ).where(
+            or_(
+                ProjectWork.assignee_person_id == ProjectPerson.id,
+                func.jsonb_exists(
+                    cast(ProjectWork.collaborator_person_ids, JSONB),
+                    cast(ProjectPerson.id, Text),
+                ),
+                # Older rows stored account IDs rather than project people.
+                ProjectWork.assignee_person_id.is_(None)
+                & (ProjectWork.assignee_user_id == user_id),
+                cast(ProjectWork.collaborator_ids, JSONB).contains([str(user_id)]),
+            )
+        )
+    return (
+        query.group_by(ResearchTask.id, ResearchTask.project_id)
         .order_by(latest.desc(), ResearchTask.id)
         .limit(12)
     )
-    items = []
-    for row in recent:
+
+
+@router.get("/unfinished-work")
+async def unfinished_work(
+    current_user: CurrentUser, db_session: DBSession, include_home: bool = False
+):
+    """Quick access keeps activity history. Home requires an active role as well."""
+    recent = (await db_session.execute(_recent_work(current_user.id))).all()
+    home = []
+    if include_home:
+        home = (await db_session.execute(
+            _recent_work(current_user.id, participating=True)
+        )).all()
+    # Replay authorization only once per distinct issue.
+    resolved = {}
+    for row in [*home, *recent]:
+        if row.id in resolved:
+            continue
         try:
             project, lab, target = await resolve_target(
                 db_session,
@@ -434,19 +471,20 @@ async def unfinished_work(current_user: CurrentUser, db_session: DBSession):
                 raise
             continue
         if not target["finished"]:
-            items.append(
-                {
-                    "id": str(project.id),
-                    "uid": project.uid,
-                    "name": project.name,
-                    "lab_uid": lab.uid,
-                    "lab_name": lab.name,
-                    "target": target,
-                    "visited_at": row.edited_at,
-                    "pinned_id": None,
-                }
-            )
-    return {"items": items}
+            resolved[row.id] = {
+                "id": str(project.id),
+                "uid": project.uid,
+                "name": project.name,
+                "lab_uid": lab.uid,
+                "lab_name": lab.name,
+                "target": target,
+                "visited_at": row.edited_at,
+                "pinned_id": None,
+            }
+    result = {"items": [resolved[r.id] for r in recent if r.id in resolved]}
+    if include_home:
+        result["home_items"] = [resolved[r.id] for r in home if r.id in resolved]
+    return result
 
 
 class DraftDestinationsRequest(BaseModel):

@@ -110,7 +110,7 @@ def test_optional_embedding_migration_preserves_vectors_and_blocks_lossy_downgra
 def test_keyword_index_replacement_and_public_retrieval_survive_ai_outages(monkeypatch):
     from sqlalchemy import select
 
-    from app.libs import masterbrain, text_splitter
+    from app.libs import aira_engine, text_splitter
     from app.models import embedding as module
     from app.models.embedding import Embedding, EmbeddingResourceType
     from app.models.project import PermissionType, Project, ProjectType
@@ -188,14 +188,14 @@ def test_keyword_index_replacement_and_public_retrieval_survive_ai_outages(monke
             settings = SimpleNamespace(effective_embeddings_enabled=False)
             monkeypatch.setattr(module.sessionmanager, "session", database)
             monkeypatch.setattr(text_splitter, "config", settings)
-            monkeypatch.setattr(masterbrain, "config", settings)
+            monkeypatch.setattr(aira_engine, "config", settings)
             monkeypatch.setattr(text_splitter, "text_to_chunks", lambda value: [value])
             monkeypatch.setattr(
                 text_splitter, "text_to_words", lambda value: value.split()
             )
             monkeypatch.setattr(module, "text_to_words", lambda value: value.split())
             send = AsyncMock(side_effect=TimeoutError("synthetic outage"))
-            monkeypatch.setattr(masterbrain, "json_request", send)
+            monkeypatch.setattr(aira_engine, "json_request", send)
             keyword = f"antibody{uuid4().hex}"
             for protocol_id in protocols.values():
                 await Embedding.add_resource(

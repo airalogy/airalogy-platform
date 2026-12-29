@@ -31,11 +31,13 @@ async def expire_batch(db):
 
 
 async def run_draft_cleanup(stop: asyncio.Event):
+    from app.services.aira_drafts import expire_aira_batch
+
     while not stop.is_set():
         delay = 3600
         try:
             async with sessionmanager.session() as db:
-                if await expire_batch(db) == BATCH_SIZE:
+                if max(await expire_batch(db), await expire_aira_batch(db)) == BATCH_SIZE:
                     delay = 1
         except Exception:
             logging.getLogger(__name__).exception("Could not expire document drafts")

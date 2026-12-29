@@ -3,7 +3,7 @@ import io
 import logging
 import warnings
 
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from semantic_text_splitter import TextSplitter
 
 from app.config import config
@@ -78,7 +78,7 @@ async def create_embeddings(
     texts: list[str], *, usage_context: UsageContext | None = None
 ) -> list[list[float]]:
     # Lazy import avoids a cycle through model registration and usage persistence.
-    from app.libs.masterbrain import text_embeddings
+    from app.libs.aira_engine import text_embeddings
 
     return await text_embeddings(texts, usage_context=usage_context)
 

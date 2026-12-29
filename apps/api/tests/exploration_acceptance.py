@@ -14,7 +14,7 @@ import uvicorn
 
 from app.config import config
 from app.database import sessionmanager
-from app.libs import masterbrain
+from app.libs import aira_engine
 from app.main import app
 from app.models.instrument_authoring import (
     InstrumentAuthoringSession,
@@ -129,9 +129,9 @@ def exercise_exploration(runtime, tmp_path, monkeypatch, *, native=False):
         for start in range(0, len(encoded), 20):
             yield encoded[start : start + 20]
 
-    monkeypatch.setattr(masterbrain, "stream_request", provider)
+    monkeypatch.setattr(aira_engine, "stream_request", provider)
     monkeypatch.setattr(config, "AI_ENABLED", True)
-    monkeypatch.setattr(config, "MASTERBRAIN_CALL_MODE", "external")
+    monkeypatch.setattr(config, "AIRA_CALL_MODE", "external")
     monkeypatch.setattr(config, "CHAT_API_ENDPOINT", "http://synthetic-model.invalid")
 
     async def exercise():

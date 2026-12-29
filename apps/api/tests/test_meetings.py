@@ -832,6 +832,13 @@ def test_aira_meeting_draft_checks_writer_and_instance_and_only_returns_proposal
                 )
                 assert denied.status_code == 404
                 assert len(calls) == 3
+                for n in range(2, 11):
+                    request = {**resume, "expected_turns": n, "request_id": str(uuid4())}
+                    continued = await http.post(endpoint, headers=owner, json=request)
+                    assert continued.status_code == 200, continued.text
+                    assert len(continued.json()["turns"]) == n + 1
+                assert (await http.post(endpoint, headers=owner, json=request)).json() == continued.json()
+                assert len(calls) == 12
 
     asyncio.run(run())
 

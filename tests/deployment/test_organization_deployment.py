@@ -35,6 +35,8 @@ class OrganizationDeploymentTests(unittest.TestCase):
             "--organization-name", "Synthetic R&D", "--organization-type", "company"
         )
         self.assertEqual(values["DEPLOYMENT_MODE"], "single_organization")
+        self.assertEqual(values["AIRA_CALL_MODE"], "package")
+        self.assertFalse(any(k.startswith("MASTERBRAIN_") for k in values))
         self.assertEqual(values["SINGLE_ORGANIZATION_NAME"], "Synthetic R&D")
         self.assertEqual(values["SINGLE_ORGANIZATION_TYPE"], "company")
         self.assertEqual(values["SINGLE_ORGANIZATION_DEFAULT_PROJECT_UID"], "workspace")

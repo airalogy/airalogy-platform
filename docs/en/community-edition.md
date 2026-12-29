@@ -8,7 +8,7 @@ Airalogy Platform Community Edition is the self-hosted platform layer for resear
 - Self-hosted friendly authentication: use email/password registration and sign-in by default, without requiring an SMS provider.
 - Protocol-centered research workflow: create and manage AIMD-based protocols, record structured experimental data, and keep protocol / record data connected through stable schemas.
 - Protocol Workflow: connect multiple protocols into a workflow, define graph edges and starting points, and run workflow steps with backend persistence.
-- AI assistance: use configured model providers and the installed Masterbrain package for chat, protocol assistance, record context, and workflow support.
+- AI assistance: use configured model providers and the installed Aira package for chat, protocol assistance, record context, and workflow support.
 - Protocol Editor and Recorder: provide browser-based editing and recording surfaces for protocol code, metadata, variables, files, and record entry.
 - File Storage Bridge: store stable `FileId` references in protocols and records while resolving the real file location through the backend.
 - Managed object storage: use local/self-hosted MinIO by default, or switch managed uploads to Aliyun OSS through configuration.
@@ -31,7 +31,7 @@ Community Edition includes the backend and frontend integration needed to compos
 
 ### AI With Local Control
 
-AI features are optional and depend on configured provider keys. The platform integrates with the published Masterbrain package so self-hosted deployments can use AI assistance without depending on a separate private service by default.
+AI features are optional and depend on configured provider keys. The platform integrates with the published Aira package so self-hosted deployments can use AI assistance without depending on a separate private service by default.
 
 ### No Mandatory SMS Provider
 

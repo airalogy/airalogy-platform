@@ -167,7 +167,7 @@ PostgreSQL、Redis 和 MinIO API 不映射到公网；MinIO console 只绑定 `1
 
 组织所有者和管理员可以在组织设置的 **组织 AI** 中选择文本模型、测试连接并保存组织自己的 API Key。测试读取服务商的模型目录，实际调用费用计入 Key 对应的服务商账户。组织设置立即对新的调用生效。沿用实例设置时，继续使用下方部署配置。希望组织自行启用时，请将 `AI_ENABLED` 留空。部署端显式设置为 `false` 会同时禁止组织启用和测试连接。密钥加密保存在数据库中，恢复时需要保留原部署的 `AES_KEY`。
 
-AI 功能是可选项。实例会根据可用的模型供应商配置自动判断 AI 能力；设置 `AI_ENABLED=false` 可明确隐藏全部 AI 入口并拒绝 AI 请求。关闭 AI 不影响 Protocol / Record 基础流程；设置 `AI_ENABLED=true` 时仍须配置至少一个可用供应商。GPT 默认关闭，不会出现在模型选择器中，后端也会拒绝 GPT 请求。启用时需同时设置 `OPENAI_API_KEY` 和 `ENABLE_GPT_MODEL=true`；使用旧的外部 Masterbrain 服务时，可改为配置 `MASTERBRAIN_CALL_MODE=external` 与 `CHAT_API_ENDPOINT`。修改后只需重启 API 容器，无需重新构建 Web 镜像。
+AI 功能是可选项。实例会根据可用的模型供应商配置自动判断 AI 能力；设置 `AI_ENABLED=false` 可明确隐藏全部 AI 入口并拒绝 AI 请求。关闭 AI 不影响 Protocol / Record 基础流程；设置 `AI_ENABLED=true` 时仍须配置至少一个可用供应商。GPT 默认关闭，不会出现在模型选择器中，后端也会拒绝 GPT 请求。启用时需同时设置 `OPENAI_API_KEY` 和 `ENABLE_GPT_MODEL=true`；使用旧的外部 Aira 服务时，可改为配置 `AIRA_CALL_MODE=external` 与 `CHAT_API_ENDPOINT`。修改后只需重启 API 容器，无需重新构建 Web 镜像。
 
 Research 工作与审批请求始终进入产品内的私有待处理通知。邮件提醒默认关闭；如需启用，应配置 `SMTP_HOST`、`SMTP_PORT`、`SMTP_FROM_ADDRESS`、可选但必须成对设置的 `SMTP_USERNAME`/`SMTP_PASSWORD`，以及 `SMTP_SECURITY=starttls` 或 `ssl`，再设置 `RESEARCH_EMAIL_NOTIFICATIONS_ENABLED=true` 并重启 API。远程生产部署拒绝无加密 SMTP。邮件由持久化工作器最多尝试五次；失败会在站内显示，但绝不阻塞原 Research Task。邮件中的同源任务链接来自 `SITE_URL`。
 
@@ -226,6 +226,12 @@ echo "$backup_path"
 恢复前会校验 checksum 和 AES key，停止应用写入，替换数据库与 bucket，并等待 API/Web 恢复健康。在新服务器做灾难恢复时，先把备份中的 `secrets.env` 用作 `deploy/single-lab/.env`，再执行 restore；否则历史 Protocol secret 可能无法解密。
 
 ### 升级
+
+**已有实例的 Aira 配置**。使用新版 `platformctl upgrade` 时，请保留原始 `.env`。计划和预取只检查配置。正式升级先备份旧配置，再用临时文件启动新版本，健康检查通过后一次写入版本信息和新键名。若新旧键的值冲突或存在重复键，升级会停止，请核对实际配置后再继续。回退时从已校验的升级前备份识别旧版本需要的键名，保留其他配置变更。
+
+迁移范围是 `MASTERBRAIN_` 前缀下的 `CALL_MODE`、`OPENCODE_BIN`、`OPENCODE_DIR`、`OPENCODE_STARTUP_TIMEOUT_SECONDS`、`CODE_EDIT_IDLE_TIMEOUT_SECONDS`、`CODE_EDIT_MAX_MANAGED_RUNTIMES` 和 `CODE_EDIT_MAX_MANAGED_RUNTIMES_PER_NAMESPACE`。新前缀为 `AIRA_`。模型、密钥和 `CHAT_API_ENDPOINT` 保持不变。外部服务需[同步更新接口](aira-development.md)。
+
+自管升级可用 `./platformctl migrate-aira` 只读检查。绕过标准升级流程时，在维护窗口内执行 `./platformctl migrate-aira --apply /安全目录/迁移前.env`，备份路径必须尚不存在，备份含密钥，请妥善保管。手动回退时配合旧版程序恢复该备份。标准升级请直接执行下述流程，以便升级前备份保留旧键名。
 
 先阅读目标版本的发布说明，确认升级路径、数据库迁移和恢复方案。使用带镜像分层清单的正式部署包时，校验下载包后，在原安装目录更新部署文件。保留原来的 `.env`、状态目录、数据和备份，保留升级前的部署包。进入新版 `deploy/single-lab` 目录，按以下顺序操作。前三步可以在服务运行时完成，第四步再进入维护窗口。
 

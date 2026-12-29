@@ -7,14 +7,14 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import FastAPI, Request
-from masterbrain.fastapi.usage import (
+from aira_engine.fastapi.usage import (
     UsageContextMiddleware,
     default_usage_context_factory,
 )
-from masterbrain.usage import (
-    ModelUsageEvent as MasterbrainUsageEvent,
+from aira_engine.usage import (
+    ModelUsageEvent as AiraUsageEvent,
 )
-from masterbrain.usage import (
+from aira_engine.usage import (
     UsageContext,
     configure_usage_sinks,
     get_usage_context,
@@ -23,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.aira_context import observe_input
 from app.database import sessionmanager
 from app.libs.ai_scope import active_ai_scope
 from app.libs.request_context import request_id_var
@@ -86,7 +87,7 @@ def platform_usage_context_factory(request: Request) -> UsageContext:
     return get_usage_context() or default_usage_context_factory(request)
 
 
-def configure_embedded_masterbrain_app(app: FastAPI) -> None:
+def configure_embedded_aira_engine_app(app: FastAPI) -> None:
     """Replace correlation-only middleware with Platform's trusted factory."""
 
     matching_middleware = [
@@ -96,16 +97,16 @@ def configure_embedded_masterbrain_app(app: FastAPI) -> None:
     ]
     if len(matching_middleware) != 1:
         raise RuntimeError(
-            "Expected exactly one Masterbrain UsageContextMiddleware instance"
+            "Expected exactly one Aira UsageContextMiddleware instance"
         )
     if app.middleware_stack is not None:
         raise RuntimeError(
-            "Masterbrain usage context must be configured before its first request"
+            "Aira usage context must be configured before its first request"
         )
     matching_middleware[0].kwargs["context_factory"] = platform_usage_context_factory
 
 
-def usage_event_values(event: MasterbrainUsageEvent) -> dict[str, Any]:
+def usage_event_values(event: AiraUsageEvent) -> dict[str, Any]:
     usage = event.usage
     context = event.context
     json_event = event.to_dict()
@@ -153,7 +154,7 @@ def usage_event_values(event: MasterbrainUsageEvent) -> dict[str, Any]:
 
 
 def research_model_cost_context(
-    event: MasterbrainUsageEvent,
+    event: AiraUsageEvent,
 ) -> dict[str, Any] | None:
     """Return trusted, ledger-ready model cost identity for a Research Task."""
 
@@ -215,7 +216,7 @@ def research_model_cost_context(
 async def record_research_model_cost(
     db_session: AsyncSession,
     *,
-    event: MasterbrainUsageEvent,
+    event: AiraUsageEvent,
 ) -> bool:
     """Append one same-currency provider cost and enforce the Task stop gate."""
 
@@ -335,12 +336,13 @@ async def record_research_model_cost(
 
 
 class PlatformUsageSink:
-    """Persist Masterbrain events in their own idempotent DB transaction."""
+    """Persist Aira events in their own idempotent DB transaction."""
 
     def __init__(self, session_factory: SessionFactory | None = None) -> None:
         self._session_factory = session_factory or sessionmanager.session
 
-    async def record_usage(self, event: MasterbrainUsageEvent) -> None:
+    async def record_usage(self, event: AiraUsageEvent) -> None:
+        observe_input(event.usage)
         usage_table = ModelUsageEvent.__table__
         statement = (
             insert(usage_table)

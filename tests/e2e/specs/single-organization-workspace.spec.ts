@@ -264,7 +264,7 @@ test("organization shortcut stays aligned with sidebar labels in both languages"
 })
 
 test("narrow navigation shows the full location and marks the active desktop entry", async ({ page }) => {
-  await mockAIEnabled(page, () => true)
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
   for (const [route, label] of [["/home", "首页"], ["/organization/members", "组织管理"], ["/chat", "全部对话"]]) {
     await page.setViewportSize({ width: 876, height: 844 })
     await page.goto(route)
@@ -283,7 +283,7 @@ test("narrow navigation shows the full location and marks the active desktop ent
 })
 
 test("English navigation keeps the current section readable on a narrow phone", async ({ page }) => {
-  await mockAIEnabled(page, () => true)
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
   for (const [route, label] of [["/organization/members", "Organization"], ["/chat", "All chats"], ["/research/tasks", "Home"]]) {
     await page.setViewportSize({ width: 876, height: 844 })
     await page.goto(route)
@@ -600,7 +600,7 @@ test("a company member writes a private document and resumes the same project fr
 })
 
 test("workspace header separates navigation from creation and opens Aira on the current page", async ({ page }, testInfo) => {
-  await mockAIEnabled(page, () => true)
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
   await page.goto("/home")
   const header = page.getByTestId("app-shell-header")
   const create = page.getByTestId("global-create-trigger")
@@ -755,7 +755,7 @@ test("library scope is static for one project and disambiguates identical projec
 })
 
 test("Aira starts protocol context selection at the project in a company workspace", async ({ page }) => {
-  await mockAIEnabled(page, () => true)
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
   await page.goto("/chat")
   await page.getByRole("button", { name: "添加上下文或附件" }).click()
   await page.locator(".n-dropdown-menu:visible").getByText("Protocols", { exact: true }).click()

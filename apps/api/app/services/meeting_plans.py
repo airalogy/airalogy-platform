@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from sqlalchemy import or_, select
 
 from app.config import config
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.models.chat import ChatModel, ChatModelType
 from app.models.meeting import Meeting, MeetingAgenda, MeetingWorkLink
 from app.models.project_work import ProjectWork

@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from app.config import config
+from app.libs.ai_scope import OrganizationAIScope, active_ai_scope
 from app.models.chat import ChatContext, ChatModel, ChatModelType, ChatUserMessage
 from app.routers.chats.qa import QAChatMessageParams, send_qa_chat_message
 from app.routers.chats.utils import check_model_usage
@@ -32,6 +33,7 @@ def test_gpt_is_excluded_when_not_enabled(monkeypatch):
 
 
 def test_gpt_is_available_when_explicitly_enabled(monkeypatch):
+    monkeypatch.setattr(config, "AIRA_CALL_MODE", "package")
     monkeypatch.setattr(config, "AI_ENABLED", None)
     monkeypatch.setattr(config, "DASHSCOPE_API_KEY", "")
     monkeypatch.setattr(config, "OPENAI_API_KEY", "test-openai-key")
@@ -54,6 +56,19 @@ def test_all_chat_models_are_hidden_when_ai_is_disabled(monkeypatch):
     with pytest.raises(HTTPException, match="AI features are disabled") as error:
         require_ai_enabled()
     assert error.value.status_code == 503
+
+
+def test_unroutable_organization_model_does_not_enable_chat(monkeypatch):
+    monkeypatch.setattr(config, "AI_ENABLED", None)
+    monkeypatch.setattr(config, "DASHSCOPE_API_KEY", "test-instance-key")
+    token = active_ai_scope.set(OrganizationAIScope(uuid.uuid4(), True, "qwen-unknown", True))
+    try:
+        assert enabled_chat_model_types() == ()
+        with pytest.raises(HTTPException) as error:
+            require_ai_enabled()
+        assert error.value.status_code == 503
+    finally:
+        active_ai_scope.reset(token)
 
 
 def test_disabled_gpt_request_is_rejected_before_usage_lookup(monkeypatch):

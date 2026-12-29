@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toolHistoryKey } from "@/components/aira/tools"
 import { type AccountChatSummary, getAccountChatHistory, getChatConversation } from "@/service/api/chat"
 import { useChatInfoStore } from "@airalogy/components/chat/composables/useChatInfoStore"
 import { useChatStore } from "@airalogy/components/chat/store"
@@ -8,6 +9,21 @@ const emit = defineEmits<{ opened: [] }>()
 const store = useChatStore()
 const router = useRouter()
 const { loading: responding, chatId, session } = useChatInfoStore()!
+const tools = inject(toolHistoryKey, undefined)
+const toolEntries = ref<{ id: string, title: string, updated: string }[]>([])
+watch([() => tools?.historyRevision, () => session.value?.serverId], async (_, __, cleanup) => {
+  if (!tools)
+    return
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  toolEntries.value = []
+  try {
+    const entries = await tools.readIndex(controller.signal)
+    if (!controller.signal.aborted)
+      toolEntries.value = entries.map(item => ({ id: item.id, title: tools.label(item.kind), updated: item.updated }))
+  }
+  catch { /* The regular account history remains available. */ }
+}, { immediate: true })
 const items = ref<AccountChatSummary[]>([])
 const displayItems = computed(() => items.value.map(item => ({
   ...item,
@@ -74,9 +90,18 @@ onBeforeUnmount(() => sequence++)
 
 <template>
   <section data-testid="account-chat-history" class="min-h-0 flex flex-col gap-1 overflow-auto px-2">
+    <details v-if="tools && toolEntries.length" class="tool-history">
+      <summary><icon-tabler-history /> {{ tools.zh("工具记录", "Tool history") }}</summary>
+      <button
+        v-for="entry in toolEntries" :key="entry.id" type="button" class="history-row"
+        :disabled="responding || tools.busy || !!tools.draft" @click="tools.restore(entry.id); emit('opened')"
+      >
+        <span class="history-row__text">{{ entry.title }}<small class="history-row__source">{{ new Date(entry.updated).toLocaleString() }}</small></span>
+      </button>
+    </details>
     <button
       v-for="item in displayItems" :key="item.id" type="button" class="history-row"
-      :data-chat-id="item.id" :disabled="responding" :title="item.title"
+      :data-chat-id="item.id" :disabled="responding || tools?.busy" :title="item.title"
       :aria-current="item.id === (session?.serverId || chatId) ? 'page' : undefined" @click="select(item)"
     >
       <span class="history-row__icon" aria-hidden="true">
@@ -101,13 +126,14 @@ onBeforeUnmount(() => sequence++)
     <n-button v-else-if="more" size="small" @click="load(true)">
       {{ $t("page.home.loadMore") }}
     </n-button>
-    <p v-else-if="!items.length" class="aira-text-muted p-2">
+    <p v-else-if="!items.length && !toolEntries.length" class="aira-text-muted p-2">
       {{ $t("chat.noAccountHistory") }}
     </p>
   </section>
 </template>
 
 <style scoped>
+.tool-history summary { cursor: pointer; padding: 9px; color: var(--aira-text-muted); font-size: 13px }
 .history-row {
   display: flex;
   flex: none;

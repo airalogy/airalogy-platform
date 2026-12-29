@@ -35,7 +35,7 @@
         <n-button v-if="pendingReview" data-testid="editor-ai-reopen-review" size="small" @click="reviewModalVisible = true">
           {{ $t("chat.editorCodeEdit.reviewTitle") }}
         </n-button>
-        <masterbrain-change-status
+        <aira-change-status
           v-else-if="latestAppliedEdit"
           data-testid="editor-ai-change-status"
           class="mb-2"
@@ -64,7 +64,7 @@
             : $t("chat.editorCodeEdit.reviewDescription") }}
         </n-alert>
 
-        <masterbrain-change-review
+        <aira-change-review
           :result="codeEditResult"
           :applying="applyingAll"
           :locale="locale"
@@ -73,7 +73,7 @@
           :show-apply="false"
           :title="$t('chat.editorCodeEdit.reviewTitle')"
           :aria-label="$t('chat.editorCodeEdit.reviewTitle')"
-          class="platform-masterbrain-review"
+          class="platform-aira-review"
         >
           <template #summary>
             <section
@@ -85,7 +85,7 @@
                   {{ $t("chat.editorCodeEdit.summaryTitle") }}
                 </h4>
                 <n-tag size="small" round type="info">
-                  {{ masterbrainI18n.t("changeReview.fileCount", { count: codeEditResult.changed_files.length }) }}
+                  {{ airaI18n.t("changeReview.fileCount", { count: codeEditResult.changed_files.length }) }}
                 </n-tag>
               </div>
               <p class="m-0 whitespace-pre-wrap text-sm text-blue-800 leading-6">
@@ -98,7 +98,7 @@
             <n-alert
               v-if="reviewWarnings.length"
               type="warning"
-              :title="masterbrainI18n.t('common.warnings')"
+              :title="airaI18n.t('common.warnings')"
             >
               <ul class="m-0 pl-5">
                 <li v-for="warning in reviewWarnings" :key="warning">
@@ -131,10 +131,10 @@
 
           <template #diff="{ change }">
             <n-collapse arrow-placement="right" class="border-t border-[var(--n-border-color)] px-3 py-2">
-              <n-collapse-item :title="masterbrainI18n.t('diff.details')" :name="`diff-${change.path}`">
+              <n-collapse-item :title="airaI18n.t('diff.details')" :name="`diff-${change.path}`">
                 <div class="mb-2 flex items-center justify-between gap-3">
                   <span class="text-xs text-gray-500">
-                    {{ masterbrainI18n.t("diff.modeHint") }}
+                    {{ airaI18n.t("diff.modeHint") }}
                   </span>
                   <n-radio-group
                     :value="getDiffViewMode(change.path)"
@@ -145,17 +145,17 @@
                       value="inline"
                       :data-testid="`editor-ai-diff-inline-${change.path}`"
                     >
-                      {{ masterbrainI18n.t("diff.inline") }}
+                      {{ airaI18n.t("diff.inline") }}
                     </n-radio-button>
                     <n-radio-button
                       value="side-by-side"
                       :data-testid="`editor-ai-diff-side-by-side-${change.path}`"
                     >
-                      {{ masterbrainI18n.t("diff.sideBySide") }}
+                      {{ airaI18n.t("diff.sideBySide") }}
                     </n-radio-button>
                   </n-radio-group>
                 </div>
-                <masterbrain-monaco-diff
+                <aira-monaco-diff
                   :data-testid="`editor-ai-diff-${change.path}`"
                   :original="getOriginalContent(change)"
                   :modified="getModifiedContent(change)"
@@ -166,10 +166,10 @@
               </n-collapse-item>
             </n-collapse>
           </template>
-        </masterbrain-change-review>
+        </aira-change-review>
 
         <n-collapse v-if="codeEditResult.execution_log.length" arrow-placement="right" class="mt-4">
-          <n-collapse-item :title="masterbrainI18n.t('common.executionLog')" name="execution-log">
+          <n-collapse-item :title="airaI18n.t('common.executionLog')" name="execution-log">
             <pre class="code-edit-log">{{ codeEditResult.execution_log.join("\n") }}</pre>
           </n-collapse-item>
         </n-collapse>
@@ -197,7 +197,6 @@
 </template>
 
 <script setup lang="ts">
-import type { ModelInfo } from "@airalogy/components/monaco-editor/store/editorStore"
 import type {
   CodeEditChangedFile,
   CodeEditRequest,
@@ -205,8 +204,17 @@ import type {
   WorkspaceAdapter,
   WorkspaceFile,
   WorkspaceMutation,
-} from "@airalogy/masterbrain-client"
+} from "@airalogy/aira-client"
+import type { ModelInfo } from "@airalogy/components/monaco-editor/store/editorStore"
 import type { ChatModelConfig } from "@airalogy/shared"
+import { normalizeCodeEditResponse, sha256Hex, WorkspaceConflictError } from "@airalogy/aira-client"
+import {
+  AiraChangeReview,
+  AiraChangeStatus,
+  useAiraI18n,
+  useCodeEditAssistant,
+} from "@airalogy/aira-vue"
+import { AiraMonacoDiff } from "@airalogy/aira-vue/monaco"
 import { useScroll } from "@airalogy/components/chat/composables"
 import { createThinkingMessage, createUserMessage, formatErrorMessage } from "@airalogy/components/chat/composables/utils"
 import ChatComponent from "@airalogy/components/chat/index.vue"
@@ -214,14 +222,6 @@ import ChatWrapperActions from "@airalogy/components/chat/modules/chat-wrapper-a
 import { isNormalModelInfo, useActiveEditorStore, useModelsStore } from "@airalogy/components/monaco-editor/store/editorStore"
 import { useUploadFileDataStore } from "@airalogy/components/monaco-editor/store/uploadFileDataStore"
 import { useClosableMessage, useScrollTrap } from "@airalogy/composables"
-import { normalizeCodeEditResponse, sha256Hex, WorkspaceConflictError } from "@airalogy/masterbrain-client"
-import {
-  MasterbrainChangeReview,
-  MasterbrainChangeStatus,
-  useCodeEditAssistant,
-  useMasterbrainI18n,
-} from "@airalogy/masterbrain-vue"
-import { MasterbrainMonacoDiff } from "@airalogy/masterbrain-vue/monaco"
 import { DEFAULT_FILE_ID_MAP } from "@airalogy/shared/constants/protocol"
 import { ChatModel } from "@airalogy/shared/enum/chat"
 import { $t } from "@airalogy/shared/locales"
@@ -229,7 +229,7 @@ import { getFileLanguage } from "@airalogy/shared/utils"
 import { nanoid } from "nanoid"
 import { useI18n } from "vue-i18n"
 import { useOrProvideChatInfoStore } from "../../../chat/composables/useChatInfoStore"
-import "@airalogy/masterbrain-vue/style.css"
+import "@airalogy/aira-vue/style.css"
 
 type PlatformCodeEditPayload = Omit<CodeEditRequest, "model"> & { model: ChatModelConfig, syntax_repair?: boolean }
 
@@ -259,7 +259,7 @@ const CODE_EDIT_FILES: CodeEditFileDef[] = [
   { id: DEFAULT_FILE_ID_MAP.toml_config, path: "protocol.toml", type: "toml" },
 ]
 
-const MASTERBRAIN_MODEL_NAME_BY_TYPE: Record<ChatModel, string> = {
+const AIRA_MODEL_NAME_BY_TYPE: Record<ChatModel, string> = {
   [ChatModel.BASIC]: "qwen3.5-flash",
   [ChatModel.PLUS]: "qwen3.5-plus",
   [ChatModel.PRO]: "qwen3-max",
@@ -267,7 +267,7 @@ const MASTERBRAIN_MODEL_NAME_BY_TYPE: Record<ChatModel, string> = {
 }
 
 const PLATFORM_MODEL_TYPE_BY_NAME = Object.fromEntries(
-  Object.entries(MASTERBRAIN_MODEL_NAME_BY_TYPE).map(([modelType, modelName]) => [modelName, Number(modelType)]),
+  Object.entries(AIRA_MODEL_NAME_BY_TYPE).map(([modelType, modelName]) => [modelName, Number(modelType)]),
 ) as Record<string, ChatModelConfig["model_type"]>
 
 const modelsStore = useModelsStore()
@@ -275,7 +275,7 @@ const activeEditorStore = useActiveEditorStore()
 const uploadFileDataStore = useUploadFileDataStore()
 const message = useClosableMessage()
 const { locale } = useI18n()
-const masterbrainI18n = useMasterbrainI18n({ locale })
+const airaI18n = useAiraI18n({ locale })
 const reviewModalVisible = ref(false)
 const reviewRequiresApproval = ref(false)
 const codeEditResult = ref<CodeEditResponse | null>(null)
@@ -652,7 +652,7 @@ function summarizeCodeEditResult(result: CodeEditResponse, applicationStatus: st
       ? ""
       : $t("chat.editorCodeEdit.noChanges")
   const warningSummary = result.warnings.length
-    ? `${masterbrainI18n.t("common.warnings")}:\n${result.warnings.map(warning => `- ${warning}`).join("\n")}`
+    ? `${airaI18n.t("common.warnings")}:\n${result.warnings.map(warning => `- ${warning}`).join("\n")}`
     : ""
 
   return [result.message.trim(), statusSummary, warningSummary].filter(Boolean).join("\n\n")
@@ -704,7 +704,7 @@ async function handleEditorSubmit(instruction: string, syntaxRepair = false) {
       selection: collectEditorSelection(),
       chat_history: history,
       model: {
-        name: MASTERBRAIN_MODEL_NAME_BY_TYPE[selectedModel.value],
+        name: AIRA_MODEL_NAME_BY_TYPE[selectedModel.value],
         enable_thinking: enableThinking.value,
       },
     })
@@ -808,26 +808,26 @@ function getStatusTagType(status: CodeEditChangedFile["status"]) {
 
 function getChangedFileStatusLabel(change: CodeEditChangedFile) {
   if (change.status === "created") {
-    return masterbrainI18n.t("changeReview.created")
+    return airaI18n.t("changeReview.created")
   }
   if (change.status === "deleted") {
-    return masterbrainI18n.t("changeReview.deleted")
+    return airaI18n.t("changeReview.deleted")
   }
-  return masterbrainI18n.t("changeReview.modified")
+  return airaI18n.t("changeReview.modified")
 }
 
 function getChangedFileLabel(change: CodeEditChangedFile) {
   if (change.path === "protocol.aimd") {
-    return masterbrainI18n.t("files.aimd")
+    return airaI18n.t("files.aimd")
   }
   if (change.path === "model.py") {
-    return masterbrainI18n.t("files.model")
+    return airaI18n.t("files.model")
   }
   if (change.path === "assigner.py") {
-    return masterbrainI18n.t("files.assigner")
+    return airaI18n.t("files.assigner")
   }
   if (change.path === "protocol.toml") {
-    return masterbrainI18n.t("files.toml")
+    return airaI18n.t("files.toml")
   }
   return change.name || change.path
 }
@@ -844,12 +844,12 @@ function getChangedFileSummary(change: CodeEditChangedFile) {
   const file = getChangedFileLabel(change)
   const { added, removed } = getDiffStats(change)
   if (change.status === "created") {
-    return masterbrainI18n.t("fileSummary.created", { file, added })
+    return airaI18n.t("fileSummary.created", { file, added })
   }
   if (change.status === "deleted") {
-    return masterbrainI18n.t("fileSummary.deleted", { file, removed })
+    return airaI18n.t("fileSummary.deleted", { file, removed })
   }
-  return masterbrainI18n.t("fileSummary.modified", { file, added, removed })
+  return airaI18n.t("fileSummary.modified", { file, added, removed })
 }
 
 function getOriginalContent(change: CodeEditChangedFile) {
@@ -877,10 +877,10 @@ function setDiffViewMode(path: string, mode: string | number) {
 </script>
 
 <style scoped>
-.platform-masterbrain-review {
-  --masterbrain-text: var(--n-text-color);
-  --masterbrain-border: var(--n-border-color);
-  --masterbrain-muted: var(--n-text-color-3);
+.platform-aira-review {
+  --aira-text: var(--n-text-color);
+  --aira-border: var(--n-border-color);
+  --aira-muted: var(--n-text-color-3);
 }
 
 .code-edit-log {

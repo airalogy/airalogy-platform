@@ -1,3 +1,4 @@
+import type { ContextUsage } from "@airalogy/components/chat/modules/context-window"
 import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { documentRequest } from "./research-documents"
 
@@ -35,7 +36,7 @@ export interface ReviewSource {
   state?: string | null
 }
 export type FindingCategory = "progress" | "blocker" | "help_requested" | "plan" | "suggestion" | "observation"
-export interface ReviewReport { findings: { category: FindingCategory, text: string, sources: ReviewSource[] }[], reviewed: number, total: number }
+export interface ReviewReport { context_window?: ContextUsage, counts?: Record<string, number>, findings: { category: FindingCategory, text: string, sources: ReviewSource[] }[], reviewed: number, total: number }
 export interface ReviewTurn { question: string, report: ReviewReport }
 // Keep source ordinals in the same order as the findings displayed in the panel.
 export function groupReviewFindings(report: ReviewReport) {
@@ -71,5 +72,5 @@ export const reviewApi = {
   heatmap: (data: ReviewWindow, signal?: AbortSignal) => post<{ member_id: string, day: string, count: number }[]>(airaSkillPath("activity-heatmap"), data, signal),
   detail: (data: ReviewWindow, offset: number, signal?: AbortSignal) => post<{ items: ReviewSource[], has_more: boolean }>(`${prefix}/detail`, { ...data, offset }, signal),
   interpret: (data: ReviewWindow, question: string, locale: string, signal?: AbortSignal) => post<Pick<ReviewWindow, "project_id" | "date_from" | "date_to" | "members">>(`${prefix}/interpret`, { ...data, question, locale }, signal, 100_000),
-  analyze: (data: ReviewWindow & { period_only?: boolean, previous?: ReturnType<typeof previousReviews> }, question: string, locale: string, signal?: AbortSignal) => documentRequest<ReviewReport>({ url: airaSkillPath("activity-review"), method: "POST", data: { ...data, question, locale }, signal, metadata: { noRetry: true, showError: false }, timeout: 0 }),
+  analyze: (data: ReviewWindow & { period_only?: boolean, thread?: { id: string, project?: string | null, parent?: string | null }, previous?: ReturnType<typeof previousReviews> }, question: string, locale: string, signal?: AbortSignal) => documentRequest<ReviewReport>({ url: airaSkillPath("activity-review"), method: "POST", data: { ...data, question, locale }, signal, metadata: { noRetry: true, showError: false }, timeout: 0 }),
 }

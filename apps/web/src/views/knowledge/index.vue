@@ -74,7 +74,7 @@
         <span v-if="contextReady">{{ scopeLabel }}</span>
         <n-skeleton v-else text width="8rem" :sharp="false" />
       </div>
-      <router-link v-if="focusItem" class="text-primary" :to="{ name: 'project-knowledge', params: route.params }">
+      <router-link v-if="focusItem" class="text-primary" :to="{ path: route.path, query: { view: 'items' } }">
         ← {{ $t("page.knowledge.projectKnowledge") }}
       </router-link>
       <n-input
@@ -633,7 +633,7 @@ const protocolDraftItem = ref<KnowledgeItem | null>(null)
 const protocolTargetProjectId = ref("")
 
 const contextLocked = computed(() => route.name === "lab-knowledge" || !!projectView.value)
-const focusItem = computed(() => projectView.value === "items" && typeof route.query.item === "string" && /^[0-9a-f-]{36}$/i.test(route.query.item) ? route.query.item : null)
+const focusItem = computed(() => projectView.value !== "papers" && typeof route.query.item === "string" && /^[0-9a-f-]{36}$/i.test(route.query.item) ? route.query.item : null)
 const contextKey = computed(() => `${String(route.name)}:${route.params.labUid || ""}:${route.params.projectUid || ""}`)
 const resolvedContextKey = ref("")
 const contextReady = computed(() => resolvedContextKey.value === contextKey.value && !contextsLoading.value)
@@ -900,7 +900,7 @@ async function loadCurrentView(append = false) {
       const item = await fetchKnowledgeItem(focusItem.value)
       if (ticket !== viewSequence)
         return
-      if (item.scope_type !== "project" || item.project_id !== requestedScope.project_id)
+      if (item.scope_type !== requestedScope.scope_type || (item.project_id || null) !== (requestedScope.project_id || null) || (item.scope_type === "lab" && item.lab_id !== requestedScope.lab_id))
         throw new Error("Knowledge item unavailable")
       knowledgeItems.value = [item]
       hasNextPage.value = false
@@ -948,7 +948,7 @@ function selectPaper(entryId: string) {
 
 function setPaperDrawerVisible(visible: boolean) {
   paperDrawerVisible.value = visible
-  if (!visible && projectView.value === "papers" && route.query.paper) {
+  if (!visible && route.query.paper) {
     const query = { ...route.query }
     delete query.paper
     void router.replace({ path: route.path, query, hash: route.hash })
@@ -968,7 +968,7 @@ async function openPaper(entryId: string) {
     const entry = await fetchPaper(entryId)
     if (!current())
       return
-    if (projectView.value && (entry.scope_type !== "project" || entry.project_id !== scope.value.project_id)) {
+    if (entry.scope_type !== scope.value.scope_type || (entry.project_id || null) !== (scope.value.project_id || null) || (entry.scope_type === "lab" && entry.lab_id !== scope.value.lab_id)) {
       paperLoadError.value = entryId
       return
     }
@@ -1296,7 +1296,7 @@ watch([contextKey, focusItem], async () => {
     await loadCurrentView()
 }, { immediate: true })
 
-watch(() => contextReady.value && projectView.value === "papers" && typeof route.query.paper === "string" ? route.query.paper : null, (id) => {
+watch(() => contextReady.value && activeView.value === "papers" && typeof route.query.paper === "string" ? route.query.paper : null, (id) => {
   if (id)
     void openPaper(id)
   else

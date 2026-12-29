@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.config import config
 from app.database import DBSession
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.models.instrument_authoring import InstrumentAuthoringSession as Session
 from app.models.instrument_authoring import InstrumentAuthoringTurn as Turn
 from app.models.user import User

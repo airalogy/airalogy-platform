@@ -1,8 +1,24 @@
+import type { SectionLink } from "@/service/request/aira-stream"
 import type { AimdChange, AimdSelection } from "@/utils/documentSelection"
 
 export interface WritingSnapshot {
   body: string
   revision: number
+  editToken?: string
+}
+
+export function revealDocumentSection(root: HTMLElement | undefined, section: SectionLink, hiddenHeading?: HTMLElement) {
+  if (!root)
+    return false
+  const ordinal = section.heading - (hiddenHeading ? 1 : 0)
+  const headings = root.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6")
+  const node = ordinal > 0 ? headings[ordinal - 1] : hiddenHeading || root
+  if (!node)
+    return false
+  node.scrollIntoView({ block: node === root ? "start" : "center" })
+  if (node !== root && !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    node.animate?.([{ backgroundColor: "#dcecff" }, { backgroundColor: "transparent" }], 1700)
+  return true
 }
 
 export function codePointRange(text: string, range?: AimdSelection) {

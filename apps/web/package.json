@@ -1,7 +1,7 @@
 {
   "name": "@airalogy/web",
   "type": "module",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Airalogy: The AI- and community-driven multidisciplinary platform for digitizing, automating, and accelerating research.",
   "scripts": {
@@ -33,9 +33,9 @@
     "@airalogy/aimd-editor": "catalog:",
     "@airalogy/aimd-recorder": "catalog:",
     "@airalogy/aimd-renderer": "catalog:",
+    "@airalogy/aira-client": "workspace:*",
     "@airalogy/components": "workspace:*",
     "@airalogy/composables": "workspace:*",
-    "@airalogy/masterbrain-client": "workspace:*",
     "@airalogy/shared": "workspace:*",
     "@arms/rum-browser": "catalog:",
     "@dagrejs/dagre": "catalog:",

@@ -309,7 +309,7 @@ class InternalDeploymentTests(unittest.TestCase):
             inspect.assert_called_once_with(refs["api"])
 
     def test_api_reuse_accounts_for_embedded_ai_source(self):
-        self.assertIn("packages/masterbrain", internal.INPUTS["api"])
+        self.assertIn("packages/aira-engine", internal.INPUTS["api"])
         self.assertIn(".dockerignore", internal.INPUTS["api"])
 
     def test_executor_sources_and_mirrored_base_are_pinned(self):
@@ -323,7 +323,7 @@ class InternalDeploymentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "source.tar.gz"
             with tarfile.open(path, "w:gz") as archive:
-                for name in ("packages", "packages/masterbrain", "packages/masterbrain/src/masterbrain/configs.py", ".dockerignore"):
+                for name in ("packages", "packages/aira-engine", "packages/aira-engine/src/aira_engine/configs.py", ".dockerignore"):
                     archive.addfile(tarfile.TarInfo(name))
             internal.validate_archive(path)
 
@@ -332,7 +332,7 @@ class InternalDeploymentTests(unittest.TestCase):
             (".private/config", False),
             ("../../escape", False),
             ("apps/api/link", True),
-            ("packages/masterbrain/link", True),
+            ("packages/aira-engine/link", True),
             ("packages/other/source.py", False),
         ):
             with tempfile.TemporaryDirectory() as temporary:

@@ -82,7 +82,7 @@ class DownloadTests(unittest.TestCase):
             with patch.object(runtime, "git", return_value="apps/api/uv.lock"), patch.object(
                     runtime.subprocess, "check_output", side_effect=[original, change]):
                 self.assertEqual(runtime.inputs_unchanged("api", runtime.INPUTS["api"], "a", "b"), expected)
-        for path in ("apps/api/Dockerfile", "packages/masterbrain/src/module.py"):
+        for path in ("apps/api/Dockerfile", "packages/aira-engine/src/module.py"):
             with patch.object(runtime, "git", return_value=path):
                 self.assertFalse(runtime.inputs_unchanged("api", runtime.INPUTS["api"], "a", "b"))
 
@@ -148,6 +148,7 @@ class UpgradeCommands(unittest.TestCase):
         self.config = self.root / "installation.env"
         self.config.write_text("\n".join(state + [
             f"AIRALOGY_STATE_DIR={self.state}", "AIRALOGY_RELEASE_METADATA_REQUIRED=true",
+            "MASTERBRAIN_CALL_MODE=external", "CHAT_API_ENDPOINT=https://example.invalid",
             "SECRET_KEY=private-fixture", "CUSTOM_SETTING=unchanged"]) + "\n")
         self.initial = self.config.read_bytes()
         self.env = {**os.environ, "AIRALOGY_ENV_FILE": str(self.config), "DOCKER_DEFAULT_PLATFORM": "linux/amd64",
@@ -171,7 +172,11 @@ case "$*" in
     if [[ "$ref" == *"/web:"* && -f "$QA/fail" ]]; then exit 4; fi
     touch "$QA/${ref##*@}";;
   compose*" ps -q "*) echo container;;
-  compose*" stop api-server web"|compose*" up --no-build --pull never -d --remove-orphans") ;;
+  compose*" stop api-server web") ;;
+  compose*" up --no-build --pull never -d --remove-orphans")
+    cp "$AIRALOGY_ENV_FILE" "$QA/target-env"
+    cp "$QA/installation.env" "$QA/during-start"
+    [[ ! -f "$QA/reject-start" ]] || exit 7;;
   "inspect "*".State.Health"*) echo healthy;;
   "inspect "*".Image"*) echo saved-image;;
   "image tag "*) ;;
@@ -209,6 +214,14 @@ esac
         self.assertEqual(self.config.read_bytes(), self.initial)
         self.assertEqual(list(self.state.iterdir()), [self.state / "current-release.env"])
 
+    def test_conflicting_aira_routes_stop_before_download_or_write(self):
+        current = self.initial + b"AIRA_CALL_MODE=package\n"
+        self.config.write_bytes(current)
+        for mode in ("--plan", "--prefetch"):
+            self.assertIn("Conflicting settings", self.cli(mode, ok=False).stderr)
+            self.assertEqual(self.log.read_text(), "")
+            self.assertEqual(self.config.read_bytes(), current)
+
     def test_missing_cached_image_stops_before_backup(self):
         preflight = self.deploy / "scripts/preflight.sh"
         preflight.write_text("#!/bin/bash\nexit 0\n")
@@ -226,7 +239,7 @@ esac
         self.cli("--prefetch", ok=False)
         self.assertEqual(self.log.read_text(), "")
 
-    def test_no_pull_upgrade_backs_up_old_identity_and_activates_new_release(self):
+    def prepare_upgrade(self):
         old = self.state / "releases"
         old.mkdir()
         (old / "original.env").write_text("AIRALOGY_RELEASE_MANIFEST_SHA256=" + "b" * 64 + "\n")
@@ -235,6 +248,7 @@ esac
         (scripts / "preflight.sh").write_text("#!/bin/bash\nexit 0\n")
         (scripts / "backup.sh").write_text(
             '#!/bin/bash\nset -eu\nsource "$(dirname "$0")/lib.sh"\n'
+            'cp "$ENV_FILE" "$QA/secrets.env"\n'
             'env_value PLATFORM_VERSION > "$QA/backup-version"\necho "$QA"\n')
         with (scripts / "lib.sh").open("a") as lib:
             lib.write("\nnetwork_preflight() { :; }\n")
@@ -244,7 +258,30 @@ esac
             "database_revision": target["database"]["revision"]}, separators=(",", ":")))
         self.cli("--prefetch")
         self.log.write_text("")
+
+    def test_start_failure_uses_original_env_for_recovery_and_cleans_staging(self):
+        self.prepare_upgrade()
+        (self.root / "reject-start").touch()
+        (self.deploy / "scripts/restore.sh").write_text(
+            '#!/bin/bash\nset -eu\n[[ "$3" == --rollback-config ]]\n'
+            'cp "$AIRALOGY_ENV_FILE" "$QA/recovery-env"\nexit 1\n')
+        result = self.cli("--no-pull", ok=False)
+        self.assertIn("automatic recovery failed", result.stderr)
+        self.assertIn("AIRA_CALL_MODE=external", (self.root / "target-env").read_text())
+        self.assertEqual((self.root / "recovery-env").read_bytes(), self.initial)
+        self.assertEqual(self.config.read_bytes(), self.initial)
+        self.assertFalse(list(self.state.rglob(".aira-*")))
+
+    def test_no_pull_upgrade_backs_up_old_identity_and_activates_new_release(self):
+        self.prepare_upgrade()
         self.cli("--no-pull")
+        self.assertEqual((self.root / "secrets.env").read_bytes(), self.initial)
+        self.assertEqual((self.root / "during-start").read_bytes(), self.initial)
+        for env in (self.root / "target-env", self.config):
+            self.assertIn("AIRA_CALL_MODE=external", env.read_text())
+            self.assertNotIn("MASTERBRAIN_", env.read_text())
+            self.assertIn("CHAT_API_ENDPOINT=https://example.invalid", env.read_text())
+        self.assertFalse(list(self.state.rglob(".aira-*")))
         calls = self.log.read_text().splitlines()
         self.assertFalse(any(s.startswith("pull ") for s in calls))
         self.assertTrue(any(" up --no-build --pull never " in s for s in calls))

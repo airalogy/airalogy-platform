@@ -11,7 +11,7 @@ from sqlalchemy.exc import InvalidRequestError
 
 from app.config import config
 from app.database import DBSession
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.models.instrument_integration import InstrumentIntegrationDraft
 from app.models.research_execution import ResearchInstrumentGatewayAudit
 from app.routers.depends import CurrentUser

@@ -3,7 +3,7 @@ from enum import IntEnum
 from typing import Any
 from uuid import UUID
 
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import Integer, delete, false, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import TSVECTOR

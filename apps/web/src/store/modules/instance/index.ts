@@ -44,7 +44,7 @@ export const useInstanceStore = defineStore(SetupStoreId.INSTANCE, () => {
   const documentationProfile = computed(() => status.value.documentation_profile)
   const documentationUrl = computed(() => status.value.documentation_url)
   const supportUrl = computed(() => status.value.support_url)
-  type Capabilities = Pick<InstanceStatus, "ai_enabled" | "enabled_chat_models" | "chat_model_names" | "organization_models">
+  type Capabilities = Pick<InstanceStatus, "ai_enabled" | "enabled_chat_models" | "chat_model_names" | "organization_models" | "context_windows">
   const scoped = ref<Capabilities | null>(null)
   let sequence = 0
   let capabilitiesPending: Promise<void> | undefined
@@ -70,11 +70,17 @@ export const useInstanceStore = defineStore(SetupStoreId.INSTANCE, () => {
     })
     return capabilitiesPending
   }
-  const aiEnabled = computed(() => scoped.value?.ai_enabled ?? status.value.ai_enabled)
+  // An organization override replaces the instance capability, even when empty.
+  const capabilities = computed(() => scoped.value ?? status.value)
+  const aiEnabled = computed(() => {
+    const { ai_enabled, enabled_chat_models, organization_models } = capabilities.value
+    return ai_enabled === true && !!enabled_chat_models?.length
+      && (organization_models == null || organization_models.some(option => option.model?.trim()))
+  })
   const smsLoginEnabled = computed(() => status.value.sms_login_enabled === true)
   const smsSignupRequired = computed(() => status.value.sms_signup_required === true)
-  const enabledChatModels = computed(() => scoped.value?.enabled_chat_models ?? status.value.enabled_chat_models ?? [])
-  const chatModelNames = computed(() => (scoped.value ?? status.value).chat_model_names ?? {})
+  const enabledChatModels = computed(() => aiEnabled.value ? capabilities.value.enabled_chat_models : [])
+  const chatModelNames = computed(() => aiEnabled.value ? capabilities.value.chat_model_names ?? {} : {})
 
   async function load() {
     loaded.value = false
@@ -121,8 +127,9 @@ export const useInstanceStore = defineStore(SetupStoreId.INSTANCE, () => {
     smsLoginEnabled,
     smsSignupRequired,
     enabledChatModels,
-    organizationModels: computed(() => scoped.value?.organization_models ?? []),
+    organizationModels: computed(() => aiEnabled.value ? capabilities.value.organization_models ?? [] : []),
     chatModelNames,
+    contextWindows: computed(() => capabilities.value.context_windows ?? {}),
     loadOrganizationAI,
     whenOrganizationAIReady: () => capabilitiesPending,
     load,

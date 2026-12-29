@@ -12,7 +12,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from app.config import config
 from app.database import sessionmanager
-from app.libs import masterbrain
+from app.libs import aira_engine
 from app.main import app
 from sqlalchemy import text
 
@@ -69,9 +69,9 @@ def exercise_survey(runtime, tmp_path, monkeypatch, *, native=False):
             proposal["actions"] = ["invented click"]
         yield json.dumps(proposal)
 
-    monkeypatch.setattr(masterbrain, "stream_request", provider)
+    monkeypatch.setattr(aira_engine, "stream_request", provider)
     monkeypatch.setattr(config, "AI_ENABLED", True)
-    monkeypatch.setattr(config, "MASTERBRAIN_CALL_MODE", "external")
+    monkeypatch.setattr(config, "AIRA_CALL_MODE", "external")
     monkeypatch.setattr(config, "CHAT_API_ENDPOINT", "http://synthetic-model.invalid")
 
     async def exercise():

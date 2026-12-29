@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.libs import masterbrain
+from app.libs import aira_engine
 from app.routers.instrument_authoring import Cancel, Confirm, Draft, Report, _preview
 from app.services.instrument_authoring_contract import fingerprint
 from app.services.research_runtime import utcnow
@@ -195,17 +195,17 @@ def test_existing_aira_transport_response_has_incremental_byte_limit(monkeypatch
             yield "文" * 10
         yield '"}'
 
-    monkeypatch.setattr(masterbrain, "stream_request", fixture_stream)
+    monkeypatch.setattr(aira_engine, "stream_request", fixture_stream)
     with pytest.raises(ValueError, match="streaming response limit"):
         asyncio.run(
-            masterbrain.aira_structured_proposal(
+            aira_engine.aira_structured_proposal(
                 "selected synthetic context", max_response_bytes=60
             )
         )
     assert captured[0][0] == "endpoints/chat/qa/language"
     assert captured[0][1]["model"]["enable_search"] is False
     result = asyncio.run(
-        masterbrain.aira_structured_proposal(
+        aira_engine.aira_structured_proposal(
             "selected synthetic context", max_response_bytes=1000
         )
     )

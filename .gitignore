@@ -116,7 +116,7 @@ aimd-syntax/
 apps/web/dist-agent-preview/
 
 # Local AI tooling and model runs
-packages/masterbrain/vendor/
-packages/masterbrain/local-file/
-packages/masterbrain/src/masterbrain/endpoints/chat/qa/language/logs/
+packages/aira-engine/vendor/
+packages/aira-engine/local-file/
+packages/aira-engine/src/aira_engine/endpoints/chat/qa/language/logs/
 *.egg-info/

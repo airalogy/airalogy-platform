@@ -5,11 +5,11 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 
 from app.database import DBSession
 from app.libs.file_storage import download_file
-from app.libs.masterbrain import image_vision
+from app.libs.aira_engine import image_vision
 from app.models.attachment import Attachment
 from app.models.chat import ChatFile
 

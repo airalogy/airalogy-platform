@@ -1,0 +1,147 @@
+import { expect, test } from "@playwright/test"
+import { loadFixtures, mockAIEnabled } from "./fixtures"
+
+test("inline calendar is model free, interactive and restored after reload in the workspace", async ({ page }, testInfo) => {
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  await page.setViewportSize({ width: 1280, height: 880 })
+  const calls: string[] = []
+  page.on("request", (r) => {
+    if (/\/skills\/select$|\/activity-review\/(?:interpret|analyze)$|\/qa\/message/.test(r.url()))
+      calls.push(r.url())
+  })
+  await page.goto("/research-documents?tab=documents")
+  const panel = page.getByTestId("home-aira-panel")
+  await page.getByTestId("header-aira").click()
+  const original = page.url()
+  await panel.getByTestId("aira-action-activity-heatmap").click()
+  const days = panel.getByTestId("aira-days")
+  await expect(panel.getByTestId("aira-lab").or(days).first()).toBeVisible()
+  if (await panel.getByTestId("aira-lab").isVisible())
+    await panel.getByTestId("aira-lab").selectOption({ index: 1 })
+  await expect(days.locator("button")).toHaveCount(28)
+  await panel.screenshot({ path: testInfo.outputPath("calendar.png") })
+  await panel.getByLabel("时间范围").selectOption("7")
+  await expect(days.last().locator("button")).toHaveCount(7)
+  const loaded = page.waitForResponse("**/activity-review/detail")
+  await days.last().locator("button").last().click()
+  const detail = await loaded
+  expect(detail.ok()).toBe(true)
+  expect(detail.request().postDataJSON().date_from).toBe(detail.request().postDataJSON().date_to)
+  await expect(page).toHaveURL(original)
+  await page.reload()
+  if (!await panel.isVisible())
+    await page.getByTestId("header-aira").click()
+  await panel.getByTestId("aira-more-actions").click()
+  await page.getByTestId("aira-tools-history").click()
+  await panel.locator(".entry").first().click()
+  await expect(days).toHaveCount(1)
+  await expect(days.locator("button")).toHaveCount(7)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await panel.screenshot({ path: testInfo.outputPath("calendar-mobile.png") })
+  expect(calls).toEqual([])
+})
+
+test("inline project review carries source references into follow-ups and never creates a report automatically", async ({ page }) => {
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
+  const { project } = await loadFixtures()
+  await page.goto(`/orgs/${project.lab_uid}/projects/${project.uid}/meetings`)
+  await page.getByTestId("project-aira").click()
+  const panel = page.getByTestId("project-aira-panel")
+  const analyses: any[] = []
+  await page.route("**/activity-review/analyze", async (route) => {
+    const request = route.request().postDataJSON()
+    analyses.push(request)
+    await route.fulfill({ json: { reviewed: 1, total: 1, findings: [{ category: "progress", text: "One recorded activity.", sources: [{ kind: "work", identity: "r", member_id: request.members[0], project_id: request.project_id, title: "Example", href: "/my-work" }] }] } })
+  })
+  await page.route("**/activity-review/interpret", (route) => {
+    const { members, project_id, date_from, date_to } = route.request().postDataJSON()
+    return route.fulfill({ json: { members, project_id, date_from, date_to } })
+  })
+  let documents = 0
+  await page.route("**/api/research-documents", (route) => {
+    if (route.request().method() === "POST")
+      documents++
+    return route.fallback()
+  })
+  await panel.getByTestId("aira-more-actions").click()
+  await page.getByTestId("aira-action-activity-review").click()
+  const cards = panel.getByTestId("aira-card-activity-review")
+  await expect(cards.first()).toContainText("One recorded activity.")
+  await panel.locator("textarea").fill("What changed?")
+  await panel.locator("button[type=submit]").click()
+  await expect(cards).toHaveCount(2)
+  expect(analyses[1].previous[0].references[0][0]).toMatch(/^work\/r\//)
+  expect(analyses[1].thread.id).toBe(analyses[0].thread.id)
+  await cards.last().getByRole("button", { name: "Weekly report" }).click()
+  await expect(cards).toHaveCount(3)
+  expect(analyses[2].period_only).toBe(true)
+  expect(documents).toBe(0)
+})
+
+test("inline draft edits invalidate preview and creation never starts execution", async ({ page }, testInfo) => {
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { project } = await loadFixtures()
+  await page.goto(`/orgs/${project.lab_uid}/projects/${project.uid}/meetings`)
+  await page.getByTestId("project-aira").click()
+  const panel = page.getByTestId("project-aira-panel")
+  let drafts = 0
+  let created = 0
+  const runs: string[] = []
+  await page.route("**/research-tasks/draft-with-aira", async (route) => {
+    const body = route.request().postDataJSON()
+    if (drafts++)
+      expect(body.additional_constraints).toContain("Revised title")
+    await route.fulfill({ json: {
+      draft: { project_id: body.project_id, title: "Compare two tables", goal: "Compare timestamps", success_criteria: ["Checked table"], stop_conditions: [], tool_keys: ["must-not-bind"] },
+      assumptions: [],
+      warnings: [],
+    } })
+  })
+  await page.route("**/api/research-tasks", async (route) => {
+    if (route.request().method() !== "POST")
+      return route.fallback()
+    const body = route.request().postDataJSON()
+    expect(body.preview_digest).toBeTruthy()
+    expect(body.tool_keys).toEqual([])
+    expect(body.title).toBe("Confirmed title")
+    created++
+    await route.fulfill({ json: { id: crypto.randomUUID(), title: body.title } })
+  })
+  await page.route("**/api/aira/tool-history", route => route.fulfill({ json: { saved: true } }))
+  page.on("request", (r) => {
+    if (/\/(?:runs|start)(?:\/|$)/.test(r.url()) && r.method() === "POST")
+      runs.push(r.url())
+  })
+  const origin = page.url()
+  await panel.getByTestId("aira-more-actions").click()
+  await page.getByTestId("aira-action-research-task-draft").click()
+  const input = panel.locator("form textarea")
+  await input.fill("Compare table A and B")
+  await panel.locator("button[type=submit]").click()
+  const card = panel.getByTestId("aira-task-card")
+  await card.locator("input").fill("Revised title")
+  await expect(card.getByTestId("private-draft-status")).toContainText("Autosaved")
+  await expect(card.getByTestId("private-draft-status")).toContainText("Versions")
+  await input.fill("Also compare values")
+  await panel.locator("button[type=submit]").click()
+  await expect(card.locator("input")).toHaveValue("Compare two tables")
+  const proceed = card.getByTestId("aira-task-proceed")
+  await proceed.click()
+  await expect(proceed).toHaveText("Confirm creation")
+  await card.getByRole("button", { name: "Edit", exact: true }).click()
+  await card.locator("input").fill("Confirmed title")
+  await expect(proceed).toHaveText("Preview task")
+  expect(created).toBe(0)
+  await proceed.click()
+  await expect(proceed).toHaveText("Confirm creation")
+  await expect.poll(() => panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await panel.screenshot({ path: testInfo.outputPath("task-mobile.png") })
+  await proceed.click()
+  await expect(panel.getByTestId("aira-task-created")).toContainText("Confirmed title")
+  expect(created).toBe(1)
+  expect(runs).toEqual([])
+  await expect(page).toHaveURL(origin)
+})

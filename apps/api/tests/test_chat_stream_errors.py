@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
 from app.config import config
-from app.libs import masterbrain
+from app.libs import aira_engine
 from app.models.chat import Chat, ChatType
 from app.routers.chats.utils import build_chat_stream_error_data
 
@@ -49,7 +49,7 @@ def test_development_model_error_includes_debug_detail(monkeypatch):
 
 def test_model_connection_failure_is_retryable(monkeypatch):
     monkeypatch.setattr(config, "APP_ENV", "production")
-    request = httpx.Request("POST", "http://masterbrain.local/api/chat")
+    request = httpx.Request("POST", "http://aira-engine.local/api/chat")
 
     data = build_chat_stream_error_data(
         httpx.ConnectError("connection refused", request=request),
@@ -61,7 +61,7 @@ def test_model_connection_failure_is_retryable(monkeypatch):
     assert data["retryable"] is True
 
 
-def test_protocol_generation_uses_masterbrain_single_file_endpoint(monkeypatch):
+def test_protocol_generation_uses_aira_engine_single_file_endpoint(monkeypatch):
     captured: dict[str, object] = {}
 
     async def mock_stream_request(path, json_body, **_):
@@ -79,9 +79,9 @@ def test_protocol_generation_uses_masterbrain_single_file_endpoint(monkeypatch):
     )
 
     async def consume_stream():
-        return [chunk async for chunk in masterbrain.protocol_generate_aimd(chat)]
+        return [chunk async for chunk in aira_engine.protocol_generate_aimd(chat)]
 
-    monkeypatch.setattr(masterbrain, "stream_request", mock_stream_request)
+    monkeypatch.setattr(aira_engine, "stream_request", mock_stream_request)
 
     assert asyncio.run(consume_stream()) == ["# Generated Protocol"]
     assert captured["path"] == "endpoints/single_protocol_file_generation"
@@ -93,9 +93,9 @@ def test_code_edit_declares_client_support_without_changing_user_files(monkeypat
     async def mock_request(path, payload, **kwargs):
         captured.update(payload)
         return {"message": "synthetic"}
-    monkeypatch.setattr(masterbrain, "json_request", mock_request)
+    monkeypatch.setattr(aira_engine, "json_request", mock_request)
     payload = {"model": {"name": "qwen3.5-flash"}, "prompt": "synthetic", "files": []}
-    asyncio.run(masterbrain.protocol_code_edit(payload))
+    asyncio.run(aira_engine.protocol_code_edit(payload))
     assert captured["prefer_client_assigners"] is True
     assert captured["files"] == []
     assert "prefer_client_assigners" not in payload
@@ -110,18 +110,18 @@ def test_stream_request_preserves_upstream_http_error(monkeypatch):
         )
 
     @asynccontextmanager
-    async def mock_masterbrain_client():
+    async def mock_aira_engine_client():
         transport = httpx.MockTransport(handler)
         async with httpx.AsyncClient(
             transport=transport,
-            base_url="http://masterbrain.local",
+            base_url="http://aira-engine.local",
         ) as client:
             yield client
 
     async def consume_stream():
-        return [chunk async for chunk in masterbrain.stream_request("chat", {})]
+        return [chunk async for chunk in aira_engine.stream_request("chat", {})]
 
-    monkeypatch.setattr(masterbrain, "_masterbrain_client", mock_masterbrain_client)
+    monkeypatch.setattr(aira_engine, "_aira_engine_client", mock_aira_engine_client)
 
     with pytest.raises(HTTPException) as error:
         asyncio.run(consume_stream())
@@ -141,18 +141,18 @@ def test_stream_request_reads_package_transport_error_body(monkeypatch):
         )
 
     @asynccontextmanager
-    async def mock_masterbrain_client():
+    async def mock_aira_engine_client():
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(
             transport=transport,
-            base_url="http://masterbrain.local",
+            base_url="http://aira-engine.local",
         ) as client:
             yield client
 
     async def consume_stream():
-        return [chunk async for chunk in masterbrain.stream_request("chat", {})]
+        return [chunk async for chunk in aira_engine.stream_request("chat", {})]
 
-    monkeypatch.setattr(masterbrain, "_masterbrain_client", mock_masterbrain_client)
+    monkeypatch.setattr(aira_engine, "_aira_engine_client", mock_aira_engine_client)
 
     with pytest.raises(HTTPException) as error:
         asyncio.run(consume_stream())

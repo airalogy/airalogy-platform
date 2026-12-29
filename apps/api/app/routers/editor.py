@@ -11,7 +11,7 @@ from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 
 from app.database import DBSession
-from app.libs.masterbrain import (
+from app.libs.aira_engine import (
     protocol_check,
     protocol_code_edit,
     protocol_debug,
@@ -23,6 +23,7 @@ from app.models.chat import Chat, ChatModel, ChatType
 from app.routers.chats.file_processor import trim_content
 from app.routers.chats.utils import check_model_usage
 from app.routers.depends import CurrentUser
+from app.services.aira_context import measure_turn
 from app.services.model_usage import create_usage_context
 from app.services.protocol_authoring import (
     MAX_SOURCE_CHARS,
@@ -162,6 +163,7 @@ async def check_protocol_sources(
 
 
 class GeneratedProtocolDraft(BaseModel):
+    context_window: dict | None = None
     content: str
     original_content: str
     validation: SourceValidation
@@ -192,62 +194,63 @@ async def generate_protocol_draft(
         feature="editor.protocol_generate_aimd", user_id=current_user.id
     )
     content = ""
-    async for chunk in protocol_generate_aimd(chat, usage_context=usage):
-        content += chunk
-        if len(content) > MAX_SOURCE_CHARS:
-            raise HTTPException(
-                413,
-                "Generated Protocol exceeds the source limit. Please request a smaller Protocol.",
-            )
-    original = content
-    files = [SourceFile(path="protocol.aimd", content=content, type="aimd")]
-    report = await asyncio.to_thread(validate_sources, files)
-    repair_status = "not_needed"
-    if report.status == "invalid":
-        # One repair attempt only; retain the generated source on every failure.
-        repair_status = "failed"
-        try:
-            await check_model_usage(db_session, current_user, model)
-            result = await protocol_code_edit(
-                {
-                    "model": model.model_dump(),
-                    "prompt": syntax_repair_prompt(report),
-                    "workspace_id": f"user:{current_user.id}:generated:{uuid4()}",
-                    "files": [file.model_dump() for file in files],
-                    "active_file_path": "protocol.aimd",
-                },
-                usage_context=create_usage_context(
-                    feature="editor.protocol_syntax_repair", user_id=current_user.id
-                ),
-            )
-            result = validate_edit_result(result, files)
-            changes = result.get("changed_files", [])
-            repair_status = "needs_review"
-            if (
-                len(changes) == 1
-                and changes[0]["path"] == "protocol.aimd"
-                and changes[0]["status"] == "modified"
-                and changes[0]["content"].strip()
-                and not result.get("warnings")
-                and result.get("risk", {}).get("level") == "safe"
-                and result.get("risk", {}).get("recommended_action") == "auto_apply"
-            ):
-                candidate = SourceFile(
-                    path="protocol.aimd", content=changes[0]["content"], type="aimd"
+    with measure_turn() as measured:
+        async for chunk in protocol_generate_aimd(chat, usage_context=usage):
+            content += chunk
+            if len(content) > MAX_SOURCE_CHARS:
+                raise HTTPException(
+                    413,
+                    "Generated Protocol exceeds the source limit. Please request a smaller Protocol.",
                 )
-                checked = await asyncio.to_thread(validate_sources, [candidate])
-                if checked.status == "valid":
-                    content, report, repair_status = (
-                        candidate.content,
-                        checked,
-                        "applied",
-                    )
-        except Exception:
-            # Quota, model or repair-runtime failures must not discard the draft.
-            logger.exception("Generated Protocol syntax repair failed; original retained")
+        original = content
+        files = [SourceFile(path="protocol.aimd", content=content, type="aimd")]
+        report = await asyncio.to_thread(validate_sources, files)
+        repair_status = "not_needed"
+        if report.status == "invalid":
+            # One repair attempt only; retain the generated source on every failure.
             repair_status = "failed"
-    elif report.status == "unavailable":
-        repair_status = "unavailable"
+            try:
+                await check_model_usage(db_session, current_user, model)
+                result = await protocol_code_edit(
+                    {
+                        "model": model.model_dump(),
+                        "prompt": syntax_repair_prompt(report),
+                        "workspace_id": f"user:{current_user.id}:generated:{uuid4()}",
+                        "files": [file.model_dump() for file in files],
+                        "active_file_path": "protocol.aimd",
+                    },
+                    usage_context=create_usage_context(
+                        feature="editor.protocol_syntax_repair", user_id=current_user.id
+                    ),
+                )
+                result = validate_edit_result(result, files)
+                changes = result.get("changed_files", [])
+                repair_status = "needs_review"
+                if (
+                    len(changes) == 1
+                    and changes[0]["path"] == "protocol.aimd"
+                    and changes[0]["status"] == "modified"
+                    and changes[0]["content"].strip()
+                    and not result.get("warnings")
+                    and result.get("risk", {}).get("level") == "safe"
+                    and result.get("risk", {}).get("recommended_action") == "auto_apply"
+                ):
+                    candidate = SourceFile(
+                        path="protocol.aimd", content=changes[0]["content"], type="aimd"
+                    )
+                    checked = await asyncio.to_thread(validate_sources, [candidate])
+                    if checked.status == "valid":
+                        content, report, repair_status = (
+                            candidate.content,
+                            checked,
+                            "applied",
+                        )
+            except Exception:
+                # Quota, model or repair-runtime failures must not discard the draft.
+                logger.exception("Generated Protocol syntax repair failed; original retained")
+                repair_status = "failed"
+        elif report.status == "unavailable":
+            repair_status = "unavailable"
     chat.messages.append({"role": "assistant", "content": original})
     if content != original:
         chat.messages.append({"role": "assistant", "content": content})
@@ -259,6 +262,7 @@ async def generate_protocol_draft(
     db_session.add(chat)
     await db_session.commit()
     return GeneratedProtocolDraft(
+        context_window=measured[0] if measured else None,
         content=content,
         original_content=original,
         validation=report,

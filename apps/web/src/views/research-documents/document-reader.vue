@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import type { ResearchDocument } from "@/service/api/research-documents"
+import type { SectionLink } from "@/service/request/aira-stream"
+import type { WritingSnapshot } from "@/utils/documentWriting"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
 import { useOrganizationTranslation } from "@/composables/useOrganizationTranslation"
+import { useWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { fetchResearchFile } from "@/service/api/knowledge"
 import { getResearchDocument, pinProjectDocument } from "@/service/api/research-documents"
 import { useInstanceStore } from "@/store/modules/instance"
 import { documentBrowseQuery, documentHeadingLength, localDocumentDate } from "@/utils/documentBrowse"
+import { revealDocumentSection } from "@/utils/documentWriting"
 import { AimdRecorderWysiwygSurface } from "@airalogy/aimd-recorder"
 import { useI18n } from "vue-i18n"
 import DocumentAudience from "./document-audience.vue"
-import SurveyNoteDialog from "./survey-note-dialog.vue"
+import DocumentWriting from "./document-writing.vue"
 
 const props = defineProps<{ id: string, previous: boolean, next: boolean, pending?: boolean }>()
 const emit = defineEmits<{ previous: [], next: [], close: [] }>()
@@ -47,14 +51,50 @@ async function togglePin() {
   }
 }
 const surveyOpen = ref(false)
+// Keep the conversation in this reader only, never across documents.
+const surveyMounted = ref(false)
+watch(surveyOpen, (open) => {
+  if (open)
+    surveyMounted.value = true
+})
+const router = useRouter()
+const aira = useWorkspaceAira()!
+const researchAvailable = computed(() => doc.value?.can_edit && !doc.value.meeting_id && instance.aiEnabled)
+watchEffect((cleanup) => {
+  if (!researchAvailable.value || !doc.value)
+    return
+  const action = {
+    title: doc.value.title,
+    open: () => {
+      surveyOpen.value = true
+    },
+  }
+  aira.readerAction.value = action
+  cleanup(() => {
+    if (aira.readerAction.value === action)
+      aira.readerAction.value = undefined
+  })
+})
+async function reviewDraft() {
+  if (!doc.value)
+    return
+  surveyOpen.value = false
+  await router.push({ name: "research-document-detail", params: { documentId: doc.value.id }, query: editorQuery.value })
+}
 const loading = ref(false)
 const error = ref("")
 const heading = ref<HTMLElement>()
+const bodyEl = ref<HTMLElement>()
+function locateSection(section: SectionLink, snapshot: WritingSnapshot) {
+  return doc.value?.revision === snapshot.revision && doc.value.body === snapshot.body
+    && revealDocumentSection(bodyEl.value, section, readerBody.value !== snapshot.body ? heading.value : undefined)
+}
 const readerRoot = ref<HTMLElement>()
 const denyCollector = () => false
 let sequence = 0
 async function load() {
   surveyOpen.value = false
+  surveyMounted.value = false
   const ticket = ++sequence
   loading.value = true
   doc.value = undefined
@@ -99,9 +139,11 @@ onBeforeUnmount(() => sequence++)
 <template>
   <section ref="readerRoot" class="document-reader min-w-0 border rounded-xl bg-white" data-testid="document-reader" :aria-label="t('page.documentBrowse.reading')">
     <nav class="reader-navigation" :aria-label="t('page.documentBrowse.reading')">
-      <n-button quaternary size="small" @click="emit('close')">
-        <template #icon><icon-tabler-arrow-left /></template>
-        {{ t('page.documentBrowse.backList') }}
+      <n-button quaternary size="small" :aria-label="t('page.documentBrowse.backList')" @click="emit('close')">
+        <template #icon>
+          <icon-tabler-arrow-left />
+        </template>
+        <span class="back-text">{{ t('page.documentBrowse.backList') }}</span>
       </n-button>
       <div v-if="previous || next" class="reader-pages">
         <n-button
@@ -115,12 +157,57 @@ onBeforeUnmount(() => sequence++)
           <icon-tabler-chevron-right v-if="step === 'next'" />
         </n-button>
       </div>
-      <n-button v-if="doc?.can_edit && !doc.meeting_id && instance.aiEnabled" class="reader-survey" size="small" quaternary data-testid="reader-continue-survey" @click="surveyOpen = true">{{ t('page.survey.continue') }}</n-button>
+      <n-button v-if="researchAvailable" class="reader-survey" :aria-expanded="surveyOpen" size="small" quaternary data-testid="reader-continue-survey" @click="surveyOpen = true">
+        <template #icon>
+          <icon-tabler-sparkles />
+        </template>{{ t("page.survey.withAira") }}
+      </n-button>
+      <template v-if="doc">
+        <n-button
+          v-if="doc.project_id && doc.can_edit && !doc.meeting_id" quaternary circle size="small" :aria-pressed="!!doc.overview_pin"
+          :title="t(doc.overview_pin ? 'page.meetingPlan.unpin' : 'page.meetingPlan.pin')" :loading="pinBusy" data-testid="document-pin" @click="togglePin"
+        >
+          <template #icon>
+            <icon-tabler-pin :class="{ 'text-primary': doc.overview_pin }" />
+          </template><span class="sr-only">{{ t(doc.overview_pin ? 'page.meetingPlan.unpin' : 'page.meetingPlan.pin') }}</span>
+        </n-button>
+        <n-popover trigger="click" placement="bottom" :style="{ maxWidth: 'min(350px, calc(100vw - 32px))' }">
+          <template #trigger>
+            <n-button size="small" quaternary data-testid="document-info" :aria-label="t('page.meetings.documentInfo')">
+              <template #icon>
+                <icon-tabler-info-circle />
+              </template>
+              <span class="step-text">{{ t("page.meetings.documentInfo") }}</span>
+            </n-button>
+          </template>
+          <div class="p-1 text-sm space-y-2" data-testid="document-meta">
+            <strong>{{ t("page.meetings.documentInfo") }} · v{{ doc.revision }}</strong>
+            <p class="aira-type-meta">
+              {{ t('page.documentBrowse.recordedDate') }}：{{ localDocumentDate(doc.occurred_at || doc.created_at) }} · {{ t('page.documentBrowse.updated') }}：{{ new Date(doc.updated_at).toLocaleString() }}
+            </p>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <document-audience compact :scope="doc" :name="doc.scope_name" />
+            </div>
+          </div>
+        </n-popover>
+        <router-link
+          v-if="route.name === 'research-documents' && doc.project_document_url"
+          :to="doc.project_document_url" class="min-h-8 inline-flex items-center gap-1 px-1 text-sm text-primary hover:underline"
+          :title="t('page.documentBrowse.openInProject')"
+          data-testid="document-open-in-project"
+        >
+          <span class="step-text">{{ t('page.documentBrowse.openInProject') }}</span>
+          <icon-tabler-folder aria-hidden="true" />
+        </router-link>
+      </template>
       <router-link v-if="doc" :to="{ name: 'research-document-detail', params: { documentId: doc.id }, query: editorQuery }" class="reader-edit" data-testid="document-open-editor">
         <icon-tabler-edit v-if="doc.can_edit" />
         {{ t(doc.can_edit ? 'page.documentBrowse.edit' : 'page.documentBrowse.details') }}
       </router-link>
     </nav>
+    <n-alert v-if="pinFailed" type="error" role="alert">
+      {{ t('page.meetingPlan.failed') }}
+    </n-alert>
     <n-alert v-if="error" type="error" role="alert">
       {{ error }} <n-button @click="load">
         {{ t('common.retry') }}
@@ -136,25 +223,7 @@ onBeforeUnmount(() => sequence++)
         <h2 ref="heading" tabindex="-1" class="reader-title aira-type-page-title break-words" data-testid="document-reader-title">
           {{ doc.title }}
         </h2>
-        <p class="aira-type-meta">
-          {{ t('page.documentBrowse.recordedDate') }}：{{ localDocumentDate(doc.occurred_at || doc.created_at) }} · {{ t('page.documentBrowse.updated') }}：{{ new Date(doc.updated_at).toLocaleString() }}
-        </p>
-        <n-button v-if="doc.project_id && doc.can_edit && !doc.meeting_id" text type="primary" size="small" class="mb-2" :loading="pinBusy" data-testid="document-pin" @click="togglePin">
-          <template #icon><icon-tabler-pin /></template>{{ t(doc.overview_pin ? 'page.meetingPlan.unpin' : 'page.meetingPlan.pin') }}
-        </n-button>
-        <p v-if="pinFailed" role="alert">{{ t('page.meetingPlan.failed') }}</p>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <document-audience compact :scope="doc" :name="doc.scope_name" />
-          <router-link
-            v-if="route.name === 'research-documents' && doc.project_document_url"
-            :to="doc.project_document_url" class="inline-flex min-h-8 items-center gap-1 text-sm text-primary hover:underline"
-            data-testid="document-open-in-project"
-          >
-            {{ t('page.documentBrowse.openInProject') }}
-            <icon-tabler-arrow-right aria-hidden="true" />
-          </router-link>
-        </div>
-        <div class="reader-body mt-4 min-w-0">
+        <div ref="bodyEl" class="reader-body mt-2 min-w-0">
           <document-markdown v-if="doc.body_format === 'md'" :body="readerBody" format="md" />
           <aimd-recorder-wysiwyg-surface v-else :key="doc.id" :content="readerBody" :model-value="doc.record_data" readonly :show-mode-switch="false" :locale="locale" :min-height="200" :request-collector-permission="denyCollector" />
         </div>
@@ -169,7 +238,7 @@ onBeforeUnmount(() => sequence++)
       </template>
     </n-spin>
   </section>
-  <survey-note-dialog v-if="surveyOpen && doc" :key="doc.id" :document="doc" @close="surveyOpen = false" @saved="value => { doc = value; surveyOpen = false }" />
+  <document-writing v-if="surveyMounted && researchAvailable && doc" :key="doc.id" :reader-open="surveyOpen" :doc="doc" :locate="locateSection" reading @close="surveyOpen = false" @applied="reviewDraft" />
 </template>
 
 <style scoped>
@@ -213,8 +282,14 @@ onBeforeUnmount(() => sequence++)
 .reader-body :deep(.milkdown-editor-content) { display: flow-root; min-height: 0; padding-inline: 0; }
 @container (max-width: 650px) {
   .step-text { display: none; }
-  .reader-survey { order: 1; }
+
   .reader-navigation { margin-bottom: 16px; }
   .reader-navigation :deep(.n-button), .reader-edit { font-size: 13px; min-height: 38px; padding-inline: 6px; }
+}
+@container (max-width: 470px) {
+  .back-text { display: none; }
+  .reader-navigation { gap: 2px; }
+  .reader-navigation :deep(.n-button), .reader-edit { padding-inline: 4px; }
+  .reader-navigation :deep(.n-button__icon) { margin-right: 0; }
 }
 </style>

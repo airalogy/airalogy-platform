@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import type { PinnedItem, PinnedResourceType } from "@/service/api/pinned-items"
-import AiraActionButton from "@/components/common/aira-action-button.vue"
 import { useWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { workspaceShortcutsKey } from "@/composables/useWorkspaceShortcuts"
 import { type AgendaEntry, type HomeFocus, loadHomeWork, type TodoEntry } from "@/service/api/my-work"
-import { recentResearchDocuments } from "@/service/api/research-documents"
+import { homeDocuments } from "@/service/api/research-documents"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { useOrganizationModules } from "@/store/modules/organizationModules"
@@ -25,7 +24,7 @@ import ProjectWorkspaces from "./project-workspaces.vue"
 defineProps<{ pins: PinnedItem[], pinningKeys: Set<string> }>()
 const emit = defineEmits<{ togglePin: [payload: { resourceType: PinnedResourceType, resourceId: string }] }>()
 const features = useOrganizationModules()
-const { open: openAira, visible: airaVisible } = useWorkspaceAira()!
+const { open: openAira, toggle: toggleAira, expanded: airaExpanded } = useWorkspaceAira()!
 const shortcuts = inject(workspaceShortcutsKey)!
 const { overview, overviewError, draftsLoading, workLoading, projects, historyLoading, historyError, workError, draftError, drafts, work, pinned } = shortcuts
 const auth = useAuthStore()
@@ -44,7 +43,7 @@ const docLoading = ref(true)
 const loading = computed(() => !overviewError.value && (!overview.value || filtering.value))
 const failed = ref(false)
 const docError = ref(false)
-const docs = shallowRef<Awaited<ReturnType<typeof recentResearchDocuments>>["items"]>([])
+const docs = shallowRef<Awaited<ReturnType<typeof homeDocuments>>["items"]>([])
 type HomeData = Awaited<ReturnType<typeof loadHomeWork>>
 const filtered = shallowRef<HomeData>()
 const active = computed(() => focus.value === "all" ? overview.value : filtered.value)
@@ -135,7 +134,7 @@ watch([() => auth.userInfo.id, today, retry], async ([id], _, cleanup) => {
   docLoading.value = true
   docError.value = false
   try {
-    const response = await recentResearchDocuments("personal")
+    const response = await homeDocuments()
     if (current)
       docs.value = response.items
   }
@@ -194,9 +193,13 @@ useEventListener(window, "focus", () => {
           {{ date }}
         </div>
       </div>
-      <aira-action-button v-if="ai" data-testid="home-aira" :aria-expanded="airaVisible" @click="openAira($event.currentTarget as HTMLElement)">
+      <button
+        v-if="ai" type="button" class="ask-aira" data-testid="home-aira"
+        :aria-expanded="airaExpanded" @click="toggleAira($event.currentTarget as HTMLElement)"
+      >
+        <sparkles-icon aria-hidden="true" />
         {{ t('page.home.workspace.askAira') }}
-      </aira-action-button>
+      </button>
     </header>
 
     <router-link v-if="imminent || urgent" class="reminder" data-testid="home-reminder" :to="(imminent || urgent)!.href">
@@ -319,7 +322,29 @@ useEventListener(window, "focus", () => {
 .desk { container:workbench / inline-size; display:flex; flex-direction:column; gap:24px; color:#1b2e47; overflow-wrap:anywhere; }
 .line, .queue, .workbench-task, .event, .reminder, .welcome, .assist button, .assist strong, .new-note { display:flex; align-items:center; gap:10px; }
 .line { justify-content:space-between; flex-wrap:wrap; }
+header.line { flex-wrap:nowrap; }
 header h1 { font-size:clamp(21px,2.4cqi,28px); line-height:1.35; }
+.ask-aira {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; flex:none;
+  min-height:38px; padding:0 16px; border-radius:999px; border:1px solid #c6dbfa;
+  color:#145bbd; background:#f5f9ff; font-size:14px; line-height:1.4; font-weight:600;
+  white-space:nowrap; cursor:pointer;
+}
+.ask-aira svg { width:18px; height:18px; }
+@media (hover:hover) {
+  .ask-aira:hover { background:#eaf3ff; border-color:#94bbf4; }
+}
+.ask-aira[aria-expanded=true] { background:#1764d6; border-color:#1764d6; color:white; }
+.ask-aira:active { background:#1155bb; border-color:#1155bb; color:white; }
+@media (prefers-reduced-motion:no-preference) {
+  .ask-aira { transition:background-color .15s, border-color .15s, color .15s; }
+}
+@media (pointer:coarse), (max-width:800px) {
+  .ask-aira { min-height:44px; padding:0 13px; }
+}
+@media print {
+  .ask-aira { display:none; }
+}
 h2 { font-size:17px; font-weight:600; line-height:1.4; margin:0; }
 p, small { color:#5e7088; }
 p { margin:12px 0 0; }

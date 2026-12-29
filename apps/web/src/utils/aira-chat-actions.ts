@@ -4,7 +4,8 @@ import { chatEntries } from "@airalogy/shared/utils/aira-skills"
 export type ChatScene = "workspace" | "project"
 
 function keepInConversation(text: string) {
-  return /^请?(?:不要|别|记住|忘记)|^(?:please )?(?:do not|don't|remember|forget)\b/i.test(text)
+  return /(?:保密|合作|采购|租赁|用户|许可|投资|股权|离职|劳动|商业)协议/.test(text)
+    || /^请?(?:不要|别|记住|忘记)|^(?:please )?(?:do not|don't|remember|forget)\b/i.test(text)
     || /^(?:请(?:问|解释|介绍|告诉我)?\s*)?(?:什么是|如何(?:使用|打开|创建)|怎么(?:使用|打开|创建))|^(?:what (?:is|are)|how (?:do|can|would) (?:i|we)|explain (?:how|what))\b/i.test(text)
     || /(?:怎样|如何|怎么)(?:才能|可以|更好地?)?\s*(?:整理|梳理|汇报|总结|撰写)|\bhow (?:should|can|do|would) (?:i|we) (?:organize|summari[sz]e|report|write up)\b/i.test(text)
     || /项目(?:整体|总体|最近|这周|本周|上周)都?(?:做了什么|完成了什么)|(?:our|the) (?:whole )?project['’]?s? (?:recent )?(?:progress|status)\b/i.test(text)
@@ -21,7 +22,7 @@ function requestsActivityReview(text: string) {
 const explicitRequests = {
   "research-task-draft": (text: string) => /^(?:(?:[请想先再你来]|帮我|麻烦|能否|可以|给我|我想|为我)\s*)*(?:规划|起草|创建|新建|设计|拟定|拟|制定|生成|写).{0,18}(?:研究|科研)任务/.test(text)
     || /^(?:(?:can|could|would) you |please |help me |let['’]s )*(?:draft|create|plan|prepare|design|write) (?:me )?(?:(?:a|an|the|new) )*research task\b/i.test(text),
-  "protocol-draft": (text: string) => /^(?:(?:请|帮我|麻烦|我想|为我|给我)\s*)*(?:起草|新建|创建|生成|编写|设计|拟定|写).{0,14}(?:实验协议|实验方案|科研协议|protocol)/i.test(text)
+  "protocol-draft": (text: string) => /^(?:(?:请|帮我|麻烦|我想|为我|给我)\s*)*(?:起草|新建|创建|生成|编写|设计|拟定|写).{0,14}(?:实验协议|实验方案|科研协议|协议(?!书)|protocol)/i.test(text)
     || /^(?:(?:can|could|would) you |please |help me )*(?:draft|create|prepare|design|write) (?:me )?(?:(?:a|an|the|new|experimental|lab) )*protocol\b/i.test(text),
   "activity-heatmap": (text: string) => /热力图|heat\s?map|团队(?:成员)?的?活跃(?:情况|分布)|team activity (?:calendar|distribution)/i.test(text),
   "activity-review": requestsActivityReview,

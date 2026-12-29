@@ -60,5 +60,5 @@ jobs:
 
       - name: Verify embedded AI and shared contract
         run: |
-          uv run --no-sync python -m pytest ../../packages/masterbrain/tests -c ../../packages/masterbrain/pytest.ini
-          uv run --no-sync python ../../scripts/export-masterbrain-contract.py --check
+          uv run --no-sync python -m pytest ../../packages/aira-engine/tests -c ../../packages/aira-engine/pytest.ini
+          uv run --no-sync python ../../scripts/export-aira-contract.py --check

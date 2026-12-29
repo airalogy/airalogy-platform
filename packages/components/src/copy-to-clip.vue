@@ -1,5 +1,5 @@
 <template>
-  <n-button text icon-placement="right" type="default" v-bind="buttonProps" @click="handleCopy">
+  <n-button text icon-placement="right" type="default" :aria-label="label" :title="label" v-bind="buttonProps" @click="handleCopy">
     <span v-if="props.showText" class="whitespace-pre-wrap text-left">
       {{ props.text }}
     </span>
@@ -15,8 +15,11 @@
 
 <script setup lang="ts">
 import type { ButtonProps, IconProps } from "naive-ui"
-import { useBoolean, useClosableMessage } from "@airalogy/composables"
+import { useClosableMessage } from "@airalogy/composables"
+import { $t } from "@airalogy/shared/locales"
 import { copyToClip } from "@airalogy/shared/utils"
+import { useTimeout } from "@vueuse/core"
+import { computed } from "vue"
 
 interface IProps {
   text: string
@@ -37,16 +40,21 @@ const props = withDefaults(defineProps<IProps>(), {
 
 const emit = defineEmits<IEmits>()
 const message = useClosableMessage()
-const { bool: isCopied, setTrue, setFalse } = useBoolean(false)
-function handleCopy() {
-  copyToClip(props.text)
-  emit("copy")
-  if (props.showSuccess) {
-    message.success("Copied to clipboard")
+const { isPending: isCopied, start, stop } = useTimeout(1500, { controls: true, immediate: false })
+const label = computed(() => props.showText ? undefined : $t(isCopied.value ? "chat.copied" : "chat.copy"))
+
+async function handleCopy() {
+  try {
+    await copyToClip(props.text)
   }
-  setTrue()
-  setTimeout(() => {
-    setFalse()
-  }, 1000)
+  catch {
+    stop()
+    message.error($t("chat.copyFailed"))
+    return
+  }
+  start()
+  emit("copy")
+  if (props.showSuccess)
+    message.success($t("chat.copied"))
 }
 </script>

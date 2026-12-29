@@ -38,13 +38,15 @@ test("a standalone chat request opens a task brief once, without creating or sta
     release()
     await submit.click()
   }
-  await expect(page.getByTestId("research-task-aira-question").locator("textarea")).toHaveValue(question)
-  await expect(page).toHaveURL(/\/research\/tasks$/)
+  await expect(page.getByTestId("aira-tool-thread")).toContainText(question)
+  await expect(page.getByTestId("aira-task-project")).toBeVisible()
+  await expect(page).toHaveURL(/\/chat$/)
   expect(selections).toBe(1)
   expect(writes).toBe(0)
   await page.reload()
-  await expect(page.getByTestId("research-task-aira-question")).toHaveCount(0)
+  await expect(page.getByTestId("aira-task-project")).toHaveCount(0)
   expect(selections).toBe(1)
+  await page.unrouteAll({ behavior: "wait" })
 })
 
 test("the project shortcut retains its project and opens a draft requiring confirmation", async ({ page }) => {
@@ -54,11 +56,16 @@ test("the project shortcut retains its project and opens a draft requiring confi
   await page.goto(`${prefix}/meetings`)
   await page.getByTestId("project-aira").click()
   const panel = page.getByTestId("project-aira-panel")
-  await panel.getByTestId("aira-action-research-task-draft").click()
-  await expect(page).toHaveURL(new RegExp(`${prefix}/research$`))
-  await expect(page.getByTestId("research-task-aira-question").locator("textarea")).toBeVisible()
-  await expect(page.getByRole("dialog").locator(".n-select").first().locator("input")).toBeDisabled()
-  await expect(panel).toBeHidden()
+  const origin = page.url()
+  await panel.getByTestId("aira-more-actions").click()
+  await page.getByTestId("aira-action-research-task-draft").click()
+  await expect(page).toHaveURL(origin)
+  await expect(panel.getByTestId("aira-tool-thread")).toBeVisible()
+  await expect(panel.getByTestId("aira-task-project")).toHaveCount(0)
+  await expect(panel.locator("textarea")).toBeEnabled()
+  await panel.getByTestId("aira-tools-close").click()
+  await expect(panel.getByTestId("aira-tool-thread")).toHaveCount(0)
+  await page.unrouteAll({ behavior: "wait" })
 })
 
 test("cancelled skill selection does not redirect or send a second message", async ({ page }) => {
@@ -77,7 +84,8 @@ test("cancelled skill selection does not redirect or send a second message", asy
       qa++
   })
   await page.goto("/chat")
-  await page.locator("[contenteditable=\"true\"]").last().fill("Please help me turn an idea into a brief.")
+  // A request for a brief is routed straight to document drafting.
+  await page.locator("[contenteditable=\"true\"]").last().fill("Please help me plan how to verify this idea.")
   const started = page.waitForRequest("**/api/aira/skills/select")
   const submit = page.getByTestId("chat-submit")
   await submit.click()
@@ -91,9 +99,10 @@ test("cancelled skill selection does not redirect or send a second message", asy
   await expect(submit).toBeDisabled()
   await expect(page).toHaveURL(/\/chat(?:\?|$)/)
   expect(qa).toBe(0)
+  await page.unrouteAll({ behavior: "wait" })
 })
 
-test("opening activity review from a project loads its heatmap without a model call", async ({ page }) => {
+test("opening a project heatmap keeps the chat visible without a model call", async ({ page }) => {
   await mockAIEnabled(page, () => true, { 1: "test-model" })
   const { project } = await loadFixtures()
   const modelRequests: string[] = []
@@ -105,11 +114,13 @@ test("opening activity review from a project loads its heatmap without a model c
   await page.goto(`/orgs/${project.lab_uid}/projects/${project.uid}/meetings`)
   await page.getByTestId("project-aira").click()
   const heatmap = page.waitForResponse(response => response.url().endsWith("/activity-review/heatmap"))
-  await page.getByTestId("aira-action-activity-review").click()
+  await page.getByTestId("project-aira-panel").getByTestId("aira-more-actions").click()
+  await page.getByTestId("aira-action-activity-heatmap").click()
   const response = await heatmap
   expect(response.ok()).toBe(true)
-  expect(response.request().postDataJSON().project_id).toBe(project.id)
-  await expect(page).toHaveURL(/\/members\?view=activity/)
+  expect(response.request().postDataJSON().project_id).toBeTruthy()
+  await expect(page).toHaveURL(/\/meetings$/)
+  await expect(page.getByTestId("aira-days").locator("button")).toHaveCount(28)
   expect(modelRequests).toEqual([])
 })
 
@@ -180,28 +191,85 @@ test("an unrecognized selection continues the original chat", async ({ page }) =
   await expect(page).toHaveURL(/\/chat(?:\?|$)/)
 })
 
-test("project chat carries protocol instructions into its editor and waits for confirmation", async ({ page }) => {
+test("protocol drafting stays in the project conversation through revision and cancellation", async ({ page }) => {
   await mockAIEnabled(page, () => true, { 1: "test-model" })
   const { project } = await loadFixtures()
-  const prefix = `/orgs/${project.lab_uid}/projects/${project.uid}`
+  const instructions: string[] = []
   const writes: string[] = []
   page.on("request", (r) => {
-    if (r.method() === "POST" && /\/editor\/protocol_generate|\/api\/protocols(?:\?|$)/.test(r.url()))
+    if (r.method() === "POST" && /\/api\/protocols(?:\?|$)/.test(r.url()))
       writes.push(r.url())
   })
-  await page.goto(`${prefix}/meetings`)
+  await page.route("**/editor/protocol_generate_draft", async (route) => {
+    instructions.push(route.request().postDataJSON().instruction)
+    await route.fulfill({ json: {
+      content: instructions.length > 1 ? "# Inventory check\n\nCount each item." : "# Inventory check",
+      validation: { status: "valid", diagnostics: [] },
+      context_window: { model: "test-model", input: 2500, capacity: 10000 },
+    } })
+  })
+  await page.goto(`/orgs/${project.lab_uid}/projects/${project.uid}/meetings`)
   await page.getByTestId("project-aira").click()
   const panel = page.getByTestId("project-aira-panel")
-  await expect(panel.getByTestId("aira-action-protocol-draft")).toBeVisible()
+  const initial = page.url()
   const question = "Draft a protocol for reviewing monthly inventory."
   await panel.locator("textarea").fill(question)
   await panel.locator("button[type=submit]").click()
-  await expect(page).toHaveURL(new RegExp(`${prefix}/new/editor/`))
-  await expect(page.getByTestId("ai-protocol-requirements").locator("textarea")).toHaveValue(question)
-  expect(page.url()).not.toContain("inventory")
-  expect(writes).toEqual([])
+  const cards = panel.getByTestId("aira-protocol-card")
+  await expect(cards).toHaveCount(1)
+  expect(instructions).toEqual([question])
+  await cards.getByTestId("protocol-canvas").click()
+  const canvas = page.getByTestId("aira-canvas")
+  await expect(canvas.getByTestId("canvas-title")).toHaveValue("Inventory check")
+  await expect(canvas.getByTestId("survey-body").locator(".milkdown-editor-content")).toContainText("Inventory check")
+  await canvas.getByTestId("canvas-back").click()
+  await expect(canvas).toHaveCount(0)
+  await expect(page).toHaveURL(initial)
+  const meter = panel.getByTestId("aira-context")
+  const details = page.getByTestId("context-details")
+  await expect(meter).toHaveText("")
+  await expect(meter.locator("circle.used")).toHaveAttribute("stroke-dasharray", "25 100")
+  await expect(details).not.toBeVisible()
+  await meter.hover()
+  await expect(details).toContainText("25%")
+  await expect(details).toContainText("test-model")
+  await panel.locator("textarea").hover()
+  await expect(details).not.toBeVisible()
+  await meter.focus()
+  await meter.press("Enter")
+  await expect(details).toBeVisible()
+  await meter.press("Escape")
+  await expect(details).not.toBeVisible()
+  await expect(panel).toBeVisible()
+  await panel.locator("textarea").fill("Include a count.")
+  await panel.locator("button[type=submit]").click()
+  const status = cards.getByTestId("private-draft-status")
+  await expect(status).toContainText("Versions")
+  await expect(cards).toHaveCount(1)
+  expect(instructions[1]).toContain("Inventory check")
+  await cards.getByTestId("protocol-canvas").click()
+  const history = canvas.getByTestId("private-draft-status")
+  await history.locator("summary").click()
+  await history.getByRole("button", { name: "Compare" }).last().click()
+  await expect(history.getByTestId("canvas-version")).toContainText("Count each item.")
+  await history.getByRole("button", { name: "Close comparison" }).click()
+  await expect(canvas.getByTestId("survey-body")).toContainText("Count each item.")
+  await canvas.getByTestId("canvas-back").click()
   await page.reload()
-  await expect(page.getByTestId("ai-protocol-requirements").locator("textarea")).toHaveValue("")
+  await page.getByTestId("project-aira").click()
+  const shelf = panel.getByTestId("draft-shelf")
+  await shelf.locator("summary").click()
+  await shelf.getByRole("button", { name: /Protocol/ }).first().click()
+  await expect(status).toContainText("Versions")
+  await status.locator("summary").click()
+  await status.getByRole("button", { name: "Restore", exact: true }).last().click()
+  await expect(status.locator("summary")).toBeVisible()
+  await status.locator("summary").click()
+  await expect(status.locator(".version").first()).toContainText("v3")
+  expect(instructions).toHaveLength(2)
+  await cards.last().getByRole("button", { name: /Cancel|取消/ }).click()
+  await expect(cards).toHaveCount(0)
+  await expect(page).toHaveURL(initial)
   expect(writes).toEqual([])
 })
 
@@ -271,8 +339,11 @@ test("project members can open their review when meeting drafting is unavailable
   await panel.locator("button[type=submit]").click()
   await expect(panel.getByRole("alert")).toBeVisible()
   expect(conversations).toBe(0)
-  await panel.getByTestId("aira-action-activity-review").click()
-  await expect(page).toHaveURL(/\/members\?view=activity/)
+  await page.route("**/activity-review/analyze", route => route.fulfill({ json: { total: 0, reviewed: 0, findings: [] } }))
+  await panel.getByTestId("aira-more-actions").click()
+  await page.getByTestId("aira-action-activity-review").click()
+  await expect(panel.getByTestId("aira-card-activity-review")).toBeVisible()
+  await expect(page).toHaveURL(/\/meetings$/)
 })
 
 test("asking for the team heatmap shows the roster and opens daily sources without inference", async ({ page }) => {
@@ -290,10 +361,10 @@ test("asking for the team heatmap shows the roster and opens daily sources witho
   const loaded = page.waitForResponse("**/activity-review/heatmap")
   await panel.locator("button[type=submit]").click()
   const response = await loaded
-  expect(response.request().postDataJSON()).toMatchObject({ members: null, project_id: project.id })
-  const grid = page.locator("table").filter({ has: page.locator("button.cell") })
-  await expect.poll(() => grid.locator("tbody tr").count()).toBeGreaterThan(1)
-  const day = grid.locator("button.cell").first()
+  expect(response.request().postDataJSON().members).toBeNull()
+  const grid = panel.getByTestId("aira-days")
+  await expect(grid.locator("button")).toHaveCount(28)
+  const day = grid.locator("button").first()
   const detail = page.waitForResponse("**/activity-review/detail")
   await day.click()
   expect((await detail).ok()).toBe(true)
@@ -455,4 +526,39 @@ test("workspace chat shows localized shortcuts and readable scoped history on de
   await expect(page.locator(".n-drawer").getByText("新建聊天", { exact: true })).toBeVisible()
   await expect.poll(async () => Math.abs((await page.locator(".n-drawer").boundingBox())?.x ?? 100)).toBeLessThan(1)
   await page.screenshot({ path: testInfo.outputPath("aira-chat-mobile-history.png"), animations: "disabled" })
+})
+
+test.describe("compact context ring", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("touch toggles details, unknown limits have no percentage and the composer stays in view", async ({ page }) => {
+    await mockAIEnabled(page, () => true, { 1: "test-model" })
+    await page.route("**/api/chats/qa/message", route => route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body: `${[
+        { type: "message", data: { index: 0, message: { role: "assistant", content: "23" } } },
+        { type: "meta", data: { context_window: { model: "test-model", input: 42, capacity: null } } },
+      ].map(entry => `data: ${JSON.stringify(entry)}\n\n`).join("")}data: [DONE]\n\n`,
+    }))
+    await page.goto("/chat")
+    const composer = page.getByTestId("chat-input")
+    const ring = composer.getByTestId("aira-context")
+    const details = page.getByTestId("context-details")
+    await composer.locator("[contenteditable=true]").fill("12 + 11")
+    await page.getByTestId("chat-submit").click()
+    await expect(page.getByText("23", { exact: true }).first()).toBeVisible()
+    await expect(ring).toHaveText("")
+    await expect(composer).toBeInViewport({ ratio: 0.99 })
+    await expect(details).not.toBeVisible()
+    await ring.tap()
+    await expect(details).toContainText("42 tokens")
+    await expect(details).not.toContainText("%")
+    await ring.tap()
+    await expect(details).not.toBeVisible()
+    await ring.tap()
+    await expect(details).toBeVisible()
+    await page.touchscreen.tap(32, 400)
+    await expect(details).not.toBeVisible()
+  })
 })

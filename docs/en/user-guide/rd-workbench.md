@@ -96,6 +96,14 @@ Recording saves to the browser first. **Draft synced** confirms a server copy un
 
 ## Ask Aira about a project
 
-With organization AI enabled, open **Aira → Ask about project**. Ask what changed since the last weekly meeting, which work is still blocked, or which experimental Record matches a date and description. Follow the numbered sources to inspect original work, meetings or exact Record versions. Recorded commitments and Aira's suggestions are distinguished.
+After importing papers in Literature, ask “How does this measurement drift compare with earlier findings?” Aira chooses among accessible Records, analysis results, protocols, documents, papers and reviewed knowledge. Expand sources to check the evidence. PDF excerpts cover only part of a paper. Abstracts and metadata are labelled separately. Add an abstract for scans without searchable text.
+
+- Choose **Project sources** in the workspace to select a project. Within a project, queries default to that project and accessible shared organization resources.
+- Type `@` to include specific sources, including eligible personal material or a source from another project in the same organization. Relevant content is sent to the configured AI service.
+- Type `/` to narrow the search, for example `/papers measurement drift` or `/documents calibration`. Pinned sources remain available. If your organization has configured external literature search, use `/external` with public keywords only.
+
+With organization AI enabled, open **Aira** in a project. Ask “Which project documents changed recently?” to see the documents you can access, with the latest updates first. Select a title to read the document. If there are more than 12 documents, use the link to open the full list.
+
+You can also ask what changed since the last weekly meeting, which work is still blocked, or which experimental Record matches a date and description. Follow the numbered sources to inspect original work, meetings or exact Record versions. Recorded commitments and Aira's suggestions are distinguished.
 
 Dates use your browser time zone. Meeting occurrence, actual test time and Record submission are distinct. Narrow ambiguous results by meeting title, date or keyword. Reopening a conversation checks the project's current permissions and access to its original evidence. Writers can select **Draft meeting** in a new conversation and review the proposal before saving.

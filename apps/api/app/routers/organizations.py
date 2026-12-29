@@ -9,7 +9,6 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.config import config
 from app.database import DBSession
 from app.models.lab import Lab, LabRole
 from app.services import organization_modules
@@ -139,13 +138,16 @@ async def ai_capabilities(
     labs.require_configured_single_lab(org)
     await labs.require_lab_membership(db_session, org.id, current_user.id)
     row = await ai.bind_organization(db_session, org.id)
+    models = list(enabled_chat_model_types())
     options = None
-    if row and row.default_service_id and config.effective_ai_enabled:
+    if row and row.default_service_id and models:
         options = await catalog.member_models(db_session, row)
+        if not options:
+            models = []
     return OrganizationChatCapabilities(
         organization_models=options,
-        ai_enabled=config.effective_ai_enabled,
-        enabled_chat_models=list(enabled_chat_model_types()),
+        ai_enabled=bool(models),
+        enabled_chat_models=models,
     )
 
 
@@ -234,7 +236,7 @@ async def get_modules(organization_uid: str, current_user: CurrentUser, db_sessi
     await ai.bind_organization(db_session, org.id)
     return await organization_modules.catalog(
         db_session, org.id, user_id=current_user.id, manager=member.role in (LabRole.OWNER, LabRole.MANAGER),
-        ai_enabled=config.effective_ai_enabled,
+        ai_enabled=bool(enabled_chat_model_types()),
     )
 
 
