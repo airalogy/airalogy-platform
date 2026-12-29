@@ -1,6 +1,7 @@
 import type { CanvasSession, CanvasTurn } from "./canvas"
 import type { PrivateDraft } from "./private-draft"
 import type { ProtocolTurn } from "./tools"
+import { $t } from "@/locales"
 import { validateProtocolSources } from "@/service/api/protocol-generate"
 
 /** Protocol text can change freely in a private draft. Only a check of the
@@ -13,12 +14,14 @@ export function useProtocolCanvas(
 ) {
   const canvasTurns = ref<CanvasTurn[]>([])
   const checking = ref(false)
+  const unavailable = ref(false)
   let timer: ReturnType<typeof setTimeout> | undefined
   let sequence = 0
   function cancel() {
     clearTimeout(timer)
     sequence++
     checking.value = false
+    unavailable.value = false
   }
   watch(current, (turn) => {
     cancel()
@@ -42,14 +45,17 @@ export function useProtocolCanvas(
       if (run !== sequence || turn !== current() || content !== turn.content)
         return false
       const valid = !error && data?.status === "valid"
+      unavailable.value = !!error || !data || data.status === "unavailable"
       const diagnostic = data?.diagnostics?.[0]?.message
       turn.valid = valid
       turn.diagnostic = diagnostic
       return valid
     }
     catch {
-      if (run === sequence && turn === current())
+      if (run === sequence && turn === current()) {
+        unavailable.value = true
         turn.valid = false
+      }
       return false
     }
     finally {
@@ -89,7 +95,7 @@ export function useProtocolCanvas(
     },
     protocol: {
       get valid() { return current()?.valid ?? false },
-      get diagnostic() { return current()?.diagnostic },
+      get diagnostic() { return unavailable.value ? $t("editor.validation.unavailable") : current()?.diagnostic },
       checking,
       check,
     },

@@ -9,18 +9,53 @@ async function generatedDraft(page: Page, content = invalid) {
   await page.route("**/api/editor/protocol_generate_draft", route => route.fulfill({ json: {
     content,
     original_content: content,
-    repair_status: "needs_review",
-    validation: { status: "invalid", diagnostics: [], source_hash: "synthetic", level: "static" },
+    repair_status: content === invalid ? "needs_review" : "not_needed",
+    validation: { status: content === invalid ? "invalid" : "valid", diagnostics: [], source_hash: "synthetic", level: "static" },
   } }))
   await page.goto(`/editor?package_id=syntax-${Date.now()}`)
   await page.getByTestId("ai-protocol-create").click()
   await page.getByTestId("ai-protocol-requirements").locator("textarea").fill("Create a synthetic sample form")
   await page.getByTestId("ai-protocol-generate").click()
+  const canvas = page.getByTestId("aira-canvas")
+  await expect(canvas).toBeVisible()
+  return canvas
+}
+
+test("Canvas keeps an invalid generated draft and blocks handoff even during checker outages", async ({ page }) => {
+  const canvas = await generatedDraft(page)
+  const status = canvas.getByTestId("canvas-validation")
+  await expect(status).toContainText("Reference to undefined variable: missing")
+  await canvas.getByTestId("canvas-save").click()
+  await expect(status).toContainText("Reference to undefined variable: missing")
+  await page.route("**/api/editor/validate_sources", route => route.fulfill({ status: 503, json: { detail: "Synthetic checker outage" } }))
+  await status.getByRole("button").click()
+  await expect(status).toContainText("Checker unavailable")
+  await page.unroute("**/api/editor/validate_sources")
+  await status.getByRole("button").click()
+  await expect(status).toContainText("Reference to undefined variable: missing")
+  await canvas.getByRole("button", { name: "Back", exact: true }).click()
+  await page.getByTestId("reopen-protocol-canvas").click()
+  await expect(status).toContainText("Reference to undefined variable: missing")
+  await expect(page.getByTestId("protocol-validation")).toHaveCount(0)
+})
+
+async function invalidEditorDraft(page: Page) {
+  const canvas = await generatedDraft(page, valid)
+  await expect(canvas.getByTestId("canvas-validation")).toContainText("Static checks passed")
+  await canvas.getByTestId("canvas-save").click()
+  await expect(canvas).toHaveCount(0)
+  await page.getByTestId("protocol-visual-editor").getByRole("button", { name: /Source/i }).click()
+  const source = page.getByTestId("protocol-source-editor").locator(".monaco-editor").first()
+  const lines = source.locator(".view-lines")
+  const reference = lines.locator(".view-line").filter({ hasText: "ref_var" })
+  await reference.getByText("sample_id", { exact: true }).dblclick()
+  await page.keyboard.type("missing")
+  await expect(reference).toContainText("ref_var|missing")
   await expect(page.getByTestId("protocol-validation")).toContainText("Changes required")
 }
 
-test("invalid generated draft is retained, save is blocked, repair requires review and can be undone", async ({ page }) => {
-  await generatedDraft(page)
+test("invalid editor draft is retained, save is blocked, repair requires review and can be undone", async ({ page }) => {
+  await invalidEditorDraft(page)
   const panel = page.getByTestId("protocol-validation")
   await expect(panel).toContainText("protocol.aimd:4:1")
   await expect(panel).toContainText("Reference to undefined variable: missing")
@@ -60,7 +95,7 @@ test("invalid generated draft is retained, save is blocked, repair requires revi
 })
 
 test("checker outage is distinct from invalid source and does not discard the draft", async ({ page }) => {
-  await generatedDraft(page)
+  await invalidEditorDraft(page)
   await page.route("**/api/editor/validate_sources", route => route.fulfill({ status: 503, json: { detail: "Synthetic checker outage" } }))
   await page.getByTestId("protocol-validation").getByRole("button", { name: "Check Protocol" }).click()
   await expect(page.getByTestId("protocol-validation")).toContainText("Checker unavailable")
