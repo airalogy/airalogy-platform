@@ -1,8 +1,10 @@
-import type { ProjectWork, WorkContent, WorkEvidence } from "./project-work"
+import type { AiraStage } from "../request/aira-stream"
+import type { ProjectWork, WorkContent, WorkEvidence, WorkState } from "./project-work"
 import { aimdBody } from "@/utils/aimdBody"
 import { documentTimeZone } from "@/utils/documentBrowse"
 import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { request } from "../request"
+import { airaTurn } from "../request/aira-stream"
 import { documentRequest } from "./research-documents"
 
 export interface MeetingParticipant {
@@ -205,18 +207,47 @@ export function saveMeetingWithActions(id: string, projectId: string, content: M
 }
 
 export interface MeetingProposal {
+  kind?: "agenda" | "minutes"
   title: string
   body: string
   occurred_on: string | null
   actions: string[]
 }
 
+export type LibraryKind = "paper" | "knowledge" | "protocol" | "analysis" | "record" | "document"
+export interface AiraReference {
+  kind: LibraryKind
+  id: string
+  current?: boolean
+  revision?: number
+  version?: number | null
+  scope?: string
+  project?: string
+  title: string
+}
+export type SourceKind = LibraryKind | "meeting" | "work" | "log" | "project" | "external"
+export interface ProjectTurn {
+  user: string
+  reply: string
+  partial?: boolean
+  sections?: { kind: "finding" | "suggestion" | "clarification", text: string, citations?: number[] }[]
+  sources?: { title: string, href: string, kind?: SourceKind, basis?: "abstract" | "pdf" | "metadata", doi?: string, scope?: string, project?: string, revision?: number, version?: string, offsets?: number[], updated_at?: string, number?: number, state?: WorkState, due?: string, assignee?: string }[]
+  retrieval?: {
+    counts: Partial<Record<SourceKind, number>>
+    libraries?: Partial<Record<SourceKind, number>>
+    documents?: { href: string }
+    work?: { href: string, total: number, done: number, cancelled: number }
+  }
+}
+
 export interface MeetingConversation {
+  private_draft?: import("@/components/aira/private-draft").DraftMeta
+  contextWindow?: import("@airalogy/components/chat/modules/context-window").ContextUsage
   id: string
   project_id: string
   meeting_id: string | null
   mode: "draft" | "question"
-  turns: { user: string, reply: string, partial?: boolean, sections?: { kind: "finding" | "suggestion" | "clarification", text: string }[], sources?: { title: string, href: string }[] }[]
+  turns: ProjectTurn[]
   proposal: MeetingProposal | null
 }
 
@@ -224,14 +255,17 @@ export function getMeetingConversation(id: string, signal: AbortSignal) {
   return documentRequest<MeetingConversation>({ url: `/meetings/aira/conversations/${id}`, signal })
 }
 
-export function requestProjectTurn(mode: MeetingConversation["mode"], projectId: string, message: string, conversationId: string, meetingId: string | null, expectedTurns: number, requestId: string, signal: AbortSignal) {
-  return documentRequest<MeetingConversation>({
-    url: airaSkillPath(mode === "draft" ? "project-conversation" : "project-question"),
-    signal,
-    timeout: 100_000,
-    method: "POST",
-    data: { project_id: projectId, message, conversation_id: conversationId, meeting_id: meetingId, expected_turns: expectedTurns, request_id: requestId, ...(mode === "question" ? { time_zone: documentTimeZone() } : {}) },
-  })
+export function requestProjectTurn(mode: MeetingConversation["mode"], projectId: string, message: string, conversationId: string, meetingId: string | null, expectedTurns: number, requestId: string, signal: AbortSignal, progress: (stage: AiraStage) => void, references: AiraReference[] = []) {
+  return airaTurn<MeetingConversation>(airaSkillPath(mode === "draft" ? "project-conversation" : "project-question"), {
+    project_id: projectId,
+    message,
+    conversation_id: conversationId,
+    meeting_id: meetingId,
+    expected_turns: expectedTurns,
+    request_id: requestId,
+    ...(mode === "question" ? { time_zone: documentTimeZone() } : {}),
+    ...(mode === "question" && references.length ? { references: references.map(({ kind, id, version, current, revision }) => ({ kind, id, version, current, revision })) } : {}),
+  }, signal, progress)
 }
 
 export type MaterialAudience = "invited" | "meeting" | "selected"

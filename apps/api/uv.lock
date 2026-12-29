@@ -147,7 +147,7 @@ dependencies = [
     { name = "httpx" },
     { name = "jsonschema" },
     { name = "markitdown", extra = ["docx", "pdf"] },
-    { name = "masterbrain" },
+    { name = "aira-engine" },
     { name = "miniopy-async" },
     { name = "orjson" },
     { name = "pgvector" },
@@ -194,7 +194,7 @@ requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "jsonschema", specifier = ">=4.25.1,<5" },
     { name = "markitdown", extras = ["pdf", "docx"], specifier = ">=0.1.4" },
-    { name = "masterbrain", editable = "../../packages/masterbrain" },
+    { name = "aira-engine", editable = "../../packages/aira-engine" },
     { name = "miniopy-async", specifier = "==1.22.1" },
     { name = "orjson", specifier = "==3.11.4" },
     { name = "pgvector", specifier = "==0.4.2" },
@@ -1400,9 +1400,9 @@ wheels = [
 ]
 
 [[package]]
-name = "masterbrain"
+name = "aira-engine"
 version = "0.14.0"
-source = { editable = "../../packages/masterbrain" }
+source = { editable = "../../packages/aira-engine" }
 dependencies = [
     { name = "airalogy" },
     { name = "dashscope" },

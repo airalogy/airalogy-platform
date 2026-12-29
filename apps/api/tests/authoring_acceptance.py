@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from app.config import config
 from app.database import sessionmanager
-from app.libs import masterbrain
+from app.libs import aira_engine
 from app.main import app
 from app.models.instrument_authoring import (
     InstrumentAuthoringSession,
@@ -53,7 +53,7 @@ def exercise_authoring(runtime, tmp_path, monkeypatch, *, controlled=False):
         for offset in range(0, len(text), 100):
             yield text[offset : offset + 100]
 
-    monkeypatch.setattr(masterbrain, "stream_request", provider_stream)
+    monkeypatch.setattr(aira_engine, "stream_request", provider_stream)
     monkeypatch.setattr(config, "AI_ENABLED", False)
 
     async def setup():
@@ -130,7 +130,7 @@ def exercise_authoring(runtime, tmp_path, monkeypatch, *, controlled=False):
         }
         await runtime.json("POST", "/instrument-authoring/preview", draft, status=409)
         monkeypatch.setattr(config, "AI_ENABLED", True)
-        monkeypatch.setattr(config, "MASTERBRAIN_CALL_MODE", "external")
+        monkeypatch.setattr(config, "AIRA_CALL_MODE", "external")
         monkeypatch.setattr(
             config, "CHAT_API_ENDPOINT", "http://synthetic-model.invalid"
         )

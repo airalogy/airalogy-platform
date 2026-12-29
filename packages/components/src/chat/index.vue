@@ -39,14 +39,17 @@
           @scroll-to-bottom="(force?: boolean) => emit('scrollToBottom', force)"
         />
       </template>
-      <slot v-else name="empty">
+      <slot v-else-if="!props.hasToolMessages" name="empty">
         <chat-placeholder :key="chatId ?? emptyDraftId ?? undefined" :examples="chatExamples" @example-click="text => chatInput?.insertExample(text)">
-          <template v-if="$slots.shortcuts" #shortcuts><slot name="shortcuts" /></template>
+          <template v-if="$slots.shortcuts" #shortcuts>
+            <slot name="shortcuts" />
+          </template>
           <template v-if="$slots.introduction" #introduction>
             <slot name="introduction" />
           </template>
         </chat-placeholder>
       </slot>
+      <slot name="tool-messages" />
       <memory-controls
         v-if="baseUrl && token"
         v-model:disabled="memoryDisabled"
@@ -68,7 +71,7 @@
         </template>
       </tooltip-button>
       <slot name="input-prefix" />
-      <chat-input ref="chatInput" v-model:suggestion="suggestion" :placeholder="inputPlaceholder" :source="props.source" :submit-handler="props.submitHandler" />
+      <chat-input ref="chatInput" v-model:suggestion="suggestion" :placeholder="inputPlaceholder" :source="props.source" :submit-handler="props.submitHandler" :tools-busy="props.toolsBusy" />
       <p class="py-2 text-center text-xs text-gray-500">
         {{ $t("chat.airaDisclaimer") }}
       </p>
@@ -99,6 +102,8 @@ const props = withDefaults(defineProps<IProps & {
   contentClass?: any
   showScrollButton?: boolean
   resolveFile?: (id: string) => Promise<{ url: string } | null>
+  hasToolMessages?: boolean
+  toolsBusy?: boolean
   submitHandler?: (value: string) => Promise<void> | void
 }>(), {
   hideCollapse: false,
@@ -140,7 +145,8 @@ const {
 } = useOrProvideChatInfoStore(toRefs(props), emit)
 
 const suggestion = defineModel<string>("suggestion")
-const chatInput = ref<{ insertExample: (text: string) => void } | null>(null)
+const chatInput = ref<{ insertExample: (text: string) => void, focusInput: () => void } | null>(null)
+defineExpose({ focusInput: () => chatInput.value?.focusInput() })
 const activeRecorder = inject(recorderTurnKey, undefined)
 const inputPlaceholder = computed(() => {
   if (activeRecorder?.enabled())
@@ -394,29 +400,18 @@ function loadMoreMessages() {
 
   isLoadingMore.value = true
 
-  // Small delay to simulate loading
-  setTimeout(() => {
-    loadedMessageCount.value += PAGE_SIZE
-
-    // Wait for DOM update - use multiple checks
-    nextTick(() => {
-      // Try multiple times with increasing delays to ensure DOM is fully updated
-      const attempts = [0, 50, 100, 200, 300]
-      attempts.forEach((delay) => {
-        setTimeout(() => {
-          const scrollHeightAfter = scrollContainer.scrollHeight
-          const newScrollTop = scrollHeightAfter - scrollFromBottom - clientHeight
-
-          // Set scroll position directly
-          scrollContainer.scrollTop = newScrollTop
-        }, delay)
-      })
-
+  loadedMessageCount.value += PAGE_SIZE
+  // Keep the same messages in view while older Markdown finishes rendering.
+  nextTick(() => {
+    for (const delay of [0, 50, 100, 200, 300]) {
       setTimeout(() => {
-        isLoadingMore.value = false
-      }, 350)
-    })
-  }, 300)
+        scrollContainer.scrollTop = scrollContainer.scrollHeight - scrollFromBottom - clientHeight
+      }, delay)
+    }
+    setTimeout(() => {
+      isLoadingMore.value = false
+    }, 350)
+  })
 }
 
 // Helper function to force scroll to bottom with multiple attempts (for async rendering)

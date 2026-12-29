@@ -19,7 +19,7 @@ from app.config import config
 from app.models.lab import Lab
 from app.models.organization_ai import OrganizationAI, OrganizationAIService
 from app.services import organization_ai as ai
-from masterbrain.providers.registry import (
+from aira_engine.providers.registry import (
     DEFAULT_PROVIDER_BASE_URL,
     detect_model_provider,
 )
@@ -280,7 +280,7 @@ async def test_model(db, org_id, data):
     if not key:
         raise HTTPException(422, "Enter a service key")
     await db.commit()
-    from app.libs.masterbrain import probe_organization_model
+    from app.libs.aira_engine import probe_organization_model
 
     return await probe_organization_model(
         model=data.model, api_key=key, base_url=allowed_base_url(draft.base_url)

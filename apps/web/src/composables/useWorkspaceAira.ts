@@ -22,6 +22,16 @@ export const [provideWorkspaceAira, useWorkspaceAira] = createInjectionState(() 
   const instance = useInstanceStore()
   const route = useRoute()
   const visible = ref(false)
+  // A temporary research view occupies the same rail. Leave the underlying
+  // conversation mounted so switching back doesn't destroy unfinished input.
+  const surveyOwner = shallowRef<symbol>()
+  const readerAction = shallowRef<{ title: string, open: () => void }>()
+  function startSurvey(owner: symbol) {
+    if (project?.visible.value)
+      project.visible.value = false
+    visible.value = false
+    surveyOwner.value = owner
+  }
   const suggestion = ref("")
   watch(visible, (show) => {
     if (!show)
@@ -54,14 +64,19 @@ export const [provideWorkspaceAira, useWorkspaceAira] = createInjectionState(() 
   // A late workspace capability response must not close an already authorized panel.
   const available = computed(() => instance.aiEnabled || scopedAI.value)
   watch([() => auth.userInfo.id, organizationUid, available, () => route.name === "global-chat"], () => {
+    surveyOwner.value = undefined
     visible.value = false
     mounted.value = false
     suggestion.value = ""
     opener = undefined
   }, { flush: "sync" })
-  function open(trigger?: HTMLElement, draft = "") {
+  function open(trigger?: HTMLElement, draft = "", detached = false) {
     if (!auth.isLogin || !available.value || route.name === "global-chat")
       return
+    if (!detached && !draft && readerAction.value && !context.value) {
+      readerAction.value.open()
+      return
+    }
     if (!context.value && project?.available.value) {
       project.open(trigger)
       return
@@ -82,14 +97,21 @@ export const [provideWorkspaceAira, useWorkspaceAira] = createInjectionState(() 
       mounted.value = false
     }
   })
-  const expanded = computed(() => projectAvailable.value ? project!.visible.value : visible.value)
+  const chatOpen = computed(() => projectAvailable.value ? project!.visible.value : visible.value)
+  watch(chatOpen, (show) => {
+    if (show)
+      surveyOwner.value = undefined
+  }, { flush: "sync" })
+  const expanded = computed(() => Boolean(surveyOwner.value) || chatOpen.value)
   function toggle(trigger?: HTMLElement) {
-    if (!expanded.value)
+    if (surveyOwner.value)
+      surveyOwner.value = undefined
+    else if (!expanded.value)
       open(trigger)
     else if (projectAvailable.value)
       project?.close()
     else
       visible.value = false
   }
-  return { context, available, suggestion, host, bindContext, mounted, visible, expanded, projectAvailable, open, toggle, restoreFocus }
+  return { surveyOwner, readerAction, startSurvey, context, available, suggestion, host, bindContext, mounted, visible, expanded, projectAvailable, open, toggle, restoreFocus }
 })

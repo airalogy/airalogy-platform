@@ -2,6 +2,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, computed_field
 
 from app.config import config
+from app.services.aira_context import window_info
 from app.libs.ai_scope import active_ai_scope
 from app.models.chat import ChatModel, ChatModelType
 
@@ -22,6 +23,13 @@ class OrganizationModelOption(BaseModel):
 class ChatCapabilities(BaseModel):
     ai_enabled: bool
     enabled_chat_models: list[ChatModelType]
+
+    @computed_field
+    @property
+    def context_windows(self) -> dict[str, dict]:
+        names = set(self.chat_model_names.values())
+        names.update(o.model for o in getattr(self, "organization_models", None) or [])
+        return {name: window_info(name) for name in names}
 
     @computed_field
     @property
@@ -56,5 +64,5 @@ def is_chat_model_enabled(model_type: ChatModelType) -> bool:
 
 
 def require_ai_enabled() -> None:
-    if not config.effective_ai_enabled:
+    if not enabled_chat_model_types():
         raise HTTPException(status_code=503, detail="AI features are disabled")

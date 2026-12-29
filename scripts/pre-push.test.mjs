@@ -68,7 +68,7 @@ test("CI and hook changes select real tooling regressions before expensive check
 })
 
 test("full mode includes every local gate even for an empty or docs-only diff", () => {
-  const required = ["ci-config", "image-availability", "object-storage", "version", "gateway-cli", "api-lock", "gateway-lock", "compute-lock", "lint", "types", "api-compile", "api-tests", "masterbrain", "release-metadata", "deployment-identity", "instrument-contract", "research-integration", "gateway-tests", "gateway-sandbox", "interface-tests", "interface-demo", "compute-runner-tests", "compute-engine", "docs", "build", "full-e2e"]
+  const required = ["ci-config", "image-availability", "object-storage", "version", "gateway-cli", "api-lock", "gateway-lock", "compute-lock", "lint", "types", "api-compile", "api-tests", "aira", "release-metadata", "deployment-identity", "instrument-contract", "research-integration", "gateway-tests", "gateway-sandbox", "interface-tests", "interface-demo", "compute-runner-tests", "compute-engine", "docs", "build", "full-e2e"]
   for (const files of [[], ["README.md"]]) {
     assert.deepEqual(new Set(ids(files, true)), new Set(required))
     assert.deepEqual(new Set(ids(files, true, "darwin")), new Set([...required, "native-build-tests"]))
@@ -268,13 +268,13 @@ test("unknown check IDs and misspelled flags cannot silently pass", () => {
 })
 
 test("test-only and Python-only edits avoid unrelated frontend type builds", () => {
-  for (const file of ["tests/e2e/specs/meetings.spec.ts", "packages/masterbrain/src/masterbrain/config.py"]) {
+  for (const file of ["tests/e2e/specs/meetings.spec.ts", "packages/aira-engine/src/aira_engine/config.py"]) {
     const local = buildLocalCheckPlan([file]).map(check => check.id)
     assert.ok(!local.includes("types"), file)
     assert.ok(local.includes("version"), file)
   }
   assert.ok(ids(["tests/e2e/specs/meetings.spec.ts"]).includes("full-e2e"))
-  assert.ok(buildLocalCheckPlan(["packages/masterbrain-client/src/index.ts"]).some(check => check.id === "types"))
+  assert.ok(buildLocalCheckPlan(["packages/aira-client/src/index.ts"]).some(check => check.id === "types"))
   assert.ok(buildLocalCheckPlan(["scripts/local-check-cache.mjs"]).some(check => check.id === "ci-config"))
 })
 
@@ -368,6 +368,6 @@ test("project R&D changes retain real database acceptance", () => {
 })
 
 test("embedded AI changes run the local contract, model and Platform integration gates", () => {
-  for (const file of ["packages/masterbrain/src/masterbrain/recorder.py", "packages/masterbrain-client/src/index.ts", "packages/masterbrain-vue/src/index.ts"])
-    includes([file], ["masterbrain", "api-lock", "api-tests", "ai-e2e"])
+  for (const file of ["packages/aira-engine/src/aira_engine/recorder.py", "packages/aira-client/src/index.ts", "packages/aira-vue/src/index.ts"])
+    includes([file], ["aira", "api-lock", "api-tests", "ai-e2e"])
 })

@@ -11,8 +11,9 @@ export const useAiraPanelSize = createSharedComposable(() => {
   // Leave room for the page between navigation and the assistant, even
   // when a wide panel saved on another display is restored.
   const available = computed(() => viewport.value - sidebar.value)
-  const drawer = computed(() => viewport.value < 900 || available.value < minimum + 480)
-  const maximum = computed(() => Math.min(720, drawer.value ? viewport.value - 96 : available.value - 480))
+  const pageMinimum = 456
+  const drawer = computed(() => viewport.value < 900 || available.value < minimum + pageMinimum)
+  const maximum = computed(() => Math.min(720, drawer.value ? viewport.value - 96 : available.value - pageMinimum))
   function clamp(width: number) {
     return Math.round(Math.min(maximum.value, Math.max(minimum, width)))
   }

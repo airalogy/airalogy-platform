@@ -664,12 +664,13 @@ def test_single_protocol_workflow_starts_real_governed_action_with_ai_off_and_re
                 plans = list(
                     (
                         await db.scalars(
-                            select(ResearchPlanVersion).where(
-                                ResearchPlanVersion.run_id == run.id
-                            )
+                            select(ResearchPlanVersion)
+                            .where(ResearchPlanVersion.run_id == run.id)
+                            .order_by(ResearchPlanVersion.version)
                         )
                     ).all()
                 )
+                assert plans[-1].version == run.plan_version
                 assert plans[-1].kind == "manual_workflow"
                 assert (
                     await db.scalar(

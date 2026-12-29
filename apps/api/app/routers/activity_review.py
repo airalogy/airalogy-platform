@@ -3,7 +3,7 @@
 import asyncio
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
@@ -13,15 +13,16 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.config import config
 from app.database import DBSession
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.models.chat import ChatModel
 from app.models.user import User
 from app.routers.chats.utils import check_model_usage
 from app.routers.depends import CurrentUser
 from app.services import activity_review as activity
 from app.services import unit_reporting
+from app.services.aira_context import measure_turn
+from app.services.aira_tool_history import ToolThread, append_turn, evidence_digest
 from app.services.chat_models import enabled_chat_model_types
 from app.services.document_browse import date_bounds
 from app.services.model_usage import create_usage_context
@@ -41,7 +42,7 @@ async def scope(data: activity.ReviewScope, user: CurrentUser, db: DBSession):
     ctx = await activity.context(db, user, data)
     await bind_organization(db, ctx.lab.id)
     return {
-        "ai_enabled": config.effective_ai_enabled,
+        "ai_enabled": bool(enabled_chat_model_types()),
         "members": list(ctx.members.values()),
         "can_review_team": ctx.manager,
         "projects": [
@@ -80,6 +81,7 @@ class PreviousTurn(BaseModel):
 
 
 class Question(activity.ReviewWindow):
+    thread: ToolThread | None = None
     previous: list[PreviousTurn] = Field(default_factory=list, max_length=3)
     period_only: bool = False
     question: str = Field(min_length=1, max_length=4000)
@@ -419,10 +421,11 @@ async def analyze(data: Question, user: CurrentUser, db: DBSession):
     if not ctx.manager and data.members not in (None, [user.id]):
         raise HTTPException(403, "Member unavailable")
     rows, later = await report_sources(db, user, data, ctx)
-    if not rows:
-        return {"findings": [], "total": 0, "reviewed": 0}
+    if data.thread:
+        data.thread.check_project(data.project_id)
     sources = rows + later
-    findings = await review_facts(db, user.id, data, sources, len(rows))
+    with measure_turn() as measured:
+        findings = await review_facts(db, user.id, data, sources, len(rows)) if rows else []
     # A scope or source may change during the external model call.
     db.expire_all()
     await db.refresh(user)
@@ -431,7 +434,7 @@ async def analyze(data: Question, user: CurrentUser, db: DBSession):
         raise HTTPException(403, "Member unavailable")
     if (rows, later) != await report_sources(db, user, data, fresh):
         raise HTTPException(409, "Activity changed. Run the review again")
-    return {
+    report = {
         "findings": [
             {
                 "category": f.category,
@@ -446,3 +449,13 @@ async def analyze(data: Question, user: CurrentUser, db: DBSession):
         "total": len(rows),
         "reviewed": len(rows),
     }
+
+    if data.thread:
+        report["counts"] = dict(Counter(row["kind"] for row in rows))
+        await append_turn(db, user, data.thread, {
+            "kind": "activity-review",
+            "window": data.model_dump(include=set(activity.ReviewWindow.model_fields)),
+            "question": data.question, "period_only": data.period_only,
+            "digest": evidence_digest((rows, later)), "report": report,
+        })
+    return {**report, "context_window": measured[0]} if measured else report

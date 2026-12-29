@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, TypeAdapter
 
 from app.database import DBSession
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.models.chat import ChatModel
 from app.models.project import Project
 from app.routers.chats.utils import check_model_usage
@@ -103,7 +103,7 @@ class Selection(BaseModel):
 
 @router.post("/select", response_model=Selection)
 async def select_skill(data: SelectRequest, user: CurrentUser, db: DBSession):
-    """Choose a page to open. A null selection continues the current conversation."""
+    """Choose a permitted conversational tool. A null selection continues ordinary chat."""
     if (data.scene == "project") != (data.project_id is not None):
         raise HTTPException(422, "Provide a project only for project selection")
     if (data.scene == "meeting") != (data.meeting_id is not None):
@@ -125,7 +125,7 @@ async def select_skill(data: SelectRequest, user: CurrentUser, db: DBSession):
     candidates = {
         key: skill.description
         for key, skill in (await scene_skills(data.scene, db, user, project)).items()
-        if skill.chat_entry and skill.mode != "run"
+        if (skill.chat_entry or (key == "project-conversation" and project)) and skill.mode != "run"
     }
     if space:
         candidates = {"meeting-transcript-draft": catalog["meeting-transcript-draft"].description}
@@ -140,7 +140,7 @@ async def select_skill(data: SelectRequest, user: CurrentUser, db: DBSession):
     meeting_instruction = (
         "Choose meeting-transcript-draft only when asked to prepare minutes from this meeting. "
         if space
-        else "Select null for requests to draft minutes. "
+        else "Choose project-conversation only for an explicit request to draft meeting minutes or an agenda. "
     )
     prompt = (
         'Return JSON {"skill": <one candidate ID or null>}. Select a skill only for '

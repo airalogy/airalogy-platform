@@ -4,9 +4,9 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from app.libs import masterbrain
+from app.libs import aira_engine
 from app.services import aira_memory as memory
-from masterbrain.endpoints.chat.qa.language.types import ChatInput
+from aira_engine.endpoints.chat.qa.language.types import ChatInput
 from pydantic import ValidationError
 
 
@@ -92,7 +92,7 @@ def test_disabled_memory_does_not_open_database_and_failure_falls_back(monkeypat
     assert asyncio.run(memory.load_for_inference(uuid4()))["status"] == "unavailable"
 
 
-def test_published_masterbrain_contract_accepts_context_without_persisting_it(
+def test_published_aira_engine_contract_accepts_context_without_persisting_it(
     monkeypatch,
 ):
     original = [{"role": "user", "content": "For this answer, use English."}]
@@ -104,12 +104,12 @@ def test_published_masterbrain_contract_accepts_context_without_persisting_it(
         payloads.append(body)
         yield "Synthetic answer"
 
-    monkeypatch.setattr(masterbrain, "stream_request", stream)
+    monkeypatch.setattr(aira_engine, "stream_request", stream)
 
     async def run():
         return [
             chunk
-            async for chunk in masterbrain.chat_qa_language(
+            async for chunk in aira_engine.chat_qa_language(
                 chat,
                 personal_context="Use Chinese only if the current request does not specify otherwise",
             )
@@ -132,15 +132,15 @@ def test_protocol_generation_preserves_original_instruction_and_machine_constrai
         captured.append(body)
         yield "# Synthetic"
 
-    monkeypatch.setattr(masterbrain, "context_for_usage", context)
-    monkeypatch.setattr(masterbrain, "stream_request", stream)
+    monkeypatch.setattr(aira_engine, "context_for_usage", context)
+    monkeypatch.setattr(aira_engine, "stream_request", stream)
     chat = SimpleNamespace(
         context={"instruction": "Keep field value in mL"},
         model={"name": "qwen3.5-flash"},
     )
 
     async def run():
-        return [chunk async for chunk in masterbrain.protocol_generate_aimd(chat)]
+        return [chunk async for chunk in aira_engine.protocol_generate_aimd(chat)]
 
     asyncio.run(run())
     assert captured[0]["instruction"].endswith("Keep field value in mL")

@@ -9,10 +9,10 @@ from datetime import date
 from typing import Annotated, Literal
 
 import httpx
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pydantic import BaseModel, Field, StrictInt, ValidationError, field_validator
 
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.services.meeting_drafts import MeetingProposal, Text
 
 

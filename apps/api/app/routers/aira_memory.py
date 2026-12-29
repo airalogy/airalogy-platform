@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.database import DBSession
 from app.models.aira_memory import AiraMemory, AiraMemoryEvent
-from app.models.chat import Chat
+from app.models.chat import TOOL_CHAT, Chat
 from app.routers.depends import CurrentUser
 from app.services.aira_memory import (
     MemoryUpdate,
@@ -72,7 +72,7 @@ class ConversationDecision(BaseModel):
 
 
 async def owned_chat(db, user, chat_id, *, lock=False):
-    query = select(Chat).where(Chat.id == chat_id, Chat.user_id == user.id)
+    query = select(Chat).where(Chat.id == chat_id, Chat.user_id == user.id, Chat.type != TOOL_CHAT)
     chat = await db.scalar(query.with_for_update() if lock else query)
     if not chat:
         raise HTTPException(404, "Conversation not found")

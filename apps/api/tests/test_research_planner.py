@@ -7,8 +7,8 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.libs import masterbrain
-from app.libs.masterbrain import _extract_json_object
+from app.libs import aira_engine
+from app.libs.aira_engine import _extract_json_object
 from app.services import research_planner, research_tools
 from app.services.research_planner import (
     AIRA_WAIT_TEMPLATES,
@@ -173,16 +173,16 @@ def test_action_planner_extracts_only_a_bounded_json_object():
         _extract_json_object("{" + (" " * 65_536) + "}")
 
 
-def test_action_planner_uses_existing_masterbrain_transport(monkeypatch):
+def test_action_planner_uses_existing_aira_engine_transport(monkeypatch):
     captured = {}
 
     async def stream(path, payload, **kwargs):
         captured.update(path=path, payload=payload, kwargs=kwargs)
         yield '{"decision":"finish","thought":"Enough evidence"}'
 
-    monkeypatch.setattr(masterbrain, "stream_request", stream)
+    monkeypatch.setattr(aira_engine, "stream_request", stream)
     result = asyncio.run(
-        masterbrain.aira_action_proposal("Choose safely", "qwen-flash")
+        aira_engine.aira_action_proposal("Choose safely", "qwen-flash")
     )
 
     assert result["decision"] == "finish"

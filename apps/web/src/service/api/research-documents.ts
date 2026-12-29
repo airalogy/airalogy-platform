@@ -1,6 +1,8 @@
 import type { AimdProtocolRecordData, AimdRecordValidationSchema } from "@airalogy/aimd-recorder"
+import type { ReadingProgress, ReadingReceipt } from "../request/aira-stream"
 import type { ResearchLogScopeParams } from "./research-log"
 import { request } from "../request"
+import { airaTurn } from "../request/aira-stream"
 import { fetchBlobContent } from "./common"
 
 export type DocumentKind =
@@ -131,6 +133,7 @@ export function createResearchDocument(
     ResearchLogScopeParams & {
       id: string
       title: string
+      aira_draft_revision?: number
       source_document_id?: string
       source_template_id?: string
       source_template_revision?: number
@@ -311,6 +314,20 @@ export function recentResearchDocuments(scope_type?: ResearchLogScopeParams["sco
     items: Pick<DocumentSummary, "id" | "title" | "state" | "updated_at">[]
   }>({ url: "/research-documents/recent", params: { scope_type } })
 }
+
+export interface HomeDocument {
+  id: string
+  title: string
+  updated_at: string
+  project_id?: string | null
+  scope_name?: string | null
+}
+export function homeDocuments() {
+  return documentRequest<{ items: HomeDocument[] }>({
+    url: "/research-documents/recent",
+    params: { for_home: true },
+  })
+}
 export function researchProtocolSources(project_id: string, q = "") {
   return documentRequest<{ items: { id: string, name: string, version: string }[] }>({
     url: "/research-documents/protocol-sources",
@@ -329,17 +346,18 @@ export interface WritingTurn {
 
 export function proposeDocumentWriting(
   id: string,
-  data: { expected_revision: number, locale: string, instruction: string, selection?: number[], history: WritingTurn[] },
+  data: { expected_revision: number, edit_token?: string, locale: string, instruction: string, intent?: "edit" | "answer", selection?: number[], history: WritingTurn[], continuation?: string, read_all?: boolean },
   signal: AbortSignal,
+  reading: (event: ReadingProgress) => void,
+  origin: "document" | "draft" = "document",
 ) {
-  return documentRequest<{ action: "answer" | "replace", message: string, replacement: string | null }>({
-    url: `/aira/document-writing/${id}`,
-    method: "POST",
+  return airaTurn<{ action: "answer" | "replace", message: string, replacement: string | null, removed?: [number, number] | null, revised_section?: [number, number] | null, reading?: ReadingReceipt }>(
+    `/aira/document-writing/${origin === "draft" ? "drafts/" : ""}${id}`,
     data,
     signal,
-    timeout: 100_000,
-    metadata: { noRetry: true },
-  })
+    undefined,
+    reading,
+  )
 }
 
 export function pinProjectDocument(id: string, pinned: boolean) {

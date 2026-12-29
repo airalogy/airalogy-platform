@@ -8,7 +8,7 @@ from uuid import uuid4
 import httpx
 
 from app.config import config
-from app.libs import masterbrain
+from app.libs import aira_engine
 from app.main import app
 from tests.exploration_acceptance import ROOT, node, target
 
@@ -46,9 +46,9 @@ def exercise_application_selection(runtime, tmp_path, monkeypatch):
             }
         )
 
-    monkeypatch.setattr(masterbrain, "stream_request", provider)
+    monkeypatch.setattr(aira_engine, "stream_request", provider)
     monkeypatch.setattr(config, "AI_ENABLED", True)
-    monkeypatch.setattr(config, "MASTERBRAIN_CALL_MODE", "external")
+    monkeypatch.setattr(config, "AIRA_CALL_MODE", "external")
     monkeypatch.setattr(config, "CHAT_API_ENDPOINT", "http://synthetic-model.invalid")
 
     async def exercise():

@@ -1,4 +1,4 @@
-"""Offline tests of the Platform/Masterbrain model and index boundaries."""
+"""Offline tests of the Platform/Aira model and index boundaries."""
 
 import ast
 import asyncio
@@ -12,17 +12,17 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi import BackgroundTasks, FastAPI, HTTPException
-from masterbrain.usage import InMemoryUsageSink, UsageContext, bind_usage_sinks
+from aira_engine.usage import InMemoryUsageSink, UsageContext, bind_usage_sinks
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
-from app.libs import masterbrain, text_splitter
+from app.libs import aira_engine, text_splitter
 from app.libs.embedding_config import EMBEDDING_DIMENSIONS
 from app.models.embedding import Embedding, EmbeddingResourceType
 from app.models.question import Question
 from app.routers import questions
-from app.services.model_usage import configure_embedded_masterbrain_app
+from app.services.model_usage import configure_embedded_aira_engine_app
 
 
 def vector():
@@ -31,11 +31,11 @@ def vector():
 
 def enable_embeddings(monkeypatch, enabled=True):
     settings = SimpleNamespace(effective_embeddings_enabled=enabled)
-    monkeypatch.setattr(masterbrain, "config", settings)
+    monkeypatch.setattr(aira_engine, "config", settings)
     monkeypatch.setattr(text_splitter, "config", settings)
 
 
-def test_all_builtin_model_sdks_are_owned_by_masterbrain():
+def test_all_builtin_model_sdks_are_owned_by_aira_engine():
     app_root = Path(__file__).resolve().parents[1] / "app"
     forbidden = {
         "openai",
@@ -66,16 +66,16 @@ def test_all_builtin_model_sdks_are_owned_by_masterbrain():
             ):
                 violations.append(f"{path.relative_to(app_root)}:{node.lineno}")
     assert not violations, (
-        f"Built-in provider calls must go through Masterbrain: {violations}"
+        f"Built-in provider calls must go through Aira: {violations}"
     )
 
 
 def test_disabled_embeddings_cannot_reach_transport(monkeypatch):
     enable_embeddings(monkeypatch, False)
     send = AsyncMock(side_effect=AssertionError("must not send"))
-    monkeypatch.setattr(masterbrain, "json_request", send)
+    monkeypatch.setattr(aira_engine, "json_request", send)
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(masterbrain.text_embeddings(["private text"]))
+        asyncio.run(aira_engine.text_embeddings(["private text"]))
     assert exc.value.status_code == 503
     assert asyncio.run(text_splitter.optional_text_to_vectors(["private text"])) is None
     send.assert_not_awaited()
@@ -94,7 +94,7 @@ def test_batching_keeps_model_dimensions_and_identity(monkeypatch):
             "vectors": [vector() for _ in data["input"]],
         }
 
-    monkeypatch.setattr(masterbrain, "json_request", send)
+    monkeypatch.setattr(aira_engine, "json_request", send)
     texts = [f"paragraph {i}" for i in range(13)]
     result = asyncio.run(text_splitter.text_to_vectors(texts, usage_context=context))
     assert len(result) == 13
@@ -129,11 +129,11 @@ def test_batching_keeps_model_dimensions_and_identity(monkeypatch):
         {"model": "text-embedding-v4", "dimensions": 1024, "vectors": [[True] * 1024]},
     ],
 )
-def test_external_masterbrain_response_must_match_index_contract(monkeypatch, result):
+def test_external_aira_engine_response_must_match_index_contract(monkeypatch, result):
     enable_embeddings(monkeypatch)
-    monkeypatch.setattr(masterbrain, "json_request", AsyncMock(return_value=result))
+    monkeypatch.setattr(aira_engine, "json_request", AsyncMock(return_value=result))
     with pytest.raises((ValueError, ValidationError)):
-        asyncio.run(masterbrain.text_embeddings(["text"]))
+        asyncio.run(aira_engine.text_embeddings(["text"]))
 
 
 @pytest.mark.parametrize(
@@ -145,7 +145,7 @@ def test_keyword_index_survives_disabled_or_unavailable_ai(
 ):
     enable_embeddings(monkeypatch, enabled)
     send = AsyncMock(side_effect=error or AssertionError("must not send"))
-    monkeypatch.setattr(masterbrain, "json_request", send)
+    monkeypatch.setattr(aira_engine, "json_request", send)
     monkeypatch.setattr(
         text_splitter, "text_to_chunks", lambda _text: ["alpha", "beta"]
     )
@@ -159,7 +159,7 @@ def test_keyword_index_survives_disabled_or_unavailable_ai(
 def test_cancelled_indexing_is_not_disguised_as_provider_outage(monkeypatch):
     enable_embeddings(monkeypatch)
     monkeypatch.setattr(
-        masterbrain, "json_request", AsyncMock(side_effect=asyncio.CancelledError())
+        aira_engine, "json_request", AsyncMock(side_effect=asyncio.CancelledError())
     )
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(text_splitter.optional_text_to_vectors(["text"]))
@@ -188,7 +188,7 @@ def test_keyword_only_rows_remain_searchable_when_ai_returns(monkeypatch):
 
 
 def test_keyword_only_discussion_context_matches_published_chat_contract():
-    from masterbrain.endpoints.chat.qa.language.types import ChatInput
+    from aira_engine.endpoints.chat.qa.language.types import ChatInput
 
     from app.routers.chats.utils import generate_tool_call_messages
 
@@ -279,14 +279,14 @@ def test_partial_question_edit_uses_complete_saved_text(monkeypatch, params, exp
         assert context.user_id == str(user_id) and context.tenant_id == str(lab_id)
 
 
-def test_published_masterbrain_endpoint_uses_platform_metering_without_network(
+def test_published_aira_engine_endpoint_uses_platform_metering_without_network(
     monkeypatch,
 ):
-    from masterbrain import configs
-    from masterbrain.fastapi.embeddings import router
-    from masterbrain.fastapi.usage import install_usage_context_middleware
-    from masterbrain.providers import ModelClient
-    from masterbrain.utils import llm
+    from aira_engine import configs
+    from aira_engine.fastapi.embeddings import router
+    from aira_engine.fastapi.usage import install_usage_context_middleware
+    from aira_engine.providers import ModelClient
+    from aira_engine.utils import llm
 
     from app.services.organization_ai import sessionmanager
 
@@ -319,19 +319,19 @@ def test_published_masterbrain_endpoint_uses_platform_metering_without_network(
     monkeypatch.setattr(ModelClient, "sdk", sdk)
     app = FastAPI()
     install_usage_context_middleware(app)
-    configure_embedded_masterbrain_app(app)
+    configure_embedded_aira_engine_app(app)
     app.include_router(router, prefix="/api/endpoints")
 
     @asynccontextmanager
     async def client():
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://masterbrain.local"
+            transport=httpx.ASGITransport(app=app), base_url="http://aira-engine.local"
         ) as client:
             yield client
 
-    monkeypatch.setattr(masterbrain, "_masterbrain_client", client)
+    monkeypatch.setattr(aira_engine, "_aira_engine_client", client)
     monkeypatch.setattr(
-        masterbrain, "_masterbrain_request_target", lambda path: f"/api/{path}"
+        aira_engine, "_aira_engine_request_target", lambda path: f"/api/{path}"
     )
     context = UsageContext(
         feature="index.protocol", tenant_id=str(uuid4()), user_id=str(uuid4())
@@ -339,7 +339,7 @@ def test_published_masterbrain_endpoint_uses_platform_metering_without_network(
     sink = InMemoryUsageSink()
     with bind_usage_sinks(sink):
         result = asyncio.run(
-            masterbrain.text_embeddings(["authorized text"], usage_context=context)
+            aira_engine.text_embeddings(["authorized text"], usage_context=context)
         )
     assert result == [vector()]
     assert len(sink.events) == 1 and sink.events[0].context is context

@@ -1,7 +1,7 @@
 """Private, source-authorized and idempotent Aira analysis generation.
 
 Generation is a paid, bounded suggestion attempt, never a numeric execution job.
-Reserve attempts before contacting Masterbrain and never retry them implicitly.
+Reserve attempts before contacting Aira and never retry them implicitly.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import config
-from app.libs.masterbrain import build_masterbrain_aira_model
+from app.libs.aira_engine import build_aira_chat_model
 from app.models.analysis_ai import AnalysisAIRequest
 from app.models.user import User
 from app.services.analysis_ai import (
@@ -345,7 +345,7 @@ async def generate_request(
         if context.get("result_kind") == "compute"
         else MAX_AI_CONTEXT_BYTES,
     )
-    model = build_masterbrain_aira_model(config.CHAT_MODEL_ACCURATE)
+    model = build_aira_chat_model(config.CHAT_MODEL_ACCURATE)
     usage = create_usage_context(
         feature=f"analysis.{kind}",
         user_id=user.id,

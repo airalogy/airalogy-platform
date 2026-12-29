@@ -22,9 +22,6 @@ export interface CustomCommand {
 
 export const defaultContextProviders: Partial<Chat.ContextProviderWithParams>[] = [
   { name: "variable", id: "variable", params: {} },
-  { name: "discussion", id: "discussion", params: {} },
-  { name: "protocol", id: "protocol", params: {} },
-  { name: "record", id: "record", params: {} },
 ]
 
 export const defaultSlashCommands: SlashCommandDescription[] = [

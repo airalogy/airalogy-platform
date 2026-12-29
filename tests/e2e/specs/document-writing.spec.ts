@@ -1,8 +1,52 @@
 import { expect, test } from "@playwright/test"
 import { mockAIEnabled } from "./fixtures"
 
+test("copying a revision includes only the changed text without applying the edit", async ({ page }) => {
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
+  await page.addInitScript(() => {
+    localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null }))
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async (value: string) => { document.body.dataset.clip = value },
+    } })
+  })
+  const ui = (id: string) => page.getByTestId(id)
+  const id = "00000000-0000-4000-8000-000000000378"
+  await page.route(`**/api/research-documents/${id}`, route => route.fulfill({ json: {
+    id,
+    title: "测试",
+    body: "计划于五月交付。",
+    kind: "document",
+    body_format: "aimd",
+    can_edit: true,
+    scope_type: "personal",
+    revision: 1,
+    state: "draft",
+    record_data: {},
+    file_ids: [],
+    files: [],
+    tags: [],
+    updated_at: "2026-10-01T12:00:00Z",
+  } }))
+  await page.route("**/api/aira/document-writing/*", route => route.fulfill({ json: {
+    action: "replace",
+    message: "建议推迟交付。",
+    replacement: "计划于六月交付。",
+  } }))
+  await page.goto(`/research-documents/${id}`)
+  await ui("document-writing-open").click()
+  await expect(ui("read-all")).toHaveCount(0)
+  await ui("writing-input").fill("建议推迟一个月，先不要改")
+  await ui("writing-send").click()
+  await expect(ui("copy-revision")).toHaveAccessibleName("复制")
+  await ui("copy-revision").click()
+  await expect(page.locator("body")).toHaveAttribute("data-clip", "六")
+  await expect(ui("copy-revision")).toHaveAccessibleName("复制成功")
+  await expect(ui("writing-apply")).toBeVisible()
+  await expect(page.locator(".ProseMirror[contenteditable=true]").first()).toContainText("计划于五月交付。")
+})
+
 test("the document writer discusses first, applies a selection and respects newer text", async ({ page }) => {
-  await mockAIEnabled(page, () => true)
+  await mockAIEnabled(page, () => true, { 1: "test-model" })
   await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
   const ui = (id: string) => page.getByTestId(id)
   let calls = 0

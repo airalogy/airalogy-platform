@@ -76,11 +76,11 @@ export const checks = {
     command: "corepack",
     args: ["pnpm", "api:check"],
   },
-  masterbrain: {
-    id: "masterbrain",
+  aira: {
+    id: "aira",
     label: "same-repository AI modules, frontend components and shared contract",
     command: "corepack",
-    args: ["pnpm", "masterbrain:test"],
+    args: ["pnpm", "aira:test"],
   },
   apiTests: {
     id: "api-tests",
@@ -246,9 +246,9 @@ export function buildCheckPlan(files, fullRequested = false, hostPlatform = proc
       && (hostPlatform === "darwin" || check.id !== "native-build-tests"))
   }
   const plan = [checks.version, checks.lint, checks.types, checks.apiCompile]
-  const masterbrainChanged = files.some(file => file.startsWith("packages/masterbrain") || file === "scripts/export-masterbrain-contract.py")
-  if (masterbrainChanged)
-    plan.push(checks.masterbrain, checks.apiLock, checks.apiTests, checks.aiE2e)
+  const airaChanged = files.some(file => /^packages\/aira-(?:engine|client|vue)\//.test(file) || file === "scripts/export-aira-contract.py")
+  if (airaChanged)
+    plan.push(checks.aira, checks.apiLock, checks.apiTests, checks.aiE2e)
   const storageChanged = files.some(file => file.startsWith("deploy/object-storage/") || /scripts\/.*object-storage/.test(file))
   if (storageChanged)
     plan.push(checks.storage, checks.researchIntegration, checks.fullE2e)
@@ -410,9 +410,9 @@ export function buildLocalCheckPlan(files, hostPlatform = process.platform) {
 
   const slow = new Set(["object-storage", "research-integration", "gateway-sandbox", "interface-demo", "native-build-tests", "compute-engine", "build", "ai-e2e", "full-e2e"])
   const plan = affected.filter(check => !slow.has(check.id))
-  const web = files.some(file => /^(?:apps\/web\/|packages\/(?:components|composables|shared|masterbrain-client|masterbrain-vue)\/)/.test(file)
+  const web = files.some(file => /^(?:apps\/web\/|packages\/(?:components|composables|shared|aira-client|aira-vue)\/)/.test(file)
     || /^(?:package\.json|pnpm-|tsconfig|uno\.|eslint\.|playwright\.|\.node-version)/.test(file))
-  const backend = files.some(file => file.startsWith("apps/api/") || file.startsWith("packages/masterbrain/") || file === ".node-version")
+  const backend = files.some(file => file.startsWith("apps/api/") || file.startsWith("packages/aira-engine/") || file === ".node-version")
   const result = plan.filter(check => (check.id !== "types" || web)
     && (check.id !== "api-compile" || backend))
   const imagesChanged = files.some(file => /(?:Dockerfile|compose\.ya?ml|docker-compose\.ya?ml)$/.test(file)

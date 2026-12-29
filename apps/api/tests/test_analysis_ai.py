@@ -7,7 +7,7 @@ import copy
 import json
 
 import pytest
-from app.libs import masterbrain as masterbrain_bridge
+from app.libs import aira_engine as aira_engine_bridge
 from app.services import analysis_ai
 from app.services.analysis_ai import (
     MAX_RESPONSE_BYTES,
@@ -22,7 +22,7 @@ from app.services.analysis_ai import (
     validate_analysis_draft,
 )
 from app.services.analysis_engine import AnalysisError, AnalysisRecipe, compute_analysis
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pydantic import ValidationError
 
 
@@ -693,7 +693,7 @@ def test_provider_failures_and_cancellation_do_not_create_fake_answers(
         run_draft()
 
 
-def test_real_masterbrain_bridge_parses_stream_and_preserves_usage(monkeypatch):
+def test_real_aira_engine_bridge_parses_stream_and_preserves_usage(monkeypatch):
     """Only the remote transport is synthetic; adapter/bridge/parser are real."""
     usage = UsageContext(feature="analysis.draft", operation_id="bridge-test")
 
@@ -707,12 +707,12 @@ def test_real_masterbrain_bridge_parses_stream_and_preserves_usage(monkeypatch):
         for offset in range(0, len(encoded), 37):
             yield encoded[offset : offset + 37]
 
-    monkeypatch.setattr(masterbrain_bridge, "stream_request", transport)
+    monkeypatch.setattr(aira_engine_bridge, "stream_request", transport)
     output = run_draft(usage_context=usage)
     assert output.recipe.numeric_fields == ["mass"]
 
 
-def test_real_masterbrain_bridge_enforces_byte_limit_and_closes_stream(monkeypatch):
+def test_real_aira_engine_bridge_enforces_byte_limit_and_closes_stream(monkeypatch):
     closed = []
 
     async def transport(*args, **kwargs):
@@ -722,16 +722,16 @@ def test_real_masterbrain_bridge_enforces_byte_limit_and_closes_stream(monkeypat
         finally:
             closed.append(True)
 
-    monkeypatch.setattr(masterbrain_bridge, "stream_request", transport)
+    monkeypatch.setattr(aira_engine_bridge, "stream_request", transport)
     with pytest.raises(ValueError, match="streaming response limit"):
         run_draft()
     assert closed == [True]
 
 
-def test_real_masterbrain_bridge_rejects_non_json_output(monkeypatch):
+def test_real_aira_engine_bridge_rejects_non_json_output(monkeypatch):
     async def transport(*args, **kwargs):
         yield "I ran a calculation without returning a draft."
 
-    monkeypatch.setattr(masterbrain_bridge, "stream_request", transport)
+    monkeypatch.setattr(aira_engine_bridge, "stream_request", transport)
     with pytest.raises(ValueError, match="JSON object"):
         run_draft()

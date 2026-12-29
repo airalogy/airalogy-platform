@@ -8,7 +8,9 @@ import type {
   Material,
   ResearchDocument,
 } from "@/service/api/research-documents"
+import type { SectionLink } from "@/service/request/aira-stream"
 import type { AimdChange, AimdSelection } from "@/utils/documentSelection"
+import type { WritingSnapshot } from "@/utils/documentWriting"
 import type { AimdProtocolRecordData } from "@airalogy/aimd-recorder"
 import AimdWritingHelp from "@/components/common/aimd-writing-help.vue"
 import { useAimdToolbar } from "@/composables/useAimdToolbar"
@@ -36,6 +38,7 @@ import { useOrganizationModules } from "@/store/modules/organizationModules"
 import { aimdBody, downloadAimd, importAimdBody } from "@/utils/aimdBody"
 import { documentBrowseQuery, documentDateInstant, localDocumentDate } from "@/utils/documentBrowse"
 import { aimdSourceSelection, aimdVisualSelection, applyAimdChange } from "@/utils/documentSelection"
+import { revealDocumentSection } from "@/utils/documentWriting"
 import { preserveVisualFenceMetadata } from "@/utils/recorderMarkdown"
 import { createResearchDocumentId } from "@/utils/research-document-id"
 import CodexWriting from "@/views/external-access/components/codex-writing.vue"
@@ -48,12 +51,10 @@ import DocumentAudience from "./document-audience.vue"
 import DocumentWriting from "./document-writing.vue"
 import MaterialLibrary from "./material-library.vue"
 import SnapshotPreview from "./snapshot-preview.vue"
-import SurveyNoteDialog from "./survey-note-dialog.vue"
 import TemplateEditorDialog from "./template-editor-dialog.vue"
 
 const features = useOrganizationModules()
 const instance = useInstanceStore()
-const surveyOpen = ref(false)
 const { expanded: toolbarExpanded } = useAimdToolbar("document")
 const { locale } = useI18n()
 const { t } = useOrganizationTranslation()
@@ -270,6 +271,19 @@ const writer = ref<InstanceType<typeof DocumentWriting>>()
 const importInput = ref<HTMLInputElement>()
 const writingSurface = ref<HTMLElement>()
 const sourceEditor = ref<InstanceType<typeof AimdEditor>>()
+function locateSection(section: SectionLink, snapshot: WritingSnapshot) {
+  flushVisualContent()
+  if (form.value?.body !== snapshot.body || doc.value?.revision !== snapshot.revision)
+    return false
+  if (mode.value === "source") {
+    const editor = sourceEditor.value?.getMonacoEditor()
+    if (!editor)
+      return false
+    editor.revealLineInCenter(section.line)
+    return true
+  }
+  return revealDocumentSection(writingSurface.value, section)
+}
 let revisionNote = ""
 
 function selectedPassage() {
@@ -300,7 +314,7 @@ async function writingSnapshot() {
     return
   const id = doc.value.id
   if (await save() && !dirty.value && doc.value?.id === id)
-    return { body: form.value!.body, revision: doc.value.revision }
+    return { body: form.value!.body, revision: doc.value.revision, editToken: editDraft.value?.token }
 }
 
 function writeChange(change: AimdChange, undo: boolean, revision?: number) {
@@ -510,10 +524,6 @@ async function save(confirmImpact = false, publish = false): Promise<boolean> {
     if (dirty.value && !error.value && !changePreview.value)
       scheduleSave()
   }
-}
-async function openSurvey() {
-  if (await savedVersionReady() && !dirty.value)
-    surveyOpen.value = true
 }
 
 function updateBody(content: string, visual = false) {
@@ -865,7 +875,9 @@ onBeforeUnmount(() => {
         <header class="mb-5 space-y-3" data-testid="document-editor-header">
           <div class="document-actions flex flex-wrap items-center justify-between gap-3">
             <n-button quaternary data-testid="document-back" :disabled="saving || busy" @click="router.push(returnTarget)">
-              <template #icon><icon-tabler-arrow-left /></template>
+              <template #icon>
+                <icon-tabler-arrow-left />
+              </template>
               {{ t(fromReports ? 'workCenter.back' : !editable && route.query.browse ? 'page.documentBrowse.reading' : 'page.documentBrowse.backList') }}
             </n-button>
             <div class="flex flex-wrap items-center gap-2">
@@ -875,16 +887,13 @@ onBeforeUnmount(() => {
               </n-button>
               <document-writing
                 v-if="editable && !doc.meeting_id && instance.aiEnabled" :key="doc.id" ref="writer" :doc="doc"
-                :snapshot="writingSnapshot" :selection="selectedPassage" :replace="writeChange"
+                :snapshot="writingSnapshot" :selection="selectedPassage" :replace="writeChange" :locate="locateSection"
               />
               <codex-writing
                 v-if="editable && !doc.meeting_id && doc.state === 'draft' && doc.scope_type !== 'lab'"
                 :document-id="doc.id" :revision="doc.revision" :label="doc.title"
                 :disabled="saving || busy || workingChanges || dirty || Boolean(saveError || changePreview || submitPreview)"
               />
-              <n-button v-if="editable && !doc.meeting_id && instance.aiEnabled" quaternary :disabled="busy || saving" data-testid="document-continue-survey" @click="openSurvey()">
-                {{ t('page.survey.continue') }}
-              </n-button>
               <n-button quaternary :aria-expanded="showDetails" aria-controls="document-details" data-testid="document-details-toggle" @click="showDetails = !showDetails">
                 {{ t('page.documentUx.details') }}
               </n-button>
@@ -1011,9 +1020,9 @@ onBeforeUnmount(() => {
             </div>
             <div ref="writingSurface" class="min-w-0" @pointerup.capture="captureSelection" @keyup.capture="captureSelection" @select="captureSelection">
               <aimd-editor
-                v-model:toolbar-expanded="toolbarExpanded" toolbar-collapsible
-                v-if="mode === 'source'"
-                ref="sourceEditor"
+                v-if="mode === 'source'" ref="sourceEditor"
+                v-model:toolbar-expanded="toolbarExpanded"
+                toolbar-collapsible
                 :model-value="form.body"
                 mode="source"
                 :show-top-bar="false"
@@ -1025,10 +1034,10 @@ onBeforeUnmount(() => {
                 @update:mode="switchMode"
               />
               <aimd-recorder-wysiwyg-surface
-                v-model:toolbar-expanded="toolbarExpanded" toolbar-collapsible
-                v-else
-                :key="`${doc.id}:${surfaceRevision}`"
+                v-else :key="`${doc.id}:${surfaceRevision}`"
                 ref="visualSurface"
+                v-model:toolbar-expanded="toolbarExpanded"
+                toolbar-collapsible
                 :show-mode-switch="false"
                 :content="form.body"
                 :model-value="form.record_data"
@@ -1122,8 +1131,12 @@ onBeforeUnmount(() => {
       <p>{{ t('page.documentBrowse.discardHint') }}</p>
       <template #footer>
         <div class="flex flex-wrap justify-end gap-2">
-          <n-button :disabled="discarding" data-testid="document-keep-editing" @click="continueEditing">{{ t('page.documentBrowse.keepEditing') }}</n-button>
-          <n-button type="error" :loading="discarding" data-testid="document-discard" @click="discardAndExit">{{ t('page.documentBrowse.discardExit') }}</n-button>
+          <n-button :disabled="discarding" data-testid="document-keep-editing" @click="continueEditing">
+            {{ t('page.documentBrowse.keepEditing') }}
+          </n-button>
+          <n-button type="error" :loading="discarding" data-testid="document-discard" @click="discardAndExit">
+            {{ t('page.documentBrowse.discardExit') }}
+          </n-button>
         </div>
       </template>
     </n-modal>
@@ -1346,7 +1359,6 @@ onBeforeUnmount(() => {
         </template>
       </template>
     </n-modal>
-    <survey-note-dialog v-if="surveyOpen && doc" :key="doc.id" :document="doc" @close="surveyOpen = false" @saved="value => { apply(value); surveyOpen = false }" />
   </main>
 </template>
 

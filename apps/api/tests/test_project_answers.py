@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
-from app.libs import masterbrain
+from app.libs import aira_engine
 from app.models.meeting import MeetingAccess
 from app.models.project import ProjectRole, ProjectUser
 from app.models.record import Record
@@ -51,13 +51,13 @@ def test_project_questions_scope_chronology_citations_replay_and_revocation(
         }
 
     if external:
-        monkeypatch.setattr(masterbrain, "aira_structured_proposal", model)
+        monkeypatch.setattr(aira_engine, "aira_structured_proposal", model)
     else:
         # Exercise the real embedded agent, mocking only the provider HTTP boundary.
         import httpx2
-        from masterbrain import configs
-        from masterbrain.providers import ModelClient
-        from masterbrain.usage import get_usage_context
+        from aira_engine import configs
+        from aira_engine.providers import ModelClient
+        from aira_engine.usage import get_usage_context
 
         async def send(_client, request, **kwargs):
             requests.append(get_usage_context().feature)
@@ -113,7 +113,7 @@ def test_project_questions_scope_chronology_citations_replay_and_revocation(
             configs, "DASHSCOPE_CLIENT", ModelClient("qwen", "synthetic-unused")
         )
         monkeypatch.setattr(httpx2.AsyncClient, "send", send)
-    monkeypatch.setattr(masterbrain, "_use_external_masterbrain_api", lambda: external)
+    monkeypatch.setattr(aira_engine, "_use_external_aira_engine_api", lambda: external)
     monkeypatch.setattr(meetings.config, "AI_ENABLED", True)
     monkeypatch.setattr(meetings.config, "DASHSCOPE_API_KEY", "synthetic-unused")
 
@@ -176,6 +176,7 @@ def test_project_questions_scope_chronology_citations_replay_and_revocation(
                         "id": str(uuid4()),
                         "project_id": pid,
                         "title": "Instrument calibration",
+                        "planned_end": "2020-03-18",
                         "state": "blocked",
                         "blocker": "Awaiting fixture",
                         "next_step": "Confirm repeatability",
@@ -252,17 +253,43 @@ def test_project_questions_scope_chronology_citations_replay_and_revocation(
                     "items"
                 ][0]["kind"] == "project"
 
+                streamed, stream_body = await ask(
+                    "Show current progress", {**member, "Accept": "text/event-stream"}
+                )
+                assert streamed.headers["content-type"].startswith("text/event-stream")
+                chunks = [json.loads(line[6:]) for line in streamed.text.splitlines()
+                          if line.startswith("data: {")]
+                assert [e["data"]["stage"] for e in chunks[:-1]] == [
+                    "planning", "searching", "composing", "verifying"
+                ]
+                assert chunks[-1]["type"] == "data-conversation"
+                turn = chunks[-1]["data"]["turns"][0]
+                assert any(source.get("due") == "2020-03-18" for source in turn["sources"])
+                assert turn["retrieval"]["work"]["total"] >= 1
+                assert turn["sections"][0]["citations"][0] == 1
+                assert "guards" not in streamed.text and "Secret meeting" not in streamed.text
+                replay = await http.post("/meetings/aira/answer", headers=member, json=stream_body)
+                assert replay.json() == chunks[-1]["data"]
+                assert len(requests) == 4
                 bad_retry = await http.post(
                     "/meetings/aira/answer",
                     headers=member,
                     json={**body, "time_zone": "UTC"},
                 )
-                assert bad_retry.status_code == 409 and len(requests) == 2
+                assert bad_retry.status_code == 409 and len(requests) == 4
                 assert (
                     await http.get(
                         f"/meetings/aira/conversations/{saved['id']}", headers=owner
                     )
                 ).status_code == 404
+                for n in range(1, 10):
+                    following = await http.post(
+                        "/meetings/aira/answer", headers=member,
+                        json={**body, "request_id": str(uuid4()), "expected_turns": n},
+                    )
+                    assert following.status_code == 200, following.text
+                    assert len(following.json()["turns"]) == n + 1
+
                 plan.clear()
                 plan.update(focus="progress", terms=["unrelated search"])
                 response, _ = await ask(
@@ -492,3 +519,112 @@ def test_project_answer_status_display_preserves_titles():
     assert project_answers._display_text("Not started: #4") == "Not started: #4"
 
     assert project_answers._display_text("仅事项（scope: current_work_only）。") == "仅事项。"
+
+
+def test_only_simple_recent_document_lists_skip_planning():
+    match = project_answers.recent_document_list
+    assert match("最近更新了哪些项目文档？")
+    assert match("Which project documents changed recently?")
+    assert match("请列出最近修改的文档")
+    assert match("Show me the most recently updated project documents.")
+    for question in ("上周更新了哪些项目文档？", "最近更新的项目文档有哪些风险？",
+                     "Which documents about travel changed recently?", "最近更新的事项"):
+        assert not match(question)
+
+
+@integration
+def test_recent_document_answers_follow_browser_order_and_permissions(monkeypatch):
+    from app.models.research_log import ResearchLogEntry
+    from app.routers import research_documents as docs
+    from app.services.project_answer_evidence import ProjectEvidence, LIMIT
+
+    async def unexpected_model_call(*args, **kwargs):
+        pytest.fail("A metadata listing should not send content to a model")
+
+    monkeypatch.setattr(project_answers, "aira_grounded_answer", unexpected_model_call)
+    monkeypatch.setattr(meetings.config, "AI_ENABLED", True)
+    monkeypatch.setattr(meetings.config, "DASHSCOPE_API_KEY", "synthetic-unused")
+
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            other = await seed_analysis(sessions)
+            pid = str(seed.project.id)
+            owner = {"Auth-Token": create_access_token(seed.owner)}
+            outsider = {"Auth-Token": create_access_token(seed.outsider)}
+            async with client(sessions) as http:
+                async def ask(message, headers=owner):
+                    return await http.post("/meetings/aira/answer", headers=headers, json={
+                        "project_id": pid, "message": message, "time_zone": "Asia/Shanghai",
+                        "conversation_id": str(uuid4()), "request_id": str(uuid4()), "expected_turns": 0,
+                    })
+
+                zh = "最近更新了哪些项目文档？"
+                en = "Which project documents changed recently?"
+                assert (await ask(zh, outsider)).status_code == 403
+                result = await http.post("/meetings", headers=owner, json={
+                    "id": str(uuid4()), "project_id": pid, "title": "Meeting only",
+                    "occurred_at": "2026-01-01T00:00:00Z", "visibility": "project",
+                })
+                assert result.status_code == 200, result.text
+                empty = await ask(zh)
+                assert empty.status_code == 200, empty.text
+                assert empty.json()["turns"][0]["sources"] == []
+                assert "暂无可见文档" in empty.json()["message"]
+
+                ids = []
+                async with sessions() as db:
+                    for i in range(LIMIT + 1):
+                        item = await docs.create_document(docs.DocumentCreate(
+                            scope_type="project", project_id=seed.project.id,
+                            title="Same title" if i < 2 else f"File {i}",
+                            occurred_at=datetime(2020 + min(i, 5), 1, 1, tzinfo=UTC),
+                            body="Private body omitted from inventory",
+                        ), seed.owner, db)
+                        ids.append(UUID(item["id"]))
+                    await docs.create_document(docs.DocumentCreate(
+                        scope_type="personal", title="Personal only",
+                    ), seed.owner, db)
+                    await docs.create_document(docs.DocumentCreate(
+                        scope_type="project", project_id=other.project.id, title="Other project",
+                    ), other.owner, db)
+                    for i, key in enumerate(ids):
+                        await db.execute(update(ResearchLogEntry).where(ResearchLogEntry.id == key).values(
+                            updated_at=datetime(2026, 5, 20 if i == 0 else 18, 17, tzinfo=UTC),
+                        ))
+                    await db.commit()
+
+                listing = await http.get("/research-documents", headers=owner, params={
+                    "scope_type": "project", "project_id": pid, "order": "updated", "page_size": LIMIT,
+                })
+                assert listing.status_code == 200, listing.text
+                expected = listing.json()["items"]
+                assert len(expected) == LIMIT and expected[0]["id"] == str(ids[0])
+                for text in (zh, en):
+                    response = await ask(text)
+                    assert response.status_code == 200, response.text
+                    saved = response.json()
+                    turn = saved["turns"][0]
+                    assert turn["partial"] and turn["retrieval"]["counts"] == {"document": LIMIT}
+                    assert [s["href"] for s in turn["sources"]] == [d["project_document_url"] for d in expected]
+                    assert [s["title"] for s in turn["sources"]] == [d["title"] for d in expected]
+                    assert turn["sources"][0]["updated_at"] == "2026-05-21T01:00:00+08:00"
+                    assert "Private body" not in response.text
+                    assert "Meeting only" not in response.text
+                    assert "guards" not in response.text
+
+                async with sessions() as db:
+                    evidence = ProjectEvidence(db, seed.project, seed.owner, "Asia/Shanghai")
+                    await evidence.collect(project_answers.SearchPlan(
+                        focus="documents", date_from="2026-05-21", date_to="2026-05-21", terms=["Same title"],
+                    ), None)
+                    assert [e["guard"][1] for e in evidence.items] == [str(ids[0])]
+                    await db.execute(update(ResearchLogEntry).where(ResearchLogEntry.id == ids[0]).values(
+                        archived_at=datetime.now(UTC),
+                    ))
+                    await db.commit()
+                replay = await http.get("/meetings/aira/conversations/" + saved["id"], headers=owner)
+                assert replay.status_code == 404
+                assert str(ids[0]) not in (await ask(en)).text
+
+    asyncio.run(run())

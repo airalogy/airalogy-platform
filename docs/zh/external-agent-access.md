@@ -1,6 +1,6 @@
 # 外部 Agent 接入
 
-用户可以让 Codex 或其他 MCP 客户端访问本人获授权的项目。Platform 统一执行权限、严格数据校验和 Record 修订留痕。这些确定性操作不依赖 Aira、Masterbrain 或模型服务是否开启。
+用户可以让 Codex 或其他 MCP 客户端访问本人获授权的项目。Platform 统一执行权限、严格数据校验和 Record 修订留痕。这些确定性操作不依赖 Aira、Aira 或模型服务是否开启。
 
 本功能覆盖 [Issue #11](https://github.com/airalogy/platform/issues/11) 和 [Issue #22](https://github.com/airalogy/platform/issues/22) 的科研闭环：限权读取、导入和修订、不可变分析快照、私有外部分析成果与经确认的 Protocol 发布。项目登记、经营收支和文件下载各有独立权限。
 

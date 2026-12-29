@@ -528,7 +528,7 @@ def test_engine_contains_no_executable_expression_or_provider_boundary():
     )
     assert not any(
         name.startswith(
-            ("subprocess", "httpx", "openai", "masterbrain", "os", "socket")
+            ("subprocess", "httpx", "openai", "aira_engine", "os", "socket")
         )
         for name in imports
         if name

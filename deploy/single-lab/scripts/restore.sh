@@ -7,9 +7,14 @@ lock_maintenance "$@"
 
 backup_dir=""
 assume_yes=false
+rollback_config=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --rollback-config)
+      rollback_config=true
+      shift
+      ;;
     --yes)
       assume_yes=true
       shift
@@ -53,6 +58,14 @@ if [[ "$assume_yes" != true ]]; then
   printf 'This replaces the current PostgreSQL database and MinIO bucket. Type RESTORE to continue: ' >&2
   read -r confirmation
   [[ "$confirmation" == "RESTORE" ]] || die "restore cancelled"
+fi
+
+# Only a rollback targets the previous API. Read key names from the verified
+# backup and retain unrelated settings edited since the upgrade.
+if [[ "$rollback_config" == true ]]; then
+  python3 -B "$SCRIPT_DIR/aira_config.py" "$ENV_FILE" --rollback-from "$backup_dir/secrets.env"
+else
+  python3 -B "$SCRIPT_DIR/aira_config.py" "$ENV_FILE" --require-current
 fi
 
 postgres_user="$(env_value POSTGRES_USER)"

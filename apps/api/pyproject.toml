@@ -24,7 +24,7 @@ dependencies = [
     "pgvector == 0.4.2",
     "semantic-text-splitter == 0.29.0",
     "cutword == 0.1.1",
-    "masterbrain",
+    "aira-engine",
     "alibabacloud-oss-v2 == 1.2.0",
     "alibabacloud-dysmsapi20170525 == 4.2.0",
     "alibabacloud-dysmsapi20180501 == 1.0.9",
@@ -57,4 +57,4 @@ dev = [
 project-includes = ["**/*.py*"]
 
 [tool.uv.sources]
-masterbrain = { path = "../../packages/masterbrain", editable = true }
+aira-engine = { path = "../../packages/aira-engine", editable = true }

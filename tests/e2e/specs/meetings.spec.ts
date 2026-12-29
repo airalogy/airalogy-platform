@@ -559,10 +559,10 @@ test("project Aira reviews a temporary meeting draft before saving minutes and a
   const avatar = panel.getByRole("heading", { name: "Aira", exact: true }).locator("svg")
   await expect(avatar).toHaveCSS("width", "24px")
   expect((await panel.boundingBox())!.x).toBeGreaterThan((await filters.boundingBox())!.x)
-  await panel.getByRole("button", { name: "会议草稿" }).click()
-  await panel.locator("textarea").fill("Synthetic transcript for a new meeting")
+  await expect(panel.getByRole("button", { name: "会议草稿" })).toHaveCount(0)
+  await panel.locator("textarea").fill("Draft meeting minutes for this synthetic transcript")
   await page.locator(".n-tabs-tab[data-name=\"project-work\"]").click()
-  await expect(panel.locator("textarea")).toHaveValue("Synthetic transcript for a new meeting")
+  await expect(panel.locator("textarea")).toHaveValue("Draft meeting minutes for this synthetic transcript")
   const requestSent = page.waitForRequest(r => r.url().endsWith("/meetings/aira/draft"))
   await panel.getByRole("button", { name: "发送" }).click()
   await requestSent
@@ -1064,3 +1064,182 @@ for (const mode of ["visual", "source", "md"] as const) {
     await expect(page.locator("audio")).toHaveCount(0)
   })
 }
+
+test("project Aira can stop and retry a streamed question and inspect its sources", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "zh-CN", expire: null })))
+  const { path, projectId } = await createMeetingProject(page.request)
+  await mockAIEnabled(page, () => true)
+  await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-question": {} } }))
+  const requests: string[] = []
+  let release!: () => void
+  const firstResponse = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route("**/api/meetings/aira/answer", async (route) => {
+    const input = route.request().postDataJSON()
+    expect(route.request().headers().accept).toContain("text/event-stream")
+    requests.push(input.request_id)
+    if (requests.length === 1) {
+      await firstResponse
+      return route.abort()
+    }
+    const result = {
+      id: input.conversation_id,
+      project_id: projectId,
+      meeting_id: null,
+      mode: "question",
+      proposal: null,
+      turns: [{
+        user: input.message,
+        reply: "Review the fixture [1]",
+        sections: [{ kind: "finding", text: "Review the fixture [1]", citations: [1] }],
+        retrieval: { counts: { work: 1, meeting: 1 }, work: { href: `${path}/work`, total: 4, done: 1, cancelled: 1 } },
+        sources: [
+          { kind: "work", title: "Fixture", state: "blocked", number: 2, due: "2026-10-01", href: `${path}/work` },
+          { kind: "meeting", title: "Meeting", href: `${path}/meetings` },
+        ],
+      }],
+    }
+    const event = (type: string, data: unknown) => `data: ${JSON.stringify({ type, data })}\n\n`
+    const outcome = requests.length === 2
+      ? event("data-failure", { status: 502 })
+      : event("data-conversation", result)
+    return route.fulfill({
+      contentType: "text/event-stream",
+      body: [event("data-progress", { stage: "searching" }), outcome, "data: [DONE]\n\n"].join(""),
+    })
+  })
+  await page.goto(`${path}/overview`)
+  await page.getByTestId("header-aira").click()
+  const panel = page.getByTestId("project-aira-panel")
+  const question = "还需要做什么？"
+  await panel.getByRole("textbox").fill(question)
+  await panel.getByRole("button", { name: "发送", exact: true }).click()
+  await expect(panel.getByTestId("pending-turn")).toContainText(question)
+  await expect.poll(() => requests.length).toBe(1)
+  await panel.getByTestId("stop-turn").click()
+  release()
+  await expect(panel.getByRole("textbox")).toHaveValue(question)
+  await panel.getByRole("button", { name: "重试", exact: true }).click()
+  await expect(panel.getByRole("alert")).toContainText("项目检索未完成")
+  await expect(panel.getByTestId("answer-work")).toHaveCount(0)
+  await expect(panel.getByRole("textbox")).toHaveValue(question)
+  await panel.getByRole("button", { name: "重试", exact: true }).click()
+  await expect(panel.getByTestId("answer-work")).toContainText("未完成 2")
+  expect(requests).toEqual([requests[0], requests[0], requests[0]])
+  await expect(panel.getByText("Review the fixture", { exact: true })).toBeVisible()
+  await expect(panel.getByTestId("answer-evidence")).toHaveCount(0)
+  await panel.getByTestId("answer-citation").click()
+  await expect(panel.getByTestId("answer-evidence")).toContainText("2026-10-01")
+  await expect(panel.getByTestId("answer-evidence").getByRole("link")).toHaveCount(1)
+  await panel.getByRole("button", { name: "查看全部来源" }).click()
+  await expect(panel.getByTestId("answer-evidence").getByRole("link")).toHaveCount(2)
+})
+
+test("the recent project documents shortcut shows linked results and closes the mobile drawer on navigation", async ({ page }) => {
+  const { path, projectId, headers } = await createMeetingProject(page.request)
+  const title = "A document with an old record date"
+  const created = await page.request.post("/api/research-documents", {
+    headers,
+    data: { project_id: projectId, scope_type: "project", title, occurred_at: "2020-04-01T00:00:00Z" },
+  })
+  expect(created.ok()).toBeTruthy()
+  const doc = await created.json()
+  await mockAIEnabled(page, () => true)
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
+  await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-question": {} } }))
+  const question = "Which project documents changed recently?"
+  await page.route("**/api/meetings/aira/answer", (route) => {
+    const input = route.request().postDataJSON()
+    expect(input.message).toBe(question)
+    expect(input.project_id).toBe(projectId)
+    return route.fulfill({ json: {
+      id: input.conversation_id,
+      project_id: projectId,
+      meeting_id: null,
+      mode: "question",
+      proposal: null,
+      turns: [{
+        user: input.message,
+        reply: title,
+        retrieval: { counts: { document: 1 }, documents: { href: `${path}/documents` } },
+        sources: [{ title, kind: "document", href: `${path}/documents?read=${doc.id}&standalone=1`, updated_at: "2026-05-21T01:00:00+08:00" }],
+      }],
+    } })
+  })
+  await page.goto(`${path}/documents`)
+  await page.getByTestId("header-aira").click()
+  const panel = page.getByTestId("project-aira-panel")
+  await panel.getByText(question, { exact: true }).click()
+  const card = panel.getByTestId("recent-project-documents")
+  await expect(card).toContainText("2026-05-21 01:00")
+  await expect(panel.getByTestId("answer-summary")).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(card).toBeVisible()
+  await card.getByRole("link", { name: /old record date/ }).click()
+  await expect(page.getByTestId("document-reader-title")).toHaveText(title)
+  await expect(panel).not.toBeVisible()
+})
+
+test("Aira pins an authorized paper and restricts the search without sending a client title", async ({ page }) => {
+  const { path, projectId } = await createMeetingProject(page.request)
+  await mockAIEnabled(page, () => true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
+  const id = crypto.randomUUID()
+  const title = "Optical comparison"
+  await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-question": {} } }))
+  await page.route("**/api/meetings/aira/references?*", (route) => {
+    const query = new URL(route.request().url()).searchParams
+    expect(query.get("project_id")).toBe(projectId)
+    return route.fulfill({ json: [{ id, title, kind: "paper", scope: "project" }] })
+  })
+  await page.route("**/api/meetings/aira/answer", (route) => {
+    const req = route.request().postDataJSON()
+    expect(req.references).toEqual([{ id, kind: "paper" }])
+    expect(req.message).toBe("/papers drift")
+    return route.fulfill({ json: {
+      id: req.conversation_id,
+      project_id: projectId,
+      meeting_id: null,
+      mode: "question",
+      proposal: null,
+      turns: [{ user: req.message, reply: "Matched [1]", sections: [{ kind: "finding", text: "Matched [1]", citations: [1] }], retrieval: { counts: { paper: 1 } }, sources: [{ title, kind: "paper", href: `${path}/literature?paper=${id}`, basis: "pdf" }] }],
+    } })
+  })
+  await page.goto(`${path}/documents`)
+  await page.getByTestId("header-aira").click()
+  const panel = page.getByTestId("project-aira-panel")
+  const input = panel.locator("textarea")
+  await input.fill("@")
+  const picker = page.getByTestId("aira-source-picker")
+  await picker.getByText(title).click()
+  await expect(panel.getByTestId("aira-library")).toContainText(title)
+  await input.fill("/")
+  await picker.getByText("/papers", { exact: true }).click()
+  await expect(input).toHaveValue("/papers ")
+  await input.pressSequentially("drift")
+  await panel.getByRole("button", { name: "Send", exact: true }).click()
+  await panel.getByTestId("answer-summary").click()
+  await expect(panel.getByTestId("answer-evidence").getByRole("link", { name: title })).toContainText("PDF excerpt")
+  await expect(panel.getByTestId("aira-library")).not.toContainText(title)
+  expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+})
+
+test("workspace source search asks for a project before disclosing the question", async ({ page }) => {
+  await mockAIEnabled(page, () => true)
+  await page.addInitScript(() => localStorage.setItem("lang", JSON.stringify({ data: "en-US", expire: null })))
+  await page.route("**/api/aira/skills?*", route => route.fulfill({ json: { "project-question": {} } }))
+  await page.route("**/api/users/*/projects?*", route => route.fulfill({ json: {
+    projects: [{ id: crypto.randomUUID(), name: "Scope test", uid: "scope_test", lab_uid: "dev_lab" }],
+    total_count: 1,
+  } }))
+  await page.goto("/chat")
+  await page.getByTestId("library-shortcut").first().click()
+  const surface = page.getByTestId("workspace-library")
+  await surface.getByRole("button", { name: /Scope test/ }).click()
+  await expect(surface.getByTestId("aira-library")).toBeVisible()
+  await surface.getByRole("button", { name: "Close", exact: true }).first().click()
+  await expect(surface).toHaveCount(0)
+  await expect(page.getByTestId("library-shortcut").first()).toBeVisible()
+})

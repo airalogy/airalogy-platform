@@ -579,9 +579,14 @@ async function loadSelected() {
       if (seed?.projectId === projectId.value && seed.key === route.query.draft) {
         const proposal = seed.proposal
         form.value.title = proposal.title
-        form.value.body = proposal.body
-        setTime("occurred_at", proposal.occurred_on || "")
-        initialActionTitles.value = [...proposal.actions]
+        if (proposal.kind === "agenda") {
+          form.value.agenda = { ...blankAgenda(), body: proposal.body }
+        }
+        else {
+          form.value.body = proposal.body
+          setTime("occurred_at", proposal.occurred_on || "")
+          initialActionTitles.value = [...proposal.actions]
+        }
       }
       else {
         form.value = undefined

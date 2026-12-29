@@ -46,7 +46,7 @@ Use the appropriate refresh action for each type of backend change:
 | Change | How to apply it |
 | --- | --- |
 | `app/**/*.py` | The reload override reloads automatically; in the default Docker mode, run `docker compose --env-file .env restart api-server` |
-| `packages/masterbrain/src/` | The reload override mounts and reloads this source; otherwise rebuild `api-server` |
+| `packages/aira-engine/src/` | The reload override mounts and reloads this source; otherwise rebuild `api-server` |
 | `migrations/` | Reload does not apply database migrations; run `docker compose --env-file .env exec api-server alembic upgrade head`, or restart `api-server` |
 | `pyproject.toml` or `uv.lock` | Dependencies are built into the image; run `docker compose --env-file .env up -d --build api-server` |
 | `.env` | Environment variables are read when the container is created; run `docker compose --env-file .env up -d --force-recreate api-server` |
@@ -112,17 +112,17 @@ uv run alembic upgrade head
 uv run fastapi dev app --host 0.0.0.0 --port 4000 --reload
 ```
 
-## Masterbrain
+## Aira
 
-The recommended path is the same-repository `packages/masterbrain` Python module, installed from the local source declared in `pyproject.toml`. Production images install a non-editable wheel from these exact sources. See [AI development](../../docs/en/masterbrain-development.md). Keep `MASTERBRAIN_CALL_MODE` unset or set to `package`.
+The recommended path is the same-repository `packages/aira-engine` Python module, installed from the local source declared in `pyproject.toml`. Production images install a non-editable wheel from these exact sources. See [AI development](../../docs/en/aira-development.md). Keep `AIRA_CALL_MODE` unset or set to `package`.
 
-Built-in text embeddings also use the locked Masterbrain 0.13.0 package; there is no direct provider bypass. Protocol generation and code editing opt in to client-first simple calculations. An external Masterbrain service must be upgraded separately to 0.13.0 or newer to use that preference. See [AI ownership, Protocol authoring, keyword fallback and embedding migration](../../docs/en/architecture/ai-boundary.md) before upgrading or changing model configuration.
+Built-in text embeddings use the same locked source. Protocol generation and code editing opt in to client-first simple calculations. See [AI ownership, Protocol authoring, keyword fallback and embedding migration](../../docs/en/architecture/ai-boundary.md) before upgrading or changing model configuration.
 
 In package mode, every real provider call is stored as an immutable row in `model_usage_events`. The ledger records authenticated user/Lab/project/chat identity, model and detailed token usage, call status, correlation IDs, and any optional provider-reported cost. Provider cost is retained only for upstream cost analysis and reconciliation; customer pricing must be calculated separately from Platform's versioned price catalog. Apply database migrations before enabling AI traffic after an upgrade.
 
-The old separately deployed Masterbrain API path is retained only as a compatibility escape hatch. Set `MASTERBRAIN_CALL_MODE=external` and `CHAT_API_ENDPOINT` only when intentionally routing AI requests to a legacy external service. Because an external process cannot use Platform's in-process database sink, that deployment must configure its own durable `UsageSink`; otherwise its provider usage will not appear in Platform's ledger.
+For a separately hosted Aira service, set `AIRA_CALL_MODE=external` and `CHAT_API_ENDPOINT`. Follow the [configuration migration](../../docs/en/single-lab-deployment.md#upgrade) and upgrade the service to the same Aira contract. External processes need their own durable `UsageSink` to record usage.
 
-AI capability is reported by the instance API and auto-detected from usable provider configuration. Set `AI_ENABLED=false` for an instance-wide kill switch; the Web then removes AI entry points while Protocol, Record, Workflow, membership, permissions, search, import, and export paths remain available. Setting `AI_ENABLED=true` still requires at least one usable provider. The GPT chat option is disabled by default. Configure `OPENAI_API_KEY` and set `ENABLE_GPT_MODEL=true` to expose it in the Web model selector and allow GPT requests. When using an external Masterbrain endpoint, the endpoint configuration can satisfy the provider requirement instead of a local OpenAI key.
+AI capability is reported by the instance API and auto-detected from usable provider configuration. Set `AI_ENABLED=false` for an instance-wide kill switch; the Web then removes AI entry points while Protocol, Record, Workflow, membership, permissions, search, import, and export paths remain available. Setting `AI_ENABLED=true` still requires at least one usable provider. The GPT chat option is disabled by default. Configure `OPENAI_API_KEY` and set `ENABLE_GPT_MODEL=true` to expose it in the Web model selector and allow GPT requests. When using an external Aira endpoint, the endpoint configuration can satisfy the provider requirement instead of a local OpenAI key.
 
 ## Safety
 

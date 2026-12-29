@@ -133,6 +133,25 @@ declare namespace I18n {
       intro: string
       help: string
       privacy: string
+      readHow: string
+      readHelp: string
+      readFull: string
+      readText: string
+      readPart: string
+      readMasked: string
+      readStart: string
+      readCount: string
+      readBatches: string
+      readPartial: string
+      citationCount: string
+      readCited: string
+      stage_outline: string
+      stage_planning: string
+      stage_searching: string
+      stage_reading: string
+      stage_read: string
+      stage_synthesizing: string
+      stage_checking: string
       shared: string
       polish: string
       shorten: string
@@ -160,8 +179,6 @@ declare namespace I18n {
       undone: string
       dismiss: string
       dismissed: string
-      copy: string
-      copied: string
       failed: string
       changed: string
       locked: string
@@ -1598,7 +1615,6 @@ declare namespace I18n {
           aiAvailable: string
           loadError: string
           continueLabel: string
-          continueDraftTitle: string
           savedOnDevice: string
           continueAction: string
           viewProtocolAction: string
@@ -6263,12 +6279,30 @@ declare namespace I18n {
         notInResults: string
       }
       survey: {
+        intro: string
+        help: string
+        summarizeDoc: string
+        evidence: string
+        nextSteps: string
+        askDoc: string
+        reviewNote: string
+        research: string
+        withAira: string
+        current: string
+        addSources: string
+        generating: string
+        personalHint: string
+        privateHint: string
+        addDraft: string
+        unconfirmed: string
         sourceLimit: string
         trimPrevious: string
         checkSources: string
         previous: string
         edit: string
         start: string
+        prompt: string
+        removePrompt: string
         create: string
         continue: string
         summarize: string
@@ -6295,6 +6329,25 @@ declare namespace I18n {
         reload: string
         failed: string
         you: string
+        materials: string
+        revising: string
+        pause: string
+        editHint: string
+        reviseHint: string
+        draftHint: string
+        openPreview: string
+        hidePreview: string
+        update: string
+        confirmSave: string
+        saved: string
+        editSaved: string
+        discard: string
+        retrySave: string
+        sourceCount: string
+        removed: string
+        promptLimit: string
+        clip: string
+        earlier: string
       }
       documentUx: {
         documents: string
@@ -7268,6 +7321,47 @@ declare namespace I18n {
         hideClosed: string
       }
       projectAira: {
+        searchFailed: string
+        verificationFailed: string
+        stage: {
+          preparing: string
+          planning: string
+          searching: string
+          literature: string
+          research: string
+          composing: string
+          verifying: string
+          drafting: string
+          minutes: string
+        }
+        kind: {
+          project: string
+          work: string
+          record: string
+          meeting: string
+          document: string
+          log: string
+          paper: string
+          knowledge: string
+          protocol: string
+          analysis: string
+          external: string
+        }
+        organization: string
+        personal: string
+        basis: { pdf: string, abstract: string, metadata: string }
+        checked: string
+        recentDocuments: string
+        latestDocuments: string
+        allDocuments: string
+        noDocuments: string
+        searched: string
+        citations: string
+        allSources: string
+        empty: string
+        workCount: string
+        workProgress: string
+        stopped: string
         chooseAvailable: string
         partial: string
         suggestion: string
@@ -7286,7 +7380,6 @@ declare namespace I18n {
         failed: string
         unavailable: string
         expired: string
-        limit: string
       }
       researchActivity: {
         title: string
@@ -8412,6 +8505,7 @@ declare namespace I18n {
         extractError: string
       }
       aiCreate: {
+        draftLabel: string
         eyebrow: string
         title: string
         description: string

@@ -574,3 +574,128 @@ def test_navigation_pins_are_personal_ordered_and_idempotent():
                 api.NavigationPinChange(entry="help", pinned=False, user_id=s.owner.id)
 
     asyncio.run(exercise())
+
+
+def test_home_requires_personal_activity_and_current_role(permission_mode):
+    from app.models.project_person import ProjectPerson
+    from app.models.project_work import ProjectWork
+    from app.models.research import ResearchTask
+    from app.routers import project_work as work
+
+    async def exercise():
+        async with database() as sessions:
+            s = await seed_analysis(sessions)
+            async with sessions() as db:
+                async def create(actor, **roles):
+                    data = work.WorkCreate(
+                        id=uuid4(), project_id=s.project.id, title="Check draft", **roles
+                    )
+                    await work.create_work(data, actor, db)
+                    return data.id
+
+                async def home(user):
+                    data = await api.unfinished_work(user, db, include_home=True)
+                    return {UUID(r["target"]["route"]["query"]["item"]) for r in data["home_items"]}
+
+                own = await create(s.owner, assignee_user_id=s.owner.id)
+                shared = await create(s.owner, collaborator_ids=[s.owner.id])
+                delegated = await create(s.owner, assignee_user_id=s.recorder.id)
+                other = await create(s.recorder, assignee_user_id=s.recorder.id)
+                await work.add_activity(
+                    other,
+                    work.WorkActivity(
+                        request_id=uuid4(), expected_revision=1, kind="comment", body="Noted"
+                    ),
+                    s.owner, db,
+                )
+                assert await home(s.owner) == {own, shared}
+                assert await home(s.recorder) == {other}
+                await work.add_activity(
+                    delegated,
+                    work.WorkActivity(
+                        request_id=uuid4(), expected_revision=1, kind="progress", body="Reviewed"
+                    ),
+                    s.recorder, db,
+                )
+                assert await home(s.recorder) == {other, delegated}
+                # Actor-only history must stay available to Quick access, even
+                # after enough unrelated events to evict all personal items.
+                for _ in range(13):
+                    await create(s.owner)
+                assert len((await api.unfinished_work(s.owner, db))["items"]) == 12
+                assert await home(s.owner) == {own, shared}
+                await work.update_work(
+                    own,
+                    work.WorkUpdate(
+                        title="Delegate", assignee_user_id=s.recorder.id,
+                        request_id=uuid4(), expected_revision=1, change_reason="Hand off",
+                    ),
+                    s.owner, db,
+                )
+                assert await home(s.owner) == {shared}
+                await db.execute(
+                    update(ProjectPerson)
+                    .where(ProjectPerson.project_id == s.project.id, ProjectPerson.user_id == s.owner.id)
+                    .values(user_id=None)
+                )
+                assert await home(s.owner) == set()
+                # Legacy account IDs are distinct from current project person IDs.
+                await db.execute(
+                    update(ProjectWork).where(ProjectWork.task_id == own)
+                    .values(assignee_person_id=None, assignee_user_id=s.owner.id)
+                )
+                await db.execute(
+                    update(ProjectWork).where(ProjectWork.task_id == shared)
+                    .values(collaborator_person_ids=[], collaborator_ids=[str(s.owner.id)])
+                )
+                assert await home(s.owner) == {own, shared}
+                for key, status in [(own, "completed"), (shared, "cancelled")]:
+                    await db.execute(
+                        update(ResearchTask).where(ResearchTask.id == key).values(status=status)
+                    )
+                assert not await home(s.owner)
+
+    asyncio.run(exercise())
+
+
+def test_home_documents_only_resumable_edits(permission_mode):
+    from app.models.research_document import ResearchDocumentEditDraft
+
+    async def exercise():
+        async with database() as sessions:
+            s = await seed_analysis(sessions)
+            async with sessions() as db:
+                async def home(user):
+                    return (await documents.recent_documents(user, db, for_home=True))["items"]
+
+                data = documents.DocumentCreate(
+                    id=uuid4(), scope_type="project", project_id=s.project.id,
+                    title="Project plan", body="First draft",
+                )
+                await documents.create_document(data, s.owner, db)
+                rows = await home(s.owner)
+                assert rows[0]["scope_name"] == s.project.name
+                assert not await home(s.recorder)
+                request = documents.RevisionRequest(expected_revision=1)
+                preview = await documents.submit_document(data.id, request, s.owner, db)
+                request.preview_digest = preview["preview_digest"]
+                await documents.submit_document(data.id, request, s.owner, db)
+                assert not await home(s.owner)
+                await documents.save_editing_draft(
+                    data.id, documents.EditingDraftRequest(
+                        base_revision=1,
+                        content=documents.DocumentContent(title="Private title", body="New work"),
+                    ), s.owner, db,
+                )
+                assert (await home(s.owner))[0]["title"] == "Private title"
+                assert not await home(s.recorder)
+                # General recent document metadata never reads the private title.
+                assert (await documents.recent_documents(s.owner, db))["items"][0]["title"] == data.title
+                await db.execute(
+                    update(ResearchDocumentEditDraft)
+                    .where(ResearchDocumentEditDraft.document_id == data.id)
+                    .values(updated_at=datetime.now(UTC) - timedelta(days=31))
+                )
+                assert not await home(s.owner)
+
+    asyncio.run(exercise())

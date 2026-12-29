@@ -17,6 +17,7 @@ Commands:
   upgrade --plan [--json]  Preview the target release, migration and estimated download
   upgrade --prefetch       Download and verify images without stopping services
   upgrade [--no-pull]      Back up and apply the release, optionally from local images
+  migrate-aira [--apply BACKUP_FILE]  Check or migrate an environment file outside an upgrade
   rollback        Restore the previous images and matching data backup
   status          Show service health and verified release identity
   support-bundle  Create a sanitized diagnostic bundle
@@ -36,6 +37,16 @@ EOF
 case "$command_name" in
   install) exec "$SCRIPT_DIR/scripts/start.sh" "$@" ;;
   upgrade) exec "$SCRIPT_DIR/scripts/upgrade.sh" "$@" ;;
+  migrate-aira)
+    source "$SCRIPT_DIR/scripts/lib.sh"
+    require_env_file
+    if [[ $# == 2 && "$1" == --apply ]]; then
+      lock_maintenance migrate-aira "$@"
+    elif [[ $# != 0 ]]; then
+      die "usage: platformctl migrate-aira [--apply BACKUP_FILE]"
+    fi
+    exec python3 -B "$SCRIPT_DIR/aira_config.py" "$ENV_FILE" "$@"
+    ;;
   rollback) exec "$SCRIPT_DIR/scripts/rollback.sh" "$@" ;;
   status) exec "$SCRIPT_DIR/scripts/status.sh" "$@" ;;
   support-bundle) exec "$SCRIPT_DIR/scripts/support-bundle.sh" "$@" ;;

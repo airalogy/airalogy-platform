@@ -283,7 +283,7 @@ Analysis-derived Suggested/Draft Knowledge reuses a centralized source guard, in
 | Subsystem | Authoritative responsibility |
 | --- | --- |
 | Platform | Tasks, runtime, permissions, policies, resources, approvals, notifications, audit, and scientific assets |
-| Masterbrain/AIRA | Goal interpretation, strategy, planning, Action selection, result interpretation, and replanning |
+| Aira/AIRA | Goal interpretation, strategy, planning, Action selection, result interpretation, and replanning |
 | Protocol/Engine | Executable methods, Schema, validation, deterministic computation, and Record generation |
 | Scholar/Literature Provider | Optional search, DOI resolution, and metadata candidates; never direct writes to formal assets |
 | Executor/Gateway | Human, tool, instrument, or external-service execution within explicit contracts and policy |

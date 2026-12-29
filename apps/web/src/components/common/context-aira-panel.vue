@@ -36,7 +36,7 @@ function close() {
           <n-icon :size="24" aria-hidden="true">
             <icon-shared-airalogy-chat />
           </n-icon>
-          <strong>Aira</strong>
+          <strong class="shrink-0">Aira</strong>
           <span v-if="title" class="min-w-0 truncate text-sm text-gray-600" :title="title">{{ title }}</span>
           <small v-if="version" class="shrink-0 text-gray-600">{{ version }}</small>
           <n-button class="ml-auto" size="small" quaternary circle :aria-label="$t('common.close')" data-testid="context-aira-close" @click="close">

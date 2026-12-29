@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import config
 from app.database import DBSession
-from app.libs.masterbrain import aira_workflow_step
+from app.libs.aira_engine import aira_workflow_step
 from app.models.lab import Lab
 from app.models.project import Project
 from app.models.protocol import Protocol, ProtocolKind

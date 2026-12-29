@@ -9,7 +9,7 @@ from decimal import Decimal
 from uuid import UUID
 
 import pytest
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pydantic import ValidationError
 
 from app.services import analysis_compute_ai as adapter
@@ -629,7 +629,7 @@ def test_interpretation_prompt_excludes_transport_source_and_file_information():
         assert boundary in text
 
 
-def test_drafting_calls_existing_masterbrain_transport_once_with_usage(monkeypatch):
+def test_drafting_calls_existing_aira_engine_transport_once_with_usage(monkeypatch):
     usage = UsageContext(
         feature="analysis.compute_draft", operation_id="synthetic-compute-draft"
     )

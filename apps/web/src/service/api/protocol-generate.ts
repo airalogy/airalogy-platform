@@ -1,4 +1,4 @@
-import type { CodeEditRequest, CodeEditResponse } from "@airalogy/masterbrain-client"
+import type { CodeEditRequest, CodeEditResponse } from "@airalogy/aira-client"
 import type { ChatModelConfig } from "@airalogy/shared"
 import { airaSkillPath } from "@airalogy/shared/utils/aira-skills"
 import { request } from "../request"
@@ -37,6 +37,7 @@ export interface ProtocolSourceFile {
 }
 
 interface GeneratedProtocolDraft {
+  context_window?: import("@airalogy/components/chat/modules/context-window").ContextUsage
   content: string
   original_content: string
   validation: ProtocolSourceValidation
@@ -79,8 +80,9 @@ export async function extractProtocolInstructionFile(file: File) {
 export async function generateProtocolAimd(payload: {
   instruction: string
   model: ChatModelConfig
-}, requestId?: string) {
+}, requestId?: string, signal?: AbortSignal) {
   const { data, error } = await request<GeneratedProtocolDraft>({
+    signal,
     url: airaSkillPath("protocol-draft"),
     method: "POST",
     data: payload,
@@ -90,7 +92,7 @@ export async function generateProtocolAimd(payload: {
     },
   })
 
-  return { data: data?.content || null, error, validation: data?.validation, repairStatus: data?.repair_status }
+  return { data: data?.content || null, contextWindow: data?.context_window, error, validation: data?.validation, repairStatus: data?.repair_status }
 }
 
 /**

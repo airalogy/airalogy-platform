@@ -12,7 +12,7 @@ from pathlib import Path
 INPUTS = {
     "api": [
         "apps/api/Dockerfile", "apps/api/Dockerfile.dockerignore", ".dockerignore",
-        "apps/api/pyproject.toml", "apps/api/uv.lock", "apps/api/README.md", "packages/masterbrain",
+        "apps/api/pyproject.toml", "apps/api/uv.lock", "apps/api/README.md", "packages/aira-engine",
     ],
     "protocol_executor": [
         "apps/api/protocol_executor.py", "apps/api/protocol_assigners.py",

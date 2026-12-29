@@ -6,13 +6,18 @@ from uuid import UUID
 from Crypto import Protocol
 from app.config import config
 from app.libs.ai_scope import active_ai_scope
-from masterbrain.providers.registry import QwenFlashModel
+from aira_engine.providers.registry import QwenFlashModel
 from pydantic import BaseModel, Field, computed_field
-from sqlalchemy import JSON, ForeignKey, func
+from sqlalchemy import JSON, DateTime, ForeignKey, func
 from sqlalchemy.ext.mutable import MutableDict, MutableList
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
+
+
+# Only the tool-history endpoint may rehydrate these messages. Keep them
+# outside ChatType so the generic history endpoint cannot request them.
+TOOL_CHAT = 9
 
 
 class ChatType(IntEnum):
@@ -171,3 +176,19 @@ class Chat(Base):
     @property
     def airalogy_id(self):
         return f"airalogy.id.chat.{self.id}"
+
+
+class AiraDraft(Base):
+    """Private, expiring artifacts. Never inserted into model message history."""
+
+    __tablename__ = "aira_drafts"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    conversation_id: Mapped[UUID | None] = mapped_column(index=True)
+    kind: Mapped[str] = mapped_column()
+    revision: Mapped[int] = mapped_column()
+    versions: Mapped[list[dict]] = mapped_column(JSON)
+    guards: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

@@ -3,6 +3,7 @@ import type { AimdWritingPurpose } from "@/composables/useAimdToolbar"
 import type { EditorView } from "@tiptap/pm/view"
 import AimdWritingHelp from "@/components/common/aimd-writing-help.vue"
 import { useAimdToolbar } from "@/composables/useAimdToolbar"
+import { type AimdSelection, aimdSourceSelection, aimdVisualSelection } from "@/utils/documentSelection"
 import { preserveVisualFenceMetadata } from "@/utils/recorderMarkdown"
 import { restoreAimdInlineTemplates } from "@airalogy/aimd-core"
 import { AimdEditor } from "@airalogy/aimd-editor/vue"
@@ -102,9 +103,29 @@ function focus() {
     view.focus()
   })
 }
+// Current stable AIMD exposes its two editors. Use the unified accessor
+// when it is present. An invalid selection must never become a full rewrite.
+function getSelection(): AimdSelection | undefined {
+  const active = surface.value as (InstanceType<typeof AimdEditor> & {
+    getSourceSelection?: (source: string) => AimdSelection | undefined
+  }) | undefined
+  if (!active)
+    return
+  if (active.getSourceSelection)
+    return active.getSourceSelection(text.value)
+  if (mode.value === "source") {
+    const editor = active.getMonacoEditor()
+    return editor && aimdSourceSelection(text.value, editor)
+  }
+  return active.getMilkdownEditor()?.action((ctx) => {
+    const view = ctx.get("editorView") as { state: Parameters<typeof aimdVisualSelection>[1] }
+    return aimdVisualSelection(text.value, view.state, ctx.get("serializer") as Parameters<typeof aimdVisualSelection>[2])
+  })
+}
 defineExpose({
   flush,
   focus,
+  getSelection,
   getMonacoEditor: () => surface.value?.getMonacoEditor(),
   getVisualView: (): EditorView | undefined => surface.value?.getMilkdownEditor()?.action(ctx => ctx.get("editorView") as EditorView),
 })

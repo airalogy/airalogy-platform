@@ -12,12 +12,12 @@ import json
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.models.research import ResearchAction, ResearchRun, ResearchTask
 from app.models.research_execution import ResearchToolJob
 

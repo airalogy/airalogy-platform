@@ -8,8 +8,8 @@ from uuid import UUID, uuid4
 
 import httpx
 from fastapi import FastAPI, Request
-from masterbrain.fastapi.usage import install_usage_context_middleware
-from masterbrain.usage import (
+from aira_engine.fastapi.usage import install_usage_context_middleware
+from aira_engine.usage import (
     InMemoryUsageSink,
     ModelUsage,
     ModelUsageEvent,
@@ -21,7 +21,7 @@ from masterbrain.usage import (
 )
 from sqlalchemy.dialects import postgresql
 
-from app.libs import masterbrain as masterbrain_client
+from app.libs import aira_engine as aira_engine_client
 from app.libs.request_context import request_id_var
 from app.models.model_usage import ModelUsageEvent as StoredModelUsageEvent
 from app.models.research import (
@@ -36,7 +36,7 @@ from app.models.research_execution import ResearchBudgetEntry
 from app.services import model_usage
 from app.services.model_usage import (
     PlatformUsageSink,
-    configure_embedded_masterbrain_app,
+    configure_embedded_aira_engine_app,
     create_usage_context,
     platform_usage_context_factory,
     record_research_model_cost,
@@ -145,7 +145,7 @@ def test_platform_factory_preserves_bound_context_and_ignores_identity_headers()
             "path": "/api/chat",
             "headers": [
                 (b"x-platform-user-id", str(uuid4()).encode()),
-                (b"x-masterbrain-operation-id", b"client-operation"),
+                (b"x-aira-operation-id", b"client-operation"),
             ],
             "query_string": b"",
             "server": ("test", 80),
@@ -166,11 +166,11 @@ def test_platform_factory_preserves_bound_context_and_ignores_identity_headers()
     assert unbound_context.user_id is None
 
 
-def test_embedded_masterbrain_app_uses_platform_context_factory():
+def test_embedded_aira_engine_app_uses_platform_context_factory():
     app = FastAPI()
     install_usage_context_middleware(app)
 
-    configure_embedded_masterbrain_app(app)
+    configure_embedded_aira_engine_app(app)
 
     middleware = next(
         item
@@ -356,7 +356,7 @@ def test_usage_model_is_append_only_without_operational_foreign_keys():
 def test_json_request_binds_usage_context_and_correlation_headers(monkeypatch):
     app = FastAPI()
     install_usage_context_middleware(app)
-    configure_embedded_masterbrain_app(app)
+    configure_embedded_aira_engine_app(app)
     captured = {}
     sink = InMemoryUsageSink()
 
@@ -364,7 +364,7 @@ def test_json_request_binds_usage_context_and_correlation_headers(monkeypatch):
     async def inspect_context(request: Request):
         captured["context"] = get_usage_context()
         captured["operation_id"] = request.headers.get(
-            "X-Masterbrain-Operation-Id"
+            "X-Aira-Operation-Id"
         )
         captured["request_id"] = request.headers.get("X-Request-Id")
         tracker = UsageCallTracker(
@@ -379,16 +379,16 @@ def test_json_request_binds_usage_context_and_correlation_headers(monkeypatch):
         return {"ok": True}
 
     @asynccontextmanager
-    async def mock_masterbrain_client():
+    async def mock_aira_engine_client():
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(
             transport=transport,
-            base_url="http://masterbrain.local",
+            base_url="http://aira-engine.local",
         ) as client:
             yield client
 
     monkeypatch.setattr(
-        masterbrain_client, "_masterbrain_client", mock_masterbrain_client
+        aira_engine_client, "_aira_engine_client", mock_aira_engine_client
     )
     context = UsageContext(
         operation_id="operation-1",
@@ -398,7 +398,7 @@ def test_json_request_binds_usage_context_and_correlation_headers(monkeypatch):
 
     with bind_usage_sinks(sink):
         result = asyncio.run(
-            masterbrain_client.json_request(
+            aira_engine_client.json_request(
                 "test",
                 {},
                 usage_context=context,

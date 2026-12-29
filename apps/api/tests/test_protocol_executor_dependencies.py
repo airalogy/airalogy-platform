@@ -33,7 +33,7 @@ def test_protocol_executor_airalogy_version_matches_backend():
 
 
 def test_model_dependencies_are_consistent_and_no_legacy_runtime_is_installed():
-    package = API_ROOT.parents[1] / "packages/masterbrain"
+    package = API_ROOT.parents[1] / "packages/aira-engine"
     deps = tomllib.loads((package / "pyproject.toml").read_text())["project"][
         "dependencies"
     ]

@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { canvasVisibleKey } from "@/components/aira/canvas-host"
 import { useAiraPanelSize } from "@/composables/useAiraPanelSize"
 import { useId } from "vue"
 
 const props = defineProps<{ open: boolean, label: string }>()
 const emit = defineEmits<{ close: [] }>()
 const { drawer: narrow, phone, width, minimum, maximum, preview, save, reset } = useAiraPanelSize()
+const canvasVisible = ref(false)
+provide(canvasVisibleKey, canvasVisible)
 const drawerBody = shallowRef<HTMLElement | null>(null)
 const contentId = useId()
 let drag: { id: number, x: number, width: number } | undefined
@@ -104,7 +107,7 @@ function onEscape(event: KeyboardEvent) {
 
 <template>
   <n-drawer
-    :show="open && narrow" placement="right" :width="phone ? '100%' : width"
+    :show="open && narrow && !canvasVisible" placement="right" :width="phone ? '100%' : width"
     display-directive="show" :aria-label="label" :auto-focus="true"
     @update:show="shown => { if (!shown && narrow) emit('close') }"
   >

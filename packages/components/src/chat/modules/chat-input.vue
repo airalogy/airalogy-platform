@@ -36,6 +36,7 @@
       <!-- Left side: Model selector -->
       <slot name="actions">
         <chat-model-selector />
+        <context-window :usage="currentWindow" :model="modelName" />
         <chat-model-options />
       </slot>
 
@@ -93,6 +94,8 @@ import ChatContextTags from "./chat-actions/context-tags.vue"
 import ChatModelOptions from "./chat-actions/model-options.vue"
 import ChatModelSelector from "./chat-actions/model-selector.vue"
 import ChatVoiceRecorder from "./chat-actions/voice-recorder.vue"
+import { modelWindowsKey, toolUsageKey } from "./context-window"
+import ContextWindow from "./context-window.vue"
 import FilePreview from "./file-preview.vue"
 // import { useAppStore } from "@airalogy/components/store/modules/app"
 import { defaultConfig } from "../store/helper"
@@ -103,6 +106,7 @@ interface IProps {
   minHeight?: string
   maxHeight?: string
   loading?: boolean
+  toolsBusy?: boolean
   submitHandler?: (value: string) => Promise<void> | void
   availableContextProviders?: Chat.ContextProviderDescription[]
   availableSlashCommands?: Chat.ComboBoxItem[]
@@ -143,6 +147,7 @@ const {
   removeAttachment,
   handleUpload,
   selectedModel,
+  modelName,
   selectedRole,
   prompt,
   resetAudioRecorder,
@@ -151,6 +156,12 @@ const {
   token,
 } = useChatInfoStore()! || {}
 
+const modelWindows = inject(modelWindowsKey, undefined)
+const toolUsage = inject(toolUsageKey, undefined)
+const currentWindow = computed(() => {
+  const actual = toolUsage?.value || session.value?.contextWindow
+  return actual && actual.model === modelName.value ? actual : modelWindows?.value[modelName.value || ""]
+})
 const isProcessingAudio = ref(false)
 const dropZoneRef = ref<HTMLElement | null>(null)
 const scrollbarRef = ref<any>(null)
@@ -843,7 +854,10 @@ function insertExample(text: string) {
   const content = { type: "text", text }
   input.chain().focus("end").insertContent(input.isEmpty ? content : { type: "paragraph", content: [content] }).run()
 }
-defineExpose({ insertExample })
+function focusInput() {
+  editor.value?.commands.focus("end")
+}
+defineExpose({ insertExample, focusInput })
 
 // Home passes an editable suggestion, never a submit request. The editor
 // can mount after its panel, particularly on the first visit.
@@ -941,6 +955,8 @@ bubbleMenuEventBus.on((event, payload) => {
 const preparingInput = computed(() => isRecording.value || isProcessingAudio.value || attachments.value?.some(item => item.isUploading || !item.serverId))
 
 const buttonDisabled = computed(() => {
+  if (props.toolsBusy)
+    return true
   if (loading.value) {
     return false
   }
@@ -962,7 +978,7 @@ const buttonDisabled = computed(() => {
 // }
 
 async function handleSubmit() {
-  if (loading.value || preparingInput.value)
+  if (loading.value || preparingInput.value || props.toolsBusy)
     return
 
   const editorState = editor.value?.state.toJSON().doc

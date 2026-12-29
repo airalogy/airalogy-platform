@@ -14,8 +14,8 @@ from app.routers.depends import create_access_token
 from app.services import organization_ai as ai
 from app.services.model_usage import create_usage_context
 from fastapi import HTTPException
-from masterbrain.fastapi import provider_health
-from masterbrain.providers.scoped import current_credential
+from aira_engine.fastapi import provider_health
+from aira_engine.providers.scoped import current_credential
 from sqlalchemy import update
 
 from tests.test_organization_postgres import client
@@ -31,6 +31,9 @@ def test_organization_configuration_and_dispatch(monkeypatch):
         monkeypatch.setattr(config, "DEPLOYMENT_MODE", "community")
         monkeypatch.setattr(config, "AI_ENABLED", None)
         monkeypatch.setattr(config, "AES_KEY", "24" * 32)
+        monkeypatch.setattr(config, "AIRA_MODEL_WINDOWS", {
+            "qwen3.5-plus": {"window": 10000, "max_input": 9000, "max_output": 2000, "reserve": 1000},
+        })
         async with database() as sessions:
             monkeypatch.setattr(ai.sessionmanager, "session", sessions)
             a, b = await seed_analysis(sessions), await seed_analysis(sessions)
@@ -128,6 +131,13 @@ def test_organization_configuration_and_dispatch(monkeypatch):
                     "ai_enabled": True,
                     "enabled_chat_models": [2],
                     "chat_model_names": {"2": "qwen3.5-plus"},
+                    "context_windows": {
+                        "qwen3.5-plus": {
+                            "model": "qwen3.5-plus",
+                            "capacity": 9000,
+                            "reserve": 1000,
+                        },
+                    },
                 }
 
                 async with sessions() as db:
@@ -166,7 +176,7 @@ def test_organization_configuration_and_dispatch(monkeypatch):
                 )
                 # Exercise the real embedded meeting pipeline, substituting only the provider.
                 from app.services.meeting_drafts import DraftTurn, draft_meeting
-                from masterbrain import configs
+                from aira_engine import configs
 
                 observed = []
 
@@ -176,7 +186,7 @@ def test_organization_configuration_and_dispatch(monkeypatch):
                     yield '{"message":"review","draft":null}'
 
                 monkeypatch.setattr(
-                    "masterbrain.endpoints.chat.qa.language.logic.stream_chat", stream_chat
+                    "aira_engine.endpoints.chat.qa.language.logic.stream_chat", stream_chat
                 )
                 reply = await draft_meeting(
                     DraftTurn(project_id=b.project.id, message="Synthetic agenda"),
@@ -242,8 +252,8 @@ def test_model_catalog_routes_member_choices_and_keeps_default(monkeypatch):
     from app.libs.ai_scope import active_ai_scope
     from app.models.chat import ChatModel, ChatModelType
     from app.routers.chats.utils import check_model_usage
-    from masterbrain.configs import select_client
-    from masterbrain.providers import ModelClient
+    from aira_engine.configs import select_client
+    from aira_engine.providers import ModelClient
 
     async def run():
         monkeypatch.setattr(config, "AI_ENABLED", True)

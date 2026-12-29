@@ -38,6 +38,7 @@ export interface InstanceStatus {
   sms_signup_required: boolean
   organization_models?: OrganizationChatModel[]
   enabled_chat_models: ChatModel[]
+  context_windows?: Record<string, import("@airalogy/components/chat/modules/context-window").ContextUsage>
   chat_model_names?: Partial<Record<ChatModel, string>>
   lab: InstanceLabInfo | null
 }

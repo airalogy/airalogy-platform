@@ -116,11 +116,35 @@ Use the header **New → New document** shortcut from any workspace. From a Proj
 
 ## Write a research note with Aira
 
-Select **Turn chat into a research note** in an Aira conversation. Review or trim the discussion and choose your personal space or a writable project. Select **Start a research note** to begin with a question in an empty chat. Meeting-linked conversations use the meeting minutes workflow.
+In **Ask Aira**, selecting a suggested question sends it immediately with the references you selected. Other text in the input stays there. Aira chooses the relevant sections or the whole document. To request full coverage, ask “Read the entire document and check the dates for consistency.” Expand the reading details or citations below the answer to jump to a section. Aira uses earlier findings for follow-ups and reads more when needed. To check everything again, ask “Please reread the entire document.” Select the information icon near the input for details on reading and data use.
 
-Choose papers from the destination library or enter one reference per line as “paper title, DOI or URL | supporting excerpt”. Aira uses bibliographic data and abstracts for selected papers. URLs and DOIs link back to the original source. This action does not fetch websites or full texts. Review numbered findings and references, edit the draft or ask a follow-up, then choose **Save as document**. Ideas without source support appear under **Discussion and unverified points**.
+Select **Start research** in a new workspace or project chat. Type your question in the same input. The instruction above it will be sent with the question. Select × to remove the instruction and keep your text. Send the question when ready and continue in the same chat.
 
-From the reader or editor of a document you can edit, choose **Continue research with Aira** to ask another question and add sources. Review the proposed addition and select **Append to document** to create a new revision. If the document changed, reload its latest revision and preview again. Draft generation requires Aira in the current scope.
+Ask “Turn this discussion into a report with references” or select **Turn into document**. To trim the conversation first, select the adjustments icon beside the shortcut. In project chat, use `@` to select sources or ask “Include last month’s experimental records.” Meeting-linked conversations use the minutes workflow.
+
+Expand the draft to read the full text and check the numbered sources. Paraphrases from earlier answers are labeled. Use the paperclip above the input to add sources, one per line in the format “title, DOI or URL | excerpt”. Links serve as references only. Selected content goes to the configured AI service.
+
+Type “Expand the third section” or “Translate it into English” in the same chat. You can also edit the text, copy the draft or switch back to the previous version. Select × on the draft chip to pause revisions and resume ordinary chat.
+
+Once you see **Autosaved · Only you**, you can close the panel or refresh the page. Reopen the conversation to continue. For drafts without a conversation, select **Resume draft** in the original workspace or project. Expand the save status to check the expiration date and version history. **Restore** makes the earlier content the current version without calling the model again.
+
+Drafts expire 30 days after the last edit. Opening a draft does not extend its lifetime. To keep or share the work, select **Save as document**, check the destination and audience, then confirm.
+
+Select **Save as document**, choose your personal space or a writable project and check who will see the contents and references. Select **Confirm save** to create the document. Follow the link in the conversation to read it, or open the editor for more extensive changes.
+
+For an existing document, select **Ask Aira** in the reader or **Write with Aira** in the editor. You can add references in the chat. To include the results, select **Preview addition**, review the text and select **Add to draft**. Changes to shared documents become visible to others when you finish editing. If the document changed, reload it and preview again. Draft generation requires Aira in the current scope.
+
+## Aira Canvas
+
+Open a document or Protocol draft from its chat card with **Open canvas**. The Protocol generator also opens the canvas. On a phone, switch between **Text** and **Aira**. Select a passage before asking for a revision to limit the change. Review the proposed text, accept or reject it, or undo it before making another edit.
+
+**Polish** and **Shorten** propose edits to the selection or, if nothing is selected, the entire draft. **Check evidence** only discusses the text. Try “Remove the Field observations section” to review a section and its inline citations before removal. Accepting changes updates the private draft and leaves the other sections and separate source list intact. Ask “Did you apply it?” to check the edit status in this conversation.
+
+To revise a section without selecting text first, try “Rewrite just the ‘Follow-up’ section as two tasks. Keep the names and times.” Review the original section and the proposed wording before accepting. If the heading is missing or appears more than once, select the text instead.
+
+**Versions** lets you compare an earlier private draft with the current one before restoring it. Returning to chat keeps the autosaved text. Close the page only after it shows **Autosaved**. Unaccepted suggestions are temporary. Private drafts expire after 30 days without edits.
+
+For a document, choose **Save as document** and confirm its destination and audience. For a Protocol, review the static checks and choose **Open editor** to continue with an unpublished draft.
 
 ## Write with Aira
 

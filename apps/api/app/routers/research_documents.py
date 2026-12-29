@@ -54,6 +54,7 @@ from app.routers.research_materials import (
 )
 from app.services.browser_paths import project_browser_path
 from app.services.document_browse import date_bounds
+from app.services.document_listing import project_location, updated_order, visible_documents
 from app.services.document_edit_drafts import LIFETIME
 from app.services.knowledge import (
     assert_research_file_upload_quota,
@@ -64,7 +65,6 @@ from app.services.knowledge import (
 )
 from app.services.meetings import (
     authorize_meeting,
-    meeting_read_condition,
     require_shareable_meeting_source,
 )
 from app.services.research_document_archive import (
@@ -88,6 +88,7 @@ def _project_document_url(lab, project, document_id: UUID) -> str | None:
 
 
 class DocumentCreate(DocumentContent):
+    aira_draft_revision: int | None = Field(default=None, ge=1)
     id: UUID = Field(default_factory=uuid4)
     scope_type: ResearchLogScope
     lab_id: UUID | None = None
@@ -319,10 +320,7 @@ def browse_query(scopes, q, kind, date_from, date_to, time_zone, user_id):
     start, end = date_bounds(date_from, date_to, time_zone)
     # Filter the union before counting, sorting or paging. Empty IN sets match nothing.
     locations = [
-        and_(
-            ResearchLogEntry.scope_type == ResearchLogScope.PROJECT,
-            ResearchLogEntry.project_id.in_([s.project_id for s in scopes if s.project]),
-        ),
+        project_location([s.project_id for s in scopes if s.project]),
         and_(
             ResearchLogEntry.scope_type == ResearchLogScope.LAB,
             ResearchLogEntry.lab_id.in_([
@@ -334,19 +332,12 @@ def browse_query(scopes, q, kind, date_from, date_to, time_zone, user_id):
         and_(*_scope_conditions(ResearchLogEntry, s))
         for s in scopes if s.scope_type == ResearchLogScope.PERSONAL
     )
-    filters = [
-        or_(*locations),
-        ResearchLogEntry.archived_at.is_(None),
-    ]
-    if user_id is not None:
-        filters.append(meeting_read_condition(user_id))
     q = q.strip()
-    if any(s.project for s in scopes) and not q and kind != "meeting":
-        filters.append(
-            ~select(Meeting.document_id)
-            .where(Meeting.document_id == ResearchLogEntry.id)
-            .exists()
-        )
+    query = visible_documents(
+        locations, user_id,
+        include_meetings=bool(q) or kind == "meeting" or not any(s.project for s in scopes),
+    )
+    filters = []
     if q:
         filters.append(
             or_(
@@ -360,11 +351,7 @@ def browse_query(scopes, q, kind, date_from, date_to, time_zone, user_id):
         filters.append(ResearchLogEntry.occurred_at >= start)
     if end:
         filters.append(ResearchLogEntry.occurred_at < end)
-    return (
-        select(ResearchLogEntry, ResearchDocument)
-        .join(ResearchDocument, ResearchDocument.id == ResearchLogEntry.id)
-        .where(*filters)
-    )
+    return query.where(*filters)
 
 
 @router.get("/calendar")
@@ -440,14 +427,10 @@ async def list_documents(
     total = await db_session.scalar(select(func.count()).select_from(query.subquery()))
     rows = (
         await db_session.execute(
-            query.order_by(
-                (
-                    ResearchLogEntry.occurred_at
-                    if order == "recorded"
-                    else ResearchLogEntry.updated_at
-                ).desc(),
-                ResearchLogEntry.id.desc(),
-            )
+            query.order_by(*(
+                (ResearchLogEntry.occurred_at.desc(), ResearchLogEntry.id.desc())
+                if order == "recorded" else updated_order()
+            ))
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -528,12 +511,75 @@ async def list_documents(
     }
 
 
+async def _home_documents(db, user, scope_type):
+    """Only working documents and live private edits, never mere visits."""
+    entry = ResearchLogEntry
+    draft = ResearchDocumentEditDraft
+    edited_at = func.coalesce(draft.updated_at, entry.updated_at)
+    query = (
+        select(
+            entry.id, entry.scope_type, entry.lab_id, entry.project_id,
+            ResearchDocument.state, edited_at.label("edited_at"),
+            func.coalesce(draft.content["title"].as_string(), entry.title).label("title"),
+        )
+        .join(ResearchDocument, ResearchDocument.id == entry.id)
+        .outerjoin(
+            draft,
+            (draft.document_id == entry.id)
+            & (draft.user_id == user.id)
+            & (draft.updated_at > datetime.now(UTC) - LIFETIME),
+        )
+        .where(
+            entry.created_by_user_id == user.id,
+            entry.archived_at.is_(None),
+            or_(entry.scope_type != "personal", entry.owner_user_id == user.id),
+            or_(ResearchDocument.state == "draft", draft.document_id.is_not(None)),
+            ~select(Meeting.document_id).where(Meeting.document_id == entry.id).exists(),
+        )
+        .order_by(edited_at.desc(), entry.id)
+        .limit(100)
+    )
+    if scope_type:
+        query = query.where(entry.scope_type == scope_type)
+    if config.is_single_lab:
+        query = query.where(or_(
+            entry.scope_type == ResearchLogScope.PERSONAL,
+            entry.lab_id.in_(select(Lab.id).where(Lab.uid == config.SINGLE_LAB_UID)),
+        ))
+    items = []
+    for row in await db.execute(query):
+        try:
+            scope = await _scope_context(
+                db, user, scope_type=ResearchLogScope(row.scope_type),
+                lab_id=row.lab_id, project_id=row.project_id, capability="log.write",
+            )
+        except HTTPException as exc:
+            if exc.status_code not in {403, 404}:
+                raise
+            continue
+        location = scope.project or scope.lab
+        items.append({
+            "id": str(row.id),
+            "title": row.title,
+            "state": row.state,
+            "updated_at": row.edited_at,
+            "project_id": row.project_id,
+            "scope_name": location.name if location else None,
+        })
+        if len(items) == 5:
+            break
+    return {"items": items}
+
+
 @router.get("/recent")
 async def recent_documents(
     current_user: CurrentUser,
     db_session: DBSession,
     scope_type: ResearchLogScope | None = None,
+    for_home: bool = False,
 ):
+    if for_home:
+        return await _home_documents(db_session, current_user, scope_type)
     rows = (
         await db_session.execute(
             select(ResearchLogEntry, ResearchDocument)
@@ -614,6 +660,16 @@ async def protocol_sources(
 async def create_document(
     params: DocumentCreate, current_user: CurrentUser, db_session: DBSession
 ):
+    if params.aira_draft_revision:
+        from app.services import aira_drafts
+        # Consume exactly the preview the owner confirmed. A lost response may retry
+        # with the same document id after the transaction has already committed.
+        await db_session.scalar(select(User.id).where(User.id == current_user.id).with_for_update())
+        if not await db_session.get(ResearchDocument, params.id):
+            row = await aira_drafts.checked(db_session, current_user, params.id, params.aira_draft_revision)
+            if row.kind != "document" or (row.project_id and params.project_id not in (None, row.project_id)):
+                raise aira_drafts.unavailable()
+            await db_session.delete(row)
     entry, doc = await create_document_in_transaction(params, current_user, db_session)
     await db_session.commit()
     return await _payload(db_session, current_user, entry, doc)
@@ -986,6 +1042,17 @@ async def _editing_draft(db, user, document_id):
         await db.flush()
         return None
     return draft
+
+
+async def writing_content(db, user, entry, edit_token):
+    """Use a working copy only when its owner explicitly supplied its current token."""
+    if edit_token is None:
+        return entry.title, entry.body
+    draft = await _editing_draft(db, user, entry.id)
+    _require_edit_token(draft, edit_token)
+    if draft.base_revision != entry.revision:
+        raise HTTPException(409, "Review the earlier working copy first.")
+    return draft.content["title"], draft.content["body"]
 
 
 def _require_edit_token(draft, token):

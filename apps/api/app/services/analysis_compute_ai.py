@@ -15,10 +15,10 @@ import re
 from typing import Any, Literal
 from uuid import UUID
 
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.libs.masterbrain import aira_structured_proposal
+from app.libs.aira_engine import aira_structured_proposal
 from app.services.analysis_ai import (
     LongText,
     ObservationText,

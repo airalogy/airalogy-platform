@@ -93,9 +93,13 @@ from app.services.access_control import (
     resolve_resource_access,
     resolve_structured_access,
 )
+from app.services.aira_context import measure_turn
 from app.services.chat_models import enabled_chat_model_types
 from app.services.knowledge import authorize_knowledge_item, snapshot_knowledge
 from app.services.model_usage import create_usage_context
+from app.services.aira_history import PreviewHistory
+from app.services.aira_tool_history import evidence_digest
+from app.libs.aira_engine import aira_structured_proposal
 from app.services.research_action_outputs import (
     action_output_digest,
     action_output_payload,
@@ -291,6 +295,7 @@ class AiraResearchTaskDraftRequest(BaseModel):
     research_question: str = Field(min_length=1, max_length=20_000)
     locale: Literal["zh-CN", "en-US"] | None = None
     additional_constraints: str = Field(default="", max_length=20_000)
+    continuation: UUID | None = None
     autonomy_level: Literal[
         "assisted", "bounded_autopilot", "autonomous_within_policy"
     ] = "assisted"
@@ -2195,16 +2200,29 @@ async def draft_research_task_with_aira(
     # Do not keep a database transaction open across the model provider call.
     await db_session.commit()
     try:
-        async with asyncio.timeout(90):
-            output = await generate_research_task_draft(
-                research_question=params.research_question,
-                locale=params.locale,
-                additional_constraints=params.additional_constraints,
-                autonomy_level=params.autonomy_level,
-                catalog=catalog,
-                model_name=model_name,
-                usage_context=usage_context,
-            )
+        with measure_turn() as measured:
+            async with asyncio.timeout(90):
+                history = PreviewHistory(
+                    model_name, "task", current_user.id, project.id,
+                    params.autonomy_level, evidence_digest(catalog),
+                )
+
+                async def summarize(prompt, limit):
+                    return await aira_structured_proposal(
+                        prompt, model_name, usage_context=usage_context, max_response_bytes=limit,
+                    )
+
+                await history.resume(params.continuation, summarize)
+                output = await generate_research_task_draft(
+                    **({"history": history.messages()} if history.turns else {}),
+                    research_question=params.research_question,
+                    locale=params.locale,
+                    additional_constraints=params.additional_constraints,
+                    autonomy_level=params.autonomy_level,
+                    catalog=catalog,
+                    model_name=model_name,
+                    usage_context=usage_context,
+                )
     except TimeoutError as exc:
         raise HTTPException(504, "Aira task drafting timed out") from exc
     except ValueError as exc:
@@ -2228,7 +2246,10 @@ async def draft_research_task_with_aira(
     # Re-resolve every selected object and executor after generation. Catalog or
     # permission changes fail closed before the draft is returned to the user.
     await _validate_task_draft(db_session, current_user, draft)
+    continuation = await history.advance(params.research_question, output.title)
     return {
+        **({"continuation": continuation} if continuation else {}),
+        **({"context_window": measured[0]} if measured else {}),
         "draft": draft.model_dump(mode="json", exclude_none=True),
         "rationale": output.rationale,
         "assumptions": output.assumptions,

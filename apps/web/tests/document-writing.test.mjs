@@ -88,3 +88,35 @@ test("document selections fail closed if the editor is stale or the normalized t
   assert.deepEqual(aimdVisualSelection("a a", visual("a a"), x => x), { from: 2, to: 3 })
   assert.throws(() => aimdVisualSelection("a  a", visual("a a"), x => x), /Cannot map/)
 })
+
+test("section removal shows the exact heading and checks the rest of the source", async () => {
+  const { prepareWritingChange } = await loadUtility("documentSelection")
+  const prepareSectionRemoval = (source, after, removed) => prepareWritingChange(source, after, { removed })
+  const before = "## 🙂\n\nA [1]\n\n"
+  const removed = "## Details\n\nB [2]\n\n"
+  const after = "## Discussion\n\nC [3]"
+  const range = [Array.from(before).length, Array.from(before + removed).length]
+  const source = before + removed + after
+  const change = prepareSectionRemoval(source, before + after, range)
+  assert.deepEqual(changedText(change), { before: removed, after: "" })
+  assert.equal(applyAimdChange(before + after, change, true), source)
+  assert.throws(() => prepareSectionRemoval(source, `${before}Different`, range), RangeError)
+  assert.throws(() => prepareSectionRemoval(source, "", [0, Array.from(source).length]), RangeError)
+})
+
+test("named edits preview complete sentences and cannot change text on either side", async () => {
+  const { prepareWritingChange } = await loadUtility("documentSelection")
+  const prefix = "## 🙂\n\nKeep [1]\n\n## Tasks\n\n"
+  const body = "林澄查日志，许舟复核录像。"
+  const edited = "- 林澄查日志\n- 许舟复核录像。"
+  const suffix = "\n\n## Notes\n\nKeep [2]"
+  const source = prefix + body + suffix
+  const after = prefix + edited + suffix
+  const scope = { revised_section: [Array.from(prefix).length, Array.from(prefix + body).length] }
+  const change = prepareWritingChange(source, after, scope)
+  assert.deepEqual(changedText(change), { before: body, after: edited })
+  assert.equal(applyAimdChange(after, change, true), source)
+  assert.throws(() => prepareWritingChange(source, after.slice(1), scope), RangeError)
+  assert.throws(() => prepareWritingChange(source, after.slice(0, -1), scope), RangeError)
+  assert.throws(() => prepareWritingChange(source, after, scope, { from: 1, to: 2 }), RangeError)
+})

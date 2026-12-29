@@ -18,7 +18,7 @@ WORKDIR /builder/apps/api
 # Install backend dependencies from the locked uv dependency graph.
 COPY --from=dependency-inputs /inputs/ ./
 COPY apps/api/README.md ./
-COPY packages/masterbrain/pyproject.toml packages/masterbrain/README.md packages/masterbrain/LICENSE /builder/packages/masterbrain/
+COPY packages/aira-engine/pyproject.toml packages/aira-engine/README.md packages/aira-engine/LICENSE /builder/packages/aira-engine/
 
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv
 
@@ -26,9 +26,9 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv
 ARG UV_CONCURRENT_DOWNLOADS=8
 RUN --mount=type=cache,id=airalogy-api-uv,target=/root/.cache/uv \
     UV_LINK_MODE=copy UV_HTTP_TIMEOUT=300 \
-    uv sync --frozen --no-dev --no-install-project --no-install-package masterbrain --no-editable
+    uv sync --frozen --no-dev --no-install-project --no-install-package aira-engine --no-editable
 
-COPY packages/masterbrain/src /builder/packages/masterbrain/src
+COPY packages/aira-engine/src /builder/packages/aira-engine/src
 RUN --mount=type=cache,id=airalogy-api-uv,target=/root/.cache/uv \
     UV_LINK_MODE=copy UV_HTTP_TIMEOUT=300 \
     uv sync --frozen --no-dev --no-install-project --no-editable

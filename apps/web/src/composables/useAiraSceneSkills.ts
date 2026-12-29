@@ -1,3 +1,4 @@
+import type { ReviewWindow } from "@/service/api/activity-review"
 import type { ChatAction, ChatScene } from "@/utils/aira-chat-actions"
 import type { ChatSkillDispatch } from "@airalogy/components/chat/composables/types"
 import type { RouteLocationRaw } from "vue-router"
@@ -6,12 +7,12 @@ import { organizationUid } from "@/service/request/organization"
 import { useAuthStore } from "@/store/modules/auth"
 import { useInstanceStore } from "@/store/modules/instance"
 import { useOrganizationModules } from "@/store/modules/organizationModules"
-import { chatActions, matchChatAction, needsSkillSelection, teamHeatmap } from "@/utils/aira-chat-actions"
+import { chatActions, matchChatAction, needsSkillSelection } from "@/utils/aira-chat-actions"
 import { defineStore } from "pinia"
 import { useRoute, useRouter } from "vue-router"
 import { useWorkspaceAira } from "./useWorkspaceAira"
 
-interface Context { lab?: string, project?: string, visible?: boolean }
+export interface Context { lab?: string, project?: string, visible?: boolean }
 
 // A prompt can contain unpublished research. Carry it to one page in memory.
 export const useAiraSkillHandoff = defineStore("aira-skill-handoff", () => {
@@ -96,42 +97,45 @@ export function useAiraSceneSkills(scene: ChatScene, scope: () => Context = () =
     ? chatActions(scene, instance.aiEnabled).filter(action => features.allows(action.id) && (scene !== "project" || projectSkills.value?.has(action.id)))
     : [])
 
-  function targetFor(action: ChatAction, text: string): RouteLocationRaw {
-    const { labUid, projectUid } = scene === "project" ? route.params : {}
-    if (action === "protocol-draft") {
-      return { name: "protocol-editor", params: { labUid, projectUid, protocolUid: "new" }, query: { show_ai_create: "true" } }
+  function fullCalendar(window: ReviewWindow): RouteLocationRaw {
+    const { labUid, projectUid } = route.params
+    const query = {
+      period: "custom",
+      from: window.date_from,
+      to: window.date_to,
+      member: window.members?.join(","),
+      team: window.members === null ? "1" : undefined,
     }
-    if (action === "research-task-draft") {
-      return projectUid
-        ? { name: "project-research", params: { labUid, projectUid } }
-        : { name: "research-tasks" }
-    }
-    if (action === "activity-review" || action === "activity-heatmap") {
-      const team = action === "activity-heatmap" && teamHeatmap(text) ? "1" : undefined
-      if (projectUid)
-        return { name: "project-members", params: { labUid, projectUid }, query: { view: "activity", team } }
-      return {
-        name: "activity-review",
-        query: {
-          lab: scope().lab,
-          project: scope().project,
-          org: organizationUid.value || undefined,
-          team,
-        },
-      }
-    }
-    return action satisfies never
+    return scene === "project"
+      ? { name: "project-members", params: { labUid, projectUid }, query: { ...query, view: "activity" } }
+      : { name: "activity-review", query: { ...query, lab: window.lab_id, project: window.project_id || undefined, org: organizationUid.value || undefined } }
   }
-  async function open(action: ChatAction, text = "") {
+
+  type Inline = (action: ChatAction, text: string) => void
+  function open(action: ChatAction, inline: Inline, text = "") {
     if (!actions.value.some(item => item.id === action))
       return false
-    const opened = await handoff.open(action, targetFor(action, text), text)
+    inline(action, text)
+    return true
+  }
+
+  // A validated in-memory draft can only reach the editor after a user click.
+  async function editProtocol(name: string, content: string) {
+    if (!actions.value.some(a => a.id === "protocol-draft"))
+      return false
+    const { labUid, projectUid } = scene === "project" ? route.params : {}
+    const opened = await handoff.open("protocol-draft", {
+      name: "protocol-editor",
+      params: { labUid, projectUid, protocolUid: "new" },
+      query: { aira_draft: "1" },
+    }, JSON.stringify({ name, content }))
     if (opened && panel)
       panel.visible.value = false
     return opened
   }
 
-  const dispatch: ChatSkillDispatch = async (text, { signal, model }) => {
+  const canDraftMinutes = computed(() => features.enabled("meetings") && instance.aiEnabled && projectSkills.value?.has("project-conversation") === true)
+  const dispatch = async (text: string, { signal, model }: Parameters<ChatSkillDispatch>[1], inline: Inline, meeting?: () => void) => {
     const before = sceneVersion
     await instance.whenOrganizationAIReady()
     if (!projectSkills.value && discovery)
@@ -140,7 +144,7 @@ export function useAiraSceneSkills(scene: ChatScene, scope: () => Context = () =
       return true
     const direct = matchChatAction(text, actions.value)
     if (direct)
-      return open(direct, text)
+      return open(direct, inline, text)
     if (!actions.value.length || !instance.aiEnabled || !needsSkillSelection(text))
       return false
     let choice: string | null = null
@@ -160,10 +164,14 @@ export function useAiraSceneSkills(scene: ChatScene, scope: () => Context = () =
     }
     if (signal.aborted || before !== sceneVersion || !visible())
       return true
+    if (meeting && choice === "project-conversation" && canDraftMinutes.value) {
+      meeting()
+      return false
+    }
     const action = actions.value.find(item => item.id === choice)
-    return action ? open(action.id, text) : false
+    return action ? open(action.id, inline, text) : false
   }
-  const canDraftMinutes = computed(() => features.enabled("meetings") && instance.aiEnabled && projectSkills.value?.has("project-conversation") === true)
   const canAnswerProject = computed(() => instance.aiEnabled && projectSkills.value?.has("project-question") === true)
-  return { actions, open, dispatch, canDraftMinutes, canAnswerProject }
+  const canDraftDocument = computed(() => canAnswerProject.value && projectSkills.value?.has("survey-note-draft") === true)
+  return { actions, open, dispatch, scope, fullCalendar, editProtocol, canDraftMinutes, canAnswerProject, canDraftDocument }
 }

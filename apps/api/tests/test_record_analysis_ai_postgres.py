@@ -16,7 +16,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException, Response
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from sqlalchemy import delete, func, select, update
 
 from app.config import config

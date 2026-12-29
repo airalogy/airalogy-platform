@@ -27,9 +27,9 @@ function affected(file) {
     return ["docs"]
   if (/^apps\/web\/src\/|^tests\/e2e\/specs\/[\w-]+\.spec\.ts$/.test(file))
     return ["frontend", "browser"]
-  if (/^packages\/(?:components|composables|shared|masterbrain-vue|masterbrain-client)\/src\//.test(file))
+  if (/^packages\/(?:components|composables|shared|aira-vue|aira-client)\/src\//.test(file))
     return ["frontend", "browser"]
-  if (/^packages\/masterbrain(?:\/(?:src|tests)\/|-client\/schema\/)/.test(file))
+  if (/^packages\/(?:aira-engine\/(?:src|tests)\/|aira-client\/schema\/)/.test(file))
     return ["frontend", "backend", "integration", "browser"]
   if (/^apps\/api\/(?:app|tests)\//.test(file)) {
     if (/auth|permission|security|migration|config|settings|startup|executor|main\.py/i.test(file))

@@ -8,7 +8,7 @@ Airalogy Platform Community Edition 是 Airalogy 面向自托管场景的研究�
 - 适合自托管的认证方式：默认使用 email/password 注册和登录，不要求部署方配置短信供应商。
 - 以 Protocol 为中心的科研流程：创建和管理基于 AIMD 的 Protocol，记录结构化实验数据，并让 Protocol / Record 数据持续受 schema 约束。
 - Protocol Workflow：把多个 Protocol 连接成流程，配置节点、边和起始 Protocol，并通过后端持久化执行状态。
-- AI 辅助：配置模型供应商密钥后，通过已发布的 Masterbrain 包提供对话、Protocol 辅助、Record 上下文和 Workflow 支持。
+- AI 辅助：配置模型供应商密钥后，通过已发布的 Aira 包提供对话、Protocol 辅助、Record 上下文和 Workflow 支持。
 - Protocol Editor 与 Recorder：在浏览器中编辑 Protocol 代码、元数据、变量、文件和记录表单。
 - File Storage Bridge：Protocol 和 Record 中保存稳定的 `FileId`，后端再解析到真实文件位置。
 - 托管对象存储：默认使用本地/自托管 MinIO，也可以通过配置切换托管上传到阿里云 OSS。
@@ -31,7 +31,7 @@ Community Edition 已包含多个 Protocol 组合成 Workflow 所需的前后端
 
 ### 可控的 AI 集成
 
-AI 能力是可选的，取决于部署方配置的模型供应商密钥。平台默认通过已发布的 Masterbrain 包在后端集成 AI 能力，自托管部署不需要默认依赖额外的私有 AI 服务。
+AI 能力是可选的，取决于部署方配置的模型供应商密钥。平台默认通过已发布的 Aira 包在后端集成 AI 能力，自托管部署不需要默认依赖额外的私有 AI 服务。
 
 ### 不强制依赖短信供应商
 

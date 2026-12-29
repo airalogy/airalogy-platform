@@ -157,6 +157,7 @@
       :generate-aimd="generateProtocolAimd"
       :extract-instruction-file="extractProtocolInstructionFile"
       :initial-name="sourceProtocolName"
+      :source-project="sourceKnowledge?.project_id"
       :initial-instruction="sourceKnowledgeInstruction || chatInstruction"
       :create-protocol="handleCreateAiProtocol"
     />
@@ -671,6 +672,15 @@ async function loadKnowledgeSource() {
 onMounted(async () => {
   // Set up protocol state
   selectedOption.value = "upload-zip"
+
+  if (route.query.aira_draft === "1") {
+    await instanceStore.whenOrganizationAIReady()
+    const draft = handoff.take("protocol-draft")
+    if (draft && instanceStore.aiEnabled) {
+      await handleCreateAiProtocol(JSON.parse(draft))
+      return
+    }
+  }
 
   // Open the requested guided creation flow when arriving from a creation entry.
   if (route.query.show_ai_create === "true")

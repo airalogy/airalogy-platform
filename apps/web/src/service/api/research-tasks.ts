@@ -1,3 +1,4 @@
+import type { ContextUsage } from "@airalogy/components/chat/modules/context-window"
 import type { AnalysisComputeContract } from "./analysis-compute"
 import type { KnowledgeKind } from "./knowledge"
 import type { ResearchAutonomyPolicySnapshot } from "./research-autonomy-policies"
@@ -917,6 +918,7 @@ export interface ResearchTaskDraft {
 }
 
 export interface AiraResearchTaskDraftRequest {
+  continuation?: string
   project_id: string
   research_question: string
   locale?: I18n.LangType
@@ -925,6 +927,8 @@ export interface AiraResearchTaskDraftRequest {
 }
 
 export interface AiraResearchTaskDraftResponse {
+  continuation?: string
+  context_window?: ContextUsage
   draft: ResearchTaskDraft
   rationale: string
   assumptions: string[]
@@ -1073,9 +1077,10 @@ export function previewResearchTask(payload: ResearchTaskDraft) {
   })
 }
 
-export function draftResearchTaskWithAira(payload: AiraResearchTaskDraftRequest) {
+export function draftResearchTaskWithAira(payload: AiraResearchTaskDraftRequest, signal?: AbortSignal) {
   return getData<AiraResearchTaskDraftResponse>({
     url: airaSkillPath("research-task-draft"),
+    signal,
     // Allow the API's 90-second model deadline to return a useful error.
     timeout: 100_000,
     metadata: { noRetry: true, showError: false },
@@ -1085,7 +1090,7 @@ export function draftResearchTaskWithAira(payload: AiraResearchTaskDraftRequest)
 }
 
 export function createResearchTask(payload: ResearchTaskDraft & { preview_digest: string }) {
-  return getData<ResearchTaskDetail>({ url: "/research-tasks", method: "POST", data: payload })
+  return getData<ResearchTaskDetail>({ url: "/research-tasks", method: "POST", data: payload, metadata: { noRetry: true } })
 }
 
 export function fetchResearchTasks(params: {

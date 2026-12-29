@@ -173,6 +173,7 @@ declare global {
     export type ChatContext = ChatRecordContext | ChatProtocolContext | ChatDocumentContext
 
     export interface ChatSession {
+      contextWindow?: import("../chat/modules/context-window").ContextUsage
       organizationModel?: string
       memorySummariesResolved?: boolean
       memoryDisabled?: boolean

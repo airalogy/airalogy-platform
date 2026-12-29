@@ -14,6 +14,42 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Fixed Aira missing details from other sections on follow-up questions. Short documents keep all readable text available. Aira checks more of a long document when evidence is insufficient. Review a named section in full before accepting a rewrite that leaves the rest untouched.
+
+- Fixed Aira Canvas offering a summary instead of an edit after a follow-up. Polish and Shorten now request revisions directly. Preview removal of a named section with its inline citations, and check whether a suggestion was applied or undone.
+
+- Review and edit Aira document and Protocol drafts in one Canvas. Compare private versions, accept or reject a proposed passage, and undo an accepted edit. Protocols are checked again before opening the unpublished editor.
+- **Breaking change for integrations.** The Python import is now `aira_engine`. Use `@airalogy/aira-client`, `@airalogy/aira-vue`, `pnpm aira:*`, prompt ID `aira` and header `X-Aira-Operation-Id`. The [upgrade procedure](docs/en/single-lab-deployment.md#upgrade) migrates existing Aira settings after a successful health check. Update separately hosted AI services in the same maintenance window.
+
+- Aira privately autosaves document, meeting, research task and protocol drafts in chat. Resume a draft or restore an earlier version within 30 days of the last change. Sharing, creation and execution still require separate confirmation.
+
+- Ask Aira for a document or select **Turn into document** to preview, copy, edit and revise a draft in chat. Trim the discussion, add sources and check citations. Confirm the destination and audience to create the document and get a link in the same conversation.
+
+- The home page’s “Ask Aira” button uses the same sparkle icon as the sidebar, shows when Aira is open and provides a larger touch target on phones.
+
+- Aira can compare papers, knowledge, documents, protocols, Records and saved analysis results in project answers. Pin sources with `@` or choose a search with `/`. Citations distinguish PDF passages, abstracts and metadata. Reopening a conversation rechecks access.
+
+- Aira lists recently updated project documents in the same order as the Documents tab. Each result links to the document and shows its last update. Empty searches no longer display a verified source badge.
+
+- Aira can answer follow-ups using prior findings from the same document version and read more when needed. Section links are collapsed below each answer. Project questions and meeting drafts can continue beyond eight turns. Aira summarizes older exchanges as conversations grow and preserves saved messages.
+
+- Aira adapts its conversation to the open document, meeting, work or protocol page. Draft and revise protocols in chat, then open the editor explicitly. A compact ring shows the last reported model input relative to its configured budget. Hover, focus or tap for details.
+
+- Work reviews, interactive activity heatmaps and research task drafts now stay in Aira chat. Inspect sources, save a personal report or preview and confirm task creation. Reopening tool history checks access again.
+
+- Document questions send with one click and preserve other unsent text. Aira chooses what to read in both the reader and editor, and you can ask it to read the entire document.
+
+- Start research keeps the current Aira chat and unsent text in both workspace and project conversations.
+
+- Aira document replies and revisions use a copy icon with feedback on just the selected message.
+
+- Document conversations and co-writing in Aira can read relevant sections or the entire document in batches. Follow live reading progress, jump to cited sections, and preview targeted revisions to long documents.
+
+- Aira controls now require an available model in the active workspace. Removed placeholder sources from the chat reference menu.
+- Continue working shows up to three recent Record drafts, documents in progress and open issues you have worked on and still own or collaborate on. It hides when empty. Sidebar shortcuts and to-dos remain independent.
+
+- Project Aira now reports search and verification progress, supports stopping and retrying requests, and groups citations alongside work summaries. Ask Aira about a document in the side panel, add optional references, and preview additions before saving them to your private draft. Document details now live in the reader toolbar.
+
 - Switching panels within the same issue after a reload now preserves unsent progress without prompting to leave.
 
 - Keep edits to shared and submitted documents private until Done editing. Finishing or discarding removes the working copy immediately. Inactive copies expire after 30 days.
@@ -60,7 +96,7 @@ Component versions may differ when only the backend or frontend changes. The pro
 - Split local, PR, main and release verification. Nightly regression includes dedicated single-organization and single-lab browser coverage.
 - Keep the English organization label readable on 320 px screens with Aira enabled.
 - Aira can summarize current project work by owner and status without counting earlier updates again. The summary identifies ties and omits rankings for incomplete lists.
-- Masterbrain now uses Pydantic AI for streaming chat, project search and structured writing, with the OpenAI SDK for compatible services. Each model round records usage separately. Platform still checks access and verifies references.
+- Aira now uses Pydantic AI for streaming chat, project search and structured writing, with the OpenAI SDK for compatible services. Each model round records usage separately. Platform still checks access and verifies references.
 - Rebuild the API and Protocol executor together. LiteLLM, LangChain and LangGraph are no longer included. Migrate custom Protocols that import those packages before upgrading. Existing conversations and usage records are preserved.
 
 - AIMD Editor and Recorder share a collapsible **Aa** formatting toolbar. Comments, reviews and work updates start with compact tools hidden. Documents and meeting notes start expanded on larger screens. The browser remembers the choice for each writing context and screen size. Work descriptions now support AIMD formatting. A version-specific Milkdown listener patch prevents delayed updates from accessing a disposed view after a quick mode switch. Meeting documents capture the last edit before upload, and the retry button waits for the upload to finish.

@@ -325,9 +325,11 @@ export async function* createChatStream(url: string, body: Record<string, any>, 
         const { type, data } = JSON.parse(eventData) || {}
 
         // Handle meta events
-        if (type === "meta" && data.chat_id) {
-          responseData.chatId = data.chat_id
-          responseData.id = data.chat_id
+        if (type === "meta" && data) {
+          if (data.chat_id) {
+            responseData.chatId = data.chat_id
+            responseData.id = data.chat_id
+          }
           modelName = typeof data.model === "string" ? data.model : modelName
 
           const chatEvent: ChatEvent = {
@@ -674,9 +676,11 @@ export async function* postNewChat(payload: {
           const parsedData = JSON.parse(data)
           const { type, data: eventData } = parsedData
 
-          if (type === "meta" && eventData.chat_id) {
-            responseData.chatId = eventData.chat_id
-            responseData.id = eventData.chat_id
+          if (type === "meta" && eventData) {
+            if (eventData.chat_id) {
+              responseData.chatId = eventData.chat_id
+              responseData.id = eventData.chat_id
+            }
             yield { type: "meta", data: eventData }
           }
           else if (type === "message" && eventData) {

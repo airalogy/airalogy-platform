@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from app.config import config
 from app.database import DBSession
-from app.libs.masterbrain import field_input_chat
+from app.libs.aira_engine import field_input_chat
 from app.models.chat import (
     Chat,
     ChatModel,

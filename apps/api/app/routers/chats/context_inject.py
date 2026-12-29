@@ -2,7 +2,7 @@ import json
 import uuid
 from typing import Any
 
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from sqlalchemy import and_, select
 
 from app.database import DBSession

@@ -31,7 +31,7 @@ deploy/single-lab/state
 **/.ruff_cache
 **/*.egg-info
 **/vendor
-packages/masterbrain/build
+packages/aira-engine/build
 **/local-file
 **/*.pem
 **/*.key

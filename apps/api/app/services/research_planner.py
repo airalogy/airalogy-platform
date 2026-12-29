@@ -9,10 +9,10 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
-from masterbrain.usage import UsageContext
+from aira_engine.usage import UsageContext
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.libs.masterbrain import aira_action_proposal
+from app.libs.aira_engine import aira_action_proposal
 from app.services.research_compute_contracts import (
     MAX_AIRA_SOURCE_BYTES,
     MAX_INPUT_ASSETS,

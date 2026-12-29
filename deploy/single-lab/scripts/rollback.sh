@@ -48,7 +48,7 @@ if [[ -n "$previous_db" ]]; then
 fi
 export_snapshot_identity "$previous_snapshot"
 export AIRALOGY_PROTOCOL_EXECUTOR_IMAGE="$(env_value_from "$previous_snapshot" AIRALOGY_PROTOCOL_EXECUTOR_IMAGE)"
-"$SCRIPT_DIR/restore.sh" "$backup_path" --yes
+"$SCRIPT_DIR/restore.sh" "$backup_path" --yes --rollback-config
 activate_deployment_snapshot "$previous_snapshot" "$previous_release_manifest" "$previous_release_metadata"
 verify_running_release
 sed -i.bak 's/^STATUS=.*/STATUS=rolled_back/' "$state_file"

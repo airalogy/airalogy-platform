@@ -59,8 +59,14 @@ for (const width of [1440, 876, 390]) {
     const trigger = page.getByTestId("home-aira")
     const panel = page.getByRole(width >= 900 ? "complementary" : "dialog", { name: "Aira", exact: true })
     const input = panel.getByTestId("chat-input").locator("[contenteditable=true]")
+    await expect(trigger).toHaveAccessibleName("问问 Aira")
+    await expect(trigger).toHaveAttribute("aria-expanded", "false")
+    await expect(trigger).toBeInViewport({ ratio: 1 })
+    if (width === 390)
+      expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await trigger.click()
     await expect(input).toBeVisible()
+    await expect(trigger).toHaveAttribute("aria-expanded", "true")
     await expect(panel.getByTestId("chat-model")).toHaveText("qwen3.5-plus")
     await expect(panel.getByRole("button", { name: "qwen3.5-plus" })).toHaveCount(0)
     const bounds = await panel.boundingBox()
@@ -82,8 +88,15 @@ for (const width of [1440, 876, 390]) {
     await page.keyboard.press("Escape")
     await expect(panel).toBeHidden()
     await expect(trigger).toBeFocused()
+    await expect(trigger).toHaveAttribute("aria-expanded", "false")
     await trigger.click()
     await expect(input).toHaveText(question)
+    if (width >= 900) {
+      await trigger.click()
+      await expect(panel).toBeHidden()
+      await trigger.click()
+      await expect(input).toHaveText(question)
+    }
     await panel.getByTestId("chat-submit").click()
     await expect(panel.getByText(answer, { exact: true })).toBeVisible()
     await expect(page).toHaveURL(url)
@@ -110,6 +123,26 @@ for (const width of [1440, 876, 390]) {
     }
   })
 }
+
+test("Home keeps Ask Aira beside the greeting in both languages on phones", async ({ page }, testInfo) => {
+  await mockAIEnabled(page, () => true, { 2: "qwen3.5-plus" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/home")
+  const header = page.getByTestId("task-workbench").locator("header").first()
+  const trigger = page.getByTestId("home-aira")
+  await expect(page.getByTestId("workbench-loading")).toHaveCount(0)
+  for (const label of ["问问 Aira", "Ask Aira"]) {
+    if (label === "Ask Aira")
+      await changeHeaderLanguage(page, "English")
+    await expect(trigger).toHaveAccessibleName(label)
+    const heading = (await header.getByRole("heading", { level: 1 }).boundingBox())!
+    const button = (await trigger.boundingBox())!
+    expect(button.x).toBeGreaterThan(heading.x + heading.width)
+    expect(button.y).toBeLessThan(heading.y + heading.height)
+    await expect(trigger).toBeInViewport({ ratio: 1 })
+    await header.screenshot({ path: testInfo.outputPath(`home-header-${label}.png`) })
+  }
+})
 
 test("Aira resizes its drawer and dock and shows the selected server model", async ({ page }, testInfo) => {
   await mockAIEnabled(page, () => true, { 1: "qwen3.5-flash", 4: "gpt-4.1" })
@@ -258,6 +291,69 @@ test("Home Aira respects the organization AI switch", async ({ page }) => {
   await page.unrouteAll({ behavior: "wait" })
   await expect(page.getByTestId("home-aira")).toHaveCount(0)
   await expect(page.getByTestId("header-aira")).toHaveCount(0)
+})
+
+test("Home hides Aira when the switch is on but no model is available", async ({ page }) => {
+  await mockAIEnabled(page, () => true, {})
+  await page.goto("/home")
+  await expect(page.getByTestId("home-project-workspaces")).toBeVisible()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByTestId("home-aira")).toHaveCount(0)
+    await expect(page.getByTestId("header-aira")).toHaveCount(0)
+    await expect(page.getByTestId("home-plan")).toHaveCount(0)
+  }
+})
+
+test("Continue working excludes delegated visits and shows at most three personal items", async ({ page }) => {
+  const issue = (title: string, rank: number) => ({
+    id: "project",
+    uid: "quickstart",
+    name: "Quickstart",
+    lab_uid: "dev_lab",
+    lab_name: "Development",
+    visited_at: new Date(Date.now() - rank * 60000).toISOString(),
+    pinned_id: null,
+    target: {
+      kind: "project",
+      section: "work",
+      title,
+      finished: false,
+      route: { name: "project-work", params: { labUid: "dev_lab", projectUid: "quickstart" }, query: { item: randomUUID() } },
+    },
+  })
+  const delegated = issue("已交给其他同事", 0)
+  const mine = [1, 2, 3, 4].map(rank => issue(`我的事项 ${rank}`, rank))
+  let count = 1
+  await page.route("**/api/workspace/draft-destinations", route => route.fulfill({ json: { items: [] } }))
+  await page.route("**/api/workspace/recent-projects**", route => route.fulfill({ json: { items: [delegated] } }))
+  await page.route("**/api/workspace/unfinished-work**", route => route.fulfill({
+    json: { items: [delegated, ...mine], home_items: mine.slice(0, count).reverse() },
+  }))
+  await page.route("**/api/research-documents/recent**", route => route.fulfill({ json: { items: [] } }))
+  await page.goto("/home")
+  await expect(page.getByTestId("home-project-workspaces")).toBeVisible({ timeout: 30000 })
+  for (const size of [1, 4, 0]) {
+    if (count !== size) {
+      count = size
+      await page.evaluate(() => window.dispatchEvent(new Event("workspace-work-changed")))
+    }
+    const section = page.getByTestId("home-continue")
+    if (!size) {
+      await expect(section).toHaveCount(0)
+      await expect(page.getByTestId("home-project-workspaces")).toBeVisible()
+      continue
+    }
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      const cards = section.getByTestId("home-continue-item")
+      await expect(cards).toHaveCount(Math.min(3, size))
+      await expect(cards.first()).toContainText("我的事项 1")
+      await expect(section).not.toContainText("已交给其他同事")
+      await expect(section).not.toContainText("我的事项 4")
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+    }
+  }
 })
 
 test("project document work resumes directly and pins share the existing project list", async ({ page }, testInfo) => {

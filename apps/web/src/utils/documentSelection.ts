@@ -106,6 +106,31 @@ export function prepareAimdChange(before: string, replacement: string, selection
   return { from, to, before, after }
 }
 
+/** Retain the entire named section in the review, even if only a few words changed. */
+export function prepareWritingChange(
+  source: string,
+  after: string,
+  scope: { removed?: number[] | null, revised_section?: number[] | null },
+  selection?: AimdSelection,
+): AimdChange {
+  const section = scope.removed ?? scope.revised_section
+  if (!section)
+    return prepareAimdChange(source, after, selection)
+  if (selection || (scope.removed && scope.revised_section))
+    throw new RangeError("Conflicting edit ranges")
+  const [start, end] = section
+  const points = Array.from(source)
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end || end > points.length || !after.trim())
+    throw new RangeError("Invalid section range")
+  const from = points.slice(0, start).join("").length
+  const to = from + points.slice(start, end).join("").length
+  const tail = source.slice(to)
+  const size = after.length - from - tail.length
+  if (!after.startsWith(source.slice(0, from)) || !after.endsWith(tail) || (scope.removed ? size !== 0 : size <= 0))
+    throw new RangeError("Unexpected changes outside section")
+  return { before: source, after, from, to }
+}
+
 export function applyAimdChange(current: string, change: AimdChange, undo = false): string {
   if (current !== (undo ? change.after : change.before))
     throw new RangeError("Stale Markdown change")

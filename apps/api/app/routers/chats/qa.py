@@ -9,8 +9,9 @@ from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import config
+from app.services.aira_context import measure_turn, window_info
 from app.database import DBSession
-from app.libs.masterbrain import chat_qa_language
+from app.libs.aira_engine import chat_qa_language
 from app.models.chat import (
     Chat,
     ChatContext,
@@ -109,7 +110,7 @@ async def send_qa_chat_message(
 
     if params.chat_id is not None:
         chat = await Chat.find(db_session, id=params.chat_id, with_for_update=True)
-        if chat.user_id != current_user.id:
+        if chat.user_id != current_user.id or chat.type != ChatType.QA:
             raise HTTPException(status_code=400, detail="Permission denied")
     else:
         chat = Chat(
@@ -549,6 +550,7 @@ async def send_qa_chat_message(
                 "model": chat.model.get("name"),
                 "memory_disabled": memory_disabled,
                 "memory": memory_meta,
+                "context_window": window_info(chat.model["name"]),
             },
         }
         yield f"data: {json.dumps(meta_data, ensure_ascii=False)}\n\n"
@@ -580,18 +582,22 @@ async def send_qa_chat_message(
 
         full_response = ""
         try:
-            async for chunk in original_stream:
-                # 累积响应内容
-                full_response += chunk
-                # 将块转发给客户端
-                chunk_message = {
-                    "type": "message",
-                    "data": {
-                        "index": response_message_index,
-                        "message": {"content": chunk},
-                    },
-                }
-                yield f"data: {json.dumps(chunk_message, ensure_ascii=False)}\n\n"
+            with measure_turn() as measured:
+                async for chunk in original_stream:
+                    # 累积响应内容
+                    full_response += chunk
+                    # 将块转发给客户端
+                    chunk_message = {
+                        "type": "message",
+                        "data": {
+                            "index": response_message_index,
+                            "message": {"content": chunk},
+                        },
+                    }
+                    yield f"data: {json.dumps(chunk_message, ensure_ascii=False)}\n\n"
+            if measured:
+                info = {"type": "meta", "data": {"context_window": measured[0]}}
+                yield f"data: {json.dumps(info, ensure_ascii=False)}\n\n"
         except Exception as exc:
             logger.exception(
                 "QA model stream failed for chat %s using model %s",
