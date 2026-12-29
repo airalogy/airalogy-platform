@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
 - Fixed Aira missing details from other sections on follow-up questions. Short documents keep all readable text available. Aira checks more of a long document when evidence is insufficient. Review a named section in full before accepting a rewrite that leaves the rest untouched.
 
 - Fixed Aira Canvas offering a summary instead of an edit after a follow-up. Polish and Shorten now request revisions directly. Preview removal of a named section with its inline citations, and check whether a suggestion was applied or undone.
