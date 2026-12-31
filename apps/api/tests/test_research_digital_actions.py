@@ -499,6 +499,11 @@ def test_eligible_executor_users_are_project_permission_filtered(monkeypatch):
         scalars=AsyncMock(
             return_value=SimpleNamespace(all=lambda: [eligible_user, blocked_user])
         ),
+        execute=AsyncMock(
+            return_value=SimpleNamespace(
+                all=lambda: [(eligible_user.id, "Team runner"), (blocked_user.id, "Team viewer")]
+            )
+        ),
     )
     require_access = AsyncMock()
     has_access = AsyncMock(
@@ -518,7 +523,7 @@ def test_eligible_executor_users_are_project_permission_filtered(monkeypatch):
     )
 
     assert result == {
-        "items": [{"id": str(eligible_user.id), "username": "runner", "name": "Runner"}]
+        "items": [{"id": str(eligible_user.id), "username": "runner", "name": "Team runner"}]
     }
     require_access.assert_awaited_once_with(
         db_session,

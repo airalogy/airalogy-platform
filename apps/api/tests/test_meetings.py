@@ -894,6 +894,7 @@ def test_team_member_lists_use_the_resource_organization():
     asyncio.run(run())
 
 
+@integration
 def test_organization_display_name_scope_permissions_and_research_identity():
     async def run():
         async with database() as sessions:
