@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from sqlalchemy import or_, select
 
+from app.services.display_names import member_name, names_for
 from app.models.lab import LabRole, LabUser
 from app.models.project import ProjectUser
 from app.models.protocol import Protocol
@@ -35,11 +36,12 @@ async def approver_candidates(db, user, project):
         await db.scalars(
             select(User)
             .where(or_(User.id.in_(members), User.id.in_(managers), User.id == user.id))
-            .order_by(User.name, User.id)
+            .order_by(member_name(project.lab_id), User.id)
         )
     ).all()
+    names = await names_for(db, project.lab_id, candidates)
     return [
-        {"id": candidate.id, "name": candidate.name, "username": candidate.username}
+        {"id": candidate.id, "name": names[candidate.id], "username": candidate.username}
         for candidate in candidates
         if await has_research_capability(
             db, user=candidate, project=project, capability="research.approve"

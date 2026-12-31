@@ -5,24 +5,24 @@
         {{ $t("page.login.register.profileTitle") }}
       </h3>
       <p class="text-gray-600">
-        {{ $t("page.login.register.profileHelper") }}
+        {{ assignedName ? $t("common.invitedMemberName") : $t("page.login.register.profileHelper") }}
       </p>
     </div>
 
     <n-form ref="formRef" :model="model" :rules="rules" size="large" :show-label="false">
-      <n-form-item path="displayName">
+      <n-form-item v-if="!assignedName" path="displayName">
         <n-tooltip trigger="focus" placement="top-start" class="max-w-70%">
           <template #trigger>
             <n-input
               v-model:value="model.displayName"
               class="form__input"
               :minlength="1"
-              :maxlength="32"
+              :maxlength="64"
               show-count
-              :placeholder="$t('page.login.common.displayNamePlaceholder')"
+              :placeholder="single ? $t('common.accountFullName') : $t('page.login.common.displayNamePlaceholder')"
             />
           </template>
-          {{ $t("page.login.register.displayNameHintShort") }}
+          {{ single ? $t("common.accountNameHint") : $t("page.login.register.displayNameHintShort") }}
         </n-tooltip>
       </n-form-item>
 
@@ -80,6 +80,8 @@ interface FormModel {
 }
 
 interface Props {
+  assignedName?: boolean
+  single?: boolean
   modelValue: FormModel
   loading?: boolean
   nextLabel?: string
@@ -113,21 +115,10 @@ const rules: Record<keyof FormModel, App.Global.FormRule[]> = {
   displayName: [
     defaultRequiredRule,
     {
+      whitespace: true,
       min: 1,
-      max: 26,
-      message: $t("form.displayName.length", { field: $t("page.login.common.displayNamePlaceholder"), min: 1, max: 26 }),
-      trigger: ["change", "blur"],
-    },
-    {
-      validator: (rule, value, callback) => {
-        if (/^[_-]|[_-]$/.test(value)) {
-          return new Error($t("form.displayName.hyphenEdges"))
-        }
-        if (/[_-]{2,}/.test(value)) {
-          return new Error($t("form.displayName.hyphenConsecutive"))
-        }
-        return true
-      },
+      max: 64,
+      message: $t("form.displayName.length", { field: $t("common.accountFullName"), min: 1, max: 64 }),
       trigger: ["change", "blur"],
     },
   ],

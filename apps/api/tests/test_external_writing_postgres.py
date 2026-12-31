@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -9,8 +10,13 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from app.config import config
-from app.models.external_access import ExternalAccessPolicy
-from app.models.research_document import ResearchDocument
+from sqlalchemy import select, update
+
+from app.models.external_access import ExternalAccessPolicy, ExternalAudit, ExternalGrant
+from app.models.lab import LabUser
+from app.models.project import ProjectRole, ProjectUser
+from app.models.research_document import ResearchDocument, ResearchDocumentEditDraft, ResearchDocumentSubmission
+from app.routers import research_documents as docs
 from app.models.research_log import ResearchLogEntry
 from app.services.meeting_transcript import import_original
 from app.services.meeting_workspace import sources
@@ -274,4 +280,205 @@ def test_project_document_creation_and_pinned_work_delivery():
             assert (await call(http, token, "set_project_work_review_state", **close)).status_code == 200
             assert (await call(http, token, "get_project_work", id=task)).json()["state"] == "done"
 
+    asyncio.run(scenario())
+
+
+def test_private_connection_summary_and_settings_target():
+    async def scenario():
+        async with database() as sessions, client(sessions) as http:
+            scope = await seed(sessions)
+            owner = await grant(http, scope, scopes=["documents:read"])
+            member = await grant(http, scope, user=scope.analyst, scopes=["documents:read"])
+            summary_path = "/external-access/grants/summary"
+            ref = member["grant"]["id"][:8]
+            private = await http.get(summary_path, params={"reference": ref}, headers=browser(scope.analyst))
+            assert private.headers["cache-control"] == "no-store"
+            assert private.json()["connection"] == {
+                k: member["grant"][k] for k in ("id", "name", "revoked_at", "expires_at")
+            }
+            assert (await http.get(
+                summary_path, params={"reference": ref}, headers=browser(scope.owner)
+            )).json() == {"connection": None}
+            assert (await http.get(
+                summary_path, params={"reference": "invalid"}, headers=browser(scope.analyst)
+            )).status_code == 422
+            # A copied settings link never adds another user's grants to the dashboard.
+            other_dashboard = await http.get(
+                "/external-access/dashboard", headers=browser(scope.owner),
+                params={"focus_grant": member["grant"]["id"]},
+            )
+            assert [g["id"] for g in other_dashboard.json()["grants"]] == [owner["grant"]["id"]]
+            member_path = "/external-access/grants/" + member["grant"]["id"]
+            assert (await http.delete(member_path, headers=browser(scope.analyst))).status_code == 200
+            revoked = await http.get(summary_path, params={"reference": ref}, headers=browser(scope.analyst))
+            assert revoked.json()["connection"]["revoked_at"]
+
+            # Two UUIDs sharing a prefix must not cause an unrelated grant to be selected.
+            async with sessions() as db:
+                original = await db.get(ExternalGrant, UUID(member["grant"]["id"]))
+                db.add(ExternalGrant(
+                    id=UUID(ref + uuid4().hex[8:]), project_id=scope.project.id, user_id=scope.analyst.id,
+                    token_hash=uuid4().hex, token_prefix="test", name="Other connection",
+                    scopes=original.scopes, auth_version=original.auth_version,
+                    created_at=datetime.now(UTC), expires_at=original.expires_at,
+                ))
+                await db.commit()
+            ambiguous = await http.get(summary_path, params={"reference": ref}, headers=browser(scope.analyst))
+            assert ambiguous.json() == {"connection": None}
+            focused = await http.get(
+                "/external-access/dashboard", headers=browser(scope.analyst),
+                params={"focus_grant": member["grant"]["id"]},
+            )
+            assert focused.json()["grants"][0]["id"] == member["grant"]["id"]
+
+    asyncio.run(scenario())
+
+
+def test_independent_member_connections_revision_provenance_and_restore():
+    async def scenario():
+        async with database() as sessions, client(sessions) as http:
+            scope = await seed(sessions)
+            read = ["documents:read"]
+            create = "create_project_document"
+            revise = "update_project_document"
+            both = [*read, "documents:create:direct", "documents:update:direct"]
+            owner = await grant(http, scope, scopes=both)
+            member = await grant(http, scope, user=scope.analyst, scopes=both)
+            first = dict(request_id=str(uuid4()), title="Shared plan", body="# Original\n\nFirst", submit=True)
+            assert owner["token"] != member["token"]
+            for user, connection in ((scope.owner, owner), (scope.analyst, member)):
+                dashboard = (await http.get("/external-access/dashboard", headers=browser(user))).json()
+                assert [g["id"] for g in dashboard["grants"]] == [connection["grant"]["id"]]
+                context = (await call(http, connection["token"], "access_context")).json()
+                assert context["user"]["id"] == str(user.id)
+                assert set(context["writing_tools"]) == {create, revise}
+            other = (await call(http, owner["token"], create, **first)).json()
+            http.headers.update(delegated(member["token"]))
+            async with streamable_http_client("http://test/mcp", http_client=http) as (r, w, _):
+                async with ClientSession(r, w) as agent:
+                    await agent.initialize()
+                    assert {create, revise} <= {t.name for t in (await agent.list_tools()).tools}
+                    v1 = (await agent.call_tool(create, first)).structuredContent
+                    assert v1["id"] != other["id"]
+                    patch = dict(document_id=v1["id"], expected_revision=1, request_id=str(uuid4()),
+                                 body="# Revised\n\nSecond", submit=True)
+                    assert (await agent.call_tool(revise, {**patch, "document_id": other["id"]})).isError
+                    assert (await agent.call_tool(revise, {**patch, "body": "{{var|temperature: }}"})).isError
+                    v2 = (await agent.call_tool(revise, patch)).structuredContent
+                    assert v2["id"] == v1["id"] and v2["evidence"]["version"] == "2"
+                    assert v2["state"] == "submitted" and v2["submission_id"] != v1["submission_id"]
+                    assert (await agent.call_tool(revise, patch)).structuredContent == v2
+                    assert (await agent.call_tool(revise, {**patch, "body": "different"})).isError
+                    assert (await agent.call_tool(revise, {**patch, "request_id": str(uuid4())})).isError
+                    current = (await agent.call_tool("read_context_asset", {
+                        "kind": "document", "id": v1["id"],
+                    })).structuredContent
+                    assert current["body"] == patch["body"] and current["revision"] == 2
+            del http.headers["Authorization"]
+            patch.update(expected_revision=2, request_id=str(uuid4()), body="Third")
+            assert (await call(http, owner["token"], revise, **patch)).status_code == 404
+            member_path = "/external-access/grants/" + member["grant"]["id"]
+            assert (await http.delete(member_path, headers=browser(scope.owner))).status_code == 404
+            assert (await http.delete(member_path, headers=browser(scope.analyst))).status_code == 200
+            assert (await call(http, member["token"], revise, **patch)).status_code in (401, 403)
+            assert (await call(http, owner["token"], "access_context")).status_code == 200
+            identity = UUID(v1["id"])
+            async with sessions() as db:
+                rows = (await docs.document_revisions(identity, scope.owner, db))["items"]
+                assert [r["revision"] for r in rows] == [2, 1]
+                for row in rows:
+                    source = row["snapshot"]["external_write"]
+                    assert source["username"] == scope.analyst.username and not source["confirmed"]
+                    assert source["connection"] == member["grant"]["id"][:8]
+                    assert str(row["created_by_user_id"]) == str(scope.analyst.id)
+                    assert member["token"] not in str(row)
+                await db.execute(
+                    update(LabUser).where(
+                        LabUser.user_id == scope.analyst.id, LabUser.lab_id == scope.lab.id
+                    ).values(alias="Team Author")
+                )
+                for pinned in (None, 1):
+                    history = (await docs.document_revisions(identity, scope.owner, db, pinned))["items"]
+                    assert len(history) == (2 if pinned is None else 1)
+                    for version in history:
+                        assert version["external_author_name"] == "Team Author"
+                        original = next(r for r in rows if r["revision"] == version["revision"])
+                        assert version["snapshot"] == original["snapshot"]
+                        assert version["snapshot"]["external_write"]["name"] != "Team Author"
+                events = (await db.scalars(select(ExternalAudit).where(
+                    ExternalAudit.grant_id == UUID(member["grant"]["id"]),
+                    ExternalAudit.event == "document.revision",
+                ).order_by(ExternalAudit.created_at))).all()
+                assert [e.detail["revision"] for e in events] == [1, 2]
+                assert all(e.user_id == scope.analyst.id and e.detail["document_id"] == v1["id"] for e in events)
+                assert patch["body"] not in str(events[1].detail)
+                request = docs.RevisionRequest(expected_revision=2)
+                preview = await docs.restore_document(identity, 1, request, scope.analyst, db)
+                request.preview_digest = preview["preview_digest"]
+                await docs.restore_document(identity, 1, request, scope.analyst, db)
+                restored = (await docs.document_revisions(identity, scope.analyst, db))["items"]
+                assert [r["revision"] for r in restored] == [3, 2, 1]
+                pinned = await docs.document_revisions(identity, scope.analyst, db, revision=1)
+                assert pinned["items"] == [restored[-1]]
+                assert not (await docs.document_revisions(identity, scope.analyst, db, revision=4))["items"]
+                assert "external_write" not in restored[0]["snapshot"]
+                assert restored[0]["snapshot"]["body"] == first["body"]
+                submissions = (await db.scalars(select(ResearchDocumentSubmission).where(
+                    ResearchDocumentSubmission.document_id == identity,
+                ).order_by(ResearchDocumentSubmission.source_revision))).all()
+                assert [s.snapshot["content"]["body"] for s in submissions] == [first["body"], "# Revised\n\nSecond"]
+    asyncio.run(scenario())
+
+
+def test_document_update_scope_role_and_working_copy_guards():
+    async def scenario():
+        async with database() as sessions, client(sessions) as http:
+            scope = await seed(sessions)
+            user = scope.analyst
+            read, create, revise = "documents:read", "documents:create:direct", "documents:update:direct"
+            writer = await grant(http, scope, user=user, scopes=[read, create])
+            reader = await grant(http, scope, user=user, scopes=[read])
+            editor = await grant(http, scope, user=user, scopes=[read, revise])
+            new = dict(request_id=str(uuid4()), title="Sample", body="One")
+            for token in (reader["token"], editor["token"]):
+                assert (await call(http, token, "create_project_document", **new)).status_code == 403
+            item = (await call(http, writer["token"], "create_project_document", **new)).json()
+            change = dict(document_id=item["id"], request_id=str(uuid4()), body="Two", expected_revision=1)
+            tool = "update_project_document"
+            for token in (reader["token"], writer["token"]):
+                assert (await call(http, token, tool, **change)).status_code == 403
+            for target in (
+                {"project_id": str(scope.project.id), "scopes": [revise]},
+                {"organization_id": str(scope.lab.id), "project_coverage": "accessible", "scopes": [read, revise]},
+            ):
+                denied = await http.post("/external-access/grants", headers=browser(user),
+                                         json={"name": "Invalid", "expires_in_days": 1, **target})
+                assert denied.status_code == 422
+            key = (UUID(item["id"]), user.id)
+            async with sessions() as db:
+                db.add(ResearchDocumentEditDraft(
+                    document_id=key[0], user_id=key[1], token=uuid4(), base_revision=1,
+                    updated_at=datetime.now(UTC), content={"body": "private"},
+                ))
+                await db.commit()
+            denied = await call(http, editor["token"], tool, **change)
+            assert denied.status_code == 409 and "finish_or_discard" in denied.text
+            async with sessions() as db:
+                draft = await db.get(ResearchDocumentEditDraft, key)
+                assert draft.content["body"] == "private"
+                await db.delete(draft)
+                await db.commit()
+            result = (await call(http, editor["token"], tool, **change)).json()
+            assert result["state"] == "draft" and result["revision"] == 2
+            async with sessions() as db:
+                await db.execute(update(ProjectUser).where(
+                    ProjectUser.project_id == scope.project.id, ProjectUser.user_id == user.id,
+                ).values(role=ProjectRole.VIEWER))
+                await db.commit()
+            assert (await call(http, editor["token"], tool, **change)).status_code == 403
+            for extra in (create, revise):
+                denied = await http.post("/external-access/grants", headers=browser(user), json={
+                    "name": "Viewer", "project_id": str(scope.project.id), "scopes": [read, extra],
+                })
+                assert denied.status_code == 403
     asyncio.run(scenario())

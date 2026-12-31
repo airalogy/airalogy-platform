@@ -24,6 +24,7 @@
 <script setup lang="ts">
 import type { TabPaneProps, TabsProps } from "naive-ui/es/tabs"
 import type { StyleValue } from "vue"
+import { useNameScope } from "@/composables/useAccountName"
 import { useRouterPush } from "@/composables/useRouterPush"
 import GlobalContent from "@/layouts/modules/global-content/index.vue"
 
@@ -37,6 +38,7 @@ interface IProps {
 const props = defineProps<IProps>()
 
 const route = useRoute()
+const { profileQuery } = useNameScope()
 const activeTab = ref<string>(route.name as string)
 
 const { routerPushByKey } = useRouterPush()
@@ -44,7 +46,9 @@ function handleTabChange(key: App.Global.TabKey) {
   const username = route.params.username
   routerPushByKey(
     key,
-    typeof username === "string" ? { params: { username } } : undefined,
+    typeof username === "string"
+      ? { params: { username }, query: profileQuery.value }
+      : undefined,
   )
 }
 

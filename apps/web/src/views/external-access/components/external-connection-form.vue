@@ -2,6 +2,7 @@
 import type { ExternalDashboard } from "@/service/api/external-access"
 import type { ProjectTarget } from "./project-coverage"
 import { createExternalGrant } from "@/service/api/external-access"
+import { useAuthStore } from "@/store/modules/auth"
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
 import { copyToClip } from "@airalogy/shared/utils"
@@ -9,13 +10,14 @@ import DocumentCreationOption from "./document-creation-option.vue"
 import ExternalGuideLink from "./external-guide-link.vue"
 import GrantDuration from "./grant-duration.vue"
 import MeetingUploadMode from "./meeting-upload-mode.vue"
-import { canRegisterAndLink, contractReceiptScopes, coveredProjects, directDocumentScope, directMeetingScope, directProtocolScope, eligibleScope, externalScopes, isDirectScope, projectMeetingScopes, projectTarget, protocolAuthorScopes, scopeForTarget, scopeLabel } from "./project-coverage"
+import { canRegisterAndLink, contractReceiptScopes, coveredProjects, directDocumentScope, directDocumentScopes, directDocumentUpdateScope, directMeetingScope, directProtocolScope, eligibleScope, externalScopes, isDirectScope, projectMeetingScopes, projectTarget, protocolAuthorScopes, scopeForTarget, scopeLabel } from "./project-coverage"
 import ProjectCoveragePicker from "./project-coverage-picker.vue"
 import ProtocolPublishMode from "./protocol-publish-mode.vue"
 
 const props = defineProps<{ projects: ExternalDashboard["projects"], organizations?: ExternalDashboard["organizations"], projectId?: string, failed: boolean }>()
 const emit = defineEmits<{ created: [] }>()
 const message = useClosableMessage()
+const auth = useAuthStore()
 const route = useRoute()
 const name = ref("")
 const projectId = ref<string | null>(props.projectId || null)
@@ -31,7 +33,9 @@ const checking = ref(false)
 const connectionStatus = ref("")
 const connectionFailed = ref(false)
 const endpoint = `${window.location.origin}/api/mcp`
-const command = `codex mcp add airalogy --url ${JSON.stringify(endpoint)} --bearer-token-env-var AIRALOGY_PLATFORM_TOKEN`
+const connectionRef = ref("")
+const tokenVariable = computed(() => `AIRALOGY_PLATFORM_TOKEN_${connectionRef.value.toUpperCase()}`)
+const command = computed(() => `codex mcp add airalogy-${connectionRef.value} --url ${JSON.stringify(endpoint)} --bearer-token-env-var ${tokenVariable.value}`)
 const organizationMode = ref(false)
 const organizationId = ref<string | null>(null)
 const organization = computed(() => props.organizations?.find(org => org.id === organizationId.value))
@@ -57,6 +61,7 @@ const presets: Record<string, string[]> = {
   register: ["projects:find", "projects:create"],
   cash: ["cash:read"],
   contractReceipt: contractReceiptScopes,
+  documents: ["documents:read"],
   writing: ["collaboration:read", "review:read", "writing:assist"],
   collaborate: ["collaboration:read", "collaboration:write"],
   read: ["protocols:read", "records:read"],
@@ -67,6 +72,8 @@ const scopeOptions = computed(() => externalScopes.filter(scope => !isDirectScop
   .map(scope => ({ label: scopeLabel(scope), value: scope })))
 const firstTask = computed(() => {
   const scopes = selectedScopes.value
+  if (scopes.includes(directDocumentUpdateScope))
+    return $t("externalAccess.firstDocumentUpdate")
   if (scopes.includes(directDocumentScope))
     return $t("externalAccess.firstProjectDocument")
   if (scopes.includes(directProtocolScope))
@@ -83,6 +90,8 @@ const firstTask = computed(() => {
     return $t("externalAccess.firstOrganizationTask")
   if (scopes.some(scope => scope.startsWith("cash:")))
     return $t("externalAccess.firstCashTask")
+  if (scopes.includes("documents:read"))
+    return $t("externalAccess.firstDocumentRead")
   return $t("externalOnboarding.firstTask")
 })
 const permissionUnavailable = computed(() => (organizationMode.value ? organization.value : destinations.value.length > 0) && selectedScopes.value.some(scope => !allowed(scope)))
@@ -122,7 +131,7 @@ watch(selectedScopes, (scopes) => {
   if (!protocolAuthorScopes.every(s => scopes.includes(s)))
     required.delete(directProtocolScope)
   if (!scopes.includes("documents:read"))
-    required.delete(directDocumentScope)
+    directDocumentScopes.forEach(scope => required.delete(scope))
   if (!scopes.includes("meetings:upload"))
     required.delete(directMeetingScope)
   if (scopes.includes("collaboration:write") || scopes.includes("transcripts:search"))
@@ -147,6 +156,7 @@ async function create() {
   try {
     const result = await createExternalGrant({ name: name.value.trim(), ...(organizationMode.value ? { organization_id: organizationId.value! } : projectTarget(target.value, projectId.value)), scopes: selectedScopes.value, expires_in_days: days.value! })
     issuedProject.value = organizationMode.value ? organization.value!.name : target.value.mode === "accessible" ? $t("accountSettings.ongoingProjects") : destinations.value.map(p => p.name).join(", ")
+    connectionRef.value = result.grant.id.slice(0, 8)
     token.value = result.token
     emit("created")
   }
@@ -202,6 +212,14 @@ onBeforeUnmount(dismiss)
 
 <template>
   <div class="min-w-0 space-y-4" data-testid="external-connection-setup">
+    <div class="min-w-0">
+      <p class="break-words font-medium">
+        {{ $t("externalAccess.grantAccount", { user: auth.userInfo.username }) }}
+      </p>
+      <p class="mt-1 text-sm color-text-secondary">
+        {{ $t("externalAccess.personalConnection") }}
+      </p>
+    </div>
     <p class="text-sm color-text-secondary">
       {{ $t("externalOnboarding.steps") }} <external-guide-link v-if="props.projectId" />
     </p>
@@ -242,7 +260,10 @@ onBeforeUnmount(dismiss)
         </div>
       </n-form-item>
       <n-form-item v-else :label="$t('externalOnboarding.purpose')">
-        <div class="grid w-full gap-2 sm:grid-cols-2">
+        <div class="grant-presets grid w-full min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+          <n-button data-testid="external-preset-documents" :disabled="!allowed('documents:read')" :aria-pressed="preset === 'documents'" :type="preset === 'documents' ? 'primary' : 'default'" :secondary="preset === 'documents'" @click="applyPreset('documents')">
+            {{ $t("externalAccess.documentPreset") }}
+          </n-button>
           <n-button data-testid="external-preset-writing" :disabled="!presets.writing.every(allowed)" :aria-pressed="preset === 'writing'" :type="preset === 'writing' ? 'primary' : 'default'" @click="applyPreset('writing')">
             {{ $t("externalWriting.preset") }}
           </n-button>
@@ -252,10 +273,10 @@ onBeforeUnmount(dismiss)
           <n-button :disabled="!allowed('meetings:upload')" :aria-pressed="preset === 'meetingUpload'" :type="preset === 'meetingUpload' ? 'primary' : 'default'" @click="applyPreset('meetingUpload')">
             {{ $t("externalAccess.meetingUpload") }}
           </n-button>
-          <n-button v-if="canRegisterAndLink(destinations, target.mode === 'accessible')" data-testid="external-preset-contract-receipt" :aria-pressed="preset === 'contractReceipt'" :type="preset === 'contractReceipt' ? 'primary' : 'default'" :secondary="preset === 'contractReceipt'" class="min-h-12 h-auto! whitespace-normal! py-2!" @click="applyPreset('contractReceipt')">
+          <n-button v-if="canRegisterAndLink(destinations, target.mode === 'accessible')" data-testid="external-preset-contract-receipt" :aria-pressed="preset === 'contractReceipt'" :type="preset === 'contractReceipt' ? 'primary' : 'default'" :secondary="preset === 'contractReceipt'" @click="applyPreset('contractReceipt')">
             {{ $t("externalAccess.contractReceiptPreset") }}
           </n-button>
-          <n-button v-for="kind in ['collaborate', 'read', 'analyze', 'author', ...(allowed('cash:read') ? ['cash'] : [])]" :key="kind" :data-testid="`external-preset-${kind}`" :aria-pressed="preset === kind" :type="preset === kind ? 'primary' : 'default'" :secondary="preset === kind" class="min-h-12 h-auto! whitespace-normal! py-2!" :disabled="(kind === 'analyze' && !allowed('records:export')) || (kind === 'author' && !allowed('protocols:candidate'))" @click="applyPreset(kind)">
+          <n-button v-for="kind in ['collaborate', 'read', 'analyze', 'author', ...(allowed('cash:read') ? ['cash'] : [])]" :key="kind" :data-testid="`external-preset-${kind}`" :aria-pressed="preset === kind" :type="preset === kind ? 'primary' : 'default'" :secondary="preset === kind" :disabled="(kind === 'analyze' && !allowed('records:export')) || (kind === 'author' && !allowed('protocols:candidate'))" @click="applyPreset(kind)">
             {{ $t(kind === 'cash' ? 'externalAccess.readCash' : kind === 'collaborate' ? 'externalOnboarding.collaborate' : kind === 'read' ? 'externalOnboarding.read' : kind === 'analyze' ? 'externalOnboarding.analyze' : 'externalOnboarding.author') }}
           </n-button>
         </div>
@@ -318,7 +339,7 @@ onBeforeUnmount(dismiss)
           {{ $t("externalAccess.copyToken") }}
         </n-button>
       </n-alert>
-      <p>{{ $t("externalOnboarding.environmentHint") }}</p>
+      <p class="break-words">{{ $t("externalOnboarding.environmentHint", { variable: tokenVariable }) }}</p>
       <pre class="overflow-auto whitespace-pre-wrap break-all rounded bg-gray-100 p-3 text-sm dark:bg-gray-800">{{ command }}</pre>
       <div class="flex flex-wrap gap-3">
         <n-button @click="copy(command)">
@@ -361,3 +382,15 @@ onBeforeUnmount(dismiss)
     </template>
   </div>
 </template>
+
+<style scoped>
+.grant-presets :deep(.n-button) {
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  padding: 8px 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+</style>

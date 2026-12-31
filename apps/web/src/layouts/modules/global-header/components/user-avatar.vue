@@ -14,7 +14,7 @@
         :src="authStore.userInfo.avatar_url || '/images/avatar_default.svg'"
         color="white"
       />
-      <span v-if="props.sidebar && !props.rail" class="ml-2 min-w-0 flex-1 truncate text-left text-sm font-medium">{{ authStore.userInfo.name || authStore.userInfo.username }}</span>
+      <span v-if="props.sidebar && !props.rail" class="ml-2 min-w-0 flex-1 truncate text-left text-sm font-medium">{{ accountName }}</span>
       <dropdown-icon v-if="!props.rail" class="mx-2 max-sm:hidden" :style="{ color: props.buttonThemeOverrides.textColor }" :expended="isDropdownShow" />
     </button>
   </n-dropdown>
@@ -39,6 +39,7 @@
 <script setup lang="ts">
 import type { ButtonProps } from "naive-ui"
 import type { DropdownMixedOption } from "naive-ui/es/dropdown/src/interface"
+import { useAccountName } from "@/composables/useAccountName"
 import { useRouterPush } from "@/composables/useRouterPush"
 import { useAuthStore } from "@/store/modules/auth"
 import { $t } from "@airalogy/shared/locales"
@@ -64,13 +65,14 @@ interface IProps {
   buttonThemeOverrides?: ButtonProps["themeOverrides"]
 }
 const authStore = useAuthStore()
+const { accountName, profileQuery } = useAccountName()
 const { routerPushByKey } = useRouterPush()
 const isDropdownShow = ref(false)
 
 type DropdownOption = DropdownMixedOption
 
 function renderCustomHeader() {
-  const { avatar_url, username, name } = authStore.userInfo
+  const { avatar_url, username } = authStore.userInfo
   return h(
     "div",
     {
@@ -84,7 +86,7 @@ function renderCustomHeader() {
         color: "transparent",
       }),
       h("div", null, [
-        h("div", null, [h(NText, { depth: 2 }, { default: () => name || username })]),
+        h("div", null, [h(NText, { depth: 2 }, { default: () => accountName.value || username })]),
       ]),
     ],
   )
@@ -147,6 +149,7 @@ async function handleDropdown(key: string | number) {
   else if (key === "user-profile") {
     await routerPushByKey(key, {
       params: { username: authStore.userInfo.username, tab: "summary" },
+      query: profileQuery.value,
     })
   }
   else if (key === "admin-dashboard") {

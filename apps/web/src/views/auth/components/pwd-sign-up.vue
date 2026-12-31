@@ -14,19 +14,20 @@
         :placeholder="emailOptional ? $t('page.login.common.optionalEmail') : $t('page.login.common.emailPlaceholder')"
       />
     </n-form-item>
-    <n-form-item path="displayName">
+    <p v-if="invitation?.has_display_name" class="mb-4 text-sm color-text-secondary">{{ $t("common.invitedMemberName") }}</p>
+    <n-form-item v-else path="displayName">
       <n-tooltip trigger="focus" placement="top-start" class="max-w-70%">
         <template #trigger>
           <n-input
             v-model:value="model.displayName"
             class="form__input"
             :minlength="1"
-            :maxlength="32"
+            :maxlength="64"
             show-count
-            :placeholder="$t('page.login.common.displayNamePlaceholder')"
+            :placeholder="instanceStore.isSingleOrganization ? $t('common.accountFullName') : $t('page.login.common.displayNamePlaceholder')"
           />
         </template>
-        {{ $t("page.login.register.displayNameHint") }}
+        {{ instanceStore.isSingleOrganization ? $t("common.accountNameHint") : $t("page.login.register.displayNameHint") }}
       </n-tooltip>
     </n-form-item>
     <n-form-item ref="usernameRef" path="username">
@@ -174,21 +175,10 @@ const rules: Record<
   displayName: [
     defaultRequiredRule,
     {
+      whitespace: true,
       min: 1,
-      max: 26,
-      message: $t("form.displayName.length", { field: $t("page.login.common.displayNamePlaceholder"), min: 1, max: 26 }),
-      trigger: ["change", "blur"],
-    },
-    {
-      validator: (rule, value, callback) => {
-        if (/^[_-]|[_-]$/.test(value)) {
-          return new Error($t("form.displayName.hyphenEdges"))
-        }
-        if (/[_-]{2,}/.test(value)) {
-          return new Error($t("form.displayName.hyphenConsecutive"))
-        }
-        return true
-      },
+      max: 64,
+      message: $t("form.displayName.length", { field: $t("common.accountFullName"), min: 1, max: 64 }),
       trigger: ["change", "blur"],
     },
   ],
@@ -220,6 +210,7 @@ async function handleSubmit() {
 
   const result = await authStore.signup("email", {
     ...model,
+    displayName: invitation.value?.has_display_name ? "" : model.displayName,
     inviteToken: inviteToken.value || undefined,
   })
   if (result === true)

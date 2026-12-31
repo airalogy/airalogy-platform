@@ -581,7 +581,7 @@ def test_legacy_md_changes_only_on_save_and_restore_creates_an_aimd_revision():
                 )
                 entry.revision = 2
                 doc.format_version = "md.v1"
-                api._save_revision(db, entry, doc, owner, "Legacy plain Markdown")
+                await api._save_revision(db, entry, doc, owner, "Legacy plain Markdown")
                 await db.commit()
                 before = await api.get_document(key, owner, db)
                 assert before["body_format"] == "md" and before["body"] == raw

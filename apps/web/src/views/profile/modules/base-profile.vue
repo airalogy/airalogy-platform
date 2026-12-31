@@ -10,12 +10,13 @@
 
     <template v-if="userInfo">
       <div class="profile__info mt-4">
-        <h1 class="profile__username">
-          {{ userInfo?.name }}
+        <h1 class="profile__username break-words" data-testid="profile-name">
+          {{ accountName }}
         </h1>
         <div class="profile__userid">
-          {{ userInfo?.username }}
+          @{{ userInfo?.username }}
         </div>
+        <div v-if="organization && profileQuery" class="text-sm color-text-secondary break-words">{{ organization }}</div>
         <div v-if="!isCurrentUser" class="profile__alias">
           <span v-if="userAlias" class="profile__alias-text">
             {{ $t("common.userAliasLabel") }}: {{ userAlias }}
@@ -47,6 +48,7 @@
 </template>
 
 <script setup lang="ts">
+import { useAccountName } from "@/composables/useAccountName"
 import { setUserAlias } from "@/service/api/users"
 import UpdateAliasModal from "@/views/labs/modules/lab/UpdateAliasModal.vue"
 import { useClosableMessage } from "@airalogy/composables"
@@ -55,6 +57,7 @@ import { useDialog } from "naive-ui"
 import { useProfileStore } from "../hooks/useProfileStore"
 
 const { userInfo, isCurrentUser } = useProfileStore()!
+const { accountName, organization, profileQuery } = useAccountName(() => userInfo.value)
 const dialog = useDialog()
 const message = useClosableMessage()
 

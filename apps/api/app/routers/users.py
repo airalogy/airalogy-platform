@@ -20,6 +20,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import aliased, selectinload
 
+from app.services.display_names import personal_expression, personal_name, visible_name
 from app.config import config
 from app.services.single_lab import account_for_email, normalize_email
 from app.database import DBSession
@@ -27,6 +28,7 @@ from app.models.activity_time import activity_instant
 from app.models.attachment import Attachment
 from app.models.group import Group, GroupProject, GroupUser
 from app.models.lab import Lab, LabUser
+from app.models.project_guest import OrganizationGuestProfile
 from app.models.project import (
     PROTOCOL_COLLABORATION,
     PermissionType,
@@ -43,7 +45,7 @@ from app.models.project_group import (
 from app.models.protocol import Protocol
 from app.models.record import Record
 from app.models.user import User
-from app.routers.depends import CurrentUser, create_access_token, get_current_user
+from app.routers.depends import CurrentUser, create_access_token, get_current_user, guest_endpoint
 from app.routers.utils import UidStr, check_sms_verify_code, send_sms_verify_code
 from app.services.account_security import bump_auth_version
 from app.services.document_browse import date_bounds
@@ -77,33 +79,43 @@ class UserQueryParams(BaseModel):
 @router.get("")
 async def get_users(
     db_session: DBSession,
+    current_user: CurrentUser,
+    organization_uid: UidStr | None = None,
     page: PositiveInt = Query(1),
     page_size: PositiveInt = Query(10),
     params=Depends(UserQueryParams),
 ):
     where_conditions = User.conditions_from_dict(params.model_dump(exclude_none=True))
+    uid = config.SINGLE_LAB_UID if config.is_single_lab else organization_uid
+    lab_id = select(Lab.id).where(Lab.uid == uid).scalar_subquery()
+    name = visible_name(lab_id, current_user) if uid else personal_expression()
     if params.name_or_email:
         match_str = f"{params.name_or_email}%"
         where_conditions.append(
             or_(
                 User.username.like(match_str),
                 User.email.like(match_str),
+                name.istartswith(params.name_or_email, autoescape=True),
             )
         )
 
     total_count = await User.count(db_session, where_conditions)
 
-    users = await User.all(
-        db_session,
-        where_conditions,
-        page,
-        page_size,
-        options=selectinload(User.avatar_attachment),
+    rows = await db_session.execute(
+        select(User, name)
+        .options(selectinload(User.avatar_attachment))
+        .where(*where_conditions)
+        .order_by(name, User.username)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     )
-    [await user.load_avatar_attachment() for user in users]
-    users = [
-        user.as_dict(only=["id", "username", "name", "avatar_url"]) for user in users
-    ]
+    users = []
+    for user, label in rows:
+        await user.load_avatar_attachment()
+        users.append({
+            **user.as_dict(only=["id", "username", "avatar_url"]),
+            "name": label,
+        })
     return {"data": users, "total_count": total_count}
 
 
@@ -605,6 +617,7 @@ def serialize_user_record_history_item(
     submit_user: User,
     submitted_at: datetime,
     initial_submitted_at: datetime,
+    display_name: str | None = None,
 ):
     protocol.lab_uid = lab.uid
     protocol.project_uid = project.uid
@@ -635,7 +648,7 @@ def serialize_user_record_history_item(
             "sha1": record.hash,
         },
         "data": record.data,
-        "user": submit_user_payload,
+        "user": {**submit_user_payload, "name": display_name or personal_name(submit_user)},
         "lab": {
             "id": lab.id,
             "uid": lab.uid,
@@ -668,6 +681,7 @@ def serialize_user_record_event_item(
     project: Project,
     lab: Lab,
     submit_user: User,
+    display_name: str | None = None,
 ):
     airalogy_record_id = f"airalogy.id.record.{record_id}.v.{record_version}"
     airalogy_protocol_id = (
@@ -691,7 +705,7 @@ def serialize_user_record_event_item(
             "record_num": record_number,
             "sha1": record_hash,
         },
-        "user": submit_user.as_dict(only=["id", "username", "name"]),
+        "user": {"id": submit_user.id, "username": submit_user.username, "name": display_name or personal_name(submit_user)},
         "lab": {
             "id": lab.id,
             "uid": lab.uid,
@@ -969,6 +983,7 @@ async def get_visible_user_record_history(
             Project,
             Lab,
             User,
+            visible_name(Lab.id, current_user),
             submitted_at,
         )
         .join(Protocol, Protocol.id == LatestRecord.protocol_id)
@@ -988,7 +1003,7 @@ async def get_visible_user_record_history(
 
     result = (await db_session.execute(query)).all()
     records = []
-    for record, protocol, project, lab, submit_user, current_time in result:
+    for record, protocol, project, lab, submit_user, display_name, current_time in result:
         initial_time = current_time
         if record.version > 1:
             initial_time = (
@@ -1009,6 +1024,7 @@ async def get_visible_user_record_history(
                 project=project,
                 lab=lab,
                 submit_user=submit_user,
+                display_name=display_name,
                 submitted_at=current_time,
                 initial_submitted_at=initial_time,
             )
@@ -1104,6 +1120,7 @@ async def get_visible_user_record_events(
             Project,
             Lab,
             User,
+            visible_name(Lab.id, current_user),
         )
         .select_from(latest_records_subquery)
         .join(Protocol, Protocol.id == LatestRecord.protocol_id)
@@ -1135,6 +1152,7 @@ async def get_visible_user_record_events(
         project,
         lab,
         submit_user,
+        display_name,
     ) in result[:limit]:
         events.append(
             serialize_user_record_event_item(
@@ -1150,6 +1168,7 @@ async def get_visible_user_record_events(
                 project=project,
                 lab=lab,
                 submit_user=submit_user,
+                display_name=display_name,
             )
         )
 
@@ -1488,8 +1507,10 @@ async def update_user(
         await att.save_file(file=avatar_file.file, length=avatar_file.size)
         current_user.avatar = att.id
 
-    if name:
-        current_user.name = name
+    if name is not None:
+        if not name.strip():
+            raise HTTPException(422, "Name is required")
+        current_user.name = name.strip()
 
     if bio:
         current_user.bio = bio
@@ -1528,6 +1549,43 @@ class UserIdentifierParams(BaseModel):
                 "At least one identifier (username, or id) must be provided"
             )
         return self
+
+
+@router.get("/display-name")
+@guest_endpoint
+async def scoped_profile_name(
+    db_session: DBSession,
+    current_user: CurrentUser,
+    user_id: UUID | None = None,
+    organization_uid: UidStr | None = None,
+):
+    """Resolve a profile label only in a shared organization. Never enumerate affiliations."""
+    uid = config.SINGLE_LAB_UID if config.is_single_lab else organization_uid
+    target = user_id or current_user.id
+    empty = {"name": None, "organization": None}
+    if not uid:
+        return empty
+    if current_user.project_guest:
+        if not config.is_single_lab or target != current_user.id:
+            return empty
+        member = OrganizationGuestProfile
+        label = member.display_name
+    else:
+        member = LabUser
+        label = member.alias
+    query = (
+        select(label, Lab.name)
+        .select_from(member)
+        .join(Lab, Lab.id == member.lab_id)
+        .where(Lab.uid == uid, member.user_id == target)
+    )
+    if target != current_user.id:
+        viewer = aliased(LabUser)
+        query = query.join(viewer, and_(viewer.lab_id == Lab.id, viewer.user_id == current_user.id))
+    row = (await db_session.execute(query)).first()
+    if row and (name := (row[0] or "").strip()):
+        return {"name": name, "organization": row[1]}
+    return empty
 
 
 @router.get("/query")

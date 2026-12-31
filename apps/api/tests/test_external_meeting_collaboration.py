@@ -7,10 +7,13 @@ from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI
+from sqlalchemy import select, update as sql_update
 
 from app.config import config
 from app.database import get_db_session
 from app.libs.external_request_boundary import ExternalRequestBoundary
+from app.models.external_access import ExternalAudit
+from app.models.lab import LabUser
 from app.routers import external_access, meetings, project_work
 from tests.test_external_access_postgres import browser, grant
 from tests.test_external_meeting_uploads import agent
@@ -53,7 +56,8 @@ def test_meeting_collaboration(monkeypatch):
                     "meetings:upload",
                     "meetings:upload:direct",
                 ]
-                token = (await grant(http, seed, scopes=scopes))["token"]
+                credentials = await grant(http, seed, scopes=scopes)
+                token = credentials["token"]
                 mid, task, second = uid(), uid(), uid()
                 async with agent(app, token) as mcp:
 
@@ -167,7 +171,28 @@ def test_meeting_collaboration(monkeypatch):
                         {**reply, "reply_to": None},
                         reject=True,
                     )
+                    async with sessions() as db:
+                        edits = (await db.scalars(select(ExternalAudit).where(
+                            ExternalAudit.user_id == seed.owner.id,
+                            ExternalAudit.event == "work.activity",
+                            ExternalAudit.detail["task_id"].as_string() == str(task),
+                            ExternalAudit.detail["kind"].as_string() == "comment",
+                        ))).all()
+                        assert sorted(e.detail["revision"] for e in edits) == [2, 3]
+                        assert all(str(e.grant_id) == credentials["grant"]["id"] for e in edits)
+                        assert all("body" not in e.detail for e in edits)
+                        await db.execute(sql_update(LabUser).where(
+                            LabUser.lab_id == seed.lab.id, LabUser.user_id == seed.owner.id,
+                        ).values(alias="Team name"))
+                        await db.commit()
                     history = await call("list_project_work_activity", {"id": task})
+                    event = history["events"][0]
+                    assert event["actor"] == event["payload"]["reply_preview"]["actor"] == "Team name"
+                    assert event["actor_account"] == {"id": str(seed.owner.id), "username": seed.owner.username}
+                    assert event["payload"]["external_connection"] == credentials["grant"]["id"][:8]
+                    await call("add_project_work_note", {
+                        **initial, "kind": "progress", "actor_user_id": str(seed.analyst.id),
+                    }, reject=True)
                     assert (
                         history["events"][0]["payload"]["reply_to"]
                         == original["event_id"]

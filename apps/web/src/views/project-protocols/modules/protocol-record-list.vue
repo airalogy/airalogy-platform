@@ -449,7 +449,7 @@ function toTimelineItem(record: unknown, index = 0): ITimelineItem {
   return {
     id: item.airalogy_record_id,
     recordId: item.record_id,
-    operator: metadata.record_current_version_submission_user_id,
+    operator: metadata.record_current_version_submission_name || metadata.record_current_version_submission_user_id,
     operatorId: metadata.record_current_version_submission_user_id,
     operatorUsername: metadata.record_current_version_submission_user_id,
     order: metadata.record_num ?? Math.max(props.total - index, 1),
@@ -556,8 +556,10 @@ const metadataColumns = computed<AimdRecordMetadataColumn[]>(() => [
     key: "submittedBy",
     label: t("page.protocol.records.submittedBy"),
     class: "record-metadata-column record-metadata-column--user",
-    getValue: record =>
-      `@${(record as ProtocolModels.RecordInfo).metadata.record_current_version_submission_user_id}`,
+    getValue: (record) => {
+      const { metadata } = record as ProtocolModels.RecordInfo
+      return metadata.record_current_version_submission_name || `@${metadata.record_current_version_submission_user_id}`
+    },
   },
   {
     key: "recordVersion",

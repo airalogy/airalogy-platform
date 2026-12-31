@@ -69,6 +69,19 @@ def test_signup_params_accept_complete_phone_verification():
     assert params.has_phone_verification is True
 
 
+def test_registration_does_not_derive_a_personal_name_from_an_unrelated_invite(monkeypatch):
+    from app.config import config
+
+    monkeypatch.setattr(config, "DEPLOYMENT_MODE", "community")
+    for name in (None, "  ", "　"):
+        with pytest.raises(ValidationError):
+            SignUpParams(**_signup_params(name=name, inviteToken="invite-token"))
+    monkeypatch.setattr(config, "DEPLOYMENT_MODE", "single_organization")
+    with pytest.raises(ValidationError):
+        SignUpParams(**_signup_params(name=" "))
+    assert SignUpParams(**_signup_params(name=None, inviteToken="invite-token")).name == ""
+
+
 def test_signup_params_accept_frontend_invite_token_alias():
     params = SignUpParams(**_signup_params(inviteToken="invite-token"))
 

@@ -185,7 +185,15 @@ def test_private_public_opt_in_withdrawal_and_author_opinions():
                 use, _ = await submit_use(h, s, s.analyst, [r])
                 await rate(h, s, s.analyst, use_id=use["id"])
                 await rate(h, s, s.owner, score=5)
+                async with sessions() as db:
+                    await db.execute(
+                        update(LabUser)
+                        .where(LabUser.lab_id == s.lab.id, LabUser.user_id == s.analyst.id)
+                        .values(alias="Reviewer name")
+                    )
+                    await db.commit()
                 own = await get_summary(h, s, s.owner)
+                assert any(r["author"] == "Reviewer name" for r in own["reviews"])
                 assert own["rating_count"] == 1
                 assert {r["kind"] for r in own["reviews"]} == {"author", "use"}
                 public = await get_summary(h, s)
@@ -222,6 +230,8 @@ def test_private_public_opt_in_withdrawal_and_author_opinions():
                 public = await get_summary(h, s)
                 assert public["use_count"] == 1 and public["rating_count"] == 1
                 assert "record_ids" not in str(public["reviews"])
+                assert public["reviews"][0]["author"] == s.analyst.name
+                assert "Reviewer name" not in str(public["reviews"])
                 refused = await h.put(
                     url(s, f"/uses/{use['id']}"),
                     headers=headers(s.owner),

@@ -23,6 +23,7 @@ from sqlalchemy import (
     union_all,
 )
 
+from app.services.display_names import name_for
 from app.config import config
 from app.database import DBSession
 from app.models.knowledge import KnowledgeItem
@@ -271,10 +272,10 @@ def _snapshot(entry: ResearchLogEntry) -> dict[str, Any]:
     }
 
 
-def _user_payload(user: User | None) -> dict[str, Any] | None:
+async def _user_payload(db, lab_id, user: User | None) -> dict[str, Any] | None:
     if user is None:
         return None
-    return {"id": str(user.id), "username": user.username, "name": user.name}
+    return {"id": str(user.id), "username": user.username, "name": await name_for(db, lab_id, user)}
 
 
 async def _entry_payload(
@@ -294,7 +295,7 @@ async def _entry_payload(
         "entry_type": "manual",
         "event_type": f"log.{entry.kind}",
         "immutable": False,
-        "author": _user_payload(author),
+        "author": await _user_payload(db_session, entry.lab_id, author),
         "can_edit": entry.created_by_user_id == current_user.id,
         "meeting_id": str(entry.id) if meeting else None,
         "meeting_time_precision": meeting.time_precision if meeting else None,
@@ -715,7 +716,7 @@ async def _system_event_payload(
         "event_type": row.event_type,
         "kind": "system",
         "occurred_at": row.occurred_at,
-        "author": _user_payload(actor),
+        "author": await _user_payload(db_session, row.lab_id, actor),
         "immutable": True,
         "can_edit": False,
         "lab": ({"id": str(lab.id), "uid": lab.uid, "name": lab.name} if lab else None),

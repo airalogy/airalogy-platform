@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 
+from app.services.display_names import member_name, names_for
 from app.database import DBSession
 from app.models.lab import Lab, LabRole, LabUser
 from app.models.project import Project
@@ -625,10 +626,11 @@ async def list_eligible_executor_users(
                 select(User)
                 .join(LabUser, LabUser.user_id == User.id)
                 .where(LabUser.lab_id == project.lab_id)
-                .order_by(User.name, User.username, User.id)
+                .order_by(member_name(project.lab_id), User.username, User.id)
             )
         ).all()
     )
+    names = await names_for(db_session, project.lab_id, users)
     eligible = []
     for user in users:
         if await has_research_capability(
@@ -638,7 +640,7 @@ async def list_eligible_executor_users(
             capability="research.run",
         ):
             eligible.append(
-                {"id": str(user.id), "username": user.username, "name": user.name}
+                {"id": str(user.id), "username": user.username, "name": names[user.id]}
             )
     return {"items": eligible}
 

@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import Boolean, Date, DateTime, Integer, case, cast, func, literal, or_, select, union_all
 
+from app.services.display_names import member_name
 from app.database import DBSession
 from app.models.group import GroupProject
 from app.models.lab import Lab, LabUser
@@ -343,7 +344,7 @@ async def todo_rows(
     def local_day(column):
         return cast(func.timezone(zone, column), Date)
 
-    owner = func.coalesce(func.nullif(User.name, ""), User.username)
+    owner = member_name(task.lab_id)
     research = (
         select(
             task.id,
@@ -426,7 +427,7 @@ async def todo_rows(
             literal("followup"),
             f.state,
             f.due,
-            User.name,
+            member_name(select(MeetingSpace.lab_id).where(MeetingSpace.id == f.meeting_id).correlate(f).scalar_subquery()),
             f.plan_week,
             f.long_term,
             literal(None, Integer),

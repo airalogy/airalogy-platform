@@ -428,7 +428,7 @@ async def tool_call(db, access, name, args):
             if args.evidence:
                 scope(access, "documents:read")
             note = WorkActivity(**args.model_dump(mode="json", exclude={"id"}))
-            receipt = await project_work.add_activity_impl(identity, note, access.user, db)
+            receipt = await project_work.add_activity_impl(identity, note, access.user, db, external_grant=access.grant)
             result = {
                 "id": str(identity),
                 "event_id": receipt["id"],
@@ -438,7 +438,7 @@ async def tool_call(db, access, name, args):
             }
         elif name == "set_project_work_review_state":
             change = WorkStateChange(**args.model_dump(exclude={"id"}))
-            result = await project_work.move_work_impl(identity, change, access.user, db)
+            result = await project_work.move_work_impl(identity, change, access.user, db, external_grant=access.grant)
         elif name == "create_meeting":
             result = await meetings.create_meeting_impl(
                 meetings.Create(
@@ -494,11 +494,11 @@ async def tool_call(db, access, name, args):
             result = await project_work.create_work_impl(
                 project_work.WorkCreate(project_id=project.id, **args.model_dump()),
                 access.user,
-                db,
+                db, external_grant=access.grant,
             )
         elif name == "update_project_work":
             result = await project_work.update_work_impl(
-                identity, WorkUpdate(**args.model_dump(exclude={"id"})), access.user, db
+                identity, WorkUpdate(**args.model_dump(exclude={"id"})), access.user, db, external_grant=access.grant
             )
         else:
             raise HTTPException(404, "Unknown collaboration tool")

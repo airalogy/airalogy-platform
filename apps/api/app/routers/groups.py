@@ -5,6 +5,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import selectinload
 from typing_extensions import Annotated
 
+from app.services.display_names import visible_name
 from app.database import DBSession
 from app.models.group import Group, GroupProject, GroupUser
 from app.models.lab import Lab, LabRole, LabUser
@@ -74,19 +75,19 @@ async def get_groups(
 
 
 @router.get("/{group_id}")
-async def get_group(group_id: int, db_session: DBSession):
+async def get_group(group_id: int, db_session: DBSession, current_user: CurrentUser):
     group = await Group.find(db_session, id=group_id)
     lab = await Lab.find(db_session, id=group.lab_id)
 
     query = (
-        select(User)
+        select(User, visible_name(group.lab_id, current_user).label("member_name"))
         .options(selectinload(User.avatar_attachment))
         .join(GroupUser)
         .where(GroupUser.group_id == group_id)
         .order_by(GroupUser.id.asc())
     )
     result = (await db_session.execute(query)).all()
-    users = [d.User.as_dict() for d in result]
+    users = [{**d.User.as_dict(), "name": d.member_name} for d in result]
 
     query2 = (
         select(Project, GroupProject.role.label("group_role"))
@@ -224,12 +225,16 @@ async def delete_group(group_id: int, current_user: CurrentUser, db_session: DBS
 async def get_group_users(
     group_id: int,
     db_session: DBSession,
+    current_user: CurrentUser,
     page: int = 1,
     page_size: int = 10,
 ):
+    group = await Group.find(db_session, id=group_id)
+    if group is None:
+        raise HTTPException(status_code=404, detail="Group not found")
     total_count = await GroupUser.count(db_session, [GroupUser.group_id == group_id])
     query = (
-        select(User)
+        select(User, visible_name(group.lab_id, current_user).label("member_name"))
         .options(selectinload(User.avatar_attachment))
         .join(GroupUser)
         .where(GroupUser.group_id == group_id)
@@ -237,7 +242,10 @@ async def get_group_users(
         .limit(page_size)
         .offset((page - 1) * page_size)
     )
-    users = (await db_session.execute(query)).scalars().all()
+    users = [
+        {**user.as_dict(), "name": label}
+        for user, label in await db_session.execute(query)
+    ]
 
     return {"users": users, "total_count": total_count}
 

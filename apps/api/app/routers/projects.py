@@ -9,6 +9,7 @@ from sqlalchemy import and_, case, delete, distinct, false, func, or_, select
 from sqlalchemy.orm import aliased, selectinload
 from typing_extensions import Annotated
 
+from app.services.display_names import visible_name
 from app.config import config
 from app.services.unit_scope import project_unit_filter, validate_responsibility
 from app.database import DBSession
@@ -1104,13 +1105,17 @@ async def get_project_users(
 @router.get("/{project_id}/all_users")
 async def get_project_all_users(
     project_id: UUID,
+    current_user: CurrentUser,
     db_session: DBSession,
     page: int = 1,
     page_size: int = 10,
 ):
+    lab_id = select(Project.lab_id).where(Project.id == project_id).scalar_subquery()
+    display_name = visible_name(lab_id, current_user).label("display_name")
     q1 = (
         select(
             User,
+            display_name,
             GroupProject.role.label("project_role"),
             Group.id.label("group_id"),
             Group.name.label("group_name"),
@@ -1133,11 +1138,12 @@ async def get_project_all_users(
                 group_id=d.group_id,
                 group_name=d.group_name,
                 group_uid=d.group_uid,
+                display_name=d.display_name,
             )
         )
 
     q2 = (
-        select(User, ProjectUser.role.label("project_role"))
+        select(User, display_name, ProjectUser.role.label("project_role"))
         .options(selectinload(User.avatar_attachment))
         .join(ProjectUser)
         .where(ProjectUser.project_id == project_id)
@@ -1147,7 +1153,7 @@ async def get_project_all_users(
     project_users = []
     for d in r2:
         await d.User.load_avatar_attachment()
-        project_users.append(d.User.as_dict(project_role=d.project_role))
+        project_users.append(d.User.as_dict(project_role=d.project_role, display_name=d.display_name))
     users = (
         py_(project_users + group_users)
         .sort_by(lambda i: i["project_role"])

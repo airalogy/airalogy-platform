@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, or_, select
 
+from app.services.display_names import member_name
 from app.services.aimd_body import stored_body
 from app.routers import meeting_assets
 from app.services import aira_drafts, meeting_plans
@@ -835,12 +836,12 @@ async def list_comments(
 
 
 async def list_comments_impl(meeting_id, current_user, db_session, page, *, include_own_notes=False):
-    await context(db_session, current_user, meeting_id)
+    _, _, project = await context(db_session, current_user, meeting_id)
     visible = MeetingComment.kind != "private"
     if include_own_notes:
         visible = or_(visible, MeetingComment.author_id == current_user.id)
     query = (
-        select(MeetingComment, User)
+        select(MeetingComment, User, member_name(project.lab_id))
         .join(User, User.id == MeetingComment.author_id)
         .where(
             MeetingComment.meeting_id == meeting_id,
@@ -862,10 +863,10 @@ async def list_comments_impl(meeting_id, current_user, db_session, page, *, incl
                 "body": c.body,
                 "kind": c.kind,
                 "reply_to": c.reply_to,
-                "author": {"id": u.id, "name": u.name, "username": u.username},
+                "author": {"id": u.id, "name": name, "username": u.username},
                 "created_at": c.created_at,
             }
-            for c, u in rows
+            for c, u, name in rows
         ],
         "total": total,
     }

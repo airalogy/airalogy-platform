@@ -7,6 +7,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 from sqlalchemy import func, select, update
 
+from app.services.display_names import member_name
 from app.config import config
 from app.database import DBSession
 from app.models.access_control import (
@@ -209,20 +210,20 @@ async def list_organizational_units(
     ).all()
     memberships = (
         await db_session.execute(
-            select(GroupUser, User)
+            select(GroupUser, User, member_name(lab_id))
             .join(User, User.id == GroupUser.user_id)
             .join(Group, Group.id == GroupUser.group_id)
             .where(Group.lab_id == lab_id)
-            .order_by(User.name.asc())
+            .order_by(member_name(lab_id).asc())
         )
     ).all()
     by_unit: dict[int, list[dict]] = {}
-    for membership, user in memberships:
+    for membership, user, name in memberships:
         by_unit.setdefault(membership.group_id, []).append(
             {
                 "id": str(user.id),
                 "username": user.username,
-                "name": user.name,
+                "name": name,
                 "membership_role": membership.membership_role,
             }
         )

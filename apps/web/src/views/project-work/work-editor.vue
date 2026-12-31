@@ -565,6 +565,7 @@ async function createPlan() {
               :id="id"
               ref="composer"
               :initial="currentItem"
+              :people="people"
               :members="members"
               :items="items"
               :editing="editing"
@@ -809,7 +810,7 @@ async function createPlan() {
     @update:show="comparison = undefined"
   >
     <p>{{ t("page.projectWork.compareHint") }}</p>
-    <work-snapshot v-if="comparison" :item="comparison" :members="members" :items="items" :project-id="projectId" class="max-h-50vh overflow-auto" />
+    <work-snapshot v-if="comparison" :item="comparison" :people="people" :members="members" :items="items" :project-id="projectId" class="max-h-50vh overflow-auto" />
     <n-button type="primary" @click="acceptComparison">
       {{
         t("page.projectWork.keepMine")

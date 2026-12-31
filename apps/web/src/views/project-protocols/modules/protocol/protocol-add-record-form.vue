@@ -24,7 +24,7 @@
           <aimd-recorder
             layout="field-panel" :field-display="props.readonly ? reportPresentation : recordingFieldDisplay" :content="props.readonly ? templateRef : hostedContent" :readonly="props.readonly"
             :panel-variables="drawerVariables" :model-value="props.readonly ? savedPanelData : nativeRecord"
-            :current-user-name="authStore.userInfo.name" :locale="locale" :show-search="false"
+            :current-user-name="accountName" :locale="locale" :show-search="false"
             :field-meta="nativeMeta" :validation-schema="nativeSchema" :field-state="props.readonly ? undefined : nativeState"
             :resource-resolvers="resourceResolvers" :field-adapters="props.readonly ? undefined : panelAdapters"
             :wrap-field="props.readonly ? undefined : wrapDrawerField"
@@ -164,7 +164,7 @@
         <div v-else ref="recorderRoot" v-protocol-preview-assets="resolvePreviewFile" @drop.capture="captureTableDrop">
           <aimd-recorder
             ref="nativeRecorder" class="record-inline-content" :field-display="recordingFieldDisplay" :content="hostedContent" :model-value="nativeRecord"
-            :locale="locale" :current-user-name="authStore.userInfo.name"
+            :locale="locale" :current-user-name="accountName"
             :validation-schema="nativeSchema" :field-meta="nativeMeta" :field-state="nativeState"
             :field-adapters="hostAdapters" :wrap-field="wrapNativeField" :resource-resolvers="resourceResolvers"
             :upload-file="uploadNativeFile" :resolve-file-info="resolveNativeFile"
@@ -196,15 +196,15 @@ import type { AimdTemplateEnv, IRecordData, IRecordDataKey, ScopeFieldKey } from
 import type { AimdFieldMeta, AimdFileResolveContext, AimdProtocolRecordData, AimdRecorderFieldAdapters, AimdResourceResolverMap, FieldEventPayload } from "@airalogy/aimd-recorder"
 import type { ContextItemWithId } from "@airalogy/components/chat/providers/types"
 import type { CurrentRecorderRecordFieldSummary } from "@airalogy/components/chat/providers/useChatProvider"
-
 import type { ResolveContextItemPayload } from "@airalogy/components/chat/utils/resolveInput"
-import type { AddToChatPayload, BubbleMenuEventName, BubbleMenuEventPayload } from "@airalogy/composables/useBubbleMenu"
 
+import type { AddToChatPayload, BubbleMenuEventName, BubbleMenuEventPayload } from "@airalogy/composables/useBubbleMenu"
 import type { ProtocolModels } from "@airalogy/shared"
+
 import type { FormValidate } from "naive-ui/es/form/src/interface"
 import type { TagColor } from "naive-ui/es/tag/src/common-props"
-
 import type { VNode } from "vue"
+
 import type { IFieldChangePayload } from "./types/types"
 import ChatComponent from "@/components/chat/index.vue"
 import ContextAiraPanel from "@/components/common/context-aira-panel.vue"
@@ -213,6 +213,7 @@ import AIMDItem from "@/components/custom/aimd/components/aimd-item.vue"
 import { useAIMDProvide } from "@/components/custom/aimd/composables/useAIMDHelpers"
 import { platformResourceResolverKey } from "@/components/custom/aimd/resourceResolver"
 import { useNaiveForm } from "@/composables"
+import { useAccountName } from "@/composables/useAccountName"
 import { useWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { getCachedAttachment, postAddAttachments } from "@/service/api/attachments"
 import { getReferenceAssets } from "@/service/api/project-protocols"
@@ -294,6 +295,7 @@ interface IProps {
 
 const aira = useWorkspaceAira()!
 const authStore = useAuthStore()
+const { accountName } = useAccountName()
 const instanceStore = useInstanceStore()
 
 // Assigner progress modal

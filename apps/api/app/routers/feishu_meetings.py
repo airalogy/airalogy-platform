@@ -11,6 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from app.services.display_names import member_name
 from app.config import config
 from app.database import DBSession
 from app.models.feishu_meeting import FeishuConnection, FeishuEvent
@@ -345,7 +346,7 @@ async def invite_candidates(db, user, identity, lab, conn):
         else attending_account(identity, FeishuConnection.user_id)
     )
     result = await db.execute(
-        select(FeishuConnection, User.name, User.username)
+        select(FeishuConnection, member_name(lab), User.username)
         .join(User, User.id == FeishuConnection.user_id)
         .where(
             FeishuConnection.lab_id == lab,

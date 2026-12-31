@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 from typing_extensions import Annotated
 
+from app.services.display_names import visible_name
 from app.database import DBSession
 from app.models.lab import Lab
 from app.models.project import PermissionType, Project, ProjectRole
@@ -88,14 +89,14 @@ async def get_project_group(
 
     # Get users in this group
     user_query = (
-        select(User)
+        select(User, visible_name(project.lab_id, current_user).label("member_name"))
         .options(selectinload(User.avatar_attachment))
         .join(ProjectGroupUser)
         .where(ProjectGroupUser.project_group_id == group_id)
         .order_by(ProjectGroupUser.id.asc())
     )
     user_result = (await db_session.execute(user_query)).all()
-    users = [u.User.as_dict() for u in user_result]
+    users = [{**u.User.as_dict(), "name": u.member_name} for u in user_result]
 
     # Get protocols in this group
     protocol_query = (
@@ -279,7 +280,7 @@ async def get_project_group_users(
     )
 
     query = (
-        select(User)
+        select(User, visible_name(project.lab_id, current_user).label("member_name"))
         .options(selectinload(User.avatar_attachment))
         .join(ProjectGroupUser)
         .where(ProjectGroupUser.project_group_id == group_id)
@@ -287,7 +288,10 @@ async def get_project_group_users(
         .limit(page_size)
         .offset((page - 1) * page_size)
     )
-    users = (await db_session.execute(query)).scalars().all()
+    users = [
+        {**user.as_dict(), "name": label}
+        for user, label in await db_session.execute(query)
+    ]
 
     return {"users": users, "total_count": total_count}
 

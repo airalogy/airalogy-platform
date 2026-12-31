@@ -61,7 +61,7 @@ export interface ExternalDashboard {
   operations: ExternalOperation[]
   analysis_next_offset?: number | null
   analyses?: Array<{ id: string, title: string, project_id: string, created_at: string }>
-  audit: Array<{ id: string, event: string, created_at: string, grant_id: string | null }>
+  audit: Array<{ id: string, event: string, detail?: { document_id?: string, project_id?: string, revision?: number, confirmed?: boolean, kind?: string }, created_at: string, grant_id: string | null }>
 }
 
 async function data<T>(options: Parameters<typeof request<T>>[0]): Promise<T> {
@@ -72,7 +72,9 @@ async function data<T>(options: Parameters<typeof request<T>>[0]): Promise<T> {
 }
 
 export const getHandoffCapabilities = (projectId: string) => data<{ collaboration: boolean, analysis: boolean }>({ url: "/external-access/handoff", params: { project_id: projectId } })
-export const getExternalDashboard = (projectId?: string, analysisOffset = 0) => data<ExternalDashboard>({ url: "/external-access/dashboard", params: { project_id: projectId, analysis_offset: analysisOffset, include_reports: Boolean(projectId) } })
+export const getExternalDashboard = (projectId?: string, analysisOffset = 0, focusGrant?: string) => data<ExternalDashboard>({ url: "/external-access/dashboard", params: { project_id: projectId, analysis_offset: analysisOffset, include_reports: Boolean(projectId), focus_grant: focusGrant } })
+export type ExternalConnectionSummary = Pick<ExternalGrant, "id" | "name" | "revoked_at" | "expires_at">
+export const getMyConnectionSummary = (reference: string) => data<{ connection: ExternalConnectionSummary | null }>({ url: "/external-access/grants/summary", params: { reference } })
 export function createExternalGrant(payload: { name: string, project_id?: string, organization_id?: string, project_coverage?: "selected" | "accessible", selected_project_ids?: string[], scopes: string[], expires_in_days: number }) {
   return data<{ grant: ExternalGrant, token: string }>({ url: "/external-access/grants", method: "POST", data: payload })
 }

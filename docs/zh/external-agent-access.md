@@ -8,15 +8,15 @@
 
 1. 组织所有者或管理员在**组织管理 → 设置 → 外部工具访问策略**开启访问，默认关闭。需先确认组织允许外部工具及其模型提供方处理返回的数据。
 2. 可填写禁止外部读取的顶层 Record 变量 ID，每行一个，适用于整个 Lab，包括公共 Project。修改策略会使尚未执行的确认失效。
-3. 进入**项目 → 分析 → 分析报告 → 连接外部 AI**，当前 Project 自动带入。选择**只读查看**、**分析并回存报告**或**编写协议**，核对显示的权限、填写授权名称及 1–90 天有效期。额外操作可通过**自定义权限**选择；**账号设置 → 外部 AI 工具**仍可跨项目管理连接。用户必须仍是 Lab 成员并有权访问该 Project；令牌不会扩大本人权限。
+3. 进入**项目 → 分析 → 分析报告 → 连接外部 AI**，当前项目会自动带入。按需选择**项目文档**、**只读查看**、**分析并回存报告**或**编写协议**等用途。要让同一个连接提交文档并跟进事项，请在**项目文档**下勾选需要的写入权限，再从**自定义权限**中添加协作读写权限。核对权限、填写授权名称及 1–90 天有效期。可在**账号设置 → 外部 AI 工具**中跨项目管理连接。用户须保留机构成员身份和项目访问权限，令牌不会扩大本人权限。
 4. 令牌只显示一次，请安全保存。服务端仅保存 SHA-256 摘要。不要使用网页登录令牌或旧 API Key 替代。
 5. 在客户端私密配置令牌。同源部署的 MCP 地址为 `https://your-platform.example/api/mcp`，设置页面会生成当前实例的连接命令：
 
 ```sh
-codex mcp add airalogy --url https://your-platform.example/api/mcp --bearer-token-env-var AIRALOGY_PLATFORM_TOKEN
+codex mcp add airalogy-1a2b3c4d --url https://your-platform.example/api/mcp --bearer-token-env-var AIRALOGY_PLATFORM_TOKEN_1A2B3C4D
 ```
 
-通过客户端的安全环境配置设置 `AIRALOGY_PLATFORM_TOKEN`。不要把令牌粘贴进对话、代码仓库、共享文档或连接命令。桌面应用不一定继承已打开终端的环境变量，配置后需从正确环境重启。客户端配置详见 [Codex MCP 文档](https://developers.openai.com/codex/mcp/)。
+上例中的编号仅供示意，请使用页面为该连接生成的命令与变量名。已有配置仍然有效。通过客户端的安全环境配置设置 `AIRALOGY_PLATFORM_TOKEN_1A2B3C4D`。不要把令牌粘贴进对话、代码仓库、共享文档或连接命令。桌面应用不一定继承已打开终端的环境变量，配置后需从正确环境重启。客户端配置详见 [Codex MCP 文档](https://developers.openai.com/codex/mcp/)。
 
 撤销后，后续调用立即失效，未执行请求同时取消。服务端每次重新检查令牌到期、账号凭据失效、Lab/Project 成员关系和策略。撤销前已经提交的操作仍是普通 Record，历史保留。
 
@@ -48,12 +48,15 @@ codex mcp add airalogy --url https://your-platform.example/api/mcp --bearer-toke
 
 ## 提交项目文档并关联事项
 
-在外部 AI 连接中选择单个项目，勾选读取项目文档（`documents:read`），再单独启用「允许直接新建项目文档并提交首版」（`documents:create:direct`）。全选常规权限、写作辅助和已有连接都不会自动开启这项权限。新建的文档按项目权限共享。仅自己可见的内容请使用 `save_personal_draft`。
+每位成员用自己的账号进入「连接外部 AI」，确认账号和单个项目后选择「项目文档」。默认只读（`documents:read`）。有项目写入权限的成员可以分别勾选新建文档（`documents:create:direct`）和更新自己创建的文档（`documents:update:direct`）。全选常规权限、写作辅助或已有的新建权限都不会自动开启更新。给不同客户端分别授权，方便独立撤销。项目草稿对有权限的项目成员可见。仅自己可见的内容请使用 `save_personal_draft`。
 
 1. 调用 `access_context` 核对项目和授权。用 `list_context_assets` 按标题查重，指定 `kind=document`，按 `next_after_id` 翻页。已有文档可用 `read_context_asset` 读取。
 2. 向 `create_project_document` 传入 `title`、AIMD 正文 `body` 和唯一的 `request_id`。同一连接重试时沿用请求 ID 和原始内容。默认保存项目草稿。仅在用户明确要求提交正式版时使用 `submit=true`，平台校验并保存首版快照。校验失败时不会留下文档。此工具不能覆盖已有文档。
-3. 如需交付给事项，另行授权读写协作内容。调用 `get_project_work` 获取当前版本，把文档回执中的 `evidence` 对象放入 `add_project_work_note` 的 `evidence` 数组，使用 `kind=progress` 说明交付内容。链接固定到同一项目内可读的具体版本。
-4. 发布跟进不会变更事项状态。仅在用户要求且完成条件满足时，以最新事项版本和新的请求 ID 调用 `set_project_work_review_state`。通过 `list_project_work_activity` 和 `get_project_work` 核对交付和状态。
+3. 更新时用 `read_context_asset` 读取原文和版本号。有 `next_offset` 时按该偏移继续读取，并传入首次返回的摘要值 `expected_digest`。核对目标后，调用 `update_project_document`，传入 `document_id`、`expected_revision`、完整的新正文 `body` 和新的 `request_id`。重试同一请求时保留原参数。默认保存项目草稿，明确要求提交新版本时才加 `submit=true`。仅替换正文，保留文档 ID、标题和历史版本。遇到版本变化、网页未完成的个人编辑、原文被遮盖或结构化数据需要确认时，请先回到网页核对。
+4. 如需交付给事项，另行授权读写协作内容。调用 `get_project_work` 获取当前版本，把文档回执中的 `evidence` 对象放入 `add_project_work_note` 的 `evidence` 数组，使用 `kind=progress` 说明交付内容。链接固定到同一项目内可读的具体版本。
+5. 发布跟进不会变更事项状态。仅在用户要求且完成条件满足时，以最新事项版本和新的请求 ID 调用 `set_project_work_review_state`。通过 `list_project_work_activity` 和 `get_project_work` 核对交付和状态。
+
+事项进展始终以实际操作账号署名。点击姓名可查看成员账号。在事项跟进或文档版本历史中点击「通过外部 AI」，可核对授权账号和连接编号。只有授权人能查看自己的连接名称、撤销或到期信息，并从「管理我的连接」进入账号设置。机构内姓名变更后，两处都显示当前姓名，原始提交快照不变。没有来源标记的历史记录不推断写入方式。
 
 ## 查找历史讨论与起草工作报告
 

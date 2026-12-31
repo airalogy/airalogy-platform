@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import select
 
+from app.services.display_names import name_for
 from app.services.organization_modules import require_module
 from app.database import DBSession
 from app.models.protocol import Protocol, ProtocolKind
@@ -464,7 +465,7 @@ async def run_preview(db, user, definition_id, params, *, lock=False):
         "execution_contract_version": graph.schema_version + 1,
         "pins": pins,
         "environment": environment,
-        "owner": {"id": str(owner.id), "name": owner.name, "username": owner.username},
+        "owner": {"id": str(owner.id), "name": await name_for(db, project.lab_id, owner), "username": owner.username},
         "requested_by_user_id": str(user.id),
         "destination": "project_research_task",
     }

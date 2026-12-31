@@ -2,7 +2,11 @@
 
 Open **Project → Issues** to create requirements, tasks, issues and milestones. A Protocol, automated Run or AI service is not required. Protocols remain a prominent Project entry and can be linked when repeatable execution is useful.
 
-Under **Organization management → Members**, owners and authorized administrators can set an organization display name. Clearing it restores the member’s profile name. Personal notes are visible only to their author. Participants, assignees and collaborators share the project directory. Saving a selected member reuses or creates a person. You can also register a name first and have an administrator link the account later. Renaming a member preserves assignments and names in past meetings. See [project meetings](./project-meetings.md).
+Under **Organization management → Members**, owners and authorized administrators can set an organization display name. A member can have a different name in each organization. Team activities use the name in the organization that owns the resource. Clearing it restores the personal display name, or the username if that is blank. Only the author can see a personal note.
+
+On a multi-organization site, the personal profile defaults to the personal display name. Following a link from the team directory or issue activity keeps the source organization for viewers who belong to it. Select a name in the activity to check the @username. Renaming someone does not transfer authorship or change permissions.
+
+Participants, assignees and collaborators share the project directory. Saving a selected member reuses or creates a person. You can also register a name first and have an administrator link the account later. Renaming a member preserves assignments and names in past meetings. See [project meetings](./project-meetings.md).
 
 Drag a board card to another status column or use its Move to menu. Moving to Blocked requires a blocker. Completing work requires acceptance conditions and completed dependencies. The change appears in the item history.
 

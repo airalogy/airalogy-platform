@@ -60,6 +60,12 @@ def test_project_document_submission_requires_explicit_authorization():
     fields = desc["inputSchema"]["properties"]
     assert set(fields) == {"request_id", "title", "body", "submit"}
     assert fields["submit"]["default"] is False
+    update = delegated_schema("update_project_document", False)
+    assert update["securitySchemes"] == [
+        {"type": "oauth2", "scopes": ["documents:read", "documents:update:direct"]}
+    ]
+    assert set(update["inputSchema"]["required"]) == {"request_id", "document_id", "expected_revision", "body"}
+    assert update["inputSchema"]["properties"]["submit"]["default"] is False
     assert "evidence" in delegated_schema("add_project_work_note", False)["inputSchema"]["properties"]
 
 

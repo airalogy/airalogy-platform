@@ -2,12 +2,13 @@ import type { ProtocolModels } from "@airalogy/shared/types"
 import { documentTimeZone } from "@/utils/documentBrowse"
 import { formatPydanticErrors } from "@airalogy/shared/utils/errorFormatter.js"
 import { request } from "../request"
+import { organizationUid } from "../request/organization"
 
 export async function fetchUserList(search: string) {
   const { data, error } = await request<Api.GetResponse<Api.Profile.User>>({
     url: "/users",
     // params: REG_EMAIL.test(val) ? { email: val } : { username: val },
-    params: { name_or_email: search },
+    params: { name_or_email: search, organization_uid: organizationUid.value || undefined },
   })
 
   if (data) {

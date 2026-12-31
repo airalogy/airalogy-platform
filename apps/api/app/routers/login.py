@@ -18,6 +18,7 @@ from app.models.account_token import AccountTokenType
 from app.models.lab import Lab, LabRole, LabUser
 from app.models.project import ProjectRole
 from app.models.user import User
+from app.services.display_names import name_for
 from app.services.project_guests import INVITATIONS, accept_project_invitation
 from app.services.account_security import get_auth_version
 from app.services.signup_verification import (
@@ -55,6 +56,14 @@ def require_sms_signup_verification() -> None:
         )
 
 
+async def sign_in_result(db_session, user, token):
+    result = {"token": token, "user": user}
+    # The organization heading is separate. Never store it in the personal profile.
+    if config.is_single_lab:
+        result["display_name"] = await name_for(db_session, None, user)
+    return result
+
+
 class SignInParams(BaseModel):
     country_code: Annotated[
         str,
@@ -80,10 +89,8 @@ async def login(params: SignInParams, db_session: DBSession):
     if user is None:
         raise HTTPException(status_code=400, detail="User not found")
 
-    return {
-        "token": create_access_token(user, await get_auth_version(db_session, user.id)),
-        "user": user,
-    }
+    token = create_access_token(user, await get_auth_version(db_session, user.id))
+    return await sign_in_result(db_session, user, token)
 
 
 class SignInByEmailParams(BaseModel):
@@ -103,10 +110,8 @@ async def signin_by_email(params: SignInByEmailParams, db_session: DBSession):
     if not user.verify_password(params.password):
         raise HTTPException(status_code=400, detail="The password is incorrect")
 
-    return {
-        "token": create_access_token(user, await get_auth_version(db_session, user.id)),
-        "user": user,
-    }
+    token = create_access_token(user, await get_auth_version(db_session, user.id))
+    return await sign_in_result(db_session, user, token)
 
 
 class SignInByPasswordParams(BaseModel):
@@ -121,10 +126,8 @@ async def signin_by_password(params: SignInByPasswordParams, db_session: DBSessi
     user = await account_for_identifier(db_session, params.identifier)
     if user is None or not user.verify_password(params.password):
         raise HTTPException(status_code=400, detail="Invalid username, email or password")
-    return {
-        "token": create_access_token(user, await get_auth_version(db_session, user.id)),
-        "user": user,
-    }
+    token = create_access_token(user, await get_auth_version(db_session, user.id))
+    return await sign_in_result(db_session, user, token)
 
 
 class SignUpParams(BaseModel):
@@ -134,9 +137,9 @@ class SignUpParams(BaseModel):
     email: OptionalAccountEmail = None
     name: Annotated[
         str,
-        StringConstraints(min_length=1, max_length=64),
+        StringConstraints(strip_whitespace=True, max_length=64),
         Field(validation_alias=AliasChoices("name", "displayName")),
-    ]
+    ] = ""
     confirm_password: Annotated[
         str,
         StringConstraints(min_length=8, max_length=32),
@@ -181,6 +184,8 @@ class SignUpParams(BaseModel):
             raise ValueError("password and confirm_password do not match")
         if self.email is None and not config.is_single_organization:
             raise ValueError("Email is required")
+        if not self.name and not (config.is_single_organization and self.invite_token):
+            raise ValueError("Name is required")
         phone_fields = [self.country_code, self.phone, self.verify_code]
         if any(phone_fields) and not all(phone_fields):
             raise ValueError("country_code, phone and verify_code must be provided together")
@@ -244,6 +249,13 @@ async def signup(params: SignUpParams, db_session: DBSession):
                     detail="Invitation does not match this email or Lab",
                 )
 
+    # Only a verified invitation on a private instance can supply the name.
+    signup_name = params.name or (
+        (invitation.invitation_display_name or "").strip() if invitation else ""
+    )
+    if not signup_name:
+        raise HTTPException(422, "Name is required")
+
     signup_country_code = (
         verified_signup_phone["country_code"]
         if verified_signup_phone is not None
@@ -290,7 +302,7 @@ async def signup(params: SignUpParams, db_session: DBSession):
         )
     user = User(
         username=params.username,
-        name=params.name,
+        name=signup_name,
         email=email,
         country_code=signup_country_code or "",
         phone=signup_phone or "",
@@ -343,7 +355,7 @@ async def signup(params: SignUpParams, db_session: DBSession):
         )
         db_session.add(lab_user)
     await db_session.commit()
-    return {"token": create_access_token(user), "user": user}
+    return await sign_in_result(db_session, user, create_access_token(user))
 
 
 class SendVerifyCodeParams(BaseModel):

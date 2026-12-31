@@ -521,8 +521,22 @@ declare namespace I18n {
       saveDirectly: string
       directSaveHint: string
       directSaveUnavailable: string
+      grantAccount: string
+      personalConnection: string
+      documentPreset: string
       createProjectDocument: string
+      updateProjectDocument: string
       projectDocumentHint: string
+      documentUpdateHint: string
+      firstDocumentRead: string
+      firstDocumentUpdate: string
+      documentAudit: string
+      viaExternalAI: string
+      manageMine: string
+      referenceUnavailable: string
+      connectionRef: string
+      directEdit: string
+      confirmedEdit: string
       projectDocumentUnavailable: string
       firstProjectDocument: string
       firstDirectUpload: string
@@ -799,6 +813,11 @@ declare namespace I18n {
       setUserAlias: string
       labAliasLabel: string
       labAliasPlaceholder: string
+      personalDisplayName: string
+      accountFullName: string
+      accountNameHint: string
+      invitedMemberName: string
+      managedMemberName: string
       organizationNameHint: string
       memberNameSaved: string
       memberNameSaveFailed: string
@@ -6807,6 +6826,11 @@ declare namespace I18n {
         discard: string
       }
       projectWork: {
+        actorProfile: string
+        actorRole: string
+        actorCollaborator: string
+        viewEarlierVersion: string
+        actorCreator: string
         filters: string
         related: string
         noRelated: string

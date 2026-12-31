@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from sqlalchemy import delete, func, select
 
+from app.services.display_names import member_name
 from app.services.aimd_body import stored_body
 from app.services.organization_modules import enabled_for, require_module
 from app.services.meeting_booking import Booking
@@ -370,15 +371,18 @@ async def add_action(identity: UUID, data: Action, user: CurrentUser, db: DBSess
 
 
 async def display_assignees(db, items):
-    ids = {item["assignee_id"] for item in items if item["assignee_id"]}
+    ids = {item["id"] for item in items if item["assignee_id"] and not item.get("assignee_name")}
     if ids:
+        # A single person may have different names in two meetings in this list.
         names = dict((await db.execute(
-            select(User.id, func.coalesce(func.nullif(User.name, ""), User.username))
-            .where(User.id.in_(ids))
+            select(MeetingFollowUp.id, member_name(MeetingSpace.lab_id))
+            .join(MeetingSpace, MeetingSpace.id == MeetingFollowUp.meeting_id)
+            .join(User, User.id == MeetingFollowUp.assignee_id)
+            .where(MeetingFollowUp.id.in_(ids))
         )).all())
         for item in items:
-            if not item.get("assignee_name"):
-                item["assignee_name"] = names.get(item["assignee_id"])
+            if item["id"] in names:
+                item["assignee_name"] = names[item["id"]]
     return items
 
 
@@ -472,7 +476,9 @@ async def task_activity(identity: UUID, user: CurrentUser, db: DBSession, page: 
         raise unavailable()
     event = MeetingFollowUpEvent
     rows = await db.execute(
-        select(event, User.name, User.username)
+        select(event, member_name(MeetingSpace.lab_id), User.username)
+        .select_from(event)
+        .join(MeetingSpace, MeetingSpace.id == task.meeting_id)
         .join(User, User.id == event.actor_id)
         .where(event.task_id == task.id)
         .order_by(event.revision.desc()).offset((page - 1) * 30).limit(30)
