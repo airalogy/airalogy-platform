@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
+from app.services.display_names import organization_display_name
 from app.database import DBSession
 from app.models.lab import LabRole, LabUser
 from app.models.organization_ownership import OrganizationOwnerTransfer as Transfer
@@ -27,7 +28,7 @@ async def status(current_user: CurrentUser, db: DBSession):
     candidates = []
     if owner:
         candidates = (await db.execute(
-            select(User.id, User.username, User.name).join(LabUser, LabUser.user_id == User.id)
+            select(User.id, User.username, organization_display_name().label("name")).join(LabUser, LabUser.user_id == User.id)
             .where(LabUser.lab_id == lab.id, LabUser.role == LabRole.MANAGER, User.project_guest.is_(False))
             .order_by(User.username)
         )).mappings().all()

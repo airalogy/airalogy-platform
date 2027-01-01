@@ -831,7 +831,7 @@ test.describe("Project member directory", () => {
       await expect(directory.getByRole("checkbox", { name: /dev_viewer/ })).toBeVisible()
       await expect(directory.getByRole("checkbox", { name: /dev_owner/ })).toHaveCount(0)
       await directory.getByRole("checkbox", { name: /dev_viewer/ }).check()
-      await page.getByPlaceholder("搜索组织内显示名或用户名").fill("dev_collaborator")
+      await page.getByPlaceholder("搜索机构内姓名或用户名").fill("dev_collaborator")
       await expect(directory.getByRole("checkbox")).toHaveCount(1)
       await directory.getByRole("checkbox", { name: /dev_collaborator/ }).check()
       await page.getByRole("button", { name: "查看已选（2）" }).click()

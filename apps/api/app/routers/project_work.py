@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.services.organization_modules import require_module
 from app.database import DBSession
-from app.models.lab import Lab
+from app.models.lab import Lab, LabUser
 from app.models.project_work import PlannedRecord, ProjectWork, WorkCounter
 from app.models.research import ResearchEvent, ResearchTask
 from app.models.user import User
@@ -19,7 +19,7 @@ from app.routers.depends import CurrentUser
 from app.services.knowledge import canonical_digest
 from app.services.meetings import work_meetings
 from app.services.organization_overview import organization_project_overview
-from app.services.project_people import assign_people, organization_accounts, organization_names, show_current_owners
+from app.services.project_people import assign_people, organization_accounts, organization_display_name, organization_names, show_current_owners
 from app.services.work_dependencies import add_work_dependencies
 from app.services.project_work import (
     evidence_view,
@@ -347,7 +347,17 @@ async def replay(db, user, request_id, task_id, digest):
     return None
 
 
-async def append_event(db, user, task, kind, payload, request_id):
+async def append_event(db, user, task, kind, payload, request_id, *, external_grant=None):
+    if external_grant is not None:
+        from app.services.external_access import audit
+
+        if external_grant.user_id != user.id:
+            raise HTTPException(403, "Mismatched work author")
+        payload = {**payload, "external_connection": external_grant.id.hex[:8]}
+        audit(
+            db, user.id, "work.activity", external_grant.id, project_id=str(task.project_id),
+            task_id=str(task.id), revision=task.revision, kind=kind,
+        )
     event = ResearchEvent(
         id=uuid4(),
         task_id=task.id,
@@ -556,6 +566,7 @@ async def get_work(task_id: UUID, current_user: CurrentUser, db_session: DBSessi
         db_session, current_user, project, work_snapshot(task, detail)
     )
     result["project_uid"] = project.uid
+    result["lab_uid"] = await db_session.scalar(select(Lab.uid).where(Lab.id == project.lab_id))
     await add_work_dependencies(db_session, [result], include_dependents=True)
     if task.status == STORED_STATES["on_hold"]:
         result["resume_state"] = await db_session.scalar(
@@ -585,7 +596,6 @@ async def get_work(task_id: UUID, current_user: CurrentUser, db_session: DBSessi
         {"kind": "record", "id": str(identity), "version": str(version)} for identity, version in linked
     ])
     result["meetings"] = (await work_meetings(db_session, current_user.id, [task.id])).get(task.id, [])
-    from app.models.lab import Lab
     from app.services.browser_paths import project_browser_path
     from app.services.meeting_workspace import action_sources
     lab = await db_session.get(Lab, project.lab_id)
@@ -625,7 +635,8 @@ async def move_work(
 
 
 async def move_work_impl(
-    task_id: UUID, data: WorkStateChange, current_user: CurrentUser, db_session: DBSession
+    task_id: UUID, data: WorkStateChange, current_user: CurrentUser, db_session: DBSession,
+    *, external_grant=None,
 ):
     task, detail, project = await work_context(
         db_session, current_user, task_id, write=True
@@ -663,7 +674,8 @@ async def move_work_impl(
     previous_state = PUBLIC_STATES[task.status]
     apply_state(task, data.state)
     return await finish_update(
-        db_session, current_user, project, task, detail, data, digest, True, previous_state=previous_state
+        db_session, current_user, project, task, detail, data, digest, True, previous_state=previous_state,
+        external_grant=external_grant,
     )
 
 
@@ -713,24 +725,33 @@ async def activity(
             .limit(30)
         )
     ).all()
+    # Resolve the authenticated actors, never assignees or free-text contacts.
     # A parent may be older than the current page. Only quote notes from this
     # authorized task, without copying bodies or evidence into the reply event.
-    parents = {}
+    parent_rows = []
     parent_ids = {UUID(e.payload["reply_to"]) for e, _ in events if e.payload.get("reply_to")}
     if parent_ids:
-        rows = await db_session.execute(
-            select(ResearchEvent.id, User.name, ResearchEvent.payload["body"].as_string())
-            .outerjoin(User, User.id == ResearchEvent.actor_user_id)
+        parent_rows = (await db_session.execute(
+            select(ResearchEvent.id, ResearchEvent.actor_user_id, ResearchEvent.payload["body"].as_string())
             .where(
                 ResearchEvent.task_id == task.id,
                 ResearchEvent.id.in_(parent_ids),
                 ResearchEvent.kind.in_(("work.comment", "work.progress")),
             )
+        )).all()
+    actor_ids = {e.actor_user_id for e, _ in events} | {actor for _, actor, _ in parent_rows}
+    actors = {
+        identity: (name, {"id": str(identity), "username": username} if member else None)
+        for identity, name, username, member in await db_session.execute(
+            select(User.id, organization_display_name(), User.username, LabUser.user_id)
+            .outerjoin(LabUser, (LabUser.lab_id == project.lab_id) & (LabUser.user_id == User.id))
+            .where(User.id.in_(actor_ids - {None}))
         )
-        parents = {
-            str(identity): {"actor": actor, "body": (body or "")[:120]}
-            for identity, actor, body in rows
-        }
+    }
+    parents = {
+        str(identity): {"actor": actors.get(actor, (None, None))[0], "body": (body or "")[:120]}
+        for identity, actor, body in parent_rows
+    }
     result = []
     for event, previous_state in events:
         payload = dict(event.payload)
@@ -747,16 +768,13 @@ async def activity(
             payload["evidence"] = await safe_evidence(
                 db_session, current_user, project, payload["evidence"]
             )
-        actor = (
-            await db_session.get(User, event.actor_user_id)
-            if event.actor_user_id
-            else None
-        )
+        actor, account = actors.get(event.actor_user_id, (None, None))
         result.append(
             {
                 "id": str(event.id),
                 "kind": event.kind.removeprefix("work."),
-                "actor": actor.name if actor else None,
+                "actor": actor,
+                "actor_account": account,
                 "created_at": event.created_at,
                 "payload": payload,
             }
@@ -774,7 +792,8 @@ async def add_activity(
 
 
 async def add_activity_impl(
-    task_id: UUID, data: WorkActivity, current_user: CurrentUser, db_session: DBSession
+    task_id: UUID, data: WorkActivity, current_user: CurrentUser, db_session: DBSession,
+    *, external_grant=None,
 ):
     task, _detail, project = await work_context(
         db_session, current_user, task_id, write=True
@@ -825,13 +844,14 @@ async def add_activity_impl(
     task.revision += 1
     task.updated_at = datetime.now(UTC)
     event = await append_event(
-        db_session, current_user, task, data.kind, payload, data.request_id
+        db_session, current_user, task, data.kind, payload, data.request_id, external_grant=external_grant
     )
     return {"id": str(event.id), "revision": task.revision, "replayed": False}
 
 
 async def create_work_impl(
-    data: WorkCreate, current_user: CurrentUser, db_session: DBSession
+    data: WorkCreate, current_user: CurrentUser, db_session: DBSession,
+    *, external_grant=None,
 ):
     project = await project_context(
         db_session, current_user, data.project_id, write=True, lock=True
@@ -893,7 +913,7 @@ async def create_work_impl(
         parent.updated_at = datetime.now(UTC)
         await append_event(db_session, current_user, parent, "updated", {
             "snapshot": work_snapshot(parent, parent_work), "reason": "Follow-up created", "state_changed": False,
-        }, uuid5(data.id, "follow-up"))
+        }, uuid5(data.id, "follow-up"), external_grant=external_grant)
     snapshot = work_snapshot(task, detail)
     await append_event(
         db_session,
@@ -901,14 +921,15 @@ async def create_work_impl(
         task,
         "created",
         {"snapshot": snapshot, "request_digest": digest},
-        data.id,
+        data.id, external_grant=external_grant,
     )
     await db_session.flush()
     return await visible_snapshot(db_session, current_user, project, snapshot)
 
 
 async def update_work_impl(
-    task_id: UUID, data: WorkUpdate, current_user: CurrentUser, db_session: DBSession
+    task_id: UUID, data: WorkUpdate, current_user: CurrentUser, db_session: DBSession,
+    *, external_grant=None,
 ):
     task, detail, project = await work_context(
         db_session, current_user, task_id, write=True
@@ -933,12 +954,14 @@ async def update_work_impl(
     apply_content(task, detail, data)
     await assign_people(db_session, current_user, project, detail, data)
     return await finish_update(
-        db_session, current_user, project, task, detail, data, digest, state_changed, previous_state=previous_state
+        db_session, current_user, project, task, detail, data, digest, state_changed, previous_state=previous_state,
+        external_grant=external_grant,
     )
 
 
 async def finish_update(
-    db_session, current_user, project, task, detail, data, digest, state_changed, *, previous_plan=None, previous_state=None
+    db_session, current_user, project, task, detail, data, digest, state_changed, *,
+    previous_plan=None, previous_state=None, external_grant=None,
 ):
     task.revision += 1
     await db_session.flush()
@@ -956,7 +979,7 @@ async def finish_update(
             **({"schedule_changed": True, "previous_plan": previous_plan} if previous_plan else {}),
             "request_digest": digest,
         },
-        data.request_id,
+        data.request_id, external_grant=external_grant,
     )
     await db_session.flush()
     return await visible_snapshot(db_session, current_user, project, snapshot)

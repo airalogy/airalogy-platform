@@ -216,7 +216,7 @@ async def consent(params: Consent, db: DBSession, user: CurrentUser):
     requested = set(params.scope.split())
     approved = (
         set(params.approved_scopes) if params.approved_scopes is not None else requested - {
-            "meetings:upload:direct", service.DIRECT_NEW_PROTOCOL, service.DIRECT_PROJECT_DOCUMENT,
+            "meetings:upload:direct", service.DIRECT_NEW_PROTOCOL, *service.DIRECT_DOCUMENT_SCOPES,
             "writing:assist", "review:read", "transcripts:search"
         }
     )

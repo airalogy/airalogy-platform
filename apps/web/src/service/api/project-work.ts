@@ -89,8 +89,10 @@ export interface WorkEvent {
   id: string
   kind: "created" | "updated" | "comment" | "progress" | "decision" | "test" | "acceptance"
   actor: string | null
+  actor_account?: { id: string, username: string } | null
   created_at: string
   payload: {
+    external_connection?: string
     body?: string
     rationale?: string
     scope?: string

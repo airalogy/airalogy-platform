@@ -7,6 +7,9 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
+from app.services.display_names import name_for
+from app.models.project import Project
+
 from app.database import DBSession
 from app.libs.file_storage import get_file_with_stream
 from app.models.analysis import AnalysisRun
@@ -91,7 +94,7 @@ async def compute_detail(db, user, run, details, job, *, approval_only=False):
         "output_files": run.recipe["output_files"],
         "approver": {
             "id": str(details.approver_user_id),
-            "name": (approver.name or approver.username) if approver else "",
+            "name": await name_for(db, select(Project.lab_id).where(Project.id == run.project_id).scalar_subquery(), approver) if approver else "",
         },
         "cost": {
             "estimated_cost": money(job.estimated_cost),

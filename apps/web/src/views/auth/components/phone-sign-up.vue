@@ -38,6 +38,8 @@
         </span>
       </div>
       <user-info-step
+        :assigned-name="!!invitation?.has_display_name"
+        :single="instanceStore.isSingleOrganization"
         v-model="stepProfileData"
         :loading="authStore.loginLoading || invitationLoading"
         :next-label="$t('page.login.phoneSignUp.confirmButton')"
@@ -153,6 +155,7 @@ async function handleSignupComplete(data: ProfileData) {
   const payload: CompleteFormModel = {
     ...stepAccountData.value,
     ...stepProfileData.value,
+    displayName: invitation.value?.has_display_name ? "" : stepProfileData.value.displayName,
     signupVerificationToken: signupVerificationToken.value,
     inviteToken: inviteToken.value || undefined,
   }

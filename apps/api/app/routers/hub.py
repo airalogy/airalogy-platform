@@ -17,6 +17,7 @@ from app.models.protocol import Protocol, ProtocolKind
 from app.models.protocol_version import ProtocolVersion
 from app.models.record import Record
 from app.models.user import User
+from app.services.display_names import personal_expression
 
 router = APIRouter(prefix="/hub", tags=["hub"])
 
@@ -67,7 +68,7 @@ async def get_protocols(
             Lab.name.label("lab_name"),
             Lab.uid.label("lab_uid"),
             User.username.label("user_username"),
-            User.name.label("user_name"),
+            personal_expression().label("user_name"),
             func.coalesce(records_count_subquery.c.records_count, 0).label(
                 "records_count"
             ),

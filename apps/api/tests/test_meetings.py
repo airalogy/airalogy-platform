@@ -18,6 +18,8 @@ from app.models.project import ProjectUser
 from app.models.research import ResearchTask
 from app.routers import (
     aira_skills,
+    groups,
+    project_groups,
     labs,
     meetings,
     project_people,
@@ -25,6 +27,7 @@ from app.routers import (
     research_documents,
     research_log,
     user_aliases,
+    users,
 )
 from app.routers.chats import index as chat_history
 from app.routers.depends import create_access_token
@@ -66,6 +69,8 @@ async def client(sessions):
     app = FastAPI()
     for module in [
         aira_skills,
+        groups,
+        project_groups,
         labs,
         meetings,
         project_people,
@@ -73,6 +78,7 @@ async def client(sessions):
         research_log,
         project_work,
         user_aliases,
+        users,
     ]:
         app.include_router(module.router)
 
@@ -844,6 +850,51 @@ def test_aira_meeting_draft_checks_writer_and_instance_and_only_returns_proposal
 
 
 @integration
+def test_team_member_lists_use_the_resource_organization():
+    from app.models.group import Group, GroupUser
+    from app.models.lab import LabUser
+    from app.models.project_group import ProjectGroup, ProjectGroupUser
+
+    async def run():
+        async with database() as sessions:
+            seed = await seed_analysis(sessions)
+            async with sessions() as db:
+                member = await db.scalar(select(LabUser).where(
+                    LabUser.lab_id == seed.lab.id, LabUser.user_id == seed.analyst.id
+                ))
+                member.alias = "Team name"
+                group = Group(
+                    name="Group", lab_id=seed.lab.id, uid="test_" + uuid4().hex,
+                    create_user_id=seed.owner.id,
+                )
+                project_group = ProjectGroup(
+                    name="Project group", project_id=seed.project.id, uid="test_" + uuid4().hex,
+                    create_user_id=seed.owner.id,
+                )
+                db.add_all([group, project_group])
+                await db.flush()
+                data = {"user_id": seed.analyst.id, "create_user_id": seed.owner.id}
+                db.add_all([
+                    GroupUser(group_id=group.id, **data),
+                    ProjectGroupUser(project_group_id=project_group.id, **data),
+                ])
+                await db.commit()
+            async with client(sessions) as http:
+                for endpoint in (
+                    f"/groups/{group.id}/users",
+                    f"/projects/{seed.project.id}/project_groups/{project_group.id}/users",
+                ):
+                    response = await http.get(
+                        endpoint, headers={"Auth-Token": create_access_token(seed.owner)}
+                    )
+                    assert response.status_code == 200, response.text
+                    row = response.json()["users"][0]
+                    assert (row["name"], row["username"]) == ("Team name", seed.analyst.username)
+
+    asyncio.run(run())
+
+
+@integration
 def test_organization_display_name_scope_permissions_and_research_identity():
     async def run():
         async with database() as sessions:
@@ -887,6 +938,41 @@ def test_organization_display_name_scope_permissions_and_research_identity():
                     json={"user_id": account_id, "alias": "Other team"},
                 )
                 assert add_other.status_code == 200, add_other.text
+
+                async def profile(headers, uid):
+                    response = await http.get(
+                        "/users/display-name", headers=headers,
+                        params={"organization_uid": uid, "user_id": account_id},
+                    )
+                    assert response.status_code == 200, response.text
+                    return response.json()
+
+                # The same user in two organizations, and a viewer in only one.
+                assert await profile(owner, seed.lab.uid) == {
+                    "name": "Synthetic Team Name", "organization": seed.lab.name,
+                }
+                assert await profile(member, other.lab.uid) == {
+                    "name": "Other team", "organization": other.lab.name,
+                }
+                assert await profile(owner, other.lab.uid) == {
+                    "name": None, "organization": None,
+                }
+                assert (await http.get("/users/display-name", headers=member)).json()["name"] is None
+
+                async def search(headers, uid):
+                    response = await http.get(
+                        "/users", headers=headers,
+                        params={"organization_uid": uid, "name_or_email": "Other team"},
+                    )
+                    assert response.status_code == 200, response.text
+                    return response.json()["data"]
+
+                assert await search(owner, other.lab.uid) == []
+                assert await search(member, seed.lab.uid) == []
+                assert any(
+                    item["id"] == account_id and item["name"] == "Other team"
+                    for item in await search(member, other.lab.uid)
+                )
 
                 private = await http.post(
                     "/users/set_user_alias",
@@ -934,6 +1020,8 @@ def test_organization_display_name_scope_permissions_and_research_identity():
                     },
                 )
                 assert work.status_code == 200, work.text
+                detail = await http.get(f"/project-work/{work_id}", headers=owner)
+                assert detail.json()["lab_uid"] == seed.lab.uid
                 for endpoint in ("/project-work/members", "/meetings/members"):
                     response = await http.get(
                         endpoint, params={"project_id": project_id}, headers=owner
@@ -976,6 +1064,8 @@ def test_organization_display_name_scope_permissions_and_research_identity():
                 row = next(m for m in org_members if m["id"] == account_id)
                 assert (row["lab_alias"], row["lab_role"]) == ("Synthetic Team Name", 2)
                 assert (await rename(None, owner)).status_code == 200
+                assert (await profile(owner, seed.lab.uid))["name"] is None
+                assert (await profile(member, other.lab.uid))["name"] == "Other team"
                 org_members = (
                     await http.get(f"/labs/{seed.lab.id}/users", headers=owner)
                 ).json()["users"]

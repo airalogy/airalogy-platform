@@ -92,7 +92,7 @@ export const useAuthStore = defineStore(SetupStoreId.AUTH, () => {
           window.$notification?.success({
             title: $t("page.login.common.loginSuccess"),
             content: $t("page.login.common.welcomeBack", {
-              username: userInfo.name || userInfo.username,
+              username: loginInfo.display_name || userInfo.name || userInfo.username,
             }),
             duration: 4500,
           })
@@ -202,7 +202,7 @@ export const useAuthStore = defineStore(SetupStoreId.AUTH, () => {
             window.$notification?.success({
               title: $t("page.login.common.signupSuccess"),
               content: $t("page.login.common.welcome", {
-                username: userInfo.name || userInfo.username,
+                username: loginInfo.display_name || userInfo.name || userInfo.username,
               }),
               duration: 4500,
             })

@@ -6,6 +6,7 @@ from fastapi.params import Query
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import and_, distinct, exists, func, or_, select, update
 
+from app.services.display_names import visible_name, visible_name_for
 from app.config import config
 from app.database import DBSession
 from app.models.knowledge import KnowledgeItem, KnowledgeProtocolLink
@@ -209,7 +210,7 @@ async def get_protocols(
             Lab.name.label("lab_name"),
             Lab.uid.label("lab_uid"),
             User.username.label("user_username"),
-            User.name.label("user_name"),
+            visible_name(Project.lab_id, current_user).label("user_name"),
         )
         .select_from(Protocol)
         .join(
@@ -454,7 +455,7 @@ async def protocol_response(
         user={
             "id": user.id,
             "username": user.username,
-            "name": user.name,
+            "name": await visible_name_for(db_session, project.lab_id, user, current_user),
         },
         json_schema=protocol_version.json_schema,
         fields=protocol_version.fields,
@@ -767,7 +768,7 @@ async def get_protocol_reuses(
             Lab.name.label("lab_name"),
             Lab.uid.label("lab_uid"),
             User.username.label("user_username"),
-            User.name.label("user_name"),
+            visible_name(Project.lab_id, current_user).label("user_name"),
         )
         .select_from(Protocol)
         .join(Project, Project.id == Protocol.project_id)

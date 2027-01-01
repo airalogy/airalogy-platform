@@ -8,10 +8,10 @@
         :disabled="!enableHoverCard"
       >
         <template #trigger>
-          <router-link :to="userRoute" class="!hover:router-link">
+          <router-link :to="userRoute" class="!hover:router-link [overflow-wrap:anywhere]">
             <span v-if="showAtSymbol">@</span>
             <template v-if="directoryEntry || showAlias">
-              <span v-if="displayAlias || item.name">{{ displayAlias || item.name }}</span>
+              <span v-if="displayAlias || item.name?.trim()">{{ displayAlias || item.name?.trim() }}</span>
               <span v-if="item.username" class="text-xs text-gray-500"> @{{ item.username }}</span>
             </template>
             <span v-else>{{ baseName }}</span>
@@ -39,7 +39,7 @@
               </div>
             </div>
           </div>
-          <div v-if="userAlias && props.type !== 'group'" class="mt-2 text-xs text-gray-600">
+          <div v-if="userAlias" class="mt-2 text-xs text-gray-600">
             {{ $t("common.userAliasLabel") }} · {{ userAlias }}
           </div>
           <div v-if="canSetUserAlias" class="mt-2">
@@ -61,6 +61,7 @@
 
 <script setup lang="ts">
 import type { RouteLocationRaw } from "vue-router"
+import { useNameScope } from "@/composables/useAccountName"
 import { setUserAlias } from "@/service/api/users"
 import { useAuthStore } from "@/store/modules/auth"
 import UpdateAliasModal from "@/views/labs/modules/lab/UpdateAliasModal.vue"
@@ -88,11 +89,12 @@ const props = withDefaults(defineProps<IProps>(), {
 })
 
 const authStore = useAuthStore()
+const { profileQuery } = useNameScope()
 const dialog = useDialog()
 const message = useClosableMessage()
 const localUserAlias = ref<string | undefined>(undefined)
 
-const baseName = computed(() => props.item.name || props.item.username || "")
+const baseName = computed(() => props.item.name?.trim() || props.item.username || "")
 const avatarUrl = computed(() => {
   const item = props.item as Api.Profile.User
   return item.avatar_url || item.avatar || "/images/avatar_default.svg"
@@ -106,8 +108,8 @@ const userAlias = computed(() => {
 })
 
 const displayAlias = computed(() => {
-  const item = props.item as Api.Lab.MemberListItem & { alias?: string }
-  return props.type === "group" ? userAlias.value || item.alias || "" : item.lab_alias?.trim() || ""
+  const item = props.item as Api.Lab.MemberListItem & { display_name?: string }
+  return item.lab_alias?.trim() || item.display_name?.trim() || ""
 })
 
 const showAlias = computed(() => {
@@ -126,6 +128,7 @@ const userRoute = computed(
   (): RouteLocationRaw => ({
     name: "user-profile",
     params: { username: props.item.username },
+    query: profileQuery.value,
   }),
 )
 

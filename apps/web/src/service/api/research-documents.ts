@@ -103,7 +103,11 @@ export interface DocumentPreview {
 }
 export interface DocumentRevision {
   revision: number
-  snapshot: Record<string, unknown>
+  created_by_user_id: string
+  external_author_name?: string | null
+  snapshot: Record<string, unknown> & {
+    external_write?: { name: string | null, username: string, connection: string, confirmed: boolean }
+  }
   change_summary: string
   created_at: string
 }
@@ -212,9 +216,10 @@ export function submitResearchDocument(
     data: { expected_revision, preview_digest },
   })
 }
-export function researchDocumentHistory(id: string) {
+export function researchDocumentHistory(id: string, revision?: number) {
   return documentRequest<{ items: DocumentRevision[] }>({
     url: `/research-documents/${id}/revisions`,
+    params: revision ? { revision } : undefined,
   })
 }
 export function restoreResearchDocument(

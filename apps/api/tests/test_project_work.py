@@ -945,9 +945,9 @@ def test_hold_resume_dates_and_shared_activity_rules():
 
                 append = project_work.append_event
 
-                async def append_legacy(db, user, task, kind, payload, request_id):
+                async def append_legacy(db, user, task, kind, payload, request_id, **source):
                     assert payload.pop("previous_state") == "done"
-                    return await append(db, user, task, kind, payload, request_id)
+                    return await append(db, user, task, kind, payload, request_id, **source)
 
                 with patch.object(project_work, "append_event", append_legacy):
                     await move("pending")

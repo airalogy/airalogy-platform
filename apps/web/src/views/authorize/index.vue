@@ -30,7 +30,7 @@
               Account
             </div>
             <div class="mt-1 break-all">
-              {{ authStore.userInfo.name || authStore.userInfo.username || `User #${authStore.userInfo.id}` }}
+              {{ accountName || `User #${authStore.userInfo.id}` }}
             </div>
           </div>
           <div>
@@ -83,6 +83,7 @@
 
 <script setup lang="ts">
 import type { LocationQueryValue } from "vue-router"
+import { useAccountName } from "@/composables/useAccountName"
 import { useRouterPush } from "@/composables/useRouterPush"
 import { fetchOAuthAuthorize } from "@/service/api/oauth"
 import { useAuthStore } from "@/store/modules/auth"
@@ -101,6 +102,7 @@ interface OAuthRequestParams {
 const route = useRoute()
 const { routerBack, routerPushByKey } = useRouterPush()
 const authStore = useAuthStore()
+const { accountName } = useAccountName()
 const message = useClosableMessage()
 
 const authorizing = ref(false)

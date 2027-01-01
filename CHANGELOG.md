@@ -14,6 +14,13 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+- Show the member’s name in the resource’s organization across teams, discussions, assignments, meetings, research records and approvals. Profile links retain the originating organization. Personal and public views use the personal display name or username.
+- Work history offers snapshots for earlier item versions only. Adding a note or progress update no longer repeats the current item.
+- Single-organization invitations with a name no longer require a second display name at registration. Account settings distinguish names managed by the organization from the personal display name.
+
+- Members can authorize external AI clients to create project documents and update their own documents independently. Updates check the current revision, preserve earlier versions and stop for unfinished private edits.
+- Work activity and replies use organization display names. Select a name to check the account. Select **Via external AI** in work activity or document history to see the source. Authors can open their own connection settings from there. Both views show the author’s current name in the organization and preserve the original audit snapshot.
+
 ## [0.8.0] - 2026-12-29
 
 - Protocol drafts stay in Canvas when validation fails. A separate message now indicates when the checker is unavailable so you can retry without losing edits.

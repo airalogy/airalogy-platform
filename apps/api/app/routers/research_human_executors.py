@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 
+from app.services.display_names import member_name, name_for, names_for
 from app.database import DBSession
 from app.models.lab import Lab, LabRole, LabUser
 from app.models.research_execution import (
@@ -189,11 +190,12 @@ def _profile_data(
     profile: ResearchHumanExecutorProfile,
     user: User,
     *,
+    display_name: str,
     active_workload: int,
 ) -> dict:
     return {
         **_snapshot(profile),
-        "user": {"id": str(user.id), "username": user.username, "name": user.name},
+        "user": {"id": str(user.id), "username": user.username, "name": display_name},
         "active_workload": active_workload,
         "currently_available": profile_is_available(profile),
         "created_by_user_id": str(profile.created_by_user_id),
@@ -241,7 +243,7 @@ async def list_human_executor_profiles(
                 select(User)
                 .join(LabUser, LabUser.user_id == User.id)
                 .where(LabUser.lab_id == lab_id)
-                .order_by(User.name, User.username, User.id)
+                .order_by(member_name(lab_id), User.username, User.id)
             )
         ).all()
     )
@@ -251,22 +253,24 @@ async def list_human_executor_profiles(
                 select(ResearchHumanExecutorProfile, User)
                 .join(User, User.id == ResearchHumanExecutorProfile.user_id)
                 .where(ResearchHumanExecutorProfile.lab_id == lab_id)
-                .order_by(User.name, User.username, User.id)
+                .order_by(member_name(lab_id), User.username, User.id)
             )
         ).all()
     )
     workloads = await human_executor_workloads(
         db_session, user_ids=[profile.user_id for profile, _user in rows]
     )
+    names = await names_for(db_session, lab_id, [*members, *(u for _, u in rows)])
     return {
         "members": [
-            {"id": str(user.id), "username": user.username, "name": user.name}
+            {"id": str(user.id), "username": user.username, "name": names[user.id]}
             for user in members
         ],
         "items": [
             _profile_data(
                 profile,
                 user,
+                display_name=names[user.id],
                 active_workload=workloads.get(profile.user_id, 0),
             )
             for profile, user in rows
@@ -297,7 +301,7 @@ async def preview_human_executor_profile(
             "lab_uid": lab.uid,
             "lab_name": lab.name,
         },
-        "executor": {"id": str(user.id), "username": user.username, "name": user.name},
+        "executor": {"id": str(user.id), "username": user.username, "name": await name_for(db_session, lab.id, user)},
         "effects": [
             "Create a revisioned Lab human Executor profile",
             "Use only verified, unexpired skills for automatic matching",
@@ -366,5 +370,6 @@ async def update_human_executor_profile(
     return _profile_data(
         profile,
         user,
+        display_name=await name_for(db_session, params.lab_id, user),
         active_workload=workloads.get(profile.user_id, 0),
     )

@@ -38,11 +38,13 @@ from app.services.browser_paths import project_browser_path
 from app.services.record_imports import import_fields
 
 DIRECT_PROJECT_DOCUMENT = "documents:create:direct"
+DIRECT_PROJECT_DOCUMENT_UPDATE = "documents:update:direct"
+DIRECT_DOCUMENT_SCOPES = {DIRECT_PROJECT_DOCUMENT, DIRECT_PROJECT_DOCUMENT_UPDATE}
 DIRECT_NEW_PROTOCOL = "protocols:create:direct"
 PROTOCOL_AUTHOR_SCOPES = {"protocols:read", "protocols:source", "protocols:candidate", "protocols:publish"}
 
 SCOPES = {
-    DIRECT_PROJECT_DOCUMENT,
+    *DIRECT_DOCUMENT_SCOPES,
     DIRECT_NEW_PROTOCOL,
     "projects:find",
     "projects:create",
@@ -267,7 +269,7 @@ async def create_grant(db, user, params):
     scopes = set(params.scopes)
     if "transcripts:search" in scopes and "collaboration:read" not in scopes:
         fail("transcript_search_requires_collaboration_read", 422)
-    if DIRECT_PROJECT_DOCUMENT in scopes and (
+    if DIRECT_DOCUMENT_SCOPES & scopes and (
         not params.project_id or params.project_coverage or "documents:read" not in scopes
     ):
         fail("direct_document_requires_single_project_and_document_read", 422)
@@ -327,7 +329,7 @@ async def create_grant(db, user, params):
         if scopes & LEDGER_SCOPES and not cash_allowed:
             fail("cash_role_required")
     elif project:
-        if DIRECT_PROJECT_DOCUMENT in scopes:
+        if DIRECT_DOCUMENT_SCOPES & scopes:
             from app.services.research_runtime import has_research_capability
 
             if not await has_research_capability(db, user=user, project=project, capability="log.write"):

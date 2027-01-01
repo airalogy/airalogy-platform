@@ -8,6 +8,7 @@ from pydantic import BaseModel, StringConstraints
 from sqlalchemy import and_, delete, literal, select
 from sqlalchemy.orm import selectinload
 
+from app.services.display_names import visible_name, visible_name_for
 from app.database import DBSession
 from app.models.answer import Answer
 from app.models.attachment import Attachment
@@ -54,7 +55,7 @@ async def get_questions(
     query = (
         select(
             Question,
-            User.name,
+            visible_name(project.lab_id, current_user).label("name"),
             User.username,
             Attachment,
             literal(None).label("upvote_id"),
@@ -72,7 +73,7 @@ async def get_questions(
         query = (
             select(
                 Question,
-                User.name,
+                visible_name(project.lab_id, current_user).label("name"),
                 User.username,
                 Attachment,
                 Upvote.id.label("upvote_id"),
@@ -175,7 +176,7 @@ async def get_question(
         upvoted=upvote is not None,
         starred=star is not None,
         user={
-            "name": user.name,
+            "name": await visible_name_for(db_session, project.lab_id, user, current_user),
             "username": user.username,
             "avatar_url": user.avatar_url,
         },
@@ -234,7 +235,7 @@ async def create_question(
         upvoted=False,
         starred=False,
         user={
-            "name": current_user.name,
+            "name": await visible_name_for(db_session, project.lab_id, current_user, current_user),
             "username": current_user.username,
             "avatar_url": current_user.avatar_url,
         },

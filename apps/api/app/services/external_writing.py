@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.config import config
 from app.models.external_access import ExternalGrant, ExternalOperation
 from app.models.meeting import Meeting
+from app.models.research_log import ResearchLogEntry
 from app.services import activity_review as activity
 from app.services import external_access as boundary
 from app.services.external_context import text_only
@@ -78,6 +79,14 @@ class ProjectDocument(NewDocument):
     submit: bool = Field(default=False, strict=True)
 
 
+class ProjectDocumentUpdate(Strict):
+    request_id: UUID
+    document_id: UUID
+    expected_revision: int = Field(ge=1, strict=True)
+    body: str = Field(min_length=1, max_length=200000, pattern=r"\S")
+    submit: bool = Field(default=False, strict=True)
+
+
 class Draft(NewDocument):
     body_format: Literal["md", "aimd"] = "aimd"
     handoff_id: UUID | None = None
@@ -118,6 +127,14 @@ TOOLS = {
         "Use returned evidence in add_project_work_note to link this exact revision.",
         ProjectDocument, False,
     ),
+    "update_project_document": (
+        "Only on explicit request, replace the full body of your own project document in place. "
+        "Read current id, body and revision with read_context_asset(kind=document) first. "
+        "Pass that revision as expected_revision. Retain the title, project and history. "
+        "Defaults to a shared draft. Set submit=true only when explicitly asked to submit this version. "
+        "Reuse request_id and identical input on retries. Stop on conflicts and ask the user to compare.",
+        ProjectDocumentUpdate, False,
+    ),
     "save_personal_draft": (
         "Only when asked to save, create a private document, never publish. Reuse request_id on retries. "
         "For a report pass handoff_id OR period + review (same dates, time_zone and members as read_work_review). "
@@ -136,6 +153,7 @@ REQUIRED = {
     "save_personal_draft": WRITE,
     "preview_document_edit": WRITE,
     "create_project_document": boundary.DIRECT_PROJECT_DOCUMENT,
+    "update_project_document": boundary.DIRECT_PROJECT_DOCUMENT_UPDATE,
 }
 
 
@@ -152,7 +170,7 @@ def available_tools(access, can_read, can_write):
     return [
         name for name, scope in REQUIRED.items()
         if can_read and scope in access.grant.scopes
-        and (name != "create_project_document" or (can_write and project_document_target(access)))
+        and (scope not in boundary.DIRECT_DOCUMENT_SCOPES or (can_write and project_document_target(access)))
     ]
 
 
@@ -373,9 +391,44 @@ async def resolve_citations(db, access, window, projects, body):
     return body
 
 
+async def owned_project_document(db, access, identity):
+    from app.routers import research_documents as docs
+
+    # Filter by owner and grant before resolving an ID, including on idempotent replay.
+    target = await db.scalar(select(ResearchLogEntry.id).where(
+        ResearchLogEntry.id == identity, ResearchLogEntry.project_id == access.project.id,
+        ResearchLogEntry.scope_type == "project", ResearchLogEntry.created_by_user_id == access.user.id,
+        ResearchLogEntry.archived_at.is_(None),
+    ).with_for_update())
+    if target is None or await db.get(Meeting, identity):
+        boundary.fail("writing_target_unavailable", 404)
+    return await docs._context(db, access.user, identity, write=True)
+
+
+async def revise_project_document(db, access, args, entry, doc):
+    from app.routers import research_documents as docs
+
+    if entry.revision != args.expected_revision:
+        boundary.fail("writing_revision_changed", 409)
+    if await docs._editing_draft(db, access.user, entry.id):
+        boundary.fail("finish_or_discard_private_edit_first", 409)
+    if text_only(entry.body) != entry.body or entry.body == args.body:
+        boundary.fail("writing_redacted_or_unchanged", 409)
+    params = docs.DocumentSave(
+        **{**docs._content(entry, doc), "body": args.body}, edit_token=None,
+        expected_revision=args.expected_revision, change_summary="Edited",
+    )
+    if docs._update_preview(entry, doc, params)["impact"]["requires_confirmation"]:
+        boundary.fail("use_editor_for_structured_values", 409)
+    return await docs.update_document_in_transaction(entry.id, params, access.user, db, external_grant=access.grant)
+
+
 async def save_draft(db, access, args, *, project_document=False):
     from app.routers import research_documents as docs
 
+    updating = isinstance(args, ProjectDocumentUpdate)
+    if updating:
+        entry, doc = await owned_project_document(db, access, args.document_id)
     kind = "project_document" if project_document else "personal_draft"
     key = ("project_doc_" if project_document else "draft_") + args.request_id.hex
     fingerprint = boundary.digest(args.model_dump(mode="json"))
@@ -387,14 +440,18 @@ async def save_draft(db, access, args, *, project_document=False):
             boundary.fail("idempotency_key_conflict", 409)
         return existing.result
     if project_document:
-        entry, doc = await docs.create_document_in_transaction(docs.DocumentCreate(
-            title=args.title, body=args.body, body_format="aimd",
-            scope_type="project", project_id=access.project.id,
-        ), access.user, db)
+        if updating:
+            entry, doc = await revise_project_document(db, access, args, entry, doc)
+        else:
+            entry, doc = await docs.create_document_in_transaction(docs.DocumentCreate(
+                title=args.title, body=args.body, body_format="aimd",
+                scope_type="project", project_id=access.project.id,
+            ), access.user, db, external_grant=access.grant)
         submission = {}
         if args.submit:
             await db.flush()
-            submission = await docs.submit_new_project_document(db, access.user, entry, doc)
+            submit = docs.submit_project_revision if updating else docs.submit_new_project_document
+            submission = await submit(db, access.user, entry, doc)
         result = {
             **submission,
             "id": str(entry.id), "revision": entry.revision, "scope_type": "project",
@@ -436,7 +493,7 @@ async def personal_draft(db, access, args):
         }
     entry, _ = await docs.create_document_in_transaction(docs.DocumentCreate(
         title=args.title, body=body, body_format=args.body_format, scope_type="personal", **metadata
-    ), access.user, db)
+    ), access.user, db, external_grant=access.grant)
     link = f"/research-documents/{entry.id}" + ("?from=work-reports" if window else "")
     result = {"id": str(entry.id), "revision": entry.revision, "scope_type": "personal",
               "state": "draft", "url": config.SITE_URL.rstrip("/") + link}
@@ -494,9 +551,11 @@ async def apply_edit(db, access, op):
     entry, doc = await check_edit(db, access, op)
     params = docs.DocumentUpdate(
         **{**docs._content(entry, doc), "body": op.payload["body"]},
-        expected_revision=op.payload["expected_revision"], change_summary="External writing · " + access.grant.name,
+        expected_revision=op.payload["expected_revision"], change_summary="Edited",
     )
-    entry, _ = await docs.update_document_in_transaction(entry.id, params, access.user, db)
+    entry, _ = await docs.update_document_in_transaction(
+        entry.id, params, access.user, db, external_grant=access.grant, confirmed=True,
+    )
     op.result = {"links": [f"/research-documents/{entry.id}"], "revision": entry.revision}
     op.state = "succeeded"
     op.payload = {}
@@ -514,7 +573,7 @@ async def call(db, access, name, args):
         return await page(db, access, window, await review_context(db, access, window, None), args.offset)
     if name == "read_writing_context":
         return await read_context(db, access, args)
-    if name == "create_project_document":
+    if REQUIRED[name] in boundary.DIRECT_DOCUMENT_SCOPES:
         boundary.scope(access, "documents:read")
         if not project_document_target(access) or not await has_research_capability(
             db, user=access.user, project=access.project, capability="log.write"

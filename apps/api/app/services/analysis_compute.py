@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.services.display_names import member_name, name_for, names_for
 from app.models.analysis import AnalysisPipelineRevision, AnalysisPreview, AnalysisRun
 from app.models.analysis_compute import AnalysisCompute, AnalysisComputeEvent
 from app.models.lab import LabRole, LabUser
@@ -265,9 +266,10 @@ async def compute_options(db, user, protocol_id, selection):
                     User.id == user.id,
                 )
             )
-            .order_by(User.name, User.id)
+            .order_by(member_name(project.lab_id), User.id)
         )
     ).all()
+    names = await names_for(db, project.lab_id, candidates)
     approvers = []
     for candidate in candidates:
         try:
@@ -277,7 +279,7 @@ async def compute_options(db, user, protocol_id, selection):
                 continue
             raise
         approvers.append(
-            {"id": candidate.id, "name": candidate.name or candidate.username}
+            {"id": candidate.id, "name": names[candidate.id]}
         )
     return {
         "environments": environments,
@@ -449,7 +451,7 @@ async def preview_compute(db, params: AnalysisComputeDraft, user, *, persist=Tru
             ],
             "approver": {
                 "id": str(approver.id),
-                "name": approver.name or approver.username,
+                "name": await name_for(db, project.lab_id, approver),
             },
             "cost": {
                 "estimated_cost": money(estimate),

@@ -11,6 +11,7 @@ from app.models.lab import LabUser
 from app.models.project import ProjectUser
 from app.models.project_person import ProjectPerson
 from app.models.user import User
+from app.services.display_names import organization_display_name as organization_display_name
 from app.services.access_control import resolve_structured_access
 from app.services.knowledge import canonical_digest
 from app.services.project_work import project_context
@@ -39,14 +40,6 @@ class PersonCreate(PersonContent):
 
 class PersonUpdate(PersonContent):
     expected_revision: int = Field(ge=1)
-
-
-def organization_display_name():
-    return func.coalesce(
-        func.nullif(func.trim(LabUser.alias), ""),
-        func.nullif(User.name, ""),
-        User.username,
-    ).label("display_name")
 
 
 def organization_accounts(lab_id):

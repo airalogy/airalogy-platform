@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
 from app.models.project import Project
+from app.services.display_names import visible_name
 from app.models.protocol import Protocol
 from app.models.protocol_rating import (
     ProtocolRating,
@@ -293,22 +294,21 @@ async def summary(ctx, protocol_id, version, user, *, public_only=False):
         ):
             adopted.add((str(source_project.lab_id), str(source.user_id)))
             reuse_labs.add(str(source_project.lab_id))
-    ratings = list(
-        (
-            await ctx.db.scalars(
-                select(ProtocolRating)
-                .where(
-                    ProtocolRating.protocol_version_id == pv.id,
-                    ProtocolRating.active.is_(True),
-                )
-                .order_by(ProtocolRating.updated_at.desc())
-            )
-        ).all()
+    ratings = await ctx.db.execute(
+        select(
+            ProtocolRating, User,
+            visible_name(project.lab_id, None if public_only else user),
+        )
+        .join(User, User.id == ProtocolRating.user_id)
+        .where(
+            ProtocolRating.protocol_version_id == pv.id,
+            ProtocolRating.active.is_(True),
+        )
+        .order_by(ProtocolRating.updated_at.desc())
     )
     entries, eligible = [], []
-    for r in ratings:
-        actor = await ctx.db.get(User, r.user_id)
-        if not actor or not await ctx.allowed(actor, protocol, project):
+    for r, actor, author_name in ratings:
+        if not await ctx.allowed(actor, protocol, project):
             continue
         public = r.public and await ctx.allowed(None, protocol, project)
         if r.use_id:
@@ -348,7 +348,7 @@ async def summary(ctx, protocol_id, version, user, *, public_only=False):
                 "kind": kind,
                 "public": public,
                 "revision": r.revision,
-                "author": actor.name or actor.username,
+                "author": author_name,
                 "updated_at": r.updated_at.isoformat(),
                 "mine": bool(user and r.user_id == user.id),
             }

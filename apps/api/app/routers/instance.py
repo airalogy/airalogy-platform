@@ -436,6 +436,7 @@ async def get_invitation(raw_token: str, db_session: DBSession):
             name=lab.name,
             organization_type=lab.organization_type,
         ),
+        "has_display_name": bool((token.invitation_display_name or "").strip()),
         "existing_account": token.user_id is not None or bool(
             token.email and await account_for_email(db_session, token.email)
         ),

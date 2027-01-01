@@ -42,6 +42,7 @@ import { revealDocumentSection } from "@/utils/documentWriting"
 import { preserveVisualFenceMetadata } from "@/utils/recorderMarkdown"
 import { createResearchDocumentId } from "@/utils/research-document-id"
 import CodexWriting from "@/views/external-access/components/codex-writing.vue"
+import ExternalWriteSource from "@/views/external-access/components/external-write-source.vue"
 import { AimdEditor } from "@airalogy/aimd-editor/vue"
 import { AimdRecorderWysiwygSurface } from "@airalogy/aimd-recorder"
 import { useDialog } from "naive-ui"
@@ -412,6 +413,9 @@ async function load() {
       savedHash.value = fingerprint(form.value)
       doc.value!.files = draft.files
     }
+    const revision = route.query.revision
+    if (typeof revision === "string" && /^[1-9]\d{0,9}$/.test(revision))
+      await history(Number(revision))
   }
   catch (err) {
     if (ticket === generation)
@@ -619,14 +623,21 @@ async function showSubmissions() {
   }
   catch (err) { fail(err) }
 }
-async function history() {
+const pinnedRevision = ref<number>()
+async function history(revision?: number) {
   if (!doc.value)
     return
+  const ticket = generation
   try {
-    revisions.value = (await researchDocumentHistory(doc.value.id)).items
+    const { items } = await researchDocumentHistory(doc.value.id, revision)
+    if (ticket !== generation)
+      return
+    pinnedRevision.value = revision
+    revisions.value = items
   }
   catch (err) {
-    fail(err)
+    if (ticket === generation)
+      fail(err)
   }
 }
 async function restore(revision: number, confirm = false) {
@@ -1249,16 +1260,30 @@ onBeforeUnmount(() => {
       @update:show="revisions = undefined"
     >
       <div class="max-h-65vh overflow-y-auto">
+        <p v-if="!revisions?.length">
+          {{ t("common.footer.versionUnavailable") }}
+        </p>
         <article
           v-for="item in revisions"
           :key="item.revision"
           class="mb-4 border-b border-gray-100 pb-4"
         >
-          <p>
-            {{ t("page.researchDocuments.revision", { revision: item.revision }) }} ·
-            {{ item.change_summary }}
-          </p>
-          <details>
+          <div class="flex flex-wrap items-center gap-2">
+            <strong>{{ t("page.researchDocuments.revision", { revision: item.revision }) }}</strong>
+            <external-write-source
+              v-if="item.snapshot.external_write" :reference="item.snapshot.external_write.connection"
+              :author-id="item.created_by_user_id" :username="item.snapshot.external_write.username"
+              :confirmed="item.snapshot.external_write.confirmed" trigger-test-id="revision-external-source"
+            />
+            <span v-else class="min-w-0 break-words">{{ item.change_summary }}</span>
+          </div>
+          <div class="my-2 flex flex-wrap gap-x-3 gap-y-1 text-sm color-text-secondary">
+            <span v-if="item.snapshot.external_write" class="min-w-0 break-words" data-testid="revision-provenance">
+              {{ item.external_author_name || item.snapshot.external_write.name || item.snapshot.external_write.username }}
+            </span>
+            <time :datetime="item.created_at">{{ new Date(item.created_at).toLocaleString() }}</time>
+          </div>
+          <details :open="pinnedRevision === item.revision">
             <summary>{{ t("page.researchDocuments.preview") }}</summary><snapshot-preview :snapshot="item.snapshot" />
           </details>
           <n-button v-if="editable" :disabled="busy || saving" @click="restore(item.revision)">

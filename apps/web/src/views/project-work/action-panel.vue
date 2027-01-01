@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Task } from "@/service/api/meeting-workspace"
+import type { ProjectPerson } from "@/service/api/project-people"
 import type { ProjectWork, WorkEvent } from "@/service/api/project-work"
 import AimdWriting from "@/components/common/aimd-writing.vue"
 import DocumentMarkdown from "@/components/common/document-markdown.vue"
@@ -38,6 +39,7 @@ const props = defineProps<{
   restricted?: boolean
   embedded?: boolean
   initial?: ProjectWork
+  people?: ProjectPerson[]
   members?: { id: string, name: string }[]
   items?: ProjectWork[]
   editing?: boolean
@@ -487,7 +489,7 @@ async function submit() {
         </form>
         <div v-if="error && !canWrite" role="alert">{{ error }}</div>
         <work-timeline
-          :events="events" :total="total" :project="project" :members="members" :items="items"
+          :events="events" :total="total" :project="project" :people="people" :members="members" :items="items"
           :busy="busy" :can-reply="!!project && canWrite && mode === 'comment'" @reply="replyTo" @more="more"
         />
       </template>

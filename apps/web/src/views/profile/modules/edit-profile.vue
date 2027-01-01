@@ -8,7 +8,7 @@
         {{ $t("common.save") }}
       </n-button>
     </template>
-    <n-list show-divider>
+    <n-list show-divider class="profile-fields">
       <n-list-item>
         <template #prefix>
           <h4 class="w-40 text-4 color-text-secondary">
@@ -65,10 +65,19 @@
           class="!w-80"
         />
       </n-list-item>
-      <n-list-item>
+      <n-list-item v-if="assigned">
+        <template #prefix>
+          <h4 class="w-40 text-4 color-text-secondary">{{ $t("common.labAliasLabel") }}</h4>
+        </template>
+        <div class="min-w-0 [overflow-wrap:anywhere]" data-testid="profile-organization-name">
+          <div class="font-medium">{{ assigned }}</div>
+          <div class="text-sm color-text-secondary">{{ $t("common.managedMemberName") }}</div>
+        </div>
+      </n-list-item>
+      <n-list-item v-if="!instance.isSingleOrganization || !assigned">
         <template #prefix>
           <h4 class="w-40 text-4 color-text-secondary">
-            {{ $t("page.instance.displayName") }}
+            {{ instance.isSingleOrganization ? $t("common.accountFullName") : $t("common.personalDisplayName") }}
           </h4>
         </template>
         <n-input
@@ -76,7 +85,7 @@
           v-model:value="userInfo.name.value"
           :disabled="!userInfo.name.editing"
           type="text"
-          :maxlength="16"
+          :maxlength="64"
           class="!w-80"
         />
         <template #suffix>
@@ -197,14 +206,16 @@
 <script setup lang="ts">
 import type { UploadFileInfo } from "naive-ui"
 import type { InputInst, InputWrappedRef } from "naive-ui/es/input/src/interface"
-
 import type { Component } from "vue"
+
 import type { CountryData } from "../../../constants/country-code"
 import { useLoading } from "@/composables"
+import { useAccountName } from "@/composables/useAccountName"
 
 import { putUserProfile } from "@/service/api/profile"
 import { baseURL } from "@/service/request"
 import { useAuthStore } from "@/store/modules/auth"
+import { useInstanceStore } from "@/store/modules/instance"
 import { localStg } from "@/utils/storage"
 import { useClosableMessage } from "@airalogy/composables"
 import { $t } from "@airalogy/shared/locales"
@@ -212,6 +223,8 @@ import { $t } from "@airalogy/shared/locales"
 defineOptions({ name: "EditProfile" })
 
 const authStore = useAuthStore()
+const instance = useInstanceStore()
+const { assigned } = useAccountName()
 
 type IFieldKey = Extract<keyof Api.Auth.UserInfo, "username" | "phone" | "email" | "name" | "country_code" | "bio">
 
@@ -390,7 +403,7 @@ async function handleSubmit() {
   const avatar = avatarRef.value
   const avatarFile = avatar?.file instanceof File ? avatar.file : undefined
 
-  if (!name) {
+  if (name.changed && !name.value.trim()) {
     message.warning($t("accountSettings.requireName"))
     return
   }
@@ -408,7 +421,7 @@ async function handleSubmit() {
   try {
     const payload: { avatar?: File, name?: string, email?: string, bio?: string } = {
       avatar: avatarFile,
-      name: name.changed ? name.value : undefined,
+      name: name.changed ? name.value.trim() : undefined,
       email: email.changed ? email.value : undefined,
     }
 
@@ -445,6 +458,34 @@ async function handleSubmit() {
 
 <style scoped lang="sass">
 @use "@styles/sass/list.sass" as *
+
+.profile-fields
+  container-type: inline-size
+
+@container (max-width: 630px)
+  .profile-fields :deep(.n-list-item)
+    display: grid
+    grid-template-columns: minmax(0, 1fr) auto
+    gap: 8px
+    align-items: center
+    .n-list-item__prefix, .n-list-item__suffix
+      margin: 0
+      width: auto
+      min-width: 0
+    .n-list-item__prefix h4
+      width: auto
+      overflow-wrap: anywhere
+    .n-list-item__suffix
+      grid-column: 2
+      grid-row: 1
+      > div
+        min-width: 0
+    .n-list-item__main
+      grid-column: 1 / -1
+      grid-row: 2
+      min-width: 0
+    .n-input
+      width: 100% !important
 
 .avatar-wrapper
   position: relative

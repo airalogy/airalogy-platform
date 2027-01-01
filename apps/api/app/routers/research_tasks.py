@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
+from app.services.display_names import name_for, names_for
 from app.services.organization_modules import require_module
 from app.config import config
 from app.database import DBSession
@@ -1037,7 +1038,7 @@ async def _validate_task_draft(
                 raise HTTPException(
                     status_code=422,
                     detail=(
-                        f"{user.name or user.username} cannot read the selected "
+                        f"{await name_for(db_session, project.lab_id, user)} cannot read the selected "
                         f"Resource type {resource_type.name}"
                     ),
                 )
@@ -1088,7 +1089,7 @@ async def _validate_task_draft(
                 raise HTTPException(
                     status_code=422,
                     detail=(
-                        f"{user.name or user.username} cannot use the selected "
+                        f"{await name_for(db_session, project.lab_id, user)} cannot use the selected "
                         f"external service {offering.name}"
                     ),
                 )
@@ -1138,7 +1139,7 @@ async def _validate_task_draft(
                 raise HTTPException(
                     status_code=422,
                     detail=(
-                        f"{user.name or user.username} cannot use the selected "
+                        f"{await name_for(db_session, project.lab_id, user)} cannot use the selected "
                         f"Compute Environment {revision.name}"
                     ),
                 )
@@ -1238,6 +1239,7 @@ async def _validate_task_draft(
 
 def _task_preview(
     *,
+    owner_name: str,
     command: dict[str, Any],
     project: Project,
     lab: Lab,
@@ -1275,7 +1277,7 @@ def _task_preview(
         "owner": {
             "id": str(owner.id),
             "username": owner.username,
-            "name": owner.name,
+            "name": owner_name,
         },
         "protocols": [
             {
@@ -1359,10 +1361,10 @@ def _task_preview(
     }
 
 
-def _user_data(user: User | None) -> dict[str, Any] | None:
+def _user_data(user: User | None, names) -> dict[str, Any] | None:
     if user is None:
         return None
-    return {"id": str(user.id), "username": user.username, "name": user.name}
+    return {"id": str(user.id), "username": user.username, "name": names[user.id]}
 
 
 async def _task_summary(
@@ -1414,7 +1416,7 @@ async def _task_summary(
         "budget_limit": (
             str(task.budget_limit) if task.budget_limit is not None else None
         ),
-        "owner": _user_data(owner),
+        "owner": _user_data(owner, await names_for(db_session, task.lab_id, [owner])),
         "project": {
             "id": str(project.id),
             "uid": project.uid,
@@ -1573,7 +1575,7 @@ async def _action_data(
         }
     data = {
         **action.as_dict(),
-        "assignee": _user_data(assignee),
+        "assignee": _user_data(assignee, await names_for(db_session, project.lab_id, [assignee])),
         "protocol_run": protocol_run.as_dict() if protocol_run else None,
         "protocol": protocol_data,
         "work_item": work_item.as_dict() if work_item else None,
@@ -1595,7 +1597,7 @@ async def _action_data(
             else None
         ),
         "approval": (
-            await _approval_summary(db_session, approval)
+            await _approval_summary(db_session, approval, project.lab_id)
             if approval is not None
             else None
         ),
@@ -1670,6 +1672,7 @@ async def _action_data(
 async def _approval_summary(
     db_session: DBSession,
     approval: ResearchApproval,
+    lab_id: UUID,
 ) -> dict[str, Any]:
     approver = await db_session.get(User, approval.approver_user_id)
     requested_by = await db_session.get(User, approval.requested_by_user_id)
@@ -1678,11 +1681,12 @@ async def _approval_summary(
         if approval.decided_by_user_id
         else None
     )
+    names = await names_for(db_session, lab_id, [approver, requested_by, decided_by])
     return {
         **approval.as_dict(),
-        "approver": _user_data(approver),
-        "requested_by": _user_data(requested_by),
-        "decided_by": _user_data(decided_by),
+        "approver": _user_data(approver, names),
+        "requested_by": _user_data(requested_by, names),
+        "decided_by": _user_data(decided_by, names),
     }
 
 
@@ -2293,6 +2297,7 @@ async def preview_research_task(
         ]
     )
     return _task_preview(
+        owner_name=await name_for(db_session, project.lab_id, owner),
         command=command,
         project=project,
         lab=lab,
@@ -4146,7 +4151,7 @@ async def preview_manual_protocol_action(
             "version": version.version,
             "position": position,
         },
-        "assignee": _user_data(assignee),
+        "assignee": _user_data(assignee, await names_for(db_session, project.lab_id, [assignee])),
         "effects": [
             "Create a pinned Protocol Run",
             "Create and assign a Human Work Item",
@@ -4452,7 +4457,7 @@ async def preview_manual_human_action(
             "task": {"id": str(task.id), "title": task.title},
             "run": {"id": str(run.id), "number": run.run_number},
         },
-        "assignee": _user_data(assignee),
+        "assignee": _user_data(assignee, await names_for(db_session, project.lab_id, [assignee])),
         "effects": [
             "Create and assign a structured Human Work Item",
             "Validate the assignee submission against the confirmed field contract",
@@ -6023,7 +6028,7 @@ async def _approval_data(
     run_data_restricted = not await _run_attachment_readable(
         db_session, task=task, run=run, current_user=current_user
     )
-    approval_data = await _approval_summary(db_session, approval)
+    approval_data = await _approval_summary(db_session, approval, project.lab_id)
     return {
         **(
             restricted_workflow_payload(approval_data, kind="approval")

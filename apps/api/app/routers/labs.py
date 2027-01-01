@@ -8,6 +8,7 @@ from sqlalchemy import and_, delete, select, update
 from sqlalchemy.orm import selectinload
 from typing_extensions import Annotated
 
+from app.services.display_names import visible_name
 from app.config import config
 from app.database import DBSession
 from app.libs.lab_force_delete import (
@@ -126,15 +127,16 @@ async def get_labs(
 async def lab_response(
     lab: Lab,
     db_session: DBSession,
+    current_user: CurrentUser,
 ):
     query = (
-        select(User, LabUser.role.label("lab_role"))
+        select(User, LabUser.role.label("lab_role"), visible_name(lab.id, current_user).label("display_name"))
         .options(selectinload(User.avatar_attachment))
         .join(LabUser)
         .where(LabUser.lab_id == lab.id)
     )
     result = (await db_session.execute(query)).all()
-    users = [d.User.as_dict(lab_role=d.lab_role) for d in result]
+    users = [d.User.as_dict(lab_role=d.lab_role, display_name=d.display_name) for d in result]
 
     users_count = await LabUser.count(db_session, [LabUser.lab_id == lab.id])
 
@@ -305,7 +307,7 @@ async def get_lab_by_uid(
     require_configured_single_lab(lab)
     if config.is_single_lab:
         await require_lab_membership(db_session, lab.id, current_user.id)
-    return await lab_response(lab=lab, db_session=db_session)
+    return await lab_response(lab=lab, db_session=db_session, current_user=current_user)
 
 
 @router.get("/{lab_id}")
@@ -320,7 +322,7 @@ async def get_lab_by_id(
     require_configured_single_lab(lab)
     if config.is_single_lab:
         await require_lab_membership(db_session, lab.id, current_user.id)
-    return await lab_response(lab=lab, db_session=db_session)
+    return await lab_response(lab=lab, db_session=db_session, current_user=current_user)
 
 
 class LabAddUserParams(BaseModel):

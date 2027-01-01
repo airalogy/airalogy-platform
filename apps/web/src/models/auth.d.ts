@@ -1,6 +1,7 @@
 declare namespace Api {
   namespace Auth {
     interface LoginInfo {
+      display_name?: string | null
       token: string
       user: UserInfo
     }

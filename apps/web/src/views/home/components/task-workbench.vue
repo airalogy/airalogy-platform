@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PinnedItem, PinnedResourceType } from "@/service/api/pinned-items"
+import { useAccountName } from "@/composables/useAccountName"
 import { useWorkspaceAira } from "@/composables/useWorkspaceAira"
 import { workspaceShortcutsKey } from "@/composables/useWorkspaceShortcuts"
 import { type AgendaEntry, type HomeFocus, loadHomeWork, type TodoEntry } from "@/service/api/my-work"
@@ -32,7 +33,7 @@ const instance = useInstanceStore()
 const { t, locale } = useI18n()
 const clock = useNow({ interval: 30000 })
 const today = computed(() => localDocumentDate(clock.value))
-const name = computed(() => auth.userInfo.name || auth.userInfo.username)
+const { accountName: name } = useAccountName()
 const ai = computed(() => instance.aiEnabled && !!auth.userInfo.id)
 const date = computed(() => clock.value.toLocaleDateString(locale.value, { month: "long", day: "numeric", weekday: "long" }))
 const filters = ["all", "today", "review", "overdue"] as const

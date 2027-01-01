@@ -2,6 +2,7 @@
 import type { ExternalAnalysis, ExternalDashboard, ExternalOperation } from "@/service/api/external-access"
 import { decideExternalOperation, deleteExternalOAuthClient, downloadExternalAnalysisFile, getExternalAnalysis, getExternalDashboard, getExternalOperation, listExternalOAuthClients, registerExternalOAuthClient, revokeExternalGrant } from "@/service/api/external-access"
 import { useAuthStore } from "@/store/modules/auth"
+import { workActivityKey } from "@/utils/workActivity"
 import CodexHandoff from "@/views/external-access/components/codex-handoff.vue"
 import DocumentEditDiff from "@/views/external-access/components/document-edit-diff.vue"
 import ExternalConnectionForm from "@/views/external-access/components/external-connection-form.vue"
@@ -25,6 +26,12 @@ const detailError = ref(false)
 const router = useRouter()
 const message = useClosableMessage()
 const route = useRoute()
+const focusGrant = computed(() => {
+  const id = route.query.connection
+  if (!props.projectId && typeof id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))
+    return id
+  return undefined
+})
 const dashboard = ref<ExternalDashboard>({ projects: [], grants: [], operations: [], audit: [] })
 const loading = ref(false)
 const failed = ref(false)
@@ -84,7 +91,7 @@ async function refresh() {
   loading.value = true
   failed.value = false
   try {
-    dashboard.value = await getExternalDashboard(props.projectId)
+    dashboard.value = await getExternalDashboard(props.projectId, 0, focusGrant.value)
   }
   catch {
     failed.value = true
@@ -208,12 +215,26 @@ watch(setupOpen, (value) => {
     clearQuery("connect")
 })
 watch(() => [route.query.analysis_id, route.query.operation_id, route.query.connect], openFromRoute)
-onMounted(async () => {
-  await refresh()
-  await openFromRoute()
+async function showConnection() {
   await nextTick()
   if (route.hash === "#external-access")
     document.getElementById("external-access")?.scrollIntoView({ block: "start" })
+  if (route.hash === "#external-connections" && !props.projectId) {
+    const target = document.getElementById(`external-connection-${focusGrant.value}`) || document.getElementById("external-connections")
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: "center" })
+  }
+}
+watch(focusGrant, async () => {
+  if (route.hash !== "#external-connections")
+    return
+  await refresh()
+  await showConnection()
+})
+onMounted(async () => {
+  await refresh()
+  await openFromRoute()
+  await showConnection()
 })
 </script>
 
@@ -347,11 +368,16 @@ onMounted(async () => {
             </div>
           </n-collapse-item>
         </n-collapse>
-        <h3 class="text-base font-semibold">
+        <h3 id="external-connections" tabindex="-1" class="text-base font-semibold">
           {{ $t("externalAccess.grants") }}
         </h3>
         <n-empty v-if="!dashboard.grants.length" :description="$t('externalAccess.emptyGrants')" />
-        <div v-for="grant in dashboard.grants" :key="grant.id" :data-testid="`external-grant-${grant.id}`" class="flex flex-wrap items-center justify-between gap-3 border-b py-3">
+        <div
+          v-for="grant in dashboard.grants" :id="`external-connection-${grant.id}`" :key="grant.id"
+          :data-testid="`external-grant-${grant.id}`" tabindex="-1"
+          class="flex flex-wrap items-center justify-between gap-3 border-b py-3"
+          :class="{ 'focused-connection': grant.id === focusGrant }"
+        >
           <div class="min-w-0 flex-1 break-words">
             <div class="font-medium">
               {{ grant.name }}
@@ -362,7 +388,7 @@ onMounted(async () => {
               {{ grant.scopes.map(scopeLabel).join(' · ') }}
             </div>
             <div class="text-sm color-text-secondary">
-              {{ grant.token_prefix }}… · {{ $t("externalAccess.expires") }} {{ new Date(grant.expires_at).toLocaleString() }}
+              #{{ grant.id.slice(0, 8) }} · {{ $t("externalAccess.expires") }} {{ new Date(grant.expires_at).toLocaleString() }}
             </div>
           </div>
           <n-tag v-if="grant.revoked_at">
@@ -381,7 +407,22 @@ onMounted(async () => {
         <n-collapse>
           <n-collapse-item :title="$t('externalAccess.audit')" name="audit">
             <div v-for="event in dashboard.audit" :key="event.id" class="flex flex-wrap justify-between gap-2 border-b py-2 text-sm">
-              <span>{{ auditLabels[event.event] || $t('externalAccess.toolCalled') }}</span><span>{{ new Date(event.created_at).toLocaleString() }}</span>
+              <router-link
+                v-if="event.event === 'document.revision' && event.detail?.document_id && event.detail.revision"
+                class="text-primary" :to="{ path: `/research-documents/${event.detail.document_id}`, query: { revision: event.detail.revision } }"
+              >
+                {{ $t("externalAccess.documentAudit", { revision: event.detail.revision }) }}
+              </router-link>
+              <span v-else-if="event.event === 'work.activity' && event.detail?.kind" class="min-w-0 break-words">
+                {{ $t(workActivityKey(event.detail.kind)) }}
+                <span v-if="event.detail.revision"> · {{ $t('page.projectWork.version', { revision: event.detail.revision }) }}</span>
+                <span class="color-text-secondary">{{ dashboard.projects.find(project => project.id === event.detail?.project_id)?.name }}</span>
+              </span>
+              <span v-else>{{ auditLabels[event.event] || $t('externalAccess.toolCalled') }}</span>
+              <span v-if="event.grant_id" class="min-w-0 break-words color-text-secondary">
+                {{ dashboard.grants.find(grant => grant.id === event.grant_id)?.name }} #{{ event.grant_id.slice(0, 8) }}
+              </span>
+              <span>{{ new Date(event.created_at).toLocaleString() }}</span>
             </div>
           </n-collapse-item>
         </n-collapse>
@@ -567,3 +608,12 @@ onMounted(async () => {
     </n-modal>
   </n-card>
 </template>
+
+<style scoped>
+.focused-connection {
+  border-radius: 8px;
+  padding-inline: 12px;
+  outline: 1px solid rgb(var(--primary-color) / 45%);
+  background: rgb(var(--primary-color) / 6%);
+}
+</style>

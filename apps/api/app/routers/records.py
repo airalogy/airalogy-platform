@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, cast, distinct, func, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 
+from app.services.display_names import visible_name, visible_name_for
 from app.config import config
 from app.database import DBSession
 from app.libs.protocol_agent import prepare_protocol_package, protocol_exec
@@ -276,6 +277,7 @@ async def get_protocol_records(
         select(
             sub_query,
             User.username.label("username"),
+            visible_name(project.lab_id, current_user).label("submitter_name"),
         )
         .join(User, User.id == sub_query.c.user_id)
         .where(sub_query.c.row_number == 1)
@@ -291,6 +293,7 @@ async def get_protocol_records(
         row_dict = row._asdict()
         row_dict.pop("row_number")
         username = row_dict.pop("username")
+        submitter_name = row_dict.pop("submitter_name")
         record = Record(**row_dict)
         if record.version > 1:
             init_record = await Record.find_by(
@@ -314,6 +317,7 @@ async def get_protocol_records(
                     "protocol_version": record.protocol_version,
                     "record_current_version_submission_time": record.created_at,
                     "record_current_version_submission_user_id": username,
+                    "record_current_version_submission_name": submitter_name,
                     "record_initial_version_submission_time": init_record.created_at,
                     "record_initial_version_submission_user_id": username,
                     "lab_id": lab.uid,
@@ -1067,6 +1071,9 @@ async def get_record(
             "migration_run_id": record.migration_run_id,
             "record_current_version_submission_time": record.created_at,
             "record_current_version_submission_user_id": user.username,
+            "record_current_version_submission_name": await visible_name_for(
+                db_session, project.lab_id, user, current_user
+            ),
             "record_initial_version_submission_time": init_record.created_at,
             "record_initial_version_submission_user_id": user.username,
             "lab_id": lab.uid,

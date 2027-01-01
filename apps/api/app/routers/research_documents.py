@@ -15,6 +15,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Date, and_, cast, func, or_, select
 
+from app.services.display_names import name_for, names_for
 from app.services.aimd_body import aimd_body, stored_body
 from app.config import config
 from app.database import DBSession
@@ -250,8 +251,7 @@ async def _payload(db, user, entry, doc):
     project = await db.get(Project, entry.project_id) if entry.project_id else None
     scope_name = (
         " / ".join(item.name for item in (lab, project) if item)
-        or user.name
-        or user.username
+        or await name_for(db, None, user)
     )
     return {
         "scope_name": scope_name,
@@ -284,12 +284,34 @@ def _assert_revision(entry, expected):
         )
 
 
-def _save_revision(db, entry, doc, user, summary):
+async def _save_revision(db, entry, doc, user, summary, *, external_grant=None, confirmed=False):
+    snapshot = _document_snapshot(entry, doc)
+    if external_grant is not None:
+        from app.services.external_access import audit
+        from app.services.project_people import organization_names
+
+        if external_grant.user_id != user.id:
+            raise HTTPException(403, "Mismatched external author")
+        # Only the authenticated tool path sets this. Neither client input nor a
+        # restored document can supply provenance. Keep private grant labels out.
+        names = await organization_names(db, entry.lab_id, [user.id]) if entry.lab_id else {}
+        snapshot["external_write"] = {
+            "username": user.username,
+            "name": names.get(user.id, user.name),
+            "connection": external_grant.id.hex[:8],
+            "confirmed": confirmed,
+        }
+        audit(
+            db, user.id, "document.revision", external_grant.id,
+            document_id=str(entry.id), revision=entry.revision,
+            project_id=str(entry.project_id) if entry.project_id else None,
+            confirmed=confirmed,
+        )
     db.add(
         ResearchLogRevision(
             log_entry_id=entry.id,
             revision=entry.revision,
-            snapshot=_document_snapshot(entry, doc),
+            snapshot=snapshot,
             change_summary=summary,
             created_by_user_id=user.id,
         )
@@ -675,7 +697,7 @@ async def create_document(
     return await _payload(db_session, current_user, entry, doc)
 
 
-async def create_document_in_transaction(params, current_user, db_session):
+async def create_document_in_transaction(params, current_user, db_session, *, external_grant=None):
     scope = await _scope_context(
         db_session,
         current_user,
@@ -819,7 +841,7 @@ async def create_document_in_transaction(params, current_user, db_session):
     db_session.add(entry)
     await db_session.flush()
     db_session.add(doc)
-    _save_revision(db_session, entry, doc, current_user, "Created")
+    await _save_revision(db_session, entry, doc, current_user, "Created", external_grant=external_grant)
     return entry, doc
 
 
@@ -946,7 +968,7 @@ async def import_document(
             },
         )
         db_session.add(doc)
-        _save_revision(
+        await _save_revision(
             db_session,
             entry,
             doc,
@@ -1132,7 +1154,9 @@ async def update_document(
     return await _payload(db_session, current_user, entry, doc)
 
 
-async def update_document_in_transaction(document_id, params, current_user, db_session):
+async def update_document_in_transaction(
+    document_id, params, current_user, db_session, *, external_grant=None, confirmed=False
+):
     entry, doc = await _context(db_session, current_user, document_id, write=True)
     if await db_session.get(Meeting, document_id) and (
         params.kind != "meeting"
@@ -1165,24 +1189,42 @@ async def update_document_in_transaction(document_id, params, current_user, db_s
     doc.record_data = params.record_data.model_dump(mode="json")
     doc.file_ids = [str(item) for item in params.file_ids]
     doc.tags, doc.collection = params.tags, params.collection
-    _save_revision(db_session, entry, doc, current_user, params.change_summary)
+    await _save_revision(
+        db_session, entry, doc, current_user, params.change_summary,
+        external_grant=external_grant, confirmed=confirmed,
+    )
     return entry, doc
 
 
 @router.get("/{document_id}/revisions")
 async def document_revisions(
-    document_id: UUID, current_user: CurrentUser, db_session: DBSession
+    document_id: UUID, current_user: CurrentUser, db_session: DBSession,
+    revision: Annotated[int | None, Query(ge=1, le=2147483647)] = None,
 ):
-    await _context(db_session, current_user, document_id)
-    rows = (
-        await db_session.scalars(
-            select(ResearchLogRevision)
-            .where(ResearchLogRevision.log_entry_id == document_id)
-            .order_by(ResearchLogRevision.revision.desc())
-            .limit(100)
-        )
-    ).all()
-    return {"items": [row.as_dict() for row in rows]}
+    entry, _ = await _context(db_session, current_user, document_id)
+    query = select(ResearchLogRevision).where(ResearchLogRevision.log_entry_id == document_id)
+    if revision is not None:
+        # An audit link can point further back than the recent history window.
+        query = query.where(ResearchLogRevision.revision == revision)
+    rows = (await db_session.scalars(
+        query.order_by(ResearchLogRevision.revision.desc()).limit(100)
+    )).all()
+    # Resolve the current label using the authenticated author id. The original
+    # signature belongs to the immutable snapshot used for auditing and restore.
+    authors = {row.created_by_user_id for row in rows if row.snapshot.get("external_write")}
+    labels = {}
+    if authors:
+        accounts = (await db_session.execute(
+            select(User.id, User.name, User.username).where(User.id.in_(authors))
+        )).all()
+        labels = await names_for(db_session, entry.lab_id, accounts)
+    items = []
+    for row in rows:
+        item = row.as_dict()
+        if row.snapshot.get("external_write"):
+            item["external_author_name"] = labels.get(row.created_by_user_id)
+        items.append(item)
+    return {"items": items}
 
 
 @router.post("/{document_id}/restore/{revision}")
@@ -1235,7 +1277,7 @@ async def restore_document(
     doc.state = "draft"
     entry.revision += 1
     entry.updated_at = datetime.now(UTC)
-    _save_revision(
+    await _save_revision(
         db_session, entry, doc, current_user, f"Restored revision {revision}"
     )
     await db_session.commit()
@@ -1276,6 +1318,14 @@ async def submit_new_project_document(db_session, current_user, entry, doc):
     if (entry.scope_type != "project" or entry.created_by_user_id != current_user.id
             or entry.revision != 1 or doc.id != entry.id or doc.state != "draft"):
         raise HTTPException(409, "Expected a new project document")
+    return await submit_project_revision(db_session, current_user, entry, doc)
+
+
+async def submit_project_revision(db_session, current_user, entry, doc):
+    """Snapshot a project revision just written by its author in this transaction."""
+    if (entry.scope_type != "project" or entry.created_by_user_id != current_user.id
+            or doc.id != entry.id or doc.state != "draft"):
+        raise HTTPException(409, "Expected an authored project draft")
     digest, snapshot = await _submission_snapshot(db_session, current_user, entry, doc)
     return await _store_submission(db_session, current_user, entry, doc, digest, snapshot)
 

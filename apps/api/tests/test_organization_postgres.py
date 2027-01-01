@@ -479,6 +479,7 @@ def test_private_invitations_claim_history_and_revocation(monkeypatch):
                     assert (
                         preview.status_code == 200
                         and "Private admin note" not in preview.text
+                        and preview.json()["has_display_name"] is True
                         and "合成成员" not in preview.text
                     )
                 assert (
@@ -699,7 +700,7 @@ def test_single_organization_password_accounts_and_recovery(monkeypatch):
                     assert invitation.status_code == 200, invitation.text
                     payload = {
                         "username": "member_" + uuid4().hex[:12],
-                        "name": "Test member", "password": password, "confirm_password": password,
+                        "password": password, "confirm_password": password,
                         "invite_token": raw_token(invitation.json()["url"]),
                     }
                     if invited_email:
@@ -710,7 +711,10 @@ def test_single_organization_password_accounts_and_recovery(monkeypatch):
                     return response.json()["user"]
 
                 first = await register()
-                second = await register(email="  ")
+                assert first["name"] == "Test member"
+                second = await register(email="  ", name="Personal name")
+                assert second["name"] == "Personal name"
+                assert (await sign_in(second["username"])).json()["display_name"] == "Test member"
                 assert first["id"] != second["id"]
                 for account in (first, second):
                     assert account.get("email") is None

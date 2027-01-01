@@ -106,6 +106,7 @@ export interface InvitationInfo {
   expires_at: string
   lab: InstanceLabInfo
   existing_account: boolean
+  has_display_name?: boolean
 }
 
 export async function fetchInvitation(token: string) {

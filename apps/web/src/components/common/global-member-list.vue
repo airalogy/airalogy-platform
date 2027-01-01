@@ -240,7 +240,8 @@ async function showPasswordResetLink(item: { id: string, name: string, username:
 }
 
 function handleRemoveUser(item: Api.Lab.MemberListItem | Api.Project.MemberListItem | Api.Groups.MemberListItem) {
-  const { id: userId, username, name: userDisplayName } = item
+  const { id: userId, username } = item
+  const userDisplayName = (item as Api.Lab.MemberListItem).lab_alias?.trim() || item.name?.trim() || username
   const { id: parentId, type } = props
 
   if (!userId || !parentId || Array.isArray(parentId)) {

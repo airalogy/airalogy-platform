@@ -321,12 +321,12 @@ test("organization display names can be cleared and personal notes stay secondar
   await expect(page.getByRole("dialog").getByRole("radio", { name: /管理者/ })).toBeVisible()
   await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click()
   const name = `合成显示名-${randomUUID().slice(0, 8)}`
-  await openAction("设置组织内显示名")
+  await openAction("设置机构内姓名")
   const dialog = page.getByRole("dialog")
   const field = dialog.getByRole("textbox")
   const original = await field.inputValue()
   try {
-    await expect(dialog).toContainText("清空后使用成员的个人昵称")
+    await expect(dialog).toContainText("清空后使用个人显示名")
     await field.fill(name)
     await dialog.screenshot({ path: testInfo.outputPath("organization-name-dialog-desktop.png"), animations: "disabled" })
     await dialog.getByRole("button", { name: "保存", exact: true }).click()
@@ -337,6 +337,9 @@ test("organization display names can be cleared and personal notes stay secondar
     await expect(page.getByText("个人备注（仅自己可见） · Synthetic private note").first()).toBeVisible()
     await page.reload()
     await expect(profile).toContainText(name)
+    await profile.click()
+    await expect(page.getByTestId("profile-name")).toHaveText(name)
+    await expect(page.getByTestId("profile-name")).not.toContainText("Synthetic private note")
     await page.goto(`/projects/${project.uid}/meetings`)
     await page.getByTestId("meeting-new").click()
     await page.getByTestId("meeting-people").locator(".n-select").first().click()
@@ -350,7 +353,7 @@ test("organization display names can be cleared and personal notes stay secondar
     const mobileProfile = page.locator(`.member-list__item a[href="${accountLink}"]`).first()
     const mobileRow = page.locator(".member-list__item").filter({ has: page.locator(`a[href="${accountLink}"]`) })
     await mobileRow.getByRole("button", { name: "操作", exact: true }).click()
-    await page.locator(".n-dropdown-menu:visible").getByText("设置组织内显示名", { exact: true }).click()
+    await page.locator(".n-dropdown-menu:visible").getByText("设置机构内姓名", { exact: true }).click()
     await expect(dialog).toBeInViewport({ ratio: 0.99 })
     await dialog.screenshot({ path: testInfo.outputPath("organization-name-dialog-mobile.png"), animations: "disabled" })
     await field.fill("")
@@ -362,7 +365,7 @@ test("organization display names can be cleared and personal notes stay secondar
     if (original) {
       await page.setViewportSize({ width: 876, height: 844 })
       await page.goto("/organization/members")
-      await openAction("设置组织内显示名")
+      await openAction("设置机构内姓名")
       await field.fill(original)
       await dialog.getByRole("button", { name: "保存", exact: true }).click()
     }

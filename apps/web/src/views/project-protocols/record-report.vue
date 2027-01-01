@@ -400,7 +400,7 @@ const recordInfoData = computed(() => {
   const timelineItem: Omit<ITimelineItem, "order"> = {
     id: airalogy_record_id,
     recordId: record_id,
-    operator: record_current_version_submission_user_id,
+    operator: metadata.record_current_version_submission_name || record_current_version_submission_user_id,
     operatorId: record_current_version_submission_user_id,
     operatorUsername: record_current_version_submission_user_id,
     field: convertedData,
@@ -723,9 +723,10 @@ const user = asyncComputed(async () => {
     return null
   }
 
+  const displayName = record.value.metadata.record_current_version_submission_name
   const res = await fetchUserInfo({ username }, false)
-  if (res) {
-    return res.data
+  if (res?.data) {
+    return { ...res.data, name: displayName || res.data.name || username }
   }
 
   return null

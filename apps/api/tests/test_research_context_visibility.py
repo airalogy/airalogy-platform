@@ -268,8 +268,8 @@ def test_embedded_run_redacted_without_disabling_independent_readable_card(
         "aira_state": {"private": "history"},
         "result_package": {"private": "result"},
     }
-    project = SimpleNamespace(id=task.project_id, uid="project", name="Project")
     lab = SimpleNamespace(id=uuid4(), uid="lab", name="Lab")
+    project = SimpleNamespace(id=task.project_id, lab_id=lab.id, uid="project", name="Project")
     action = SimpleNamespace(kind="protocol_run")
     action_data = {
         "assignee": None,

@@ -156,7 +156,7 @@ async def grant(http, scope, *, user=None, scopes=None):
             "scopes": scopes
             or sorted(
                 service.SCOPES - ORG_SCOPES - LEDGER_SCOPES
-                - {service.DIRECT_NEW_PROTOCOL, service.DIRECT_PROJECT_DOCUMENT}
+                - {service.DIRECT_NEW_PROTOCOL, *service.DIRECT_DOCUMENT_SCOPES}
             ),
             "expires_in_days": 1,
         },

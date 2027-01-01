@@ -11,7 +11,7 @@
             <div class="space-y-2">
               <div class="flex items-center gap-2">
                 <span class="text-gray-500">{{ $t("common.createdBy") }}:</span>
-                <span>{{ record.metadata.record_current_version_submission_user_id }}</span>
+                <span>{{ record.metadata.record_current_version_submission_name || record.metadata.record_current_version_submission_user_id }}</span>
               </div>
               <div v-if="record.data" class="mt-4">
                 <div class="mb-1 text-gray-500">
