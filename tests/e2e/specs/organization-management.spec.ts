@@ -254,7 +254,8 @@ test("switch an administrator invitation to a member invitation and join with on
     await recipient.getByRole("button", { name: zh.page.login.register.confirm }).click()
     const common = zh.page.login.common
     await expect(recipient.getByPlaceholder(common.optionalEmail)).toHaveValue("")
-    await recipient.getByPlaceholder(common.displayNamePlaceholder).fill("邀请验收")
+    await expect(recipient.getByText(zh.common.invitedMemberName, { exact: true })).toBeVisible()
+    await expect(recipient.getByPlaceholder(zh.common.accountFullName)).toHaveCount(0)
     await recipient.getByPlaceholder(common.usernamePlaceholder).fill(username)
     await recipient.getByPlaceholder(common.passwordPlaceholder, { exact: true }).fill("MemberPass123!")
     await recipient.getByPlaceholder(common.confirmPasswordPlaceholder, { exact: true }).fill("MemberPass123!")
