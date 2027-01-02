@@ -14,6 +14,8 @@ Component versions may differ when only the backend or frontend changes. The pro
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-02
+
 - Show the member’s name in the resource’s organization across teams, discussions, assignments, meetings, research records and approvals. Profile links retain the originating organization. Personal and public views use the personal display name or username.
 - Work history offers snapshots for earlier item versions only. Adding a note or progress update no longer repeats the current item.
 - Single-organization invitations with a name no longer require a second display name at registration. Account settings distinguish names managed by the organization from the personal display name.
